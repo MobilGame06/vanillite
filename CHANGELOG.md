@@ -57,6 +57,10 @@ Minecraft Java Edition 26.3.
 
 ### Server and plugins
 
+- Paper and Spigot plugins: the Bukkit layer 0.1.3 runs more plugins (Folia schedulers, the
+  Log4j console, creating and unloading worlds, many more API methods, the help map) and needs
+  less memory (a Java heap that shrinks while the server is idle); the first joins after the
+  start are faster.
 - Bedrock: when a client rejects a packet, the server now logs which one before the connection
   closes, so join problems can be traced.
 - Docker: `latest` now follows the newest release.
