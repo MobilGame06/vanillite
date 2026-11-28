@@ -421,9 +421,10 @@ impl<T> ParameterList<T> {
 
     /// The list with an R-tree of `children_per_node` children (`rebuildWithChildrenPerNode`).
     pub fn with_children_per_node(
-        values: Vec<(ParameterPoint, T)>,
+        mut values: Vec<(ParameterPoint, T)>,
         children_per_node: usize,
     ) -> Result<Self, Error> {
+        values.shrink_to_fit();
         if values.is_empty() {
             return Err(Error::new(
                 "Need at least one value to build the search tree.",

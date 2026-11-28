@@ -55,6 +55,12 @@ impl RTree {
             root: 0,
         };
         tree.root = tree.build_node((0..leaves.len()).collect(), children_per_node);
+        // Grown by doubling while built; the overworld's trees are kept as long as the
+        // generator lives (#313).
+        tree.spaces.shrink_to_fit();
+        tree.children.shrink_to_fit();
+        tree.child_list.shrink_to_fit();
+        tree.child_spaces.shrink_to_fit();
         tree
     }
 
