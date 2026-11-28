@@ -158,6 +158,8 @@ pub struct BiomeSpawns {
     pub patrol_spawn: bool,
     /// `minecraft:gameplay/snow_golem_melts` where the biome sets it (else the dimension's).
     pub snow_golem_melts: Option<bool>,
+    /// `minecraft:gameplay/increased_fire_burnout` where the biome sets it.
+    pub increased_fire_burnout: Option<bool>,
 }
 
 impl BiomeSpawns {

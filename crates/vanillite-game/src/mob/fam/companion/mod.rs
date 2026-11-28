@@ -449,10 +449,10 @@ pub fn encode_long(w: &mut DataWriter<'_>, id: u8, v: i64, default: i64) {
     });
 }
 
-/// `Animal.checkAnimalSpawnRules`: grass (`#animals_spawnable_on`) below and bright enough.
+/// `Animal.checkAnimalSpawnRules`: `#animals_spawnable_on` below and bright enough.
 pub fn animal_spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
-    let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    below.block() == vanillite_data::block::ids::GRASS_BLOCK && bright_enough(level, pos, reason)
+    below_is(level, pos, &crate::block::place::tags::ANIMALS_SPAWNABLE_ON)
+        && bright_enough(level, pos, reason)
 }
 
 /// `Animal.isBrightEnoughToSpawn` (spawners and chunk generation ignore light).
@@ -467,11 +467,9 @@ pub fn bright_enough(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool 
     sky.max(block) > 8
 }
 
-/// Whether the block below is in a block tag of `names` (the `*_spawnable_on` tags).
-pub fn below_is(level: &Level, pos: BlockPos, names: &[&str]) -> bool {
-    let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    let name = below.block().name();
-    names.contains(&name)
+/// Whether the block below is in a block tag (the `*_spawnable_on` tags).
+pub fn below_is(level: &Level, pos: BlockPos, tag: &crate::block::place::tags::Tag) -> bool {
+    tag.has(level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)))
 }
 
 impl FamilyHooks for Hooks {

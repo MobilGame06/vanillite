@@ -325,14 +325,8 @@ pub fn walk_target_value(_level: &Level, _pos: BlockPos) -> f64 {
 
 /// `checkParrotSpawnRules`: `#parrots_spawnable_on` below and bright enough.
 pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
-    let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    let name = below.block().name();
-    let ok = below.block() == vanillite_data::block::ids::GRASS_BLOCK
-        || below.is_air()
-        || name.ends_with("_leaves")
-        || name.ends_with("_log")
-        || name.ends_with("_wood");
-    ok && super::bright_enough(level, pos, reason)
+    super::below_is(level, pos, &crate::block::place::tags::PARROTS_SPAWNABLE_ON)
+        && super::bright_enough(level, pos, reason)
 }
 
 // --- Goals --------------------------------------------------------------------------------
@@ -360,9 +354,9 @@ fn tree_pos(t: &Tick<'_, '_>) -> Option<Vec3> {
                     continue;
                 }
                 let below = t.level.block(BlockPos::new(x, y - 1, z));
-                let name = below.block().name();
-                let sit =
-                    name.ends_with("_leaves") || name.ends_with("_log") || name.ends_with("_wood");
+                // `instanceof LeavesBlock || #logs`.
+                let sit = below.block().name().ends_with("_leaves")
+                    || crate::block::place::tags::LOGS.has(below);
                 if sit
                     && t.level.block(pos).is_air()
                     && t.level.block(BlockPos::new(x, y + 1, z)).is_air()

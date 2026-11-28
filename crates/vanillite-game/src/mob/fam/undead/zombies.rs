@@ -1056,8 +1056,7 @@ fn conversion_progress(t: &mut Tick<'_, '_>) -> i32 {
                         break 'out;
                     }
                     let state = t.level.block(BlockPos::new(xx, yy, zz));
-                    let name = state.block().name();
-                    if name == "minecraft:iron_bars" || name.ends_with("_bed") {
+                    if crate::block::place::tags::SPEEDS_UP_ZOMBIE_VILLAGER_CURING.has(state) {
                         if t.mob().random.next_float() < 0.3 {
                             amount += 1;
                         }

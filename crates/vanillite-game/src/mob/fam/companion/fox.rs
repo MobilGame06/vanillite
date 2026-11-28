@@ -628,17 +628,7 @@ pub fn load(m: &mut MobData, tag: &Compound) {
 
 /// `checkFoxSpawnRules`: `#foxes_spawnable_on` below and bright enough.
 pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
-    super::below_is(
-        level,
-        pos,
-        &[
-            "minecraft:grass_block",
-            "minecraft:snow",
-            "minecraft:snow_block",
-            "minecraft:podzol",
-            "minecraft:coarse_dirt",
-        ],
-    ) && super::bright_enough(level, pos, reason)
+    super::below_is(level, pos, &crate::block::place::tags::FOXES_SPAWNABLE_ON) && super::bright_enough(level, pos, reason)
 }
 
 // --- Pickup -------------------------------------------------------------------------------

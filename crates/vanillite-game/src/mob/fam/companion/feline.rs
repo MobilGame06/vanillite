@@ -567,16 +567,13 @@ pub fn cat_load(m: &mut MobData, tag: &Compound) {
 
 // --- Goals --------------------------------------------------------------------------------
 
-fn is_bed(name: &str) -> bool {
-    name.ends_with("_bed")
-}
-
-/// `CatLieOnBlockGoal.isValidTarget`: a bed with air above.
+/// `CatLieOnBlockGoal.isValidTarget`: `#cats_can_lie_on` with air above.
 fn lie_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
+    use crate::block::place::tags;
     t.level
         .block(BlockPos::new(pos.x, pos.y + 1, pos.z))
         .is_air()
-        && is_bed(t.level.block(pos).block().name())
+        && tags::CATS_CAN_LIE_ON.has(t.level.block(pos))
 }
 
 /// `CatSitOnBlockGoal.isValidTarget`: a closed chest, a lit furnace or a bed's foot.
@@ -588,14 +585,17 @@ fn sit_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     {
         return false;
     }
+    use crate::block::place::tags;
     let state = t.level.block(pos);
-    let name = state.block().name();
-    match name {
+    if !tags::CATS_CAN_SIT_ON.has(state) {
+        return false;
+    }
+    match state.block().name() {
         // The open count of the chest is not tracked; chests count as closed.
         "minecraft:chest" => true,
         "minecraft:furnace" => state.value("lit") == Some("true"),
-        n if is_bed(n) => state.value("part") != Some("head"),
-        _ => false,
+        _ if tags::BEDS.has(state) => state.value("part") != Some("head"),
+        _ => true,
     }
 }
 
@@ -658,7 +658,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             let p = oe.pos();
             let op = BlockPos::containing(p.x, p.y, p.z);
             let state = t.level.block(op);
-            if !is_bed(state.block().name()) {
+            if !crate::block::place::tags::CATS_CAN_LIE_ON.has(state) {
                 return false;
             }
             let target = match state.value("facing") {
