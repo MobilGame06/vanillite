@@ -35,12 +35,8 @@ impl Tag {
     #[inline]
     pub fn contains(&self, block: BlockId) -> bool {
         crate::player::play::with_game_data(|d| {
-            match d.and_then(|d| d.place_tags.0.get(self.index)) {
-                Some(bits) => bits
-                    .get(usize::from(block.0 >> 6))
-                    .is_some_and(|w| w >> (block.0 & 63) & 1 != 0),
-                None => self.built_in.binary_search(&block.0).is_ok(),
-            }
+            d.and_then(|d| d.place_tags.contains(self, block))
+                .unwrap_or_else(|| self.built_in.binary_search(&block.0).is_ok())
         })
     }
 
@@ -57,6 +53,16 @@ impl Tag {
 pub struct PlaceTags(Box<[Box<[u64]>]>);
 
 impl PlaceTags {
+    /// Whether `block` is in `tag` of the data packs; `None` without data packs.
+    #[inline]
+    pub fn contains(&self, tag: &Tag, block: BlockId) -> Option<bool> {
+        let bits = self.0.get(tag.index)?;
+        Some(
+            bits.get(usize::from(block.0 >> 6))
+                .is_some_and(|w| w >> (block.0 & 63) & 1 != 0),
+        )
+    }
+
     /// Compiles the block tags (tag id → block ids).
     pub fn from_tags(tags: &HashMap<String, Vec<u16>>) -> PlaceTags {
         if tags.is_empty() {
@@ -849,3 +855,21 @@ static ALL: [&Tag; 110] = [
     &WOODEN_FENCES,
     &WOODEN_SHELVES,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vanillite_data::block::ids;
+
+    #[test]
+    fn data_pack_tags_replace_the_built_in_ones() {
+        assert_eq!(PlaceTags::default().contains(&FENCES, ids::STONE), None);
+        assert!(FENCES.built_in.binary_search(&ids::OAK_FENCE.0).is_ok());
+        let tags = HashMap::from([("minecraft:fences".to_owned(), vec![ids::STONE.0])]);
+        let compiled = PlaceTags::from_tags(&tags);
+        assert_eq!(compiled.contains(&FENCES, ids::STONE), Some(true));
+        assert_eq!(compiled.contains(&FENCES, ids::OAK_FENCE), Some(false));
+        // A tag the packs do not have is empty, like Vanilla.
+        assert_eq!(compiled.contains(&BEDS, ids::RED_BED), Some(false));
+    }
+}

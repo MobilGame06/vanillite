@@ -117,3 +117,25 @@ pub fn item_in_tag(item: u16, tag: &str) -> Option<bool> {
         Some(d.item_in_tag(item, tag))
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vanillite_data::entity::ids;
+
+    #[test]
+    fn data_pack_tags_compile_to_bits() {
+        assert_eq!(
+            EntityTagBits::default().has(ids::COW, bit::BURN_IN_DAYLIGHT),
+            None
+        );
+        let tags = HashMap::from([(
+            "minecraft:burn_in_daylight".to_owned(),
+            vec![u32::from(ids::COW.0)],
+        )]);
+        let bits = EntityTagBits::from_tags(Some(&tags));
+        assert_eq!(bits.has(ids::COW, bit::BURN_IN_DAYLIGHT), Some(true));
+        assert_eq!(bits.has(ids::ZOMBIE, bit::BURN_IN_DAYLIGHT), Some(false));
+        assert_eq!(bits.has(ids::COW, bit::FALL_DAMAGE_IMMUNE), Some(false));
+    }
+}

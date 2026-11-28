@@ -888,3 +888,50 @@ pub fn write_int(value: i32) -> Box<[u8]> {
     write_varint(&mut out, value);
     out.into_boxed_slice()
 }
+
+#[cfg(test)]
+mod provider_tests {
+    use super::*;
+    use vanillite_base::random::LegacyRandom;
+
+    /// A data pack's `enchantment_provider` entry changes what raiders get (#316).
+    #[test]
+    fn providers_come_from_the_data() {
+        let entries = vec![(
+            "minecraft:sharpness".to_owned(),
+            serde_json::json!({"max_level": 5, "weight": 10}),
+        )];
+        let mut e = Enchanting::load(&entries, &|_| Vec::new(), &|_| Vec::new());
+        e.set_providers(
+            &[
+                (
+                    "minecraft:raid/vindicator".to_owned(),
+                    serde_json::json!({"type": "minecraft:single", "enchantment": "minecraft:sharpness", "level": 4}),
+                ),
+                (
+                    "minecraft:raid/vindicator_post_wave_5".to_owned(),
+                    serde_json::json!({"type": "minecraft:single", "enchantment": "minecraft:sharpness", "level": 9}),
+                ),
+            ],
+            &|_| Vec::new(),
+        );
+        let axe = ITEM.id("minecraft:iron_axe").expect("iron axe");
+        let mut random = LegacyRandom::new(0);
+        let mut stack = ItemStack::new(axe, 1);
+        e.enchant_from_provider(&mut stack, "minecraft:raid/vindicator", 0.0, &mut random);
+        assert_eq!(crate::item::enchantments(&stack), vec![(0, 4)]);
+        // Clamped to the enchantment's levels.
+        let mut stack = ItemStack::new(axe, 1);
+        e.enchant_from_provider(
+            &mut stack,
+            "minecraft:raid/vindicator_post_wave_5",
+            0.0,
+            &mut random,
+        );
+        assert_eq!(crate::item::enchantments(&stack), vec![(0, 5)]);
+        // An unknown provider does nothing.
+        let mut stack = ItemStack::new(axe, 1);
+        e.enchant_from_provider(&mut stack, "minecraft:none", 0.0, &mut random);
+        assert!(crate::item::enchantments(&stack).is_empty());
+    }
+}

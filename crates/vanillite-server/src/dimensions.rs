@@ -463,6 +463,37 @@ pub(crate) fn facts_of(packs: Option<&LoadedPacks>, kind: &str) -> DimensionFact
 mod tests {
     use super::*;
 
+    /// The environment follows the dimension type's data, not its key (#316): a custom type
+    /// with the day timeline and its own light rules, and Vanilla's End without data packs.
+    #[test]
+    fn environment_from_the_dimension_type() {
+        let json: Value = serde_json::json!({
+            "ambient_light": 0.5,
+            "has_skylight": true,
+            "monster_spawn_block_light_limit": 3,
+            "monster_spawn_light_level": {"type": "minecraft:uniform", "min_inclusive": 2, "max_inclusive": 9},
+            "attributes": {
+                "minecraft:gameplay/sky_light_level": 10.0,
+                "minecraft:gameplay/can_start_raid": false,
+                "minecraft:gameplay/nether_portal_spawns_piglin": true
+            },
+            "timelines": ["minecraft:day"]
+        });
+        let f = environment_facts(None, "example:lobby", Some(&json));
+        assert_eq!(f.ambient_light, 0.5);
+        assert_eq!(f.monster_block_light_limit, 3);
+        assert_eq!(f.monster_light_test, (2, 9));
+        assert_eq!(f.sky_light_level, 10.0);
+        assert!(!f.can_start_raid && f.nether_portal_spawns_piglins && f.piglins_zombify);
+        assert!(f.timelines.day && !f.timelines.moon);
+        let end = facts_of(None, "minecraft:the_end");
+        assert!(end.has_sky_light && !end.timelines.day);
+        assert_eq!(
+            (end.ambient_light, end.monster_light_test),
+            (0.25, (15, 15))
+        );
+    }
+
     /// `logicalHeight` comes from the dimension type (chorus fruit clamp, I1-04 of #272).
     #[test]
     fn logical_height_by_dimension_type() {
