@@ -36,6 +36,7 @@ mod server;
 mod session_recording;
 pub mod slot;
 mod spectator;
+mod startup;
 mod survival;
 mod systems;
 mod test_bot;
