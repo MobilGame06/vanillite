@@ -7,7 +7,8 @@ use std::process::{Command, Stdio};
 use crate::Result;
 use crate::devenv::run;
 
-pub const DEFAULT_IMAGE: &str = "docker.hthoene.de/vanillite/vanillite";
+/// The local image name; pushing needs `$VANILLITE_IMAGE` with the registry.
+pub const DEFAULT_IMAGE: &str = "vanillite";
 const DEFAULT_USER: &str = "deploy";
 const PASSWORD_ENV: &str = "PRIVATE_DOCKER_REPO_KEY";
 /// zig's clang turns off `evex512` for the x86-64 baseline, which breaks libdeflate's AVX-512
@@ -47,7 +48,13 @@ pub fn run_docker(root: &Path, args: &[&str]) -> Result<()> {
             _ => return Err(crate::USAGE.to_owned()),
         }
     }
-    let image = std::env::var("VANILLITE_IMAGE").unwrap_or_else(|_| DEFAULT_IMAGE.to_owned());
+    let image = match std::env::var("VANILLITE_IMAGE") {
+        Ok(image) => image,
+        Err(_) if push => {
+            return Err("--push needs $VANILLITE_IMAGE (<registry>/<name>)".to_owned());
+        }
+        Err(_) => DEFAULT_IMAGE.to_owned(),
+    };
     let mut tags = vec!["dev".to_owned(), commit_tag(root)?];
     tags.extend(extra_tags.iter().map(|t| (*t).to_owned()));
 
