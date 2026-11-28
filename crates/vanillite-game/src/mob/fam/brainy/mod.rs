@@ -193,9 +193,9 @@ pub fn living_cause(t: &Tick<'_, '_>, source: &DamageSource) -> Option<EntityId>
         .filter(|&c| t.ents.player(c).is_some() || t.ents.mob(c).is_some())
 }
 
-/// `PIGLINS_ZOMBIFY`: outside the Nether.
+/// `PIGLINS_ZOMBIFY`: the dimension type's `gameplay/piglins_zombify` attribute.
 pub fn zombifies(t: &Tick<'_, '_>) -> bool {
-    t.env.dimension != "minecraft:the_nether"
+    t.level.settings.piglins_zombify
 }
 
 /// `Mob.convertTo(type, ConversionParams.single(this, keepEquipment, preserveLoot))`: the new

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::Value;
 use vanillite_datapack::LoadedPacks;
 
-use crate::level::DimensionFacts;
+use crate::level::{DimensionFacts, DimensionTimelines};
 use crate::world::WorldId;
 
 /// Worlds per segment of the registry.
@@ -320,6 +320,7 @@ fn type_facts(packs: Option<&LoadedPacks>, kind: &str) -> (DimensionFacts, Optio
             }),
         has_ceiling: flag("has_ceiling"),
         has_ender_dragon_fight: flag("has_ender_dragon_fight"),
+        ..environment_facts(packs, kind, json.as_ref())
     };
     // A clock's index is its position in the world clock registry (`Clocks::index`).
     let clock = field("default_clock")
@@ -332,6 +333,130 @@ fn type_facts(packs: Option<&LoadedPacks>, kind: &str) -> (DimensionFacts, Optio
                 .position(|e| e.id == c)
         });
     (facts, clock)
+}
+
+/// The environment of a dimension type: its light rules, `gameplay` attributes and timelines.
+/// Without the registry: the values of Vanilla's dimension types.
+fn environment_facts(
+    packs: Option<&LoadedPacks>,
+    kind: &str,
+    json: Option<&Value>,
+) -> DimensionFacts {
+    let mut facts = vanilla_environment(kind);
+    let Some(json) = json else {
+        return facts;
+    };
+    let field = |key: &str| json.get(key);
+    let attribute = |name: &str| field("attributes").and_then(|a| a.get(name));
+    let int = |v: &Value| v.as_i64().and_then(|v| i32::try_from(v).ok());
+    facts.has_sky_light = field("has_skylight")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    #[allow(clippy::cast_possible_truncation)]
+    {
+        facts.ambient_light = field("ambient_light")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0) as f32;
+        facts.sky_light_level = attribute("minecraft:gameplay/sky_light_level")
+            .and_then(Value::as_f64)
+            .map_or(15.0, |v| v.clamp(0.0, 15.0) as f32);
+    }
+    facts.monster_block_light_limit = field("monster_spawn_block_light_limit")
+        .and_then(int)
+        .unwrap_or(0);
+    facts.monster_light_test = match field("monster_spawn_light_level") {
+        Some(Value::Number(n)) => {
+            let v = int(&Value::Number(n.clone())).unwrap_or(0);
+            (v, v)
+        }
+        Some(p) => {
+            let p = p.get("value").unwrap_or(p);
+            (
+                p.get("min_inclusive").and_then(int).unwrap_or(0),
+                p.get("max_inclusive").and_then(int).unwrap_or(0),
+            )
+        }
+        None => (0, 0),
+    };
+    let flag =
+        |name: &str, default: bool| attribute(name).and_then(Value::as_bool).unwrap_or(default);
+    facts.nether_portal_spawns_piglins =
+        flag("minecraft:gameplay/nether_portal_spawns_piglin", false);
+    facts.can_start_raid = flag("minecraft:gameplay/can_start_raid", true);
+    facts.piglins_zombify = flag("minecraft:gameplay/piglins_zombify", true);
+    let mut timelines = DimensionTimelines::default();
+    let mut add = |id: &str| match id {
+        "minecraft:day" => timelines.day = true,
+        "minecraft:moon" => timelines.moon = true,
+        "minecraft:early_game" => timelines.early_game = true,
+        _ => {}
+    };
+    let mut entry = |s: &str| match s.strip_prefix('#') {
+        Some(tag) => packs
+            .and_then(|p| p.tags("minecraft:timeline"))
+            .and_then(|t| t.get(tag))
+            .into_iter()
+            .flatten()
+            .for_each(|id| add(id)),
+        None => add(s),
+    };
+    match field("timelines") {
+        Some(Value::String(s)) => entry(s),
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).for_each(&mut entry),
+        _ => {}
+    }
+    facts.timelines = timelines;
+    facts
+}
+
+/// The environment of Vanilla's dimension types, for servers without data packs.
+fn vanilla_environment(kind: &str) -> DimensionFacts {
+    let overworld = DimensionFacts {
+        coordinate_scale: 1.0,
+        logical_height: 384,
+        has_ceiling: false,
+        has_ender_dragon_fight: false,
+        has_sky_light: true,
+        ambient_light: 0.0,
+        monster_block_light_limit: 0,
+        monster_light_test: (0, 7),
+        sky_light_level: 15.0,
+        nether_portal_spawns_piglins: true,
+        can_start_raid: true,
+        piglins_zombify: true,
+        timelines: DimensionTimelines {
+            day: true,
+            moon: true,
+            early_game: true,
+        },
+    };
+    match kind {
+        "minecraft:the_nether" => DimensionFacts {
+            has_sky_light: false,
+            ambient_light: 0.1,
+            monster_block_light_limit: 15,
+            monster_light_test: (7, 7),
+            sky_light_level: 4.0,
+            nether_portal_spawns_piglins: false,
+            can_start_raid: false,
+            piglins_zombify: false,
+            timelines: DimensionTimelines::default(),
+            ..overworld
+        },
+        "minecraft:the_end" => DimensionFacts {
+            ambient_light: 0.25,
+            monster_light_test: (15, 15),
+            nether_portal_spawns_piglins: false,
+            timelines: DimensionTimelines::default(),
+            ..overworld
+        },
+        _ => overworld,
+    }
+}
+
+/// The facts of dimension type `kind` (Vanilla's values without data packs).
+pub(crate) fn facts_of(packs: Option<&LoadedPacks>, kind: &str) -> DimensionFacts {
+    type_facts(packs, kind).0
 }
 
 #[cfg(test)]

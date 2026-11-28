@@ -1007,7 +1007,7 @@ impl ServerWorld {
                 .level
                 .rules()
                 .bool(vanillite_game::survival::rules::Rule::RAIDS),
-            self.dimension != "minecraft:the_nether",
+            crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid,
             ctx.global.level.difficulty(),
         );
         for pos in portals.gateways.drain(..) {

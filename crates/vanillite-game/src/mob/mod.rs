@@ -577,7 +577,13 @@ impl Environment {
     /// The overworld at `day` ticks of the day (the `minecraft:day` timeline) with the rain and
     /// thunder levels of the weather: sky darkness, whether monsters burn.
     pub fn overworld(day: i64, rain: f32, thunder: f32) -> Environment {
-        let mut sky = 15.0 * day_sky_factor(day);
+        Environment::with_day(15.0, day, rain, thunder)
+    }
+
+    /// [`Self::overworld`] of a dimension type whose `gameplay/sky_light_level` is
+    /// `sky_light_level` (the `day` timeline multiplies it).
+    pub fn with_day(sky_light_level: f32, day: i64, rain: f32, thunder: f32) -> Environment {
+        let mut sky = sky_light_level * day_sky_factor(day);
         sky += (4.0 - sky) * 0.3125 * rain;
         sky += (4.0 - sky) * 0.527_343_75 * thunder;
         #[allow(clippy::cast_possible_truncation)]

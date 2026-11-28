@@ -985,6 +985,9 @@ pub(crate) fn level_settings(
         dimension: info.dimension.clone(),
         infiniburn,
         fast_lava: attribute("minecraft:gameplay/fast_lava"),
+        piglins_zombify: attribute_value("minecraft:gameplay/piglins_zombify")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(packs.is_some() || info.dimension != "minecraft:the_nether"),
         water_evaporates: attribute("minecraft:gameplay/water_evaporates"),
         snow_golem_melts: attribute("minecraft:gameplay/snow_golem_melts"),
         has_sky_light: info.has_sky_light,
