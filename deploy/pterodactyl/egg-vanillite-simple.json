@@ -6,7 +6,7 @@
   },
   "exported_at": "2026-11-24T00:00:00+00:00",
   "name": "Vanillite (Simple)",
-  "author": "hthoene@users.noreply.github.com",
+  "author": "vanillite@hthoene.de",
   "description": "Vanillite: a Minecraft Java Edition server that plays exactly like the official one, but is faster and needs less memory. This egg shows only the basic settings; everything else uses the defaults of the chosen server type. For every setting use the egg \"Vanillite\" (servers can switch between the two). The image (Startup page) picks the Minecraft version; \"Latest Minecraft\" follows new versions on the next restart, other new versions appear after re-importing this egg. https://github.com/hthoene/vanillite",
   "features": [
     "eula"
