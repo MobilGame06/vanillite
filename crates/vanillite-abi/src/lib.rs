@@ -2609,7 +2609,8 @@ abi! {
             /// transfers. Since ABI 1.5.
             pub player_transfer: unsafe extern "C" fn(PluginId, Uuid, Str, u32) -> Status,
             /// Registers a channel the plugin receives plugin messages on, e.g. `myplugin:sync`
-            /// (`load` only; at most [`limits::MAX_CHANNELS`]). Since ABI 1.5.
+            /// (at most [`limits::MAX_CHANNELS`]), in any phase; older hosts accept it during
+            /// `load` only and answer [`status::WRONG_PHASE`] later. Since ABI 1.5.
             pub register_channel: unsafe extern "C" fn(PluginId, Str) -> Status,
             /// Sends a plugin message (custom payload) to a player (at most 1 MiB). Since
             /// ABI 1.5.
