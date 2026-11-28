@@ -515,6 +515,11 @@ abi! {
             /// [`event::WORLD_LOAD`], `flags` 1 when its chunks are saved); cancellable: it
             /// stays loaded. Since ABI 1.8.
             WORLD_UNLOAD = 81,
+            /// A world's overload regulator changed its level (`performance.overload`,
+            /// [`GameEvent`]: `world`, `key` its dimension key, `value` the new level (0: no
+            /// load shed), `extra` the old one, `amount` the smoothed tick time in
+            /// milliseconds, `text` what the level sheds). Since ABI 1.14.
+            WORLD_OVERLOAD = 82,
             /// A player's menu opens ([`GameEvent`]: `entity` the player, `key` the menu type,
             /// e.g. `minecraft:generic_9x3`, `value` the container id, `text` the title as JSON,
             /// `pos` the block when a block opened it, `flags` from [`menu_flag`]);

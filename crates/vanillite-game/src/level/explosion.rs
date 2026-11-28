@@ -21,7 +21,7 @@
 //! Not ported: damage of end crystals and other non-living entities and the special damage
 //! calculators (wither skulls, wind charges, TNT that used a portal).
 
-use vanillite_base::hash::FxHashSet;
+use vanillite_base::hash::{FxHashMap, FxHashSet};
 use vanillite_base::math::{floor, frac, lerp};
 use vanillite_base::random::RandomSource;
 use vanillite_base::{Aabb, BlockPos, Vec3};
@@ -97,6 +97,79 @@ pub(super) struct PendingBlast {
     radius: f32,
     center: Vec3,
     fire: bool,
+}
+
+/// Reused buffers of a level's explosions and the per-tick exposure cache.
+#[derive(Debug, Default)]
+pub(super) struct Scratch {
+    /// The block states of [`Shapes`].
+    states: Vec<u16>,
+    /// `performance.explosions.exposure-cache`: the exposures of this tick by centre and
+    /// entity box.
+    exposures: FxHashMap<[u64; 9], f32>,
+    /// The game time of `exposures`.
+    exposures_time: i64,
+}
+
+/// Exposures one tick keeps at most (about 1 MiB).
+const MAX_CACHED_EXPOSURES: usize = 16_384;
+
+/// The block states around an explosion's centre, read once for all its exposure rays
+/// (the rays of all entities meet at the centre). Blocks do not change while an explosion
+/// hurts entities, so this is exact.
+struct Shapes {
+    min: BlockPos,
+    side: i32,
+    /// Per block: [`Shapes::UNKNOWN`] or the state.
+    states: Vec<u16>,
+}
+
+impl Shapes {
+    const UNKNOWN: u16 = u16::MAX;
+    /// Cubes up to this side are used; rays outside read the level.
+    const MAX_SIDE: i32 = 48;
+
+    /// The cube around `center` that holds the rays of the entities `radius` reaches.
+    fn new(center: Vec3, radius: f32, mut states: Vec<u16>) -> Self {
+        // Entities within twice the radius, plus their boxes.
+        let reach = (f64::from(radius) * 2.0 + 3.0).ceil();
+        let fits = reach.is_finite()
+            && reach * 2.0 + 1.0 <= f64::from(Self::MAX_SIDE)
+            && center.x.abs() < 1.0e9
+            && center.y.abs() < 1.0e9
+            && center.z.abs() < 1.0e9;
+        #[allow(clippy::cast_possible_truncation)]
+        let (reach, side) = if fits {
+            (reach as i32, reach as i32 * 2 + 1)
+        } else {
+            (0, 0)
+        };
+        states.clear();
+        states.resize((side * side * side) as usize, Self::UNKNOWN);
+        Shapes {
+            min: BlockPos::containing(center.x, center.y, center.z).offset(-reach, -reach, -reach),
+            side,
+            states,
+        }
+    }
+
+    /// `level.block(pos)`.
+    #[inline]
+    fn block(&mut self, level: &Level, pos: BlockPos) -> BlockState {
+        let (x, y, z) = (pos.x - self.min.x, pos.y - self.min.y, pos.z - self.min.z);
+        let side = self.side;
+        if (x | y | z) < 0 || x >= side || y >= side || z >= side {
+            return level.block(pos);
+        }
+        let cell = ((y * side + z) * side + x) as usize;
+        let state = self.states[cell];
+        if state != Self::UNKNOWN {
+            return BlockState(state);
+        }
+        let state = level.block(pos);
+        self.states[cell] = state.0;
+        state
+    }
 }
 
 /// An explosion for the clients (`ClientboundExplodePacket`), sent to players within 64 blocks.
@@ -480,9 +553,48 @@ impl Level {
             && in_world_bounds_horizontal(min)
             && in_world_bounds_horizontal(max));
         let step = f64::from(0.3_f32);
+        // A step moves less than a block: the block follows the point by comparisons with
+        // its faces instead of three floors per step (the same blocks as
+        // `BlockPos.containing`).
+        let follow =
+            !checked && center.x.abs() < 1.0e9 && center.y.abs() < 1.0e9 && center.z.abs() < 1.0e9;
         for &(xd, yd, zd) in ray_directions() {
             let mut power = radius * (0.7 + self.random.next_float() * 0.6);
             let (mut xp, mut yp, mut zp) = (center.x, center.y, center.z);
+            if follow {
+                let start = BlockPos::containing(xp, yp, zp);
+                let mut block = [
+                    Follow::new(start.x, min.x),
+                    Follow::new(start.y, min.y),
+                    Follow::new(start.z, min.z),
+                ];
+                while power > 0.0 {
+                    let [x, y, z] = &mut block;
+                    x.update(xp);
+                    y.update(yp);
+                    z.update(zp);
+                    let (lx, ly, lz) = (x.local, y.local, z.local);
+                    let pos = BlockPos::new(x.pos, y.pos, z.pos);
+                    let side = side as u32;
+                    if lx >= side || ly >= side || lz >= side {
+                        // Outside the cube (the cube holds every ray): as without one.
+                        if let (Some(loss), _) = self.ray_loss(pos, override_resistance) {
+                            power -= loss;
+                        }
+                        if power > 0.0 && cube.outside.insert(pos) {
+                            positions.push(pos);
+                        }
+                    } else {
+                        let cell = ((ly * side + lz) * side + lx) as usize;
+                        cube.ray_step(self, cell, pos, override_resistance, &mut power, positions);
+                    }
+                    xp += xd * step;
+                    yp += yd * step;
+                    zp += zd * step;
+                    power -= 0.225_000_01;
+                }
+                continue;
+            }
             while power > 0.0 {
                 let pos = BlockPos::containing(xp, yp, zp);
                 if checked && (!self.in_height(pos.y) || !in_world_bounds_horizontal(pos)) {
@@ -500,24 +612,7 @@ impl Level {
                     }
                 } else {
                     let cell = ((y * side + z) * side + x) as usize;
-                    let mut loss = cube.losses[cell];
-                    if loss == Cube::UNKNOWN {
-                        loss = self
-                            .ray_loss(pos, override_resistance)
-                            .0
-                            .unwrap_or(f32::NAN);
-                        cube.losses[cell] = loss;
-                    }
-                    if !loss.is_nan() {
-                        power -= loss;
-                    }
-                    if power > 0.0 {
-                        let (word, bit) = (cell >> 6, 1u64 << (cell & 63));
-                        if cube.reached[word] & bit == 0 {
-                            cube.reached[word] |= bit;
-                            positions.push(pos);
-                        }
-                    }
+                    cube.ray_step(self, cell, pos, override_resistance, &mut power, positions);
                 }
                 xp += xd * step;
                 yp += yd * step;
@@ -660,6 +755,11 @@ impl Level {
                     }
                 });
         }
+        let mut shapes = Shapes::new(
+            center,
+            radius,
+            std::mem::take(&mut self.explosion_scratch.states),
+        );
         for id in found {
             let Some(entity) = self.entities.store.get(id) else {
                 continue;
@@ -678,6 +778,8 @@ impl Level {
             if dist > 1.0 {
                 continue;
             }
+            // `getSeenPercent` once: blocks do not change while the explosion hurts entities.
+            let mut seen = None;
             // `ExplosionDamageCalculator.getEntityDamageAmount`: living entities and boats
             // through the mob system, items here (`ItemEntity.hurtServer`: health 5).
             let is_boat = crate::vehicle::BoatKind::of(kind).is_some()
@@ -703,7 +805,9 @@ impl Level {
                     .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
             if kind == entity_ids::ITEM && style.damages_entities && !mob_spared && !invulnerable {
                 let double_radius = f64::from(double_radius);
-                let pow = (1.0 - dist) * f64::from(self.seen_percent(center, aabb));
+                let exposure =
+                    *seen.get_or_insert_with(|| self.exposure(&mut shapes, center, aabb));
+                let pow = (1.0 - dist) * f64::from(exposure);
                 #[allow(clippy::cast_possible_truncation)]
                 let amount = ((pow * pow + pow) / 2.0 * 7.0 * double_radius + 1.0) as f32;
                 let destroyed = self.entities.item_mut(id).is_some_and(|d| {
@@ -744,7 +848,9 @@ impl Level {
             if kind == entity_ids::EXPERIENCE_ORB && style.damages_entities {
                 // `ExperienceOrb.hurtServer`: the damage wears its health (5) down.
                 let double_radius = f64::from(double_radius);
-                let pow = (1.0 - dist) * f64::from(self.seen_percent(center, aabb));
+                let exposure =
+                    *seen.get_or_insert_with(|| self.exposure(&mut shapes, center, aabb));
+                let pow = (1.0 - dist) * f64::from(exposure);
                 #[allow(clippy::cast_possible_truncation)]
                 let amount = ((pow * pow + pow) / 2.0 * 7.0 * double_radius + 1.0) as f32;
                 let destroyed = self.entities.experience_orb_mut(id).is_some_and(|d| {
@@ -758,6 +864,7 @@ impl Level {
                     continue;
                 }
             }
+            let seen = *seen.get_or_insert_with(|| self.exposure(&mut shapes, center, aabb));
             let player = self.entities.player(id);
             let mob = self.entities.mob(id);
             let eye = match mob {
@@ -770,7 +877,6 @@ impl Level {
                 Vec3::new(pos.x, pos.y + eye, pos.z)
             };
             let direction = (origin - center).normalize();
-            let seen = self.seen_percent(center, aabb);
             let exposure = f64::from(seen);
             // `ExplosionDamageCalculator.getEntityDamageAmount` for the living entities.
             let crystal = kind == entity_ids::END_CRYSTAL;
@@ -871,7 +977,7 @@ impl Level {
             if dist > 1.0 {
                 continue;
             }
-            let pow = (1.0 - dist) * f64::from(self.seen_percent(center, bb));
+            let pow = (1.0 - dist) * f64::from(self.exposure(&mut shapes, center, bb));
             #[allow(clippy::cast_possible_truncation)]
             let amount = ((pow * pow + pow) / 2.0 * 7.0 * f64::from(double_radius) + 1.0) as f32;
             self.output.explosion_hurts.push(ExplosionHurt {
@@ -887,6 +993,7 @@ impl Level {
                 part: Some(i),
             });
         }
+        self.explosion_scratch.states = shapes.states;
         hit_players
     }
 
@@ -1029,9 +1136,43 @@ impl Level {
         }
     }
 
+    /// [`Self::seen_percent`]; with `performance.explosions.exposure-cache` the explosions of a
+    /// tick share the result per centre and box.
+    fn exposure(&mut self, shapes: &mut Shapes, center: Vec3, bb: Aabb) -> f32 {
+        if !self.settings.exposure_cache {
+            return self.seen_percent(shapes, center, bb);
+        }
+        let key = [
+            center.x.to_bits(),
+            center.y.to_bits(),
+            center.z.to_bits(),
+            bb.min_x.to_bits(),
+            bb.min_y.to_bits(),
+            bb.min_z.to_bits(),
+            bb.max_x.to_bits(),
+            bb.max_y.to_bits(),
+            bb.max_z.to_bits(),
+        ];
+        let time = self.game_time;
+        let cache = &mut self.explosion_scratch;
+        if cache.exposures_time != time {
+            cache.exposures.clear();
+            cache.exposures_time = time;
+        }
+        if let Some(&seen) = cache.exposures.get(&key) {
+            return seen;
+        }
+        let seen = self.seen_percent(shapes, center, bb);
+        let cache = &mut self.explosion_scratch.exposures;
+        if cache.len() < MAX_CACHED_EXPOSURES {
+            cache.insert(key, seen);
+        }
+        seen
+    }
+
     /// `ServerExplosion.getSeenPercent(center, entity)`: the share of points on the entity's box
     /// from which the line to the centre hits no block.
-    fn seen_percent(&self, center: Vec3, bb: Aabb) -> f32 {
+    fn seen_percent(&self, shapes: &mut Shapes, center: Vec3, bb: Aabb) -> f32 {
         let xs = 1.0 / ((bb.max_x - bb.min_x) * 2.0 + 1.0);
         let ys = 1.0 / ((bb.max_y - bb.min_y) * 2.0 + 1.0);
         let zs = 1.0 / ((bb.max_z - bb.min_z) * 2.0 + 1.0);
@@ -1052,7 +1193,7 @@ impl Level {
                     let y = lerp(yy, bb.min_y, bb.max_y);
                     let z = lerp(zz, bb.min_z, bb.max_z);
                     let from = Vec3::new(x + x_offset, y, z + z_offset);
-                    if !self.clip_hits(from, center) {
+                    if !self.clip_hits(shapes, from, center) {
                         hits += 1;
                     }
                     count += 1;
@@ -1067,7 +1208,7 @@ impl Level {
 
     /// `clip(new ClipContext(from, to, COLLIDER, NONE, entity)).getType() != MISS`: whether a
     /// collision shape lies on the line (`BlockGetter.traverseBlocks`).
-    fn clip_hits(&self, from: Vec3, to: Vec3) -> bool {
+    fn clip_hits(&self, shapes: &mut Shapes, from: Vec3, to: Vec3) -> bool {
         if from == to {
             return false;
         }
@@ -1080,7 +1221,8 @@ impl Level {
         let mut bx = floor(from_x);
         let mut by = floor(from_y);
         let mut bz = floor(from_z);
-        if self.shape_clips(BlockPos::new(bx, by, bz), from, to) {
+        let pos = BlockPos::new(bx, by, bz);
+        if shape_clips(shapes.block(self, pos), pos, from, to) {
             return true;
         }
         let dx = to_x - from_x;
@@ -1120,66 +1262,67 @@ impl Level {
                 bz += sz;
                 tz += tdz;
             }
-            if self.shape_clips(BlockPos::new(bx, by, bz), from, to) {
+            let pos = BlockPos::new(bx, by, bz);
+            if shape_clips(shapes.block(self, pos), pos, from, to) {
                 return true;
             }
         }
         false
     }
+}
 
-    /// `VoxelShape.clip(from, to, pos) != null` for the collision shape at `pos`.
-    fn shape_clips(&self, pos: BlockPos, from: Vec3, to: Vec3) -> bool {
-        let shape = self.block(pos).collision_shape();
-        if shape.is_empty() {
-            return false;
-        }
-        let diff = to - from;
-        if diff.length_sqr() < 1.0e-7 {
-            return false;
-        }
-        let origin = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
-        let test = from + diff * 0.001;
-        let test = [test.x - origin[0], test.y - origin[1], test.z - origin[2]];
-        if shape
-            .iter()
-            .any(|b| (0..3).all(|a| b[a] <= test[a] && test[a] < b[a + 3]))
-        {
-            return true;
-        }
-        // `AABB.clip(boxes, from, to, pos)`.
-        let from = [from.x, from.y, from.z];
-        let d = [diff.x, diff.y, diff.z];
-        let mut scale = 1.0;
-        let mut hit = false;
-        for b in shape {
-            let min = [b[0] + origin[0], b[1] + origin[1], b[2] + origin[2]];
-            let max = [b[3] + origin[0], b[4] + origin[1], b[5] + origin[2]];
-            // X, then Y, then Z, as `getDirection`.
-            for (a, (b1, c1)) in [(0, (1, 2)), (1, (2, 0)), (2, (0, 1))] {
-                let plane = if d[a] > 1.0e-7 {
-                    min[a]
-                } else if d[a] < -1.0e-7 {
-                    max[a]
-                } else {
-                    continue;
-                };
-                let s = (plane - from[a]) / d[a];
-                let pb = from[b1] + s * d[b1];
-                let pc = from[c1] + s * d[c1];
-                if 0.0 < s
-                    && s < scale
-                    && min[b1] - 1.0e-7 < pb
-                    && pb < max[b1] + 1.0e-7
-                    && min[c1] - 1.0e-7 < pc
-                    && pc < max[c1] + 1.0e-7
-                {
-                    scale = s;
-                    hit = true;
-                }
+/// `VoxelShape.clip(from, to, pos) != null` for the collision shape of `state` at `pos`.
+fn shape_clips(state: BlockState, pos: BlockPos, from: Vec3, to: Vec3) -> bool {
+    let shape = state.collision_shape();
+    if shape.is_empty() {
+        return false;
+    }
+    let diff = to - from;
+    if diff.length_sqr() < 1.0e-7 {
+        return false;
+    }
+    let origin = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+    let test = from + diff * 0.001;
+    let test = [test.x - origin[0], test.y - origin[1], test.z - origin[2]];
+    if shape
+        .iter()
+        .any(|b| (0..3).all(|a| b[a] <= test[a] && test[a] < b[a + 3]))
+    {
+        return true;
+    }
+    // `AABB.clip(boxes, from, to, pos)`.
+    let from = [from.x, from.y, from.z];
+    let d = [diff.x, diff.y, diff.z];
+    let mut scale = 1.0;
+    let mut hit = false;
+    for b in shape {
+        let min = [b[0] + origin[0], b[1] + origin[1], b[2] + origin[2]];
+        let max = [b[3] + origin[0], b[4] + origin[1], b[5] + origin[2]];
+        // X, then Y, then Z, as `getDirection`.
+        for (a, (b1, c1)) in [(0, (1, 2)), (1, (2, 0)), (2, (0, 1))] {
+            let plane = if d[a] > 1.0e-7 {
+                min[a]
+            } else if d[a] < -1.0e-7 {
+                max[a]
+            } else {
+                continue;
+            };
+            let s = (plane - from[a]) / d[a];
+            let pb = from[b1] + s * d[b1];
+            let pc = from[c1] + s * d[c1];
+            if 0.0 < s
+                && s < scale
+                && min[b1] - 1.0e-7 < pb
+                && pb < max[b1] + 1.0e-7
+                && min[c1] - 1.0e-7 < pc
+                && pc < max[c1] + 1.0e-7
+            {
+                scale = s;
+                hit = true;
             }
         }
-        hit
     }
+    hit
 }
 
 /// The ray directions of `calculateExplodedPositions` (the 16 × 16 × 16 grid's surface), in
@@ -1224,6 +1367,38 @@ impl Cube {
     const MAX_SIDE: i32 = 64;
     const UNKNOWN: f32 = f32::NEG_INFINITY;
 
+    /// A ray step in the block `cell` at `pos`: its loss, and the block when the ray still has
+    /// power.
+    #[inline(always)]
+    fn ray_step(
+        &mut self,
+        level: &Level,
+        cell: usize,
+        pos: BlockPos,
+        override_resistance: BlockResistance,
+        power: &mut f32,
+        positions: &mut Vec<BlockPos>,
+    ) {
+        let mut loss = self.losses[cell];
+        if loss == Self::UNKNOWN {
+            loss = level
+                .ray_loss(pos, override_resistance)
+                .0
+                .unwrap_or(f32::NAN);
+            self.losses[cell] = loss;
+        }
+        if !loss.is_nan() {
+            *power -= loss;
+        }
+        if *power > 0.0 {
+            let (word, bit) = (cell >> 6, 1u64 << (cell & 63));
+            if self.reached[word] & bit == 0 {
+                self.reached[word] |= bit;
+                positions.push(pos);
+            }
+        }
+    }
+
     /// The cube around `center`; `None` for radii too large for one and for rail protection
     /// (a block's loss depends on the one above it there, and it hides blocks).
     fn new(center: Vec3, radius: f32, override_resistance: BlockResistance) -> Option<Self> {
@@ -1250,6 +1425,41 @@ impl Cube {
     }
 }
 
+/// One coordinate of the block a ray is in, following the ray point (`Mth.floor` of a point
+/// that moves less than a block per step).
+struct Follow {
+    pos: i32,
+    /// `pos` relative to the cube (wrapped below it).
+    local: u32,
+    /// The block's faces.
+    low: f64,
+    high: f64,
+}
+
+impl Follow {
+    fn new(pos: i32, min: i32) -> Self {
+        Follow {
+            pos,
+            local: pos.wrapping_sub(min) as u32,
+            low: f64::from(pos),
+            high: f64::from(pos) + 1.0,
+        }
+    }
+
+    #[inline(always)]
+    fn update(&mut self, x: f64) {
+        if x >= self.high {
+            self.pos += 1;
+            self.local = self.local.wrapping_add(1);
+            (self.low, self.high) = (self.high, self.high + 1.0);
+        } else if x < self.low {
+            self.pos -= 1;
+            self.local = self.local.wrapping_sub(1);
+            (self.low, self.high) = (self.low - 1.0, self.low);
+        }
+    }
+}
+
 /// `Level.isInWorldBoundsHorizontal(pos)`.
 fn in_world_bounds_horizontal(pos: BlockPos) -> bool {
     pos.x >= -30_000_000 && pos.z >= -30_000_000 && pos.x < 30_000_000 && pos.z < 30_000_000
@@ -1265,24 +1475,31 @@ fn java_hash_set_order(positions: &mut [BlockPos]) {
         capacity *= 2;
     }
     let mask = capacity - 1;
-    // Bucket, then insertion order: unique keys, so an unstable sort keeps insertion order.
-    let mut keys: Vec<u64> = positions
+    // Bucket, then insertion order: a counting sort by bucket keeps insertion order.
+    let buckets: Vec<u32> = positions
         .iter()
-        .enumerate()
-        .map(|(i, pos)| {
+        .map(|pos| {
             let h = pos
                 .y
                 .wrapping_add(pos.z.wrapping_mul(31))
                 .wrapping_mul(31)
                 .wrapping_add(pos.x);
             let spread = h ^ ((h as u32) >> 16) as i32;
-            ((spread as u32 as usize & mask) as u64) << 32 | i as u64
+            (spread as u32 as usize & mask) as u32
         })
         .collect();
-    keys.sort_unstable();
+    let mut starts = vec![0u32; capacity + 1];
+    for &b in &buckets {
+        starts[b as usize + 1] += 1;
+    }
+    for i in 1..starts.len() {
+        starts[i] += starts[i - 1];
+    }
     let unordered = positions.to_vec();
-    for (slot, key) in positions.iter_mut().zip(keys) {
-        *slot = unordered[(key & u64::from(u32::MAX)) as usize];
+    for (pos, b) in unordered.into_iter().zip(buckets) {
+        let slot = &mut starts[b as usize];
+        positions[*slot as usize] = pos;
+        *slot += 1;
     }
 }
 

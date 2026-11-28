@@ -112,6 +112,12 @@ pub(crate) struct WorldMobs {
     table: Option<Arc<SpawnTable>>,
     seed: i64,
     settings: MobSettings,
+    /// [`Self::settings`] and [`Self::spawn_intervals`] of the rules, before the overload
+    /// regulator's relief.
+    rule_settings: MobSettings,
+    rule_spawn_intervals: [u16; 7],
+    /// What the overload regulator sheds (`performance.overload`).
+    relief: crate::world::overload::Relief,
     limits: SpawnLimits,
     /// Ticks between natural spawn rounds per category (`performance.spawning.*-interval`).
     spawn_intervals: [u16; 7],
@@ -163,6 +169,9 @@ impl WorldMobs {
             table,
             seed,
             settings: settings(rules),
+            rule_settings: settings(rules),
+            rule_spawn_intervals: spawn_intervals(rules),
+            relief: crate::world::overload::Relief::default(),
             limits: spawn_limits(rules),
             spawn_intervals: spawn_intervals(rules),
             generated: Vec::new(),
@@ -411,9 +420,37 @@ impl WorldMobs {
 
     /// Takes over changed rules (config reload).
     pub(crate) fn set_rules(&mut self, rules: &WorldRules) {
-        self.settings = settings(rules);
+        self.rule_settings = settings(rules);
         self.limits = spawn_limits(rules);
-        self.spawn_intervals = spawn_intervals(rules);
+        self.rule_spawn_intervals = spawn_intervals(rules);
+        self.apply_relief();
+    }
+
+    /// Takes the overload regulator's relief: rarer natural spawn rounds, no wake-ups of
+    /// inactive mobs, a smaller path finding budget.
+    pub(crate) fn set_relief(&mut self, relief: crate::world::overload::Relief) {
+        self.relief = relief;
+        self.apply_relief();
+    }
+
+    fn apply_relief(&mut self) {
+        let relief = self.relief;
+        let mut settings = self.rule_settings;
+        if relief.pause_wake_ups {
+            for wake_up in &mut settings.activation.wake_up {
+                wake_up.max_per_tick = 0;
+            }
+        }
+        if settings.path_nodes_per_tick > 0 {
+            settings.path_nodes_per_tick = (settings.path_nodes_per_tick
+                / u32::from(relief.path_budget_divisor.max(1)))
+            .max(1);
+        }
+        self.settings = settings;
+        let scale = u32::from(relief.spawn_interval_scale.max(1));
+        self.spawn_intervals = self
+            .rule_spawn_intervals
+            .map(|n| u16::try_from(u32::from(n) * scale).unwrap_or(u16::MAX));
     }
 
     /// The attacks, interactions, entity item uses and vehicle input of the players since the

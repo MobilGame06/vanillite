@@ -826,6 +826,46 @@ rules! {
             max_tnt_per_tick: DisabledOr<u32> = "max-tnt-per-tick", Limit, range = [1, 100_000],
                 vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(100),
                 spigot = DisabledOr::Value(100), performance = DisabledOr::Value(100);
+            /// The explosions of one tick share the exposure of the entities they hit (the
+            /// share of rays from an entity's box to the centre that no block stops, for damage
+            /// and knockback) when centre and box are the same, as with many TNT exploding at
+            /// one spot in TNT cannons. Deviation: a later explosion of the tick ignores the
+            /// blocks an earlier one destroyed in between, so TNT cannons fly differently.
+            exposure_cache: bool = "exposure-cache", Performance, vanilla = false,
+                performance = true;
+        }
+        /// Overload regulator: while a world tick takes longer than `tick-millis` (smoothed),
+        /// the world sheds load one level at a time, at most one level every `step-seconds`:
+        /// natural spawn rounds `spawn-interval-scale` times rarer
+        /// (`performance.spawning.*-interval`), then no wake-ups of inactive mobs
+        /// (`performance.activation-range.wake-up-inactive`), then the path finding budget
+        /// (`performance.mobs.path-nodes-per-tick`, when limited) divided by
+        /// `path-budget-divisor`, then the simulation distance one chunk lower per level down
+        /// to `min-simulation-distance`. Once ticks take less than `recover-percent` of
+        /// `tick-millis`, it gives the levels back in reverse order, one every two
+        /// `step-seconds`. Changes are logged and reach plugins as `WORLD_OVERLOAD`. Without
+        /// overload it costs one comparison per tick. "disabled": an overloaded world slows
+        /// down like Vanilla.
+        overload: OverloadRules = "performance.overload" {
+            /// Smoothed world tick time in milliseconds above which the regulator sheds load.
+            tick_millis: DisabledOr<u32> = "tick-millis", Performance, range = [1, 1000],
+                vanilla = DisabledOr::Disabled, performance = DisabledOr::Value(45);
+            /// Share of `tick-millis` in percent below which the regulator gives load back.
+            recover_percent: u8 = "recover-percent", Performance, range = [10, 95],
+                vanilla = 70;
+            /// Seconds between two levels of the regulator.
+            step_seconds: u16 = "step-seconds", Performance, range = [1, 600], vanilla = 5;
+            /// Factor on the natural spawn intervals under overload; 1 = no step.
+            spawn_interval_scale: u16 = "spawn-interval-scale", Performance, range = [1, 100],
+                vanilla = 4;
+            /// Under overload, inactive mobs are not woken up; false = no step.
+            pause_wake_ups: bool = "pause-wake-ups", Performance, vanilla = true;
+            /// Divisor of the path finding budget under overload; 1 = no step.
+            path_budget_divisor: u16 = "path-budget-divisor", Performance, range = [1, 100],
+                vanilla = 2;
+            /// Lowest simulation distance the regulator steps down to; "disabled" keeps it.
+            min_simulation_distance: DisabledOr<u8> = "min-simulation-distance", Performance,
+                range = [2, 32], vanilla = DisabledOr::Value(5);
         }
         /// Hoppers.
         hoppers: HopperRules = "performance.hoppers" {

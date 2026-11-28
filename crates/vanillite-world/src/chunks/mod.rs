@@ -873,6 +873,13 @@ impl Chunks {
         self.settings.max_relights = max;
     }
 
+    /// Sets the simulation distance (2 to 32 chunks) for the simulation tickets added from now
+    /// on ([`Self::player_simulation_level`]); the caller moves the players' tickets to the new
+    /// level (`DistanceManager.updateSimulationDistance`).
+    pub fn set_simulation_distance(&mut self, distance: i32) {
+        self.settings.simulation_distance = distance.clamp(2, 32);
+    }
+
     /// The settings.
     pub fn settings(&self) -> &ChunkSettings {
         &self.settings
