@@ -495,7 +495,11 @@ impl Movement {
     /// [`LAG_BURST_PACKETS`]. True while the client stays within them.
     fn spend_lag_allowance(&mut self, now: Instant) -> bool {
         let clock = *self.lag_clock.get_or_insert(now);
-        let ticks = now.saturating_duration_since(clock).as_millis() / CLIENT_TICK.as_millis();
+        let ticks = now
+            .saturating_duration_since(clock)
+            .as_millis()
+            .checked_div(CLIENT_TICK.as_millis())
+            .unwrap_or(0);
         let earned = u32::try_from(ticks).unwrap_or(u32::MAX);
         if earned > 0 {
             self.lag_allowance = self
