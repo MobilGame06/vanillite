@@ -1203,7 +1203,7 @@ fn can_use_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             if time - *last_can_use < 20 {
                 return false;
             }
-            *last_can_use = time;
+            let last = std::mem::replace(last_can_use, time);
             let Some(target) = t.mob_ref().target else {
                 return false;
             };
@@ -1211,7 +1211,17 @@ fn can_use_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 return false;
             };
             let _ = kind;
-            let path = nav::create_path_to(t, BlockPos::containing(pos.x, pos.y, pos.z), 0);
+            let block = BlockPos::containing(pos.x, pos.y, pos.z);
+            let Some(path) = nav::request_path_to(t, block, 0) else {
+                // Parallel path finding: the search waits; ask again at the next evaluation.
+                let ok = within_melee_range(t, target);
+                if ok {
+                    t.mob().goal_path = None;
+                } else {
+                    *last_can_use = last;
+                }
+                return ok;
+            };
             let ok = path.is_some() || within_melee_range(t, target);
             t.mob().goal_path = path;
             ok
