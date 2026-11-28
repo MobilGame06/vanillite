@@ -58,12 +58,14 @@ impl Region {
 
 /// Adds a box, joined with the boxes it shares enough cells with that one box is less work than
 /// two. A joined box must stay within the chunks of the update with the cells around it: those
-/// cells hold the light from outside the box.
+/// cells hold the light from outside the box. Chunks of the update whose light is not
+/// initialised yet hold no light and take none in any box (their cells stay dark and fixed), so
+/// a joined box may cover them: a features step writes next to such a chunk.
 fn add_region(area: &Neighbours<'_>, regions: &mut Vec<Region>, mut region: Region) {
     let covered = |region: &Region| {
         (((region.min[2] - 1) >> 4)..=((region.max[2] + 1) >> 4)).all(|cz| {
             (((region.min[0] - 1) >> 4)..=((region.max[0] + 1) >> 4))
-                .all(|cx| area.get(ChunkPos::new(cx, cz)).is_some_and(usable))
+                .all(|cx| area.get(ChunkPos::new(cx, cz)).is_some())
         })
     };
     while let Some(index) = regions.iter().position(|other| {

@@ -539,6 +539,82 @@ impl<S: Strategy> PalettedContainer<S> {
         }
     }
 
+    /// Calls `f(index, mine, theirs)` for every entry whose value differs from `other`'s, in
+    /// index order. Where `other` is `self` after writes (same bits, `self`'s palette a prefix
+    /// of `other`'s) only the packed words that differ are read.
+    pub fn for_each_difference(&self, other: &Self, mut f: impl FnMut(usize, u16, u16)) {
+        let words = |a: &[Word], b: &[Word], bits: u8, f: &mut dyn FnMut(usize, u32, u32)| {
+            let per = bits::per_word(bits);
+            let mask = (1u64 << bits) - 1;
+            for (word, (a, b)) in a.iter().zip(b).enumerate() {
+                if a == b {
+                    continue;
+                }
+                let (a, b) = (u64::from_be_bytes(*a), u64::from_be_bytes(*b));
+                for slot in 0..per {
+                    let index = word * per + slot;
+                    let shift = slot as u32 * u32::from(bits);
+                    let (x, y) = ((a >> shift) & mask, (b >> shift) & mask);
+                    if index < S::ENTRIES && x != y {
+                        f(index, x as u32, y as u32);
+                    }
+                }
+            }
+        };
+        match (&self.data, &other.data) {
+            (ContainerData::Single(a), ContainerData::Single(b)) => {
+                if a != b {
+                    for index in 0..S::ENTRIES {
+                        f(index, *a, *b);
+                    }
+                }
+            }
+            (
+                ContainerData::Indirect {
+                    bits,
+                    palette,
+                    data,
+                },
+                ContainerData::Indirect {
+                    bits: other_bits,
+                    palette: other_palette,
+                    data: other_data,
+                },
+            ) if bits == other_bits && other_palette.starts_with(palette) => {
+                words(data, other_data, *bits, &mut |index, a, b| {
+                    let (a, b) = (palette[a as usize], other_palette[b as usize]);
+                    if a != b {
+                        f(index, a, b);
+                    }
+                });
+            }
+            (
+                ContainerData::Direct { bits, data },
+                ContainerData::Direct {
+                    bits: other_bits,
+                    data: other_data,
+                },
+            ) if bits == other_bits => {
+                words(data, other_data, *bits, &mut |index, a, b| {
+                    f(index, a as u16, b as u16);
+                });
+            }
+            _ => {
+                // Containers of up to 4096 entries (sections).
+                let mut mine = [0u16; bits::MAX_ENTRIES];
+                let mut theirs = [0u16; bits::MAX_ENTRIES];
+                let (mine, theirs) = (&mut mine[..S::ENTRIES], &mut theirs[..S::ENTRIES]);
+                self.copy_to(mine);
+                other.copy_to(theirs);
+                for (index, (&a, &b)) in mine.iter().zip(theirs.iter()).enumerate() {
+                    if a != b {
+                        f(index, a, b);
+                    }
+                }
+            }
+        }
+    }
+
     /// Bytes [`write`](Self::write) appends.
     pub fn serialized_size(&self) -> usize {
         match &self.data {
@@ -726,5 +802,45 @@ mod tests {
         );
         assert!(Blocks::from_parts(3, &[1, 2], &data).is_err());
         assert!(Blocks::from_parts(0, &[60000], &[]).is_err());
+    }
+
+    #[test]
+    fn differences_match_entry_by_entry() {
+        test_support::install();
+        let mut base = Blocks::new(0);
+        for i in (0..4096).step_by(7) {
+            base.set(i, (i % 5) as u16);
+        }
+        let diff = |a: &Blocks, b: &Blocks| {
+            let mut found = Vec::new();
+            a.for_each_difference(b, |i, x, y| found.push((i, x, y)));
+            let expected: Vec<_> = (0..4096)
+                .filter(|&i| a.get(i) != b.get(i))
+                .map(|i| (i, a.get(i), b.get(i)))
+                .collect();
+            assert_eq!(found, expected);
+            found.len()
+        };
+        // Writes within the palette, a new palette entry (word path), growth to more bits and
+        // the direct form (fallback), and a reordered palette.
+        let mut same = base.clone();
+        assert_eq!(diff(&base, &same), 0);
+        same.set(100, 3);
+        same.set(4095, 9);
+        assert_eq!(diff(&base, &same), 2);
+        let mut grown = same.clone();
+        for i in 0..40 {
+            grown.set(i * 50, 20 + i as u16);
+        }
+        diff(&base, &grown);
+        let mut direct = grown.clone();
+        for i in 0..300 {
+            direct.set(i * 13, 400 + i as u16);
+        }
+        diff(&grown, &direct);
+        diff(&direct, &base);
+        let values: Vec<u16> = (0..4096).map(|i| same.get(4095 - i)).collect();
+        diff(&base, &Blocks::from_values(&values));
+        diff(&Blocks::new(1), &Blocks::new(2));
     }
 }
