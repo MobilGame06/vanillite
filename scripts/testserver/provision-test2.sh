@@ -173,9 +173,9 @@ esac
 EOF
 
 echo "== session recordings of vanillite-test (nightly replay, #257)"
-# The nightly copies the new recordings of Vanillite 30001 on vanillite-test with this key
-# (ssh host vanillite-recordings of user vanillite-work); vanillite-test lets it only read them
-# (`cargo xtask testserver provision` there authorizes the key, here it passes the address).
+# The nightly copies the new recordings of Vanillite 30001 and 30100 on vanillite-test with this
+# key (ssh host vanillite-recordings of user vanillite-work); vanillite-test lets it only read
+# them (`cargo xtask testserver provision` there authorizes the key, here it passes the address).
 install -d -m 700 -o vanillite-work -g vanillite-work /opt/vanillite-work/.ssh
 if [ ! -f /opt/vanillite-work/.ssh/recordings ]; then
     runuser -u vanillite-work -- ssh-keygen -q -t ed25519 -N '' -C vanillite-test2-recordings \

@@ -22,9 +22,9 @@
 #   drop-in vanillite@30001.service.d/bedrock.conf), and on UDP 30020 the Bedrock frontend of
 #   the proxy (`[bedrock]` in /opt/vanillite-proxy/proxy.toml).
 # - vanillite-autodeploy (timer, every 30 minutes): builds the newest green dev commit in
-#   /opt/vanillite-build and deploys it to 30001, 30002, 30030, 30040 and the proxy on 30010, with a
-#   chat announcement and rollback; log in /var/log/vanillite-autodeploy.log. Skips a round while a
-#   benchmark holds the lock of `vanillite-bench lock`. Manual deploys of a
+#   /opt/vanillite-build and deploys it to 30001, 30002, 30030, 30040, 30100 and the proxy on
+#   30010, with a chat announcement and rollback; log in /var/log/vanillite-autodeploy.log.
+#   Skips a round while a benchmark holds the lock of `vanillite-bench lock`. Manual deploys of a
 #   branch go to 30003-30099.
 # - Vanillite 30030: chunk generation test server (own world, flight allowed, all server-side
 #   movement checks off so fast flying is never teleported back; drop-in chunk-test.conf).
@@ -32,10 +32,15 @@
 #   the native example plugins and the Bukkit/Paper layer of the private repository
 #   vanillite-bukkit (JVM, HelloBukkit, VBench), both rebuilt by vanillite-autodeploy. Plugins are
 #   added and removed with `vanillite-plugin 30040 add|remove|list`. No other instance has the layer.
-# - Session recording on Vanillite 30001 (drop-in session-recording.conf, #152): every player
-#   session goes to /opt/vanillite/30001/recordings/<start>/ for `cargo xtask parity replay
-#   30001:latest`; vanillite-recordings-prune (at every start and daily) keeps 7 days, at most
-#   40 sessions.
+# - Vanillite 30100: public test server for friends (#375; own world, survival, difficulty normal,
+#   no whitelist, profile vanilla, session recording; drop-in public.conf with tighter memory and
+#   CPU limits, no forced creative mode; vanillite-join-notice@30100 tells every player who joins
+#   that the gameplay is recorded anonymously).
+# - Session recording on Vanillite 30001 and 30100 (drop-ins session-recording.conf and
+#   public.conf, #152): every player session goes to /opt/vanillite/<port>/recordings/<start>/ for
+#   `cargo xtask parity replay <port>:latest`; vanillite-recordings-prune (at every start and
+#   hourly) keeps 7 days, at most 40 sessions per server, and deletes the oldest while less than
+#   10 GiB of disk are free. vanillite-test2 replays them at night (/srv/vanillite-recordings).
 # - vanillite-incidents (service): saves every crash and suspicious disconnect of the Vanillite
 #   instances and the proxy as a bundle in /var/lib/vanillite-incidents (`vanillite-incidents
 #   list|show`, `cargo xtask testserver incidents`).
@@ -482,8 +487,9 @@ write_if_changed /usr/local/bin/vanillite-deploy 755 <<'EOF'
 # this test setup needs into server.properties, copies Paper's whitelist and ops and (re)starts
 # vanillite@<port>.service. Port 30901 is the load test instance: offline mode without
 # whitelist, started but not enabled (`cargo xtask loadtest` stops it after the run).
-# 30001, 30002, 30030 and 30040 belong to vanillite-autodeploy (newest green dev), which sets
-# VANILLITE_DEPLOY_AUTO=1 and the MOTD in VANILLITE_DEPLOY_MOTD.
+# 30001, 30002, 30030, 30040 and 30100 belong to vanillite-autodeploy (newest green dev), which
+# sets VANILLITE_DEPLOY_AUTO=1 and the MOTD in VANILLITE_DEPLOY_MOTD. 30100 is public: no
+# whitelist and no forced creative mode.
 # Installed by scripts/testserver/provision.sh.
 set -euo pipefail
 port=${1:?usage: vanillite-deploy <port> < binary}
@@ -491,8 +497,8 @@ if ! [[ "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 30001 ] || [ "$port" -gt 30999 ]
     echo "port must be 30001-30999 (30000 is Paper)" >&2
     exit 2
 fi
-if [[ " 30001 30002 30030 30040 " == *" $port "* ]] && [ "${VANILLITE_DEPLOY_AUTO:-}" != 1 ]; then
-    echo "30001, 30002, 30030 and 30040 run the newest green dev (vanillite-autodeploy): land on dev instead," >&2
+if [[ " 30001 30002 30030 30040 30100 " == *" $port "* ]] && [ "${VANILLITE_DEPLOY_AUTO:-}" != 1 ]; then
+    echo "30001, 30002, 30030, 30040 and 30100 run the newest green dev (vanillite-autodeploy): land on dev instead," >&2
     echo "or test a branch on a port in 30003-30099 and stop it afterwards" >&2
     exit 2
 fi
@@ -520,6 +526,11 @@ if [ "$port" = 30901 ]; then
     # The shared benchmark settings (seed, offline mode, distances), like the references.
     vanillite-bench props vanillite
     rm -f "$dir/tick.log"
+elif [ "$port" = 30100 ]; then
+    # The public test server: everyone may join.
+    set_prop online-mode true
+    set_prop white-list false
+    set_prop enforce-whitelist false
 else
     set_prop online-mode true
     set_prop white-list true
@@ -540,8 +551,12 @@ if [ "$port" = 30901 ]; then
     systemctl restart "vanillite@$port"
     exit 0
 fi
-systemctl enable --quiet "vanillite@$port" "vanillite-creative@$port.path"
-systemctl start "vanillite-creative@$port.path"
+if [ "$port" = 30100 ]; then
+    systemctl enable --quiet "vanillite@$port"
+else
+    systemctl enable --quiet "vanillite@$port" "vanillite-creative@$port.path"
+    systemctl start "vanillite-creative@$port.path"
+fi
 systemctl restart "vanillite@$port"
 sleep 1
 systemctl --no-pager --lines=10 status "vanillite@$port" || true
@@ -1881,24 +1896,52 @@ sleep 1
 systemctl --no-pager --lines=10 status vanillite-proxy.service || true
 EOF
 
-echo "== session recording (Vanillite 30001, #152)"
-# Every session of the players on 30001 is recorded (world snapshot + packets) for replays
-# against Vanilla (`cargo xtask parity replay 30001:latest`). Old sessions are pruned.
+echo "== session recording (Vanillite 30001 and 30100, #152)"
+# Every session of the players on 30001 and 30100 is recorded (world snapshot + packets) for
+# replays against Vanilla (`cargo xtask parity replay 30001:latest`). Old sessions are pruned.
+recording_ports=(30001 30100)
 write_if_changed /usr/local/bin/vanillite-recordings-prune 755 <<'EOF'
 #!/usr/bin/env bash
 # Prunes the session recordings of the Vanillite test servers: older than 7 days, and all but
-# the newest 40 per server.
+# the newest 40 per server; then the oldest of all servers while less than 10 GiB are free.
 set -euo pipefail
 for dir in /opt/vanillite/*/recordings; do
     [ -d "$dir" ] || continue
     find "$dir" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
-    ls -1d "$dir"/*/ 2>/dev/null | sort -r | tail -n +41 | xargs -r rm -rf
+    { ls -1d "$dir"/*/ 2>/dev/null || true; } | sort -r | tail -n +41 | xargs -r rm -rf
+done
+while [ "$(df --output=avail -B1G /opt/vanillite | tail -n 1)" -lt 10 ]; do
+    oldest=$({ ls -1d /opt/vanillite/*/recordings/*/ 2>/dev/null || true; } \
+        | awk -F/ '{print $(NF-1) " " $0}' | sort | head -n 1 | cut -d' ' -f2)
+    [ -n "$oldest" ] || break
+    rm -rf "$oldest"
 done
 EOF
 # vanillite-test2 copies the recordings for its nightly replay (#257) with its own key, which
-# may only read them (rrsync -ro). `cargo xtask testserver provision` passes the key.
+# may only read them (rrsync -ro): /srv/vanillite-recordings/<port> is a read-only bind mount of
+# the recordings of each recorded instance (rrsync refuses links out of its folder).
+# `cargo xtask testserver provision` passes the key.
+install -d -m 755 /srv/vanillite-recordings
+for port in "${recording_ports[@]}"; do
+    install -d -o vanillite -g vanillite "/opt/vanillite/$port" "/opt/vanillite/$port/recordings"
+    [ -L "/srv/vanillite-recordings/$port" ] && rm "/srv/vanillite-recordings/$port"
+    mount_unit=$(systemd-escape -p --suffix=mount "/srv/vanillite-recordings/$port")
+    write_if_changed "/etc/systemd/system/$mount_unit" <<EOF
+[Unit]
+Description=Session recordings of Vanillite $port for the nightly replay (read-only)
+[Mount]
+What=/opt/vanillite/$port/recordings
+Where=/srv/vanillite-recordings/$port
+Type=none
+Options=bind,ro
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable --quiet --now "$mount_unit"
+done
 if [ -n "${VANILLITE_RECORDINGS_READER:-}" ]; then
-    reader="restrict,command=\"/usr/bin/rrsync -ro /opt/vanillite/30001/recordings\" $VANILLITE_RECORDINGS_READER"
+    reader="restrict,command=\"/usr/bin/rrsync -ro /srv/vanillite-recordings\" $VANILLITE_RECORDINGS_READER"
     install -d -m 700 /root/.ssh
     touch /root/.ssh/authorized_keys
     if ! grep -qxF "$reader" /root/.ssh/authorized_keys; then
@@ -1923,10 +1966,10 @@ ExecStart=/usr/local/bin/vanillite-recordings-prune
 EOF
 write_if_changed /etc/systemd/system/vanillite-recordings-prune.timer <<'EOF'
 [Unit]
-Description=Prune the session recordings of the Vanillite test servers daily
+Description=Prune the session recordings of the Vanillite test servers hourly
 
 [Timer]
-OnCalendar=daily
+OnCalendar=hourly
 Persistent=true
 
 [Install]
@@ -1953,6 +1996,78 @@ for kv in allow-flight=true view-distance=16 simulation-distance=10 spawn-protec
     grep -q "^${kv%%=*}=" "$props30030" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30030" \
         || echo "$kv" >> "$props30030"
 done
+
+echo "== public test server (Vanillite 30100: friends, session recording, #375)"
+# Public: no whitelist, survival, difficulty normal, a world of its own (random seed, Anvil), profile
+# vanilla so its recorded sessions replay against Vanilla. The test accounts keep OP 4 (ops.json
+# from Paper) but are not forced into creative mode here. Tighter limits than the other
+# instances, so a crowd of players cannot starve them (4 cores, 10 GiB on this machine).
+install -d /etc/systemd/system/vanillite@30100.service.d
+write_if_changed /etc/systemd/system/vanillite@30100.service.d/public.conf <<'EOF'
+[Service]
+Environment=VANILLITE_DEBUG__SESSION_RECORDING=true
+# Session recordings need the world in Vanilla's region files.
+Environment=VANILLITE_STORAGE__WORLD_FORMAT=anvil
+# Replaces the unit's ExecStartPre (testserver-creative): nobody is forced into creative here.
+ExecStartPre=
+ExecStartPre=-/usr/local/bin/vanillite-recordings-prune
+MemoryMax=1536M
+MemorySwapMax=0
+CPUQuota=150%
+CPUWeight=50
+IOWeight=50
+EOF
+install -d -o vanillite -g vanillite /opt/vanillite/30100
+props30100=/opt/vanillite/30100/server.properties
+[ -f "$props30100" ] || install -o vanillite -g vanillite -m 644 /dev/null "$props30100"
+for kv in white-list=false enforce-whitelist=false gamemode=survival force-gamemode=false \
+    difficulty=normal view-distance=10 simulation-distance=10; do
+    grep -q "^${kv%%=*}=" "$props30100" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30100" \
+        || echo "$kv" >> "$props30100"
+done
+# Configuration and data cache like 30001, without its test bot.
+if [ ! -f /opt/vanillite/30100/vanillite.toml ] && [ -f /opt/vanillite/30001/vanillite.toml ]; then
+    grep -v '^test-bots' /opt/vanillite/30001/vanillite.toml > /opt/vanillite/30100/vanillite.toml
+    chown vanillite:vanillite /opt/vanillite/30100/vanillite.toml
+fi
+if [ ! -d /opt/vanillite/30100/cache ] && [ -d /opt/vanillite/30001/cache ]; then
+    cp -a /opt/vanillite/30001/cache /opt/vanillite/30100/cache
+fi
+# Every player who joins is told that the session is recorded (follows the instance's journal).
+install -d /etc/vanillite-test/join-notice
+write_if_changed /etc/vanillite-test/join-notice/30100.json <<'EOF'
+{"text":"This is a Vanillite test server. Your gameplay is recorded anonymously to compare Vanillite with Vanilla: no chat, no names, no UUIDs or addresses are stored.","color":"gray"}
+EOF
+write_if_changed /usr/local/bin/vanillite-join-notice 755 <<'EOF'
+#!/usr/bin/env bash
+# Usage: vanillite-join-notice <port> (vanillite-join-notice@<port>.service)
+# Sends /etc/vanillite-test/join-notice/<port>.json (a text component) with tellraw to every
+# player who logs in to Vanillite instance <port>. Installed by scripts/testserver/provision.sh.
+set -uo pipefail
+port=${1:?usage: vanillite-join-notice <port>}
+notice=/etc/vanillite-test/join-notice/$port.json
+journalctl -q -f -n 0 -o cat -u "vanillite@$port" | while read -r line; do
+    [[ "$line" =~ \]:\ ([.A-Za-z0-9_]{1,17})\[[^]]*\]\ logged\ in\ with\ entity\ id ]] || continue
+    name=${BASH_REMATCH[1]}
+    # The client shows chat once it has loaded the world.
+    (sleep 3; vanillite-console "$port" "tellraw $name $(tr -d '\n' < "$notice")") &
+done
+EOF
+write_if_changed /etc/systemd/system/vanillite-join-notice@.service <<'EOF'
+[Unit]
+Description=Tell players who join Vanillite instance %i that sessions are recorded
+After=systemd-journald.service
+[Service]
+ExecStart=/usr/local/bin/vanillite-join-notice %i
+Restart=always
+RestartSec=10
+MemoryMax=64M
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable --quiet vanillite-join-notice@30100.service
+systemctl restart vanillite-join-notice@30100.service
 
 echo "== plugin test server (Vanillite 30040: native example plugins and the Bukkit layer, #192)"
 # Profile paper; the layer's JVM (libjvm of JDK 25) runs inside the server process. Only this
@@ -2094,7 +2209,7 @@ case "${1:-}" in
 esac
 EOF
 
-echo "== auto-deploy of dev (vanillite-autodeploy: 30001, 30002, 30030, 30040, proxy 30010)"
+echo "== auto-deploy of dev (vanillite-autodeploy: 30001, 30002, 30030, 30040, 30100, proxy 30010)"
 id vanillite-build > /dev/null 2>&1 \
     || useradd --system --home-dir /opt/vanillite-build --create-home --shell /usr/sbin/nologin vanillite-build
 install -d -o vanillite-build -g vanillite-build /opt/vanillite-build
@@ -2119,8 +2234,8 @@ write_if_changed /usr/local/bin/vanillite-autodeploy 755 <<'EOF'
 # the head of vanillite-bukkit's main branch. If one of them is newer than the deployed one, builds
 # vanillite, vanillite-proxy and the native example plugins (release-fast) in /opt/vanillite-build
 # and, when it changed, the Bukkit layer (/opt/vanillite-build/bukkit, scripts/build.sh), announces
-# the restart in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins) and the
-# proxy on 30010 (only those whose binary or plugins changed) and rolls all of them back if one
+# the restart in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100
+# and the proxy on 30010 (only those whose binary or plugins changed) and rolls all of them back if one
 # does not come up. An unbuildable or rolled back commit is not tried again; the next one is. An
 # unbuildable layer keeps the previous one.
 # Log: /var/log/vanillite-autodeploy.log. Installed by scripts/testserver/provision.sh.
@@ -2129,10 +2244,11 @@ repo=https://github.com/hthoene/vanillite.git
 api=https://api.github.com/repos/hthoene/vanillite
 bukkit_repo=git@github.com:hthoene/vanillite-bukkit.git
 bukkit_branch=main
-ports=(30001 30002 30030 30040)
+ports=(30001 30002 30030 30040 30100)
 declare -A motd=([30001]="Vanillite test: own worldgen" [30002]="Vanillite test: Paper world import"
     [30030]="Vanillite test: chunk generation, no movement checks"
-    [30040]="Vanillite test: plugins (native + Bukkit layer)")
+    [30040]="Vanillite test: plugins (native + Bukkit layer)"
+    [30100]="Vanillite public test: sessions are recorded for testing")
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
 native_examples=(hello-plugin packet-plugin)
@@ -2388,7 +2504,7 @@ log "ok: deployed to ${changed[*]}$($proxy_changed && echo ' proxy')$($bukkit_bu
 EOF
 write_if_changed /etc/systemd/system/vanillite-autodeploy.service <<'EOF'
 [Unit]
-Description=Deploy the newest green dev to Vanillite 30001, 30002, 30030, 30040 and the proxy (vanillite-autodeploy)
+Description=Deploy the newest green dev to Vanillite 30001, 30002, 30030, 30040, 30100 and the proxy (vanillite-autodeploy)
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -2452,6 +2568,7 @@ AUTODEPLOYED = {
     "vanillite@30002.service",
     "vanillite@30030.service",
     "vanillite@30040.service",
+    "vanillite@30100.service",
     "vanillite-proxy.service",
 }
 NO_DISCONNECT = {"vanillite@30901.service"}  # load test bots come and go
@@ -2839,9 +2956,22 @@ systemctl restart paper-proxy.service
 systemctl enable --quiet --now paper-creative.timer
 for dir in /opt/vanillite/30[0-9][0-9][0-9]; do
     port=${dir##*/}
-    [ "$port" = 30901 ] || systemctl enable --quiet --now "vanillite-creative@$port.path"
+    case $port in
+        30901) ;;
+        # The public server forces nobody into creative mode.
+        30100) systemctl disable --quiet --now "vanillite-creative@$port.path" 2> /dev/null || true ;;
+        *) systemctl enable --quiet --now "vanillite-creative@$port.path" ;;
+    esac
 done
 systemctl enable --quiet --now vanillite-autodeploy.timer
+# A new auto-deployed instance gets the deployed dev binary of 30001 right away, not only with
+# the next green dev commit.
+if [ ! -x /opt/vanillite/30100/vanillite ] && [ -x /opt/vanillite/30001/vanillite ] \
+    && [ -s /var/lib/vanillite-autodeploy/deployed ]; then
+    VANILLITE_DEPLOY_AUTO=1 \
+        VANILLITE_DEPLOY_MOTD="Vanillite public test: sessions are recorded for testing - dev $(cut -c1-7 /var/lib/vanillite-autodeploy/deployed)" \
+        vanillite-deploy 30100 < /opt/vanillite/30001/vanillite
+fi
 # A changed proxy unit needs a restart: only now when nobody is connected, otherwise at the next
 # proxy deploy. A changed proxy.toml is reloaded in place.
 if [ -n "$proxy_unit_changed" ] && systemctl is-active --quiet vanillite-proxy; then
