@@ -271,6 +271,10 @@ impl LevelTicks {
     /// stored order). `sub_tick` is the level's counter.
     pub fn add_container(&mut self, chunk: ChunkPos, saved: &[SavedTick], game_time: i64) {
         let mut container = ChunkTicks::new(chunk);
+        // Exactly the stored ticks: grown by doubling, a fresh chunk's queue kept up to twice
+        // the room (several MiB around one player, #313).
+        container.queue.reserve_exact(saved.len());
+        container.unique.reserve(saved.len());
         let first = -i64::try_from(saved.len()).unwrap_or(i64::MAX);
         for (sub_tick, tick) in (first..).zip(saved) {
             container.schedule(ScheduledTick {
