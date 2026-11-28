@@ -87,7 +87,7 @@ if [ "$role" = bench ] && command -v cloud-init > /dev/null; then
     cloud-init status --wait > /dev/null || true
 fi
 missing=()
-for pkg in openjdk-25-jre-headless openjdk-25-jdk-headless curl rsync jq python3 git build-essential; do
+for pkg in openjdk-25-jre-headless openjdk-25-jdk-headless curl rsync jq python3 git build-essential zstd; do
     dpkg -s "$pkg" > /dev/null 2>&1 || missing+=("$pkg")
 done
 if [ ${#missing[@]} -gt 0 ]; then
@@ -2025,6 +2025,14 @@ for kv in white-list=false enforce-whitelist=false gamemode=survival force-gamem
     grep -q "^${kv%%=*}=" "$props30100" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30100" \
         || echo "$kv" >> "$props30100"
 done
+# Two lines with legacy colour codes, escaped for server.properties (\u00A7 = section sign):
+# "✦ Vanillite ✦ Vanilla Minecraft, written in Rust" (gold, the name bold yellow) and
+# "Public test · sessions recorded anonymously" (grey and aqua). Both fit the server list.
+motd30100='\u00A76\u2726 \u00A7e\u00A7lVanillite\u00A76 \u2726 Vanilla Minecraft, written in Rust\n\u00A77Public test \u00A78\u00B7 \u00A7bsessions recorded anonymously'
+if ! grep -qxF "motd=$motd30100" "$props30100"; then
+    sed -i '/^motd=/d' "$props30100"
+    printf 'motd=%s\n' "$motd30100" >> "$props30100"
+fi
 # Configuration and data cache like 30001, without its test bot.
 if [ ! -f /opt/vanillite/30100/vanillite.toml ] && [ -f /opt/vanillite/30001/vanillite.toml ]; then
     grep -v '^test-bots' /opt/vanillite/30001/vanillite.toml > /opt/vanillite/30100/vanillite.toml
@@ -2068,6 +2076,131 @@ EOF
 systemctl daemon-reload
 systemctl enable --quiet vanillite-join-notice@30100.service
 systemctl restart vanillite-join-notice@30100.service
+
+echo "== daily world reset of the public server (Vanillite 30100, 05:00 Europe/Berlin)"
+# Warns in chat 10 min, 1 min and 10 s ahead, stops the server, archives the world as tar.zst in
+# /var/lib/vanillite-world-archive/<port>/ (newest 7 kept, resets.log: time, old and new seed)
+# and starts it with a new random seed. Everything outside the world folder stays: recordings/
+# (and with it the nightly replay's copy source), ops, whitelist, icon, configuration.
+write_if_changed /usr/local/bin/vanillite-world-reset 755 <<'EOF'
+#!/usr/bin/env bash
+# Usage: vanillite-world-reset <port> [--now]
+# Resets the world of Vanillite instance <port>: chat warnings 10 min, 1 min and 10 s ahead
+# (left out with --now), clean stop, the world folders archived to
+# /var/lib/vanillite-world-archive/<port>/<time>.tar.zst (newest 7 kept), start with a new random
+# seed (level-seed empty), a line in resets.log there. Waits for a running vanillite-autodeploy.
+# Installed by scripts/testserver/provision.sh.
+set -uo pipefail
+port=${1:?usage: vanillite-world-reset <port> [--now]}
+dir=/opt/vanillite/$port
+archive=/var/lib/vanillite-world-archive/$port
+install -d -m 750 "$archive"
+say() { vanillite-console "$port" "say $*" > /dev/null 2>&1 || true; }
+if [ "${2:-}" != --now ]; then
+    say "Daily world reset in 10 minutes: the world starts fresh with a new seed."
+    sleep 540
+    say "Daily world reset in 1 minute."
+    sleep 50
+    say "Daily world reset in 10 seconds."
+    sleep 10
+fi
+# Never while vanillite-autodeploy builds or restarts the instances (its lock).
+exec 9> /var/lib/vanillite-autodeploy/lock
+flock -w 1800 9 || { echo "vanillite-autodeploy holds its lock for 30 minutes, no reset" >&2; exit 1; }
+level=$(sed -n 's/^level-name=//p' "$dir/server.properties")
+level=${level:-world}
+old_seed=$(cat "$archive/seed" 2> /dev/null || echo unknown)
+systemctl stop "vanillite@$port"
+stamp=$(date -u '+%F_%H-%M')
+worlds=()
+for w in "$level" "${level}_nether" "${level}_the_end"; do
+    [ -d "$dir/$w" ] && worlds+=("$w")
+done
+if [ ${#worlds[@]} -gt 0 ]; then
+    if ! tar -C "$dir" -I 'zstd -T2 -10' -cf "$archive/$stamp.tar.zst.part" "${worlds[@]}"; then
+        rm -f "$archive/$stamp.tar.zst.part"
+        systemctl start "vanillite@$port"
+        echo "$(date -u '+%F %T UTC') FAILED: cannot archive the world, nothing reset" >> "$archive/resets.log"
+        exit 1
+    fi
+    mv "$archive/$stamp.tar.zst.part" "$archive/$stamp.tar.zst"
+    for w in "${worlds[@]}"; do rm -rf "${dir:?}/$w"; done
+fi
+sed -i 's/^level-seed=.*/level-seed=/' "$dir/server.properties"
+since=$(date '+%F %T')
+systemctl start "vanillite@$port"
+new_seed=unknown
+for _ in $(seq 120); do
+    seed=$(journalctl -q -u "vanillite@$port" --since "$since" -o cat \
+        | sed -n 's/.*New world: .*seed \(-\{0,1\}[0-9]*\).*/\1/p' | tail -n 1)
+    [ -n "$seed" ] && { new_seed=$seed; break; }
+    sleep 1
+done
+echo "$new_seed" > "$archive/seed"
+echo "$(date -u '+%F %T UTC') old-seed=$old_seed new-seed=$new_seed archive=$stamp.tar.zst" >> "$archive/resets.log"
+ls -1t "$archive"/*.tar.zst 2> /dev/null | tail -n +8 | xargs -r rm -f
+EOF
+write_if_changed /etc/systemd/system/vanillite-world-reset@.service <<'EOF'
+[Unit]
+Description=Daily world reset of Vanillite instance %i
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/vanillite-world-reset %i
+TimeoutStartSec=1h
+Nice=10
+IOWeight=20
+EOF
+write_if_changed /etc/systemd/system/vanillite-world-reset@.timer <<'EOF'
+[Unit]
+Description=Daily world reset of Vanillite instance %i at 05:00 Europe/Berlin
+[Timer]
+# The reset itself is 10 minutes later, after the chat warnings.
+OnCalendar=*-*-* 04:50:00 Europe/Berlin
+AccuracySec=1s
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --quiet --now vanillite-world-reset@30100.timer
+
+echo "== server icon (the Vanillite logo, 64x64, on every Vanillite test instance)"
+# Read at start: an instance shows it after its next restart (deploy). Not on the benchmark
+# instance 30901 nor on the Paper servers.
+base64 -d > /etc/vanillite-test/server-icon.png <<'EOF'
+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
+ckH2SDztaxcAAAAASUVORK5CYII=
+EOF
+for dir in /opt/vanillite/30[0-9][0-9][0-9]; do
+    [ "${dir##*/}" = 30901 ] && continue
+    cmp -s /etc/vanillite-test/server-icon.png "$dir/server-icon.png" \
+        || install -o vanillite -g vanillite -m 644 /etc/vanillite-test/server-icon.png "$dir/server-icon.png"
+done
 
 echo "== plugin test server (Vanillite 30040: native example plugins and the Bukkit layer, #192)"
 # Profile paper; the layer's JVM (libjvm of JDK 25) runs inside the server process. Only this
@@ -2247,8 +2380,8 @@ bukkit_branch=main
 ports=(30001 30002 30030 30040 30100)
 declare -A motd=([30001]="Vanillite test: own worldgen" [30002]="Vanillite test: Paper world import"
     [30030]="Vanillite test: chunk generation, no movement checks"
-    [30040]="Vanillite test: plugins (native + Bukkit layer)"
-    [30100]="Vanillite public test: sessions are recorded for testing")
+    [30040]="Vanillite test: plugins (native + Bukkit layer)")
+# Instances without an entry keep the MOTD that provision.sh writes (30100: two coloured lines).
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
 native_examples=(hello-plugin packet-plugin)
@@ -2437,7 +2570,7 @@ sleep 10
 deploy_server() { # <port> <binary> <commit label>
     local port=$1 since
     since=$(date '+%F %T')
-    VANILLITE_DEPLOY_AUTO=1 VANILLITE_DEPLOY_MOTD="${motd[$port]} - dev $3" \
+    VANILLITE_DEPLOY_AUTO=1 VANILLITE_DEPLOY_MOTD="${motd[$port]:+${motd[$port]} - dev $3}" \
         vanillite-deploy "$port" < "$2" > /dev/null 2>&1 || return 1
     for _ in $(seq "$start_timeout"); do
         journalctl -q -u "vanillite@$port" --since "$since" -o cat | grep -q 'Done (' && return 0
@@ -2968,9 +3101,7 @@ systemctl enable --quiet --now vanillite-autodeploy.timer
 # the next green dev commit.
 if [ ! -x /opt/vanillite/30100/vanillite ] && [ -x /opt/vanillite/30001/vanillite ] \
     && [ -s /var/lib/vanillite-autodeploy/deployed ]; then
-    VANILLITE_DEPLOY_AUTO=1 \
-        VANILLITE_DEPLOY_MOTD="Vanillite public test: sessions are recorded for testing - dev $(cut -c1-7 /var/lib/vanillite-autodeploy/deployed)" \
-        vanillite-deploy 30100 < /opt/vanillite/30001/vanillite
+    VANILLITE_DEPLOY_AUTO=1 vanillite-deploy 30100 < /opt/vanillite/30001/vanillite
 fi
 # A changed proxy unit needs a restart: only now when nobody is connected, otherwise at the next
 # proxy deploy. A changed proxy.toml is reloaded in place.
