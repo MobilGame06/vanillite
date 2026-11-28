@@ -542,7 +542,8 @@ pub fn load(m: &mut MobData, tag: &Compound) {
 
 /// `checkWolfSpawnRules`: `#wolves_spawnable_on` below and bright enough.
 pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
-    super::below_is(level, pos, &crate::block::place::tags::WOLVES_SPAWNABLE_ON) && super::bright_enough(level, pos, reason)
+    super::below_is(level, pos, &crate::block::place::tags::WOLVES_SPAWNABLE_ON)
+        && super::bright_enough(level, pos, reason)
 }
 
 // --- Goals --------------------------------------------------------------------------------

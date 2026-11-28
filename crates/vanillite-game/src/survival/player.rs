@@ -2982,7 +2982,11 @@ fn player_can_freeze(player: &PlayerData) -> bool {
         EquipmentSlot::Body,
     ]
     .into_iter()
-    .any(|slot| leather.contains(&crate::item::item_id(player.inventory.equipment(slot))))
+    .any(|slot| {
+        let id = crate::item::item_id(player.inventory.equipment(slot));
+        crate::entity_tags::item_in_tag(id.0, "minecraft:freeze_immune_wearables")
+            .unwrap_or_else(|| leather.contains(&id))
+    })
 }
 
 /// `LivingEntity.aiStep`'s freezing: thawing outside powder snow and the freeze damage every
