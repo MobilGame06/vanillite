@@ -275,6 +275,49 @@ fn encode_component(name: &str, value: &Tag, env: &Env<'_>) -> Result<Vec<u8>, C
     Ok(out)
 }
 
+/// The registry names of this server: its enchantments (data packs can add some), the
+/// installed registries otherwise. The installed ones are the first server's of the process,
+/// which differ from this one's when parity scenarios load other packs.
+struct ServerNames(std::sync::Arc<vanillite_game::player::play::GameData>);
+
+impl vanillite_protocol::components::Registries for ServerNames {
+    fn size(&self, registry: &str) -> Option<usize> {
+        if registry == "minecraft:enchantment" {
+            return Some(self.0.enchantments.len());
+        }
+        vanillite_protocol::components::Registries::size(&InstalledRegistries, registry)
+    }
+
+    fn has_tag(&self, registry: &str, tag: &str) -> bool {
+        vanillite_protocol::components::Registries::has_tag(&InstalledRegistries, registry, tag)
+    }
+}
+
+impl components_nbt::RegistryNames for ServerNames {
+    fn entry_name(&self, registry: &str, id: usize) -> Option<&str> {
+        if registry == "minecraft:enchantment" {
+            return self
+                .0
+                .enchantments
+                .iter()
+                .find(|(_, e)| usize::try_from(**e).ok() == Some(id))
+                .map(|(name, _)| name.as_str());
+        }
+        InstalledRegistries.entry_name(registry, id)
+    }
+
+    fn entry_id(&self, registry: &str, name: &str) -> Option<usize> {
+        if registry == "minecraft:enchantment" {
+            return self
+                .0
+                .enchantments
+                .get(name)
+                .and_then(|e| usize::try_from(*e).ok());
+        }
+        InstalledRegistries.entry_id(registry, name)
+    }
+}
+
 /// An item argument (`ItemInput`): a stack of one with its components, and the components as
 /// NBT for the hover text.
 pub(crate) struct ItemInput {
@@ -308,7 +351,8 @@ impl ItemInput {
                 Some(value) => {
                     let bytes = encode_component(component, value, env)?;
                     // The hover text shows the decoded value, as Vanilla encodes the patch.
-                    let shown = components_nbt::to_nbt(type_id, &bytes, &InstalledRegistries)
+                    let names = ServerNames(env.global.game());
+                    let shown = components_nbt::to_nbt(type_id, &bytes, &names)
                         .unwrap_or_else(|_| value.clone());
                     stack.set_component(type_id, bytes.into());
                     nbt.insert(component.clone(), shown);
@@ -474,7 +518,7 @@ pub(crate) fn give(
         on_player(env, player, move |level, id| {
             give_to(level, id, &stack, count, max)
         });
-        tracker.track(&player.display(), 1);
+        tracker.track(&player.display(env.global), 1);
     }
     tracker.feedback(source, env, true, false, None, |one, n, _| match one {
         Some(player) => Component::translatable_args(
@@ -901,7 +945,7 @@ pub(crate) fn clear(
                 0
             }
         };
-        tracker.track(&player.display(), count);
+        tracker.track(&player.display(env.global), count);
     }
     if tracker.total() == 0 {
         return Err(match tracker.pick(true) {
@@ -1383,7 +1427,7 @@ pub(crate) fn item(
         if changed > 0 {
             sync_inventory(entities, id);
         }
-        tracker.track(&target.display(), changed);
+        tracker.track(&target.display(env.global), changed);
     }
     if selected == 0 {
         return Err(error(
@@ -1471,7 +1515,7 @@ fn modify_items(
         if changed > 0 {
             sync_inventory(&mut env.level.entities, id);
         }
-        tracker.track(&target.display(), changed);
+        tracker.track(&target.display(env.global), changed);
     }
     if selected == 0 {
         return Err(error(
@@ -1587,7 +1631,7 @@ pub(crate) fn enchant(
     let stored = DATA_COMPONENT_TYPE.id("minecraft:stored_enchantments");
     let mut tracker = Tracker::<Component>::default();
     for target in &targets {
-        let display = target.display();
+        let display = target.display(env.global);
         if target.kind.info().attributes.is_empty() {
             if single {
                 return Err(error(
