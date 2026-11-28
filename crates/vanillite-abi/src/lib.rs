@@ -41,7 +41,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 16;
+pub const ABI_MINOR: u16 = 17;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -175,6 +175,18 @@ abi! {
         ) -> Status;
         /// Destroys a generator instance.
         pub type GeneratorDestroyFn = unsafe extern "C" fn(instance: *mut c_void);
+        /// Writes the steps of a generator instance to `out` ([`GenStepMask`]). Since ABI 1.17.
+        pub type GeneratorStepsFn =
+            unsafe extern "C" fn(instance: *mut c_void, out: *mut GenStepMask) -> Status;
+        /// Runs the plugin's part of one generation step (`step`, one of [`gen_step`]) on a
+        /// batch of chunks (`chunks[i]` at `chunks + i * stride` bytes). Since ABI 1.17.
+        pub type GeneratorStepFn = unsafe extern "C" fn(
+            instance: *mut c_void,
+            step: u32,
+            chunks: *const GenChunk,
+            count: usize,
+            stride: usize,
+        ) -> Status;
         /// Replaces a text (copied by the receiver before it returns; `format` from
         /// [`text_format`]). Since ABI 1.4.
         pub type TextSetFn = unsafe extern "C" fn(state: *mut c_void, text: Str, format: u32);
@@ -1353,6 +1365,32 @@ abi! {
             /// `BlockPopulator`.
             AFTER_FEATURES = 2,
         }
+        /// The generation steps of a plugin generator ([`GenStepMask`]): flags of the masks
+        /// and the ids `run_step` gets. In each step the built-in part runs first, then the
+        /// plugin's (Bukkit: Vanilla noise, `generateNoise`, Vanilla surface, `generateSurface`,
+        /// `generateBedrock`, Vanilla carvers, `generateCaves`). Since ABI 1.17.
+        pub mod gen_step: u32 {
+            /// The terrain shape (noise, aquifers, ore veins).
+            NOISE = 1,
+            /// The surface rules.
+            SURFACE = 2,
+            /// The carvers (caves, canyons).
+            CAVES = 4,
+            /// The features, before the plugin's `POPULATE` (built-in only).
+            DECORATIONS = 8,
+            /// The structures: starts, and their pieces with the features (built-in only).
+            STRUCTURES = 16,
+            /// The first animals of new chunks (built-in only).
+            MOBS = 32,
+            /// The biomes, before the terrain. Without either part chunks keep the default
+            /// biome.
+            BIOMES = 64,
+            /// The plugin's populators on the 3×3 area of each chunk after the features step
+            /// (Bukkit's `BlockPopulator`; plugin only).
+            POPULATE = 128,
+            /// The plugin's bedrock after its surface (plugin only).
+            BEDROCK = 256,
+        }
         /// Protocol states of packets. Since ABI 1.7.
         pub mod packet_state: u32 {
             /// The first packet of a connection.
@@ -2033,18 +2071,54 @@ abi! {
             /// The id a world passes to a named generator (`plugin:<name>:<id>`, Bukkit's
             /// `Plugin:id`); empty without one and in the `chunk-generator` slot. Since ABI 1.15.
             pub generator_id: Str,
+            /// The world's biome keys by numeric biome id (registry order, e.g.
+            /// `minecraft:plains`), `biome_count` entries; valid for the call. Since ABI 1.17.
+            pub biomes: *const Str,
+            /// Number of entries of `biomes`. Since ABI 1.17.
+            pub biome_count: usize,
         }
-        /// One chunk of a generator batch: a dense block array, pre-filled with air.
+        /// The steps of a generator instance ([`ChunkGeneratorProvider::steps`]): [`gen_step`]
+        /// flags. Since ABI 1.17.
+        pub struct GenStepMask {
+            /// Size of this record in bytes (set by the host).
+            pub size: u32,
+            /// The built-in parts that run.
+            pub built_in: u32,
+            /// The plugin's parts `run_step` is called for.
+            pub plugin: u32,
+        }
+        /// One chunk of a generator batch, or with `radius` > 0 the area around it: dense block
+        /// and biome arrays, pre-filled with what the chunks hold (air before the terrain).
+        /// Generators run on many world generation threads at once; records and arrays are
+        /// valid only during the call. Since ABI 1.17 readers check `stride` before they read
+        /// the fields after `len`.
         pub struct GenChunk {
-            /// Chunk X.
+            /// Chunk X (the centre with `radius` > 0).
             pub x: i32,
-            /// Chunk Z.
+            /// Chunk Z (the centre with `radius` > 0).
             pub z: i32,
             /// Numeric block state ids of the provider's data version, index
-            /// `((y - min_y) * 16 + z) * 16 + x` with `x`, `z` in `0..16`.
+            /// `((y - min_y) * w + z) * w + x` with `w = 16 * (2 * radius + 1)` and `x`, `z` in
+            /// `0..w` from the area's lowest corner; changed entries are kept, ids that name no
+            /// block state are ignored. Null (`len` 0) in the biome step.
             pub blocks: *mut u32,
-            /// Number of entries (`16 * 16 * height`).
+            /// Number of entries (`w * w * height`).
             pub len: usize,
+            /// Numeric biome ids ([`WorldInfo::biomes`]) of the 4×4×4 cells, index
+            /// `((qy * q) + qz) * q + qx` with `q = 4 * (2 * radius + 1)`,
+            /// `qy = (y - min_y) / 4`. Changes are kept in the biome step, in terrain steps
+            /// without a built-in terrain part and in the populate step; unknown ids are
+            /// ignored. Null when the call has none. Since ABI 1.17.
+            pub biomes: *mut u32,
+            /// Number of entries of `biomes` (`q * q * height / 4`). Since ABI 1.17.
+            pub biomes_len: usize,
+            /// Chunks around the centre the arrays cover: 1 in the populate step (the 3×3 area,
+            /// the host's write radius: nothing outside it is kept), 0 otherwise. Since ABI 1.17.
+            pub radius: u32,
+            /// Lowest block Y. Since ABI 1.17.
+            pub min_y: i32,
+            /// Height in blocks. Since ABI 1.17.
+            pub height: u32,
         }
         /// A chunk generator provider (the `chunk-generator` slot). Called from many threads
         /// at once: instances must be thread-safe.
@@ -2061,6 +2135,14 @@ abi! {
             pub generate: GeneratorRunFn,
             /// Destroys an instance.
             pub destroy: GeneratorDestroyFn,
+            /// The steps of an instance, asked once after `create`: the built-in parts that
+            /// run and the plugin's parts `run_step` is called for. Not set: `generate` fills
+            /// the terrain alone, as before ABI 1.17. Since ABI 1.17.
+            pub steps: Option<GeneratorStepsFn>,
+            /// Runs the plugin's part of a step right after its built-in part (in its place
+            /// when that does not run), for the steps of [`GenStepMask::plugin`]. Called from
+            /// many threads at once. Since ABI 1.17.
+            pub run_step: Option<GeneratorStepFn>,
         }
         /// The record of the event kinds added since ABI 1.6. Which fields a kind fills, and
         /// which its handlers may change, is documented at the kind; the others are zero,

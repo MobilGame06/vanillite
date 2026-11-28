@@ -204,7 +204,7 @@ pub(crate) fn create(
                     record.generator
                 ));
             };
-            named.create(info, name, id)
+            named.create(info, name, id, built_in)
         }
         Some(Err(e)) => Err(e),
         None if !record.generator.is_empty() => Err(format!(

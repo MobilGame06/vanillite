@@ -410,6 +410,115 @@ impl<'a> Neighbours<'a> {
     }
 }
 
+/// The three parts of [`ChunkStatus::Terrain`], in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TerrainStep {
+    /// `doFill`: final density and aquifers.
+    Noise,
+    /// `buildSurface`: material rules (surface, bedrock, ore veins, underground bands).
+    Surface,
+    /// `generateCarvers` and `applyCarvingMask`.
+    Carvers,
+}
+
+/// Which parts of [`ChunkStatus::Terrain`] a generator runs (all of them for Vanilla).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TerrainSteps {
+    /// The terrain shape.
+    pub noise: bool,
+    /// The surface rules.
+    pub surface: bool,
+    /// The carvers.
+    pub carvers: bool,
+}
+
+impl TerrainSteps {
+    /// Every part.
+    pub const ALL: Self = Self {
+        noise: true,
+        surface: true,
+        carvers: true,
+    };
+
+    /// Whether any part runs.
+    pub fn any(self) -> bool {
+        self.noise || self.surface || self.carvers
+    }
+}
+
+/// Which parts of [`ChunkStatus::Features`] a generator runs (both for Vanilla).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FeatureSteps {
+    /// The biomes' features.
+    pub features: bool,
+    /// The pieces of structures.
+    pub structures: bool,
+}
+
+impl FeatureSteps {
+    /// Both parts.
+    pub const ALL: Self = Self {
+        features: true,
+        structures: true,
+    };
+}
+
+/// A chunk between the parts of its terrain step, for the hook of
+/// [`ChunkGenerator::generate_terrain_steps`]. Arrays are dense: blocks
+/// `((y - min_y) * 16 + z) * 16 + x`, biomes of the 4×4×4 cells `((qy * 4) + qz) * 4 + qx`.
+pub trait TerrainChunk {
+    /// Position.
+    fn pos(&self) -> ChunkPos;
+    /// Copies the block state ids out (`16 * 16 * height` entries).
+    fn read_blocks(&self, out: &mut [u32]);
+    /// Writes the entries that differ back; ids that name no block state are ignored.
+    fn write_blocks(&mut self, blocks: &[u32]);
+    /// Copies the biome ids out (`4 * 4 * height / 4` entries).
+    fn read_biomes(&self, out: &mut [u32]);
+}
+
+/// What [`ChunkGenerator::generate_terrain_steps`] calls after each part of the terrain step.
+pub type TerrainHook<'a> = &'a mut dyn FnMut(TerrainStep, &mut dyn TerrainChunk);
+
+impl TerrainChunk for ProtoChunk {
+    fn pos(&self) -> ChunkPos {
+        self.pos
+    }
+
+    fn read_blocks(&self, out: &mut [u32]) {
+        let min_y = self.chunk.min_y();
+        for (i, slot) in out.iter_mut().enumerate() {
+            let (x, z, y) = ((i % 16) as u32, ((i / 16) % 16) as u32, (i / 256) as i32);
+            *slot = self.chunk.block(x, min_y + y, z).map_or(0, u32::from);
+        }
+    }
+
+    fn write_blocks(&mut self, blocks: &[u32]) {
+        let min_y = self.chunk.min_y();
+        for (i, &state) in blocks.iter().enumerate() {
+            let Ok(id) = u16::try_from(state) else {
+                continue;
+            };
+            if !vanillite_data::block::BlockState(id).is_valid() {
+                continue;
+            }
+            let (x, z, y) = ((i % 16) as u32, ((i / 16) % 16) as u32, (i / 256) as i32);
+            self.chunk.set_block(x, min_y + y, z, id);
+        }
+    }
+
+    fn read_biomes(&self, out: &mut [u32]) {
+        for (s, section) in self.chunk.sections().iter().enumerate() {
+            for i in 0..64 {
+                let (x, z, y) = (i % 4, (i / 4) % 4, i / 16);
+                if let Some(slot) = out.get_mut(s * 64 + i as usize) {
+                    *slot = u32::from(section.biome(x, y, z));
+                }
+            }
+        }
+    }
+}
+
 /// The `chunk-generator` slot: produces the generation statuses up to `Features`.
 pub trait ChunkGenerator: Send + Sync {
     /// A new chunk at status `Empty`.
@@ -445,6 +554,44 @@ pub trait ChunkGenerator: Send + Sync {
     /// disable mob generation; flat and debug worlds do not.
     fn spawns_original_mobs(&self) -> bool {
         true
+    }
+
+    /// The terrain step with only the parts of `steps`, calling `hook` with each target after
+    /// each part (also after a part that does not run). For plugin generators that run their
+    /// own steps between the built-in ones (Bukkit's `shouldGenerate*`). The default runs the
+    /// whole step when any part is asked for, then the hook.
+    fn generate_terrain_steps(
+        &self,
+        targets: &mut [ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        steps: TerrainSteps,
+        hook: TerrainHook<'_>,
+    ) {
+        if steps.any() {
+            self.generate(ChunkStatus::Terrain, targets, neighbours);
+        }
+        for target in targets {
+            for step in [
+                TerrainStep::Noise,
+                TerrainStep::Surface,
+                TerrainStep::Carvers,
+            ] {
+                hook(step, target);
+            }
+        }
+    }
+
+    /// The features step with only the parts of `steps`. The default runs the whole step when
+    /// any part is asked for.
+    fn generate_features_steps(
+        &self,
+        targets: &mut [ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        steps: FeatureSteps,
+    ) {
+        if steps.features || steps.structures {
+            self.generate(ChunkStatus::Features, targets, neighbours);
+        }
     }
 }
 

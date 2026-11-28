@@ -1256,6 +1256,8 @@ impl<P: Plugin> Registrar<P> {
             create: generator::create,
             generate: generator::generate,
             destroy: generator::destroy,
+            steps: Some(generator::steps),
+            run_step: Some(generator::run_step),
         };
         // SAFETY: valid host function; the host copies the table, `user` lives for the life
         // of the library.
@@ -1279,6 +1281,8 @@ impl<P: Plugin> Registrar<P> {
             create: generator::create,
             generate: generator::generate,
             destroy: generator::destroy,
+            steps: Some(generator::steps),
+            run_step: Some(generator::run_step),
         };
         // SAFETY: valid host function; the host copies the table, `user` lives for the life
         // of the library.

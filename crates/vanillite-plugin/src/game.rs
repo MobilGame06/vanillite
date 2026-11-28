@@ -390,14 +390,27 @@ pub(crate) unsafe extern "C" fn populate(
             seed: world.seed,
             name: String::new(),
             generator_id: String::new(),
+            biomes: Vec::new(),
         };
         for i in 0..count {
+            let chunk = chunks
+                .cast::<u8>()
+                .wrapping_add(i * stride)
+                .cast::<abi::GenChunk>();
             // SAFETY: the host passes `count` records `stride` bytes apart, each with its own
-            // block array of `len` entries, valid for the call.
-            let chunk = unsafe { &*chunks.cast::<u8>().add(i * stride).cast::<abi::GenChunk>() };
+            // block array of `len` entries, valid for the call; only the fields every version
+            // has are read.
+            let (x, z, blocks, len) = unsafe {
+                (
+                    (&raw const (*chunk).x).read(),
+                    (&raw const (*chunk).z).read(),
+                    (&raw const (*chunk).blocks).read(),
+                    (&raw const (*chunk).len).read(),
+                )
+            };
             // SAFETY: as above; every chunk has its own array.
-            let blocks = unsafe { std::slice::from_raw_parts_mut(chunk.blocks, chunk.len) };
-            let mut view = ChunkBlocks::new(chunk.x, chunk.z, info.min_y, info.height, blocks);
+            let blocks = unsafe { std::slice::from_raw_parts_mut(blocks, len) };
+            let mut view = ChunkBlocks::new(x, z, info.min_y, info.height, blocks);
             populator.populate(&info, &mut view);
         }
         status::OK

@@ -1,4 +1,4 @@
-abi 1.16
+abi 1.17
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -17,6 +17,8 @@ type PermissionFn = unsafeextern"C"fn(user:*mutc_void,player:Uuid,node:Str,out:*
 type GeneratorCreateFn = unsafeextern"C"fn(user:*mutc_void,world:*constWorldInfo,instance:*mut*mutc_void,)->Status
 type GeneratorRunFn = unsafeextern"C"fn(instance:*mutc_void,chunks:*constGenChunk,count:usize,stride:usize,)->Status
 type GeneratorDestroyFn = unsafeextern"C"fn(instance:*mutc_void)
+type GeneratorStepsFn = unsafeextern"C"fn(instance:*mutc_void,out:*mutGenStepMask)->Status
+type GeneratorStepFn = unsafeextern"C"fn(instance:*mutc_void,step:u32,chunks:*constGenChunk,count:usize,stride:usize,)->Status
 type TextSetFn = unsafeextern"C"fn(state:*mutc_void,text:Str,format:u32)
 type GoalCheckFn = unsafeextern"C"fn(user:*mutc_void,mob:*constGoalMob)->u32
 type GoalFn = unsafeextern"C"fn(user:*mutc_void,mob:*constGoalMob)
@@ -433,6 +435,15 @@ const chunk_state::BLOCK_TICKING: u32 = 2
 const chunk_state::ENTITY_TICKING: u32 = 3
 const gen_stage::AFTER_SURFACE: u32 = 1
 const gen_stage::AFTER_FEATURES: u32 = 2
+const gen_step::NOISE: u32 = 1
+const gen_step::SURFACE: u32 = 2
+const gen_step::CAVES: u32 = 4
+const gen_step::DECORATIONS: u32 = 8
+const gen_step::STRUCTURES: u32 = 16
+const gen_step::MOBS: u32 = 32
+const gen_step::BIOMES: u32 = 64
+const gen_step::POPULATE: u32 = 128
+const gen_step::BEDROCK: u32 = 256
 const packet_state::HANDSHAKE: u32 = 0
 const packet_state::STATUS: u32 = 1
 const packet_state::LOGIN: u32 = 2
@@ -717,7 +728,7 @@ struct SuggestSink size=24 align=8
   size: u32 @0
   state: *mutc_void @8
   add: SuggestAddFn @16
-struct WorldInfo size=72 align=8
+struct WorldInfo size=88 align=8
   size: u32 @0
   dimension: Str @8
   min_y: i32 @24
@@ -725,18 +736,31 @@ struct WorldInfo size=72 align=8
   seed: i64 @32
   name: Str @40
   generator_id: Str @56
-struct GenChunk size=24 align=8
+  biomes: *constStr @72
+  biome_count: usize @80
+struct GenStepMask size=12 align=4
+  size: u32 @0
+  built_in: u32 @4
+  plugin: u32 @8
+struct GenChunk size=56 align=8
   x: i32 @0
   z: i32 @4
   blocks: *mutu32 @8
   len: usize @16
-struct ChunkGeneratorProvider size=40 align=8
+  biomes: *mutu32 @24
+  biomes_len: usize @32
+  radius: u32 @40
+  min_y: i32 @44
+  height: u32 @48
+struct ChunkGeneratorProvider size=56 align=8
   size: u32 @0
   data_version: i32 @4
   user: *mutc_void @8
   create: GeneratorCreateFn @16
   generate: GeneratorRunFn @24
   destroy: GeneratorDestroyFn @32
+  steps: Option<GeneratorStepsFn> @40
+  run_step: Option<GeneratorStepFn> @48
 struct GameEvent size=344 align=8
   header: EventHeader @0
   world: u32 @12

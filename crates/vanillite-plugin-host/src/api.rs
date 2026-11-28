@@ -887,12 +887,10 @@ unsafe extern "C" fn provide_chunk_generator(
             return status::WRONG_PHASE;
         }
         // SAFETY: the plugin passes a valid table or null.
-        let Some(table) = (unsafe { table.as_ref() }) else {
+        let Some(table) = (unsafe { crate::generator::read_table(table) }) else {
             return status::INVALID_ARGUMENT;
         };
-        if (table.size as usize) < size_of::<abi::ChunkGeneratorProvider>() {
-            return status::INVALID_ARGUMENT;
-        }
+        let table = &table;
         if !plugin
             .manifest
             .provides
@@ -966,12 +964,11 @@ unsafe extern "C" fn register_generator(
             return status::WRONG_PHASE;
         }
         // SAFETY: the plugin passes a valid table or null.
-        let Some(table) = (unsafe { table.as_ref() }) else {
+        let Some(table) = (unsafe { crate::generator::read_table(table) }) else {
             return status::INVALID_ARGUMENT;
         };
-        if (table.size as usize) < size_of::<abi::ChunkGeneratorProvider>()
-            || !valid_generator_name(name)
-        {
+        let table = &table;
+        if !valid_generator_name(name) {
             return status::INVALID_ARGUMENT;
         }
         if table.data_version != 0 && table.data_version != inner.settings.data_version {
