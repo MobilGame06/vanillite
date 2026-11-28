@@ -1559,7 +1559,15 @@ pub fn controlling_mob_passenger(ents: &Entities, vehicle: EntityId) -> Option<E
         return None;
     }
     let rider = ents.mob(first)?;
-    (!matches!(rider.kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube)).then_some(first)
+    let passive = crate::entity_tags::has(
+        rider.kind.type_id(),
+        crate::entity_tags::bit::NON_CONTROLLING_RIDER,
+    )
+    .unwrap_or(matches!(
+        rider.kind,
+        Kind::Slime | Kind::MagmaCube | Kind::SulfurCube
+    ));
+    (!passive).then_some(first)
 }
 
 /// `hasControllingPassenger`: a player steers `vehicle` or a mob rider does.

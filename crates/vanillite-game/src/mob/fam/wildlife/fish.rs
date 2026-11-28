@@ -316,7 +316,11 @@ fn scary(t: &Tick<'_, '_>, id: EntityId) -> bool {
         return false;
     };
     m.is_alive()
-        && !matches!(
+        && !crate::entity_tags::has(
+            m.kind.type_id(),
+            crate::entity_tags::bit::NOT_SCARY_FOR_PUFFERFISH,
+        )
+        .unwrap_or(matches!(
             m.kind,
             Kind::Turtle
                 | Kind::Guardian
@@ -332,7 +336,7 @@ fn scary(t: &Tick<'_, '_>, id: EntityId) -> bool {
                 | Kind::Nautilus
                 | Kind::ZombieNautilus
                 | Kind::SulfurCube
-        )
+        ))
 }
 
 /// `BehaviorUtils.getRandomSwimmablePos(mob, h, v)`.

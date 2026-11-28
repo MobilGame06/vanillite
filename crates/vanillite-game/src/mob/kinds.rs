@@ -324,8 +324,12 @@ impl Kind {
         )
     }
 
-    /// `#burn_in_daylight`.
+    /// `#burn_in_daylight` (the built-in lists without data packs).
     pub fn burns_in_daylight(self) -> bool {
+        use crate::entity_tags::{bit, has};
+        if let Some(b) = has(self.type_id(), bit::BURN_IN_DAYLIGHT) {
+            return b;
+        }
         if matches!(self, Kind::ZombieHorse | Kind::ZombieNautilus) {
             return true;
         }
@@ -335,8 +339,12 @@ impl Kind {
         matches!(self, Kind::Zombie | Kind::Skeleton)
     }
 
-    /// `#can_breathe_under_water` (the undead).
+    /// `#can_breathe_under_water` (the built-in lists without data packs).
     pub fn breathes_underwater(self) -> bool {
+        use crate::entity_tags::{bit, has};
+        if let Some(b) = has(self.type_id(), bit::CAN_BREATHE_UNDER_WATER) {
+            return b;
+        }
         if !self.classic() {
             return fam::breathes_underwater(self);
         }
@@ -351,8 +359,12 @@ impl Kind {
         self == Kind::Enderman
     }
 
-    /// `#fall_damage_immune` and `Chicken.causeFallDamage`.
+    /// `#fall_damage_immune` (the built-in lists without data packs).
     pub fn fall_damage_immune(self) -> bool {
+        use crate::entity_tags::{bit, has};
+        if let Some(b) = has(self.type_id(), bit::FALL_DAMAGE_IMMUNE) {
+            return b;
+        }
         if !self.classic() {
             return fam::fall_damage_immune(self);
         }
