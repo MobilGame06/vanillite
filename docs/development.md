@@ -195,11 +195,10 @@ machine's own noise.
 - `cargo xtask bench <scenarios> --publish` (clean checkout only) or, for a finished run,
   `cargo xtask bench publish <time|latest|path/to/results.json>` writes these files.
   `cargo xtask bench report` regenerates the README from them.
-- **Nightly, unattended:** PlainBoard schedule 29 starts the Tooling Developer agent at 03:00
-  CET. It runs `cargo xtask bench nightly`: when origin/dev has code newer than the published
-  results, it runs `bench all --publish` in the worktree `target/bench/tree`, commits
-  `benchmarks/` on the branch `bench/results-<date>` and pushes it. The agent hands that branch
-  to `merge_when_green`, which lands it on dev like any other branch. When a run breaks
+- **Nightly, unattended:** a scheduled job at 03:00 CET runs `cargo xtask bench nightly`: when
+  origin/dev has code newer than the published results, it runs `bench all --publish` in the
+  worktree `target/bench/tree`, commits `benchmarks/` on the branch `bench/results-<date>` and
+  pushes it; that branch lands on dev like any other branch. When a run breaks
   half-way, `cargo xtask bench publish <time>` publishes what it measured.
 
 ## Docker image
@@ -207,8 +206,9 @@ machine's own noise.
 `Dockerfile` builds a static (musl, mimalloc) binary on an empty base for linux/amd64 and
 linux/arm64. `cargo xtask docker [--push]` cross-compiles both binaries here (fast, sccache) and
 builds the image on `$DOCKER_HOST`, the local engine, or else the test server over SSH (dev
-containers cannot run an engine); `--push` pushes `docker.hthoene.de/vanillite/vanillite` with
-the tags `dev` and the short commit hash (needs `PRIVATE_DOCKER_REPO_KEY`). Plain
+containers cannot run an engine); `--push` pushes `$VANILLITE_IMAGE` (`<registry>/<name>`,
+required for pushing; without `--push` the image is called `vanillite`) with the tags `dev` and
+the short commit hash (needs `PRIVATE_DOCKER_REPO_KEY`). Plain
 `docker build .` builds the binary inside the image instead.
 
 Plugins: the static binaries cannot load libraries, so the image and the Linux release archives

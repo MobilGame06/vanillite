@@ -157,13 +157,16 @@ pub(crate) fn prepare(
     level_dir: &Path,
     pack: &VanillaPack,
     player_store: &PlayerDataStore,
+    phases: &mut crate::startup::StartupPhases,
 ) -> Result<Prepared, StartError> {
     let cache = dir.join("cache");
     let vanilla = vanilla_root(pack, &cache)?;
+    phases.lap("vanilla pack");
     let language = vanilla
         .as_deref()
         .map(|root| load_language(root, pack))
         .unwrap_or_default();
+    phases.lap("language");
     let loads_registries = vanilla.is_some();
     let properties = &config.properties;
     let selected = crate::packs::select(
@@ -175,6 +178,7 @@ pub(crate) fn prepare(
             &properties.initial_disabled_packs,
         ),
     );
+    phases.lap("select packs");
     let packs = if loads_registries {
         let packs = vanillite_datapack::load_opened(&selected.opened)
             .map_err(|e| StartError::Io(format!("data packs: {e}")))?;
@@ -185,6 +189,7 @@ pub(crate) fn prepare(
     } else {
         None
     };
+    phases.lap("load packs");
     let features: Vec<&str> = selected.packs.features.iter().map(String::as_str).collect();
     let configuration = match &packs {
         Some(packs) => ConfigurationData::from_packs(packs, &features),
@@ -198,7 +203,9 @@ pub(crate) fn prepare(
             },
         ),
     };
+    phases.lap("configuration data");
     crate::world_setup::install_facts(packs.as_ref())?;
+    phases.lap("facts");
     let world_gen = crate::world_setup::WorldGen::load_or_create(
         level_dir,
         &config.properties,
@@ -206,6 +213,7 @@ pub(crate) fn prepare(
     )?;
     let is_flat = world_gen.is_flat();
     let (spawn, spawn_known) = world_spawn(level_dir, is_flat);
+    phases.lap("world gen settings");
 
     let dimensions = world_gen.dimensions(packs.as_ref());
     let levels: Vec<Identifier> = dimensions
@@ -272,6 +280,7 @@ pub(crate) fn prepare(
         (name.to_owned(), entries)
     })
     .collect();
+    phases.lap("level info");
     Ok(Prepared {
         configuration,
         worlds,

@@ -35,8 +35,8 @@ pub enum Profile {
     Paper,
     /// Spigot's defaults.
     Spigot,
-    /// Vanillite's strongest optimizations that change Vanilla behaviour only a little
-    /// (activation range, merge radii, spawn and despawn tuning, overload protection, ...).
+    /// `paper` plus Vanillite's strongest optimizations that change Vanilla behaviour only a
+    /// little (activation range, merge radii, spawn and despawn tuning, overload protection, ...).
     Performance,
     /// `performance` plus crowd mode (`performance.crowd`): far players move less smoothly and
     /// each player sees only the nearest players, so thousands fit into one place.
@@ -74,7 +74,7 @@ impl Profile {
             Profile::Paper => "behaves like a default Paper server",
             Profile::Spigot => "behaves like a default Spigot server",
             Profile::Performance => {
-                "Vanillite's strongest optimizations, deviates a little from Vanilla"
+                "paper plus Vanillite's strongest optimizations, deviates a little from Vanilla"
             }
             Profile::Crowd => "performance plus crowd mode for very many players in one place",
         }
@@ -595,9 +595,9 @@ impl<T: RuleValue> RuleValue for DisabledOr<T> {
 /// ```
 ///
 /// The TOML key of a rule is `<group key>.<key>`; hot paths read plain fields
-/// (`rules.chunks.send_rate`). Profiles not given take the `vanilla` value (also
-/// `performance`: it never inherits `paper`), except `crowd`, which takes the `performance`
-/// value. `range` bounds
+/// (`rules.chunks.send_rate`). Profiles not given take the `vanilla` value, except
+/// `performance`, which builds on `paper` (the `paper` value, then the `vanilla` one), and
+/// `crowd`, which builds on `performance`. `range` bounds
 /// numeric values (inclusive, checked on load); `restart = true` marks rules that are read only at
 /// startup, all others are hot-reloadable.
 #[macro_export]
@@ -674,11 +674,16 @@ macro_rules! rules {
                                         $crate::__rules_pick!($($paper)? ; $vanilla),
                                     $crate::Profile::Spigot =>
                                         $crate::__rules_pick!($($spigot)? ; $vanilla),
-                                    $crate::Profile::Performance =>
-                                        $crate::__rules_pick!($($performance)? ; $vanilla),
+                                    $crate::Profile::Performance => $crate::__rules_pick!(
+                                        $($performance)? ;
+                                        $crate::__rules_pick!($($paper)? ; $vanilla)
+                                    ),
                                     $crate::Profile::Crowd => $crate::__rules_pick!(
                                         $($crowd)? ;
-                                        $crate::__rules_pick!($($performance)? ; $vanilla)
+                                        $crate::__rules_pick!(
+                                            $($performance)? ;
+                                            $crate::__rules_pick!($($paper)? ; $vanilla)
+                                        )
                                     ),
                                 },
                             )*

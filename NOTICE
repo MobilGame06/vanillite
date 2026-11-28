@@ -3,15 +3,29 @@ Copyright 2026 Hannes Thöne
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
+Minecraft
+---------
+Minecraft is a trademark of Mojang AB. Vanillite is not an official Minecraft product and is
+not approved by, associated with or endorsed by Mojang or Microsoft. The name "Minecraft" is
+used only to describe what Vanillite is compatible with.
+
+The server only starts once its operator has accepted the Minecraft EULA
+(https://aka.ms/MinecraftEULA) in eula.txt or with VANILLITE_EULA=true.
+
 Vanilla data
 ------------
-data/vanilla/ contains facts about Minecraft: Java Edition (identifiers, numeric protocol
-ids, block state properties, collision shapes, packet ids, default item components and
-similar values), extracted from Mojang's server jar and normalised for interoperability.
-The tables in crates/vanillite-data/src/generated/ are generated from them. Minecraft is a
-trademark of Mojang AB. Vanillite is not affiliated with or endorsed by Mojang or Microsoft.
-No Minecraft code, data pack contents, structures or assets are included: the server
-downloads Mojang's server jar on first start and reads the Vanilla data pack from it.
+No Minecraft code, assets (textures, sounds, models), data pack contents or structures are in
+this repository. data/vanilla/ and data/multiversion/ hold only version pins (the URL and SHA-1
+of Mojang's server jars). On the first build, crates/vanillite-datagen downloads the pinned jars
+from Mojang, runs Mojang's data generator and tools/extractor and writes the normalised facts
+(identifiers, numeric protocol ids, block state properties, collision shapes, packet ids,
+default item components and similar values) into a cache on that machine; the Rust tables of
+vanillite-data and vanillite-multiversion are generated from them at build time and are not
+committed. The built server downloads Mojang's server jar on its first start and reads the
+Vanilla data pack from it.
+
+crates/vanillite-test/goldens/ holds test expectations recorded by running Mojang's server
+(hashes, ids and values per tick) for comparing Vanillite against it.
 
 Bedrock data
 ------------
@@ -28,3 +42,26 @@ crates/vanillite-game/src/block/redstone/alternate_current.rs implements the red
 algorithm of Alternate Current by Space Walker
 (https://github.com/SpaceWalkerRS/alternate-current), licensed under the MIT License,
 Copyright (c) 2022 Space Walker. The code is written anew; no code was copied.
+
+Protocol descriptions
+---------------------
+The Bedrock packet layouts (crates/vanillite-bedrock/src/packets.rs) follow the protocol as
+documented by gophertunnel (https://github.com/Sandertv/gophertunnel, MIT License,
+Copyright (c) 2019 Sandertv), and the NetherNet transport (crates/vanillite-bedrock/src/nethernet.rs)
+follows the description of go-nethernet (https://github.com/df-mc/go-nethernet, MIT License,
+Copyright (c) 2019 Dragonfly Tech). No code was copied from either.
+
+Development tools
+-----------------
+These tools are not part of the server binaries and their dependencies are not in this
+repository; they are downloaded when the tools are built or run.
+
+- tools/bedrock-strict (a Bedrock test client in Go) uses gophertunnel and go-raknet (MIT),
+  the df-mc modules go-nethernet, go-playfab, go-xsapi and jsonc (MIT), the Pion WebRTC modules
+  (MIT), go-gl/mathgl, google/uuid, klauspost/compress, wlynxg/anet and golang.org/x modules
+  (BSD-3-Clause), coder/websocket (ISC) and coreos/go-oidc and go-jose (Apache-2.0); see
+  tools/bedrock-strict/go.mod.
+- tools/remapper uses ASM (https://asm.ow2.io, BSD-3-Clause), downloaded from Maven Central by
+  crates/vanillite-datagen.
+- cargo xtask parity coverage uses the JaCoCo agent and CLI (https://www.jacoco.org, Eclipse
+  Public License 2.0), downloaded from Maven Central into target/vanilla/jacoco/.

@@ -327,6 +327,7 @@ impl ServerBuilder {
     /// Loads the configuration, starts the threads and creates the worlds.
     pub fn start(self) -> Result<Server, StartError> {
         let started = Instant::now();
+        let mut phases = crate::startup::StartupPhases::new();
         log::info!("Starting {}", self.version);
         let dir = self.dir;
         fs::create_dir_all(&dir).map_err(|e| StartError::io(&dir, e))?;
@@ -341,12 +342,25 @@ impl ServerBuilder {
                 config.profile.summary()
             );
         }
+        if let VanillaOr::Value(distance) = config
+            .world_rules("minecraft:overworld")
+            .distances
+            .simulation_distance
+        {
+            log::info!(
+                "Simulation distance {distance} (performance.distances.simulation-distance); \
+                 set it to \"vanilla\" to use simulation-distance={} of server.properties",
+                config.properties.simulation_distance
+            );
+        }
         if !crate::eula::check(&dir).map_err(|e| StartError::io(&dir, e))? {
             return Err(StartError::Eula(crate::eula::file(&dir)));
         }
+        phases.lap("config");
 
         // Plugins load first: they register commands, events and slot providers.
         let plugins = crate::plugins::load(&dir, &config);
+        phases.lap("plugins");
         let parallel = config.server.tick.parallel_dimensions;
         // One worker per core at a lower OS priority: the tick threads take a core whenever they
         // need one, generation gets every core they leave.
@@ -389,6 +403,7 @@ impl ServerBuilder {
         );
         let compute = Compute::new(Arc::from(scheduler))
             .with_phase_threads(usize::from(config.server.threads.tick_phases));
+        phases.lap("pools");
         let (tracker_provider, origin) = self
             .entity_tracker
             .take()
@@ -401,14 +416,21 @@ impl ServerBuilder {
         let layout = crate::world_format::layout(&config);
         let writer = FileWriter::start().map_err(|e| StartError::io(&level_dir, e))?;
         let player_store = PlayerDataStore::new(&level_dir).with_writer(writer.clone());
+        phases.lap("lock");
         // Mojang's profile key signers are fetched while the data packs load.
         let services_keys = (config.properties.online_mode && self.network).then(|| {
             std::thread::spawn(|| {
                 vanillite_net::services::fetch_profile_keys(Duration::from_secs(10))
             })
         });
-        let prepared =
-            crate::net::prepare(&config, &dir, &level_dir, &self.vanilla_pack, &player_store)?;
+        let prepared = crate::net::prepare(
+            &config,
+            &dir,
+            &level_dir,
+            &self.vanilla_pack,
+            &player_store,
+            &mut phases,
+        )?;
         // The dimensions come from the data packs and `world_gen_settings.dat`; the layout and
         // the format are settled for all of them before a chunk is read.
         let dimensions = prepared.world_gen.dimensions(prepared.packs.as_ref());
@@ -420,6 +442,7 @@ impl ServerBuilder {
         }
         let format_plan = crate::world_format::plan(&config, &dir, &level_name, &dimensions)?;
         let chat = chat_settings(&config, services_keys);
+        phases.lap("layout");
         let level_setup = crate::level::LevelSetup {
             level_name: level_name.clone(),
             game_type: crate::players::game_mode_id(config.properties.gamemode),
@@ -440,6 +463,7 @@ impl ServerBuilder {
         if let Some(packs) = packs.as_deref() {
             vanillite_worldgen::behaviour::init(packs);
         }
+        phases.lap("behaviour tags");
         let spawn_known = prepared.spawn_known;
         let seed = prepared.world_gen.seed;
         let world_gen = prepared.world_gen.clone();
@@ -450,10 +474,12 @@ impl ServerBuilder {
             vanillite_game::block::redstone::alternate_current::install(&mut behaviours);
         }
         let behaviours = Arc::new(behaviours);
+        phases.lap("block behaviours");
         let spawn_table = crate::world_setup::spawn_table(packs.as_deref()).map(Arc::new);
         if let Some(t) = &spawn_table {
             vanillite_game::mob::spawn::install_table(Arc::clone(t));
         }
+        phases.lap("spawn table");
         let slot = |name: &str, origin: &Origin| log::info!("Slot {name}: {origin}");
         let compression = crate::world_format::anvil_compression(&config);
         let world_format = if format_plan.convert_to.is_some() {
@@ -488,6 +514,7 @@ impl ServerBuilder {
             }
             WorldFormat::Anvil => vanillite_storage::upgrade::Upgrades::none(),
         };
+        phases.lap("world format");
         let storage_rules = &config.server.storage;
         let io = IoPool::new(usize::from(storage_rules.io_threads))
             .map_err(|e| StartError::Io(format!("cannot start the storage IO threads: {e}")))?;
@@ -550,6 +577,7 @@ impl ServerBuilder {
         );
         // Compact templates: 1/128 of a memory limit (8 MiB at 1 GiB), 4 to 16 MiB.
         templates.set_cache_limit(budget.cache_bytes(1.0 / 128.0, 4 << 20, 16 << 20));
+        phases.lap("templates");
         let built_in_generators = {
             let packs = packs.clone();
             let world_gen = prepared.world_gen;
@@ -596,6 +624,7 @@ impl ServerBuilder {
             .take()
             .unwrap_or_else(|| (Box::new(BfsLightEngineProvider), Origin::BuiltIn));
         slot("light-engine", &origin);
+        phases.lap("slots");
         let executor = Arc::new(crate::world_setup::ComputeExecutor(
             compute.clone(),
             Arc::clone(&budget),
@@ -608,9 +637,12 @@ impl ServerBuilder {
             config.server.commands.bukkit_commands,
         );
         plugins.register_commands(&mut commands, vanillite_game::commands::CommandId::Plugin);
+        phases.lap("commands");
         let game = Arc::new(crate::blocks::game_data(packs.as_deref()));
         vanillite_game::player::play::install_game_data(Arc::clone(&game));
+        phases.lap("game data");
         let recipes_packet = vanillite_protocol::SharedPacket::of(&game.recipes.update_packet());
+        phases.lap("recipe packet");
         let level = crate::level::LevelState::load(
             &level_dir,
             packs.as_deref(),
@@ -619,6 +651,7 @@ impl ServerBuilder {
             writer.clone(),
         );
         level.set_data_configuration(&pack_config, Some(&data_packs.features));
+        phases.lap("level state");
         // `MinecraftServer.randomSequences`: shared by all worlds and `/random`, restored from
         // the saved data with the game systems before the first tick.
         let random_sequences = Arc::new(std::sync::Mutex::new(
@@ -671,6 +704,7 @@ impl ServerBuilder {
             server_icon,
             this: this.clone(),
         });
+        phases.lap("global");
         global
             .plugins
             .set_server(Arc::new(crate::plugins::Services::new(
@@ -679,12 +713,15 @@ impl ServerBuilder {
         if let Some(packs) = packs.as_deref() {
             global.systems.set_tags(crate::packs::registry_tags(packs));
         }
+        phases.lap("registry tags");
         global.systems.set_spawn(level_setup.spawn.0);
         if let Some(table) = &spawn_table {
             let _ = global.systems.mob_spawns.set(Arc::clone(table));
         }
         crate::commands::load_game_systems(&global, &opened_packs);
+        phases.lap("game systems");
         crate::commands::install_map_explorer(&global);
+        phases.lap("map explorer");
         let watch = Arc::new(WatchState::new(
             config.server.watchdog.early_warning_after.get(),
             config.server.watchdog.warning_interval,
@@ -692,10 +729,15 @@ impl ServerBuilder {
         let heartbeat = Arc::new(Heartbeat::new("Server thread"));
         watch.register(Arc::clone(&heartbeat));
         let (sender, receiver) = mpsc::channel();
+        phases.lap("watchdog state");
 
         log::info!("Preparing level \"{level_name}\"");
         let factory = crate::worlds::WorldFactory {
-            trees: crate::world_setup::tree_features(packs.as_deref(), seed),
+            trees: {
+                let trees = crate::world_setup::tree_features(packs.as_deref(), seed);
+                phases.lap("tree features");
+                trees
+            },
             packs: packs.clone(),
             tracker: tracker_provider,
             storage: storage_provider,
@@ -730,11 +772,14 @@ impl ServerBuilder {
                 world_gen: &world_gen,
             };
             worlds.push(factory.build(&global, &config, id, (dimension, kind), &place, players)?);
+            phases.lap("build world");
         }
         if !spawn_known {
             initial_spawn(&mut worlds, &global, world_gen.flat_spawn_height());
         }
+        phases.lap("initial spawn");
         prepare_levels(&mut worlds);
+        phases.lap("prepare levels");
         let mut owned = if parallel {
             log::info!("Dimensions tick in parallel");
             Worlds::Parallel(Vec::with_capacity(worlds.len()))
@@ -749,6 +794,7 @@ impl ServerBuilder {
             )?;
         }
         let worlds = owned;
+        phases.lap("attach worlds");
 
         let net = NetState::start(
             &config,
@@ -777,6 +823,7 @@ impl ServerBuilder {
         net.network.set_arrival_waker(Box::new(move || {
             let _ = wake.send(ServerMsg::Arrivals);
         }));
+        phases.lap("network");
 
         let watchdog = Watchdog::start(Arc::clone(&watch), clock, config.properties.max_tick_time)
             .map_err(|e| StartError::io(&dir, e))?;
@@ -838,6 +885,7 @@ impl ServerBuilder {
             }
         }
         server.global.plugins.enable_all();
+        phases.lap("extra worlds, plugins");
         let bots = server.config.server.debug.test_bots;
         if bots > 0
             && let Some(opener) = server.virtual_opener()
@@ -846,6 +894,8 @@ impl ServerBuilder {
             server.test_bots = crate::test_bot::uuids(bots);
             crate::test_bot::spawn(opener, bots);
         }
+        phases.lap("finish");
+        phases.log();
         log::info!(
             "Done ({:.3}s)! For help, type \"help\"",
             started.elapsed().as_secs_f64()
