@@ -4,7 +4,6 @@
 use vanillite_base::math::wrap_degrees_f;
 use vanillite_base::{BlockPos, Vec3};
 use vanillite_data::block::BlockState;
-use vanillite_worldgen::behaviour::{Class, class_of};
 
 use super::path::{self, Evaluator, Path, PathMob, PathType, Search};
 use super::{Tick, atan2_deg, can_see_sky, is_water};
@@ -1158,11 +1157,12 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
             let state = t.level.block(pos);
             let shape = state.collision_shape();
             let top = shape.iter().map(|b| b[4]).fold(f64::NEG_INFINITY, f64::max);
-            let class = class_of(state);
+            // `MoveControl.tick`: not `#doors` or `#fences`.
+            use crate::block::place::tags;
             let blocked = !shape.is_empty()
                 && p.y < top + f64::from(pos.y)
-                && class != Class::Door
-                && class != Class::Fence;
+                && !tags::DOORS.has(state)
+                && !tags::FENCES.has(state);
             if yd > step && xd * xd + zd * zd < f64::from(width.max(1.0)) || blocked {
                 t.mob().jump = true;
                 t.mob().move_ctl.operation = Operation::Jumping;

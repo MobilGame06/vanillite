@@ -2078,10 +2078,7 @@ pub fn amphibious_path_type(blocks: &dyn Blocks, min_y: i32, x: i32, y: i32, z: 
 
 /// `#minecraft:frog_prefer_jump_to`.
 fn is_frog_jump_target(state: BlockState) -> bool {
-    matches!(
-        state.block().name(),
-        "minecraft:lily_pad" | "minecraft:big_dripleaf"
-    )
+    crate::block::place::tags::FROG_PREFER_JUMP_TO.has(state)
 }
 
 #[cfg(test)]

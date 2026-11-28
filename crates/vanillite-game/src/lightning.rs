@@ -74,7 +74,7 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
     let trap = input.spawn_mobs
         && level.random().next_double()
             < f64::from(effective_difficulty(level, pos, input.clock_time)) * 0.01
-        && !is_lightning_rod(level.block(pos.below()));
+        && !crate::block::place::tags::LIGHTNING_RODS.has(level.block(pos.below()));
     if trap {
         // `SkeletonHorse` (`setTrap(true)`, `setAge(0)`) at the block corner, without
         // `finalizeSpawn`: its `SkeletonTrapGoal` springs when a player comes near.
