@@ -122,7 +122,7 @@ These apply to the whole server.
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
-| `release-when-empty` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds without players after which the server frees what it can build again: the tables of the world generators, structure templates and caches. They come back in the background when a player joins (new chunks then start a moment later, chunks from disk do not wait). In-game behaviour does not change; disabled keeps everything in memory. Integer from 1 to 86400. Also accepts `"disabled"`. Environment: `VANILLITE_PERFORMANCE__MEMORY__RELEASE_WHEN_EMPTY`. |
+| `release-when-empty` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds without players after which the server frees what it can build again: the tables of the world generators, structure templates and caches (the first time 2 seconds after the start if nobody joined). They come back in the background when a player logs in (new chunks then start a moment later, chunks from disk do not wait). In-game behaviour does not change; disabled keeps everything in memory. Integer from 1 to 86400. Also accepts `"disabled"`. Environment: `VANILLITE_PERFORMANCE__MEMORY__RELEASE_WHEN_EMPTY`. |
 
 #### `[performance.autosave]`
 

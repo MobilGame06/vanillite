@@ -64,10 +64,11 @@ rules! {
         /// Memory of an empty server.
         memory: MemoryRules = "performance.memory" {
             /// Seconds without players after which the server frees what it can build again:
-            /// the tables of the world generators, structure templates and caches. They come
-            /// back in the background when a player joins (new chunks then start a moment
-            /// later, chunks from disk do not wait). In-game behaviour does not change;
-            /// disabled keeps everything in memory.
+            /// the tables of the world generators, structure templates and caches (the first
+            /// time 2 seconds after the start if nobody joined). They come back in the
+            /// background when a player logs in (new chunks then start a moment later, chunks
+            /// from disk do not wait). In-game behaviour does not change; disabled keeps
+            /// everything in memory.
             release_when_empty: DisabledOr<u32> = "release-when-empty", Setting,
                 range = [1, 86_400], vanilla = DisabledOr::Value(60);
         }

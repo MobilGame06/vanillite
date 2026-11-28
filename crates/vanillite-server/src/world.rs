@@ -696,8 +696,7 @@ impl ServerWorld {
         self.place_ready_spawns(ctx.global);
         if self.memory_released && self.level.entities.players.iter().next().is_some() {
             // Players are back: the generator is built ahead, off the tick.
-            self.memory_released = false;
-            self.level.chunks.prepare_generator();
+            self.prepare_generator();
         }
         let plugins = ctx.global.plugins.clone();
         let positions = plugins
@@ -1322,6 +1321,13 @@ impl ServerWorld {
         self.tracker.update(&input, &mut self.entity_updates);
         self.level.entities.store.clear_removed();
         self.level.entities.store.clear_sync_flags();
+    }
+
+    /// Builds the generator [`Self::release_memory`] freed again ahead, off the tick.
+    pub(crate) fn prepare_generator(&mut self) {
+        if std::mem::take(&mut self.memory_released) {
+            self.level.chunks.prepare_generator();
+        }
     }
 
     /// Frees what this world can build again (`performance.memory.release-when-empty`).
