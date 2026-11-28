@@ -3073,6 +3073,14 @@ impl Chunks {
         self.holders.epoch()
     }
 
+    /// Test hook of the stream-identity check (`vanillite-test`): with `true` the change
+    /// epoch stands still, so work done ahead counts as current even after changes; the check
+    /// proves that its streams differ then.
+    #[doc(hidden)]
+    pub fn freeze_change_epoch(&mut self, frozen: bool) {
+        self.holders.freeze_epoch(frozen);
+    }
+
     /// The pure read view of the full chunks: reads without side effects, shareable with
     /// other threads while nothing writes.
     #[inline]
