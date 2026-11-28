@@ -108,6 +108,7 @@ fn actor(game_mode: GameMode) -> Actor {
         on_ground: true,
         sneaking: false,
         game_mode,
+        abilities: crate::survival::player::Abilities::of(game_mode),
         permission_level: 0,
         eyes_in_water: false,
         dig_speed: None,

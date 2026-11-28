@@ -1179,7 +1179,7 @@ impl ServerWorld {
                     .move_to_marker(clock, "minecraft:wake_up_from_sleep")
             };
             if moved == vanillite_game::survival::clock::MoveResult::Moved {
-                crate::survival::broadcast_all(
+                crate::survival::broadcast_time(
                     global,
                     &crate::survival::clock_update(&global.level, clock),
                 );

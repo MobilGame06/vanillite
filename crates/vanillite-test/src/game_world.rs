@@ -466,6 +466,7 @@ impl GameWorld {
                 on_ground,
                 sneaking: click.sneak,
                 game_mode: player.game_mode,
+                abilities: player.survival.abilities,
                 permission_level: 0,
                 eyes_in_water: false,
                 dig_speed: player
@@ -1461,6 +1462,9 @@ impl GameWorld {
         if let Some(food) = spec.food {
             data.survival.food.food_level = food;
         }
+        // `setGameMode` → `updatePlayerAbilities` of the spec's game mode.
+        let mode = data.game_mode;
+        data.survival.abilities.update_for(mode);
         // Nobody moves the mock player: the server does, like Vanilla's. A client player
         // moves by its packets.
         data.survival.simulate_movement = !spec.client;
@@ -3064,7 +3068,7 @@ impl GameWorld {
             let actor = vanillite_server::player_actor(
                 &entity,
                 player.game_mode,
-                &player.survival.effects,
+                &player.survival,
                 &player.inventory,
                 0,
                 &self.level.chunks,
@@ -3282,7 +3286,7 @@ impl GameWorld {
             let actor = vanillite_server::player_actor(
                 &entity,
                 player.game_mode,
-                &player.survival.effects,
+                &player.survival,
                 &player.inventory,
                 0,
                 &self.level.chunks,

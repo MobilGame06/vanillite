@@ -991,8 +991,7 @@ impl Connection {
             }
             // `handlePlayerAbilities`.
             ServerboundPlay::PlayerAbilities(p) => {
-                let flying = p.is_flying()
-                    && crate::survival::player::Abilities::of(play.actor.game_mode).mayfly;
+                let flying = p.is_flying() && play.actor.abilities.mayfly;
                 // Bukkit's `PlayerToggleFlightEvent`: cancelled, the client is corrected.
                 let cancelled = flying != state.flying
                     && super::player_event(
@@ -1003,7 +1002,10 @@ impl Connection {
                     )
                     .is_some_and(|e| e.cancelled);
                 if cancelled {
-                    super::join::send_abilities(sink, play.actor.game_mode, state.flying);
+                    sink.send(&super::join::abilities_packet(
+                        &play.actor.abilities,
+                        state.flying,
+                    ));
                 } else {
                     state.flying = flying;
                 }

@@ -1170,6 +1170,7 @@ impl ServerWorld {
             _ => None,
         };
         let from_world = traveller.from;
+        let traveller_uuid = traveller.uuid;
         // Vanilla teleports inside the player's tick (`handlePortal`): the rest of that tick
         // runs here.
         let finish_tick = matches!(
@@ -1234,6 +1235,8 @@ impl ServerWorld {
                     .unwrap_or_else(|| rules.bool(Rule::KEEP_INVENTORY))
                     || data.game_mode == GameMode::Spectator;
                 data.survival = data.survival.respawned(keep_inventory);
+                // `restoreFrom` → `setGameModeForPlayer`: the new player's abilities.
+                data.survival.update_abilities(data.game_mode);
             }
         }
         drop(rules);
@@ -1290,8 +1293,8 @@ impl ServerWorld {
                 sink.as_ref(),
                 info,
                 &crate::border::level_packets(&self.level.border, global),
-                &crate::survival::full_time_sync(&global.level),
-                &self.survival.join_weather(),
+                &crate::survival::time_for(global, traveller_uuid, self.id),
+                &crate::survival::weather_for(global, traveller_uuid, self.survival.join_weather()),
             );
             data.connection.movement.restart_client_load_timer();
         } else {
@@ -1337,7 +1340,7 @@ impl ServerWorld {
                 distance: info.simulation_distance,
             });
         }
-        join::send_abilities(sink.as_ref(), data.game_mode, data.survival.flying);
+        join::send_abilities(sink.as_ref(), &data.survival);
         let view = ChunkView {
             center: ChunkPos::new(
                 vanillite_base::math::floor(body.pos.x) >> 4,
@@ -1401,8 +1404,8 @@ impl ServerWorld {
                 sink.as_ref(),
                 &self.players.level,
                 &crate::border::level_packets(&self.level.border, global),
-                &crate::survival::full_time_sync(&global.level),
-                &self.survival.join_weather(),
+                &crate::survival::time_for(global, traveller_uuid, self.id),
+                &crate::survival::weather_for(global, traveller_uuid, self.survival.join_weather()),
             );
         }
         player.inventory.send_all(sink.as_ref());

@@ -41,7 +41,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 17;
+pub const ABI_MINOR: u16 = 18;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -857,11 +857,13 @@ abi! {
             GAME_MODE = 9,
             /// Flying now.
             FLYING = 10,
-            /// May fly.
+            /// May fly (`Abilities.mayfly`; a game mode change sets it again). Settable since
+            /// ABI 1.18; taking it away ends the flight.
             MAY_FLY = 11,
-            /// Flying speed (Vanilla's default 0.05).
+            /// Flying speed, -1 to 1 (Vanilla's default 0.05). Settable since ABI 1.18.
             FLY_SPEED = 12,
-            /// Walking speed (Vanilla's default 0.1).
+            /// Walking speed, -1 to 1 (Vanilla's default 0.1; set: the `movement_speed` base
+            /// too). Settable since ABI 1.18.
             WALK_SPEED = 13,
             /// The selected hotbar slot, 0 to 8.
             SELECTED_SLOT = 14,
@@ -872,6 +874,18 @@ abi! {
             /// Ignored by the night skip: counts as sleeping while another player sleeps
             /// (Bukkit's `setSleepingIgnored`; not saved). Since ABI 1.12.
             SLEEPING_IGNORED = 17,
+            /// The player's own time, only sent to it (Bukkit's `setPlayerTime`; not saved).
+            /// Set: an own time that runs on with the world's, this many ticks ahead (0: the
+            /// world's time again). Get: the offset of the own time, 0 without one. Since
+            /// ABI 1.18.
+            PLAYER_TIME = 18,
+            /// Set: an own time that stands still at the world's day start plus this many
+            /// ticks (`setPlayerTime(time, false)`). Get: 1 when the own time stands still.
+            /// Since ABI 1.18.
+            PLAYER_TIME_FIXED = 19,
+            /// The player's own weather, only sent to it (Bukkit's `setPlayerWeather`; not
+            /// saved): 0 the world's, 1 clear, 2 downfall. Since ABI 1.18.
+            PLAYER_WEATHER = 20,
         }
         /// Flags of `entity_effect_add`. Since ABI 1.5.
         pub mod effect_flag: u32 {

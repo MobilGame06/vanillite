@@ -237,6 +237,8 @@ pub struct Actor {
     pub sneaking: bool,
     /// Game mode.
     pub game_mode: GameMode,
+    /// `getAbilities()`.
+    pub abilities: crate::survival::player::Abilities,
     /// Operator permission level (0–4).
     pub permission_level: u8,
     /// Whether the player's eyes are in water.

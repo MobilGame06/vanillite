@@ -59,20 +59,21 @@ pub fn game_mode(mode: ConfigGameMode) -> GameMode {
     }
 }
 
-/// `ClientboundPlayerAbilitiesPacket` for a game mode's abilities
-/// (`GameType.updatePlayerAbilities`) and the flying state.
-fn abilities(mode: ConfigGameMode, flying: bool) -> PlayerAbilities {
-    let flags = match mode {
-        // invulnerable | may fly | instabuild
-        ConfigGameMode::Creative => 1 | 4 | 8,
-        // invulnerable | may fly
-        ConfigGameMode::Spectator => 1 | 4,
-        ConfigGameMode::Survival | ConfigGameMode::Adventure => 0,
-    } | if flying { 2 } else { 0 };
+/// `ClientboundPlayerAbilitiesPacket` of a player's abilities.
+fn abilities(s: &crate::survival::player::Survival) -> PlayerAbilities {
+    abilities_packet(&s.abilities, s.flying)
+}
+
+/// `ClientboundPlayerAbilitiesPacket` of abilities with the flying state.
+pub fn abilities_packet(a: &crate::survival::player::Abilities, flying: bool) -> PlayerAbilities {
+    let flags = u8::from(a.invulnerable)
+        | u8::from(flying) << 1
+        | u8::from(a.mayfly) << 2
+        | u8::from(a.instabuild) << 3;
     PlayerAbilities {
         flags,
-        flying_speed: 0.05,
-        walking_speed: 0.1,
+        flying_speed: a.flying_speed,
+        walking_speed: a.walking_speed,
     }
 }
 
@@ -90,20 +91,16 @@ pub fn set_game_mode(
     player.previous_game_mode = Some(player.game_mode);
     player.game_mode = mode;
     // `updatePlayerAbilities`: creative keeps the flying state.
-    match mode {
-        ConfigGameMode::Spectator => player.survival.flying = true,
-        ConfigGameMode::Survival | ConfigGameMode::Adventure => player.survival.flying = false,
-        ConfigGameMode::Creative => {}
-    }
-    let flying = player.survival.flying;
+    player.survival.update_abilities(mode);
+    let packet = abilities(&player.survival);
     let sink = player.connection.sink.as_ref();
-    sink.send(&abilities(mode, flying));
+    sink.send(&packet);
     broadcast_tab_list();
     sink.send(&GameEvent {
         event: GameEvent::CHANGE_GAME_MODE,
         param: game_mode_id(mode),
     });
-    sink.send(&abilities(mode, flying));
+    sink.send(&packet);
     true
 }
 
@@ -179,8 +176,8 @@ pub fn spawn_info(level: &LevelInfo, player: &PlayerData) -> SpawnInfo {
 }
 
 /// The player's abilities (`ClientboundPlayerAbilitiesPacket`).
-pub fn send_abilities(sink: &dyn PacketSink, mode: ConfigGameMode, flying: bool) {
-    sink.send(&abilities(mode, flying));
+pub fn send_abilities(sink: &dyn PacketSink, survival: &crate::survival::player::Survival) {
+    sink.send(&abilities(survival));
 }
 
 /// What `sendLevelInfo` sends of the world border and the server's tick state.

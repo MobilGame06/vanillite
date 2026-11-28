@@ -535,11 +535,7 @@ impl WorldPlayers {
             .map(|saved| Survival::load(&saved.other))
             .unwrap_or_default();
         // `loadGameTypes` → `updatePlayerAbilities`: creative keeps the saved flying state.
-        match arrival.game_mode {
-            GameMode::Spectator => survival.flying = true,
-            GameMode::Survival | GameMode::Adventure => survival.flying = false,
-            GameMode::Creative => {}
-        }
+        survival.update_abilities(arrival.game_mode);
         let (pos, rot, on_ground) = match &arrival.saved {
             Some(saved) => (
                 Vec3::new(saved.pos[0], saved.pos[1], saved.pos[2]),
@@ -681,7 +677,7 @@ impl WorldPlayers {
             &rules,
         );
         sink.send(&crate::survival::change_difficulty(&global.level));
-        join::send_abilities(sink.as_ref(), player.game_mode, player.survival.flying);
+        join::send_abilities(sink.as_ref(), &player.survival);
         let Some(global_arc) = global.arc() else {
             return;
         };
@@ -863,7 +859,7 @@ impl WorldPlayers {
             let mut actor = actor_of(
                 &entity,
                 player.game_mode,
-                &player.survival.effects,
+                &player.survival,
                 &player.inventory,
                 global,
                 &level.chunks,
@@ -1364,7 +1360,7 @@ impl WorldPlayers {
             let actor = actor_of(
                 &entity,
                 player.game_mode,
-                &player.survival.effects,
+                &player.survival,
                 &player.inventory,
                 global,
                 &level.chunks,
@@ -1921,10 +1917,7 @@ impl WorldPlayers {
         if let Some(Some(icon)) = &icon {
             live.insert("locator_bar_icon", Tag::Compound(icon.clone()));
         }
-        let abilities = Abilities {
-            mode: player.game_mode,
-            flying: player.survival.flying,
-        };
+        let (abilities, flying) = (player.survival.abilities, player.survival.flying);
         // `PlayerList.save`: the statistics and advancements files with the data.
         self.store
             .save_json(JsonFile::Stats, uuid, player.stats.to_json());
@@ -1948,7 +1941,7 @@ impl WorldPlayers {
                 _ => vanillite_nbt::Compound::new(),
             };
             data.other
-                .insert("abilities", Tag::Compound(abilities.save(saved)));
+                .insert("abilities", Tag::Compound(abilities.save(flying, saved)));
             // The pearls live in their worlds while the player is online.
             data.other.remove(PEARLS_TAG);
             for (key, tag) in live.iter() {
@@ -1985,22 +1978,6 @@ const LIVE_KEYS: [&str; 16] = [
     "last_hurt_by_player",
     "last_hurt_by_player_memory_time",
 ];
-
-/// `Abilities` as the game mode sets them (`GameType.updatePlayerAbilities`) with the flying
-/// state.
-#[derive(Clone, Copy, Debug)]
-struct Abilities {
-    mode: GameMode,
-    flying: bool,
-}
-
-impl Abilities {
-    /// `Abilities.Packed.CODEC` over the saved compound: the speeds the server does not
-    /// change stay as saved.
-    fn save(self, out: vanillite_nbt::Compound) -> vanillite_nbt::Compound {
-        vanillite_game::mob::entity_nbt::abilities_nbt(self.mode, self.flying, out)
-    }
-}
 
 /// `Entity.load`'s `Tags`.
 fn load_tags(data: &vanillite_nbt::Compound) -> Vec<String> {
@@ -2079,7 +2056,7 @@ impl SpawnProtection {
 fn actor_of(
     entity: &EntityRef<'_>,
     game_mode: GameMode,
-    effects: &vanillite_game::effect::ActiveEffects,
+    survival: &Survival,
     inventory: &vanillite_game::inventory::PlayerInventory,
     global: &Global,
     chunks: &Chunks,
@@ -2088,7 +2065,7 @@ fn actor_of(
     player_actor(
         entity,
         game_mode,
-        effects,
+        survival,
         inventory,
         permission_level,
         chunks,
@@ -2100,11 +2077,12 @@ fn actor_of(
 pub fn player_actor(
     entity: &EntityRef<'_>,
     game_mode: GameMode,
-    effects: &vanillite_game::effect::ActiveEffects,
+    survival: &Survival,
     inventory: &vanillite_game::inventory::PlayerInventory,
     permission_level: u8,
     chunks: &Chunks,
 ) -> Actor {
+    let effects = &survival.effects;
     let pose = entity.pose();
     // `Player.getDefaultDimensions(pose).eyeHeight()`.
     // Eye heights are floats in Vanilla (`EntityDimensions.eyeHeight`).
@@ -2153,6 +2131,7 @@ pub fn player_actor(
         on_ground: flags.contains(EntityFlags::ON_GROUND),
         sneaking: flags.contains(EntityFlags::CROUCHING),
         game_mode,
+        abilities: survival.abilities,
         permission_level,
         eyes_in_water,
         dig_speed: effects
