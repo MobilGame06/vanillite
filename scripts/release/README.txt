@@ -37,7 +37,7 @@ The default profile is paper (behaves like a default Paper server); set
 profile = "vanilla" in vanillite.toml for the most exact Vanilla behaviour.
 
 Windows:
-Windows SmartScreen may warn the first time: choose More info > Run anyway. A
+vanillite.exe is code-signed (publisher: Open Source Developer Hannes Thöne). A
 double click starts it in its own folder.
 
 macOS:
