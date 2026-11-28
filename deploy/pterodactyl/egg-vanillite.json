@@ -1462,6 +1462,86 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Explosions › Exposure Cache",
+      "description": "The explosions of one tick share the exposure of the entities they hit (the share of rays from an entity's box to the centre that no block stops, for damage and knockback) when centre and box are the same, as with many TNT exploding at one spot in TNT cannons. Deviation: a later explosion of the tick ignores the blocks an earlier one destroyed in between, so TNT cannons fly differently. Applies to every world. default: the profile's value (paper profile: false). vanillite.toml: performance.explosions.exposure-cache.",
+      "env_variable": "VANILLITE_PERFORMANCE__EXPLOSIONS__EXPOSURE_CACHE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Tick Millis",
+      "description": "Smoothed world tick time in milliseconds above which the regulator sheds load. Applies to every world. Range: 1 to 1000. Also accepts disabled. Empty: the profile's value (paper profile: disabled). vanillite.toml: performance.overload.tick-millis.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__TICK_MILLIS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Recover Percent",
+      "description": "Share of `tick-millis` in percent below which the regulator gives load back. Applies to every world. Range: 10 to 95. Empty: the profile's value (paper profile: 70). vanillite.toml: performance.overload.recover-percent.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__RECOVER_PERCENT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:10,95",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Step Seconds",
+      "description": "Seconds between two levels of the regulator. Applies to every world. Range: 1 to 600. Empty: the profile's value (paper profile: 5). vanillite.toml: performance.overload.step-seconds.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__STEP_SECONDS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,600",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Spawn Interval Scale",
+      "description": "Factor on the natural spawn intervals under overload; 1 = no step. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 4). vanillite.toml: performance.overload.spawn-interval-scale.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__SPAWN_INTERVAL_SCALE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,100",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Pause Wake Ups",
+      "description": "Under overload, inactive mobs are not woken up; false = no step. Applies to every world. default: the profile's value (paper profile: true). vanillite.toml: performance.overload.pause-wake-ups.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__PAUSE_WAKE_UPS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Path Budget Divisor",
+      "description": "Divisor of the path finding budget under overload; 1 = no step. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 2). vanillite.toml: performance.overload.path-budget-divisor.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__PATH_BUDGET_DIVISOR",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,100",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Min Simulation Distance",
+      "description": "Lowest simulation distance the regulator steps down to; \"disabled\" keeps it. Applies to every world. Range: 2 to 32. Also accepts disabled. Empty: the profile's value (paper profile: 5). vanillite.toml: performance.overload.min-simulation-distance.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__MIN_SIMULATION_DISTANCE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Hoppers › Transfer Cooldown",
       "description": "Ticks a hopper waits after it moved an item (Vanilla 8). Higher values move items more slowly. Applies to every world. Range: 1 to 64. Empty: the profile's value (paper profile: 8). vanillite.toml: performance.hoppers.transfer-cooldown.",
       "env_variable": "VANILLITE_PERFORMANCE__HOPPERS__TRANSFER_COOLDOWN",

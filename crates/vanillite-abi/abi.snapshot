@@ -118,6 +118,7 @@ const event::TIME_SKIP: u32 = 78
 const event::PORTAL_CREATE: u32 = 79
 const event::WORLD_LOAD: u32 = 80
 const event::WORLD_UNLOAD: u32 = 81
+const event::WORLD_OVERLOAD: u32 = 82
 const event::INVENTORY_OPEN: u32 = 90
 const event::INVENTORY_CLICK: u32 = 91
 const event::INVENTORY_DRAG: u32 = 92

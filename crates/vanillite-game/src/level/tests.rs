@@ -754,3 +754,94 @@ mod hook_reads {
         );
     }
 }
+
+/// Microbenchmark of a TNT chain like `cargo xtask bench`'s `tnt` scenario: a 16 × 10 × 16
+/// block of TNT ignited once; prints the tick times. Run with
+/// `cargo test --release -p vanillite-game tnt_chain_bench -- --ignored --nocapture`
+/// (`VANILLITE_EXPOSURE_CACHE=1` with `performance.explosions.exposure-cache`).
+#[test]
+#[ignore = "benchmark"]
+fn tnt_chain_bench() {
+    let mut level = flat_level();
+    level.settings.exposure_cache =
+        std::env::var_os("VANILLITE_EXPOSURE_CACHE").is_some_and(|v| !v.is_empty());
+    for x in 0..16 {
+        for y in -40..-30 {
+            for z in 0..16 {
+                level.set_block(
+                    BlockPos::new(x, y, z),
+                    ids::TNT.default_state(),
+                    update::CLIENTS,
+                );
+            }
+        }
+    }
+    crate::block::tnt::spawn_primed(
+        &mut level,
+        vanillite_base::Vec3::new(8.0, -35.0, 8.0),
+        None,
+        Some(|_| 0),
+    );
+    let mut times = Vec::new();
+    let mut explosions = 0;
+    let mut print_hash = 0u64;
+    let mut quiet = 0;
+    while quiet < 20 {
+        let started = std::time::Instant::now();
+        tick(&mut level);
+        times.push(started.elapsed().as_secs_f64() * 1000.0);
+        let n = level.output().explosions.len();
+        for e in &level.output().explosions {
+            for v in [e.center.x, e.center.y, e.center.z] {
+                print_hash = print_hash.wrapping_mul(31) ^ v.to_bits();
+            }
+        }
+        explosions += n;
+        *level.output() = super::LevelOutput::default();
+        quiet = if n == 0 { quiet + 1 } else { 0 };
+    }
+    let total: f64 = times.iter().sum();
+    times.sort_by(f64::total_cmp);
+    let p = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+    println!(
+        "tnt chain: {explosions} explosions (centres {print_hash:x}), {} ticks, total \
+         {total:.1} ms, p50 {:.2} ms, p99 {:.2} ms, max {:.2} ms",
+        times.len(),
+        p(0.5),
+        p(0.99),
+        p(1.0)
+    );
+}
+
+/// Microbenchmark of a TNT cannon shot: 100 TNT at one spot explode in one tick and push 20
+/// TNT next to them. Run like [`tnt_chain_bench`].
+#[test]
+#[ignore = "benchmark"]
+fn tnt_cannon_bench() {
+    let mut level = flat_level();
+    level.settings.exposure_cache =
+        std::env::var_os("VANILLITE_EXPOSURE_CACHE").is_some_and(|v| !v.is_empty());
+    let at = vanillite_base::Vec3::new(8.5, -40.0, 8.5);
+    // A cannon lines its charge up at one spot (water, walls): the same position and motion.
+    for _ in 0..100 {
+        let id = crate::block::tnt::spawn_primed(&mut level, at, None, Some(|_| 2));
+        if let Some(mut e) = level.entities.store.get_mut(id) {
+            e.set_velocity(vanillite_base::Vec3::ZERO);
+        }
+    }
+    for i in 0..20 {
+        let pos = vanillite_base::Vec3::new(9.5 + f64::from(i % 4) * 0.25, -40.0, 8.5);
+        crate::block::tnt::spawn_primed(&mut level, pos, None, Some(|_| 60));
+    }
+    let mut times = Vec::new();
+    let mut moved = 0.0;
+    for _ in 0..4 {
+        let started = std::time::Instant::now();
+        tick(&mut level);
+        times.push(started.elapsed().as_secs_f64() * 1000.0);
+    }
+    for v in &level.entities.store.columns().velocity {
+        moved += v.length_sqr();
+    }
+    println!("tnt cannon: tick times {times:.2?} ms, velocity² sum {moved:.3}");
+}

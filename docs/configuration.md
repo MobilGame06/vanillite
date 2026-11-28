@@ -444,6 +444,19 @@ view-distance = 8
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `max-tnt-per-tick` | limit |  | `"disabled"` | `"disabled"` | `100` | `100` | `100` | `100` | Primed TNT entities ticked per world tick; the rest wait (their fuse pauses) until a later tick. Keeps huge TNT chains from stalling the server. Deviation: above the limit, TNT explodes later than in Vanilla. Integer from 1 to 100000. Also accepts `"disabled"`. Environment: `VANILLITE_PERFORMANCE__EXPLOSIONS__MAX_TNT_PER_TICK`. |
+| `exposure-cache` | performance |  | `false` | `false` | `false` | `false` | `true` | `true` | The explosions of one tick share the exposure of the entities they hit (the share of rays from an entity's box to the centre that no block stops, for damage and knockback) when centre and box are the same, as with many TNT exploding at one spot in TNT cannons. Deviation: a later explosion of the tick ignores the blocks an earlier one destroyed in between, so TNT cannons fly differently. Environment: `VANILLITE_PERFORMANCE__EXPLOSIONS__EXPOSURE_CACHE`. |
+
+#### `[performance.overload]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `tick-millis` | performance |  | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `45` | `45` | Smoothed world tick time in milliseconds above which the regulator sheds load. Integer from 1 to 1000. Also accepts `"disabled"`. Environment: `VANILLITE_PERFORMANCE__OVERLOAD__TICK_MILLIS`. |
+| `recover-percent` | performance |  | `70` | `70` | `70` | `70` | `70` | `70` | Share of `tick-millis` in percent below which the regulator gives load back. Integer from 10 to 95. Environment: `VANILLITE_PERFORMANCE__OVERLOAD__RECOVER_PERCENT`. |
+| `step-seconds` | performance |  | `5` | `5` | `5` | `5` | `5` | `5` | Seconds between two levels of the regulator. Integer from 1 to 600. Environment: `VANILLITE_PERFORMANCE__OVERLOAD__STEP_SECONDS`. |
+| `spawn-interval-scale` | performance |  | `4` | `4` | `4` | `4` | `4` | `4` | Factor on the natural spawn intervals under overload; 1 = no step. Integer from 1 to 100. Environment: `VANILLITE_PERFORMANCE__OVERLOAD__SPAWN_INTERVAL_SCALE`. |
+| `pause-wake-ups` | performance |  | `true` | `true` | `true` | `true` | `true` | `true` | Under overload, inactive mobs are not woken up; false = no step. Environment: `VANILLITE_PERFORMANCE__OVERLOAD__PAUSE_WAKE_UPS`. |
+| `path-budget-divisor` | performance |  | `2` | `2` | `2` | `2` | `2` | `2` | Divisor of the path finding budget under overload; 1 = no step. Integer from 1 to 100. Environment: `VANILLITE_PERFORMANCE__OVERLOAD__PATH_BUDGET_DIVISOR`. |
+| `min-simulation-distance` | performance |  | `5` | `5` | `5` | `5` | `5` | `5` | Lowest simulation distance the regulator steps down to; "disabled" keeps it. Integer from 2 to 32. Also accepts `"disabled"`. Environment: `VANILLITE_PERFORMANCE__OVERLOAD__MIN_SIMULATION_DISTANCE`. |
 
 #### `[performance.hoppers]`
 

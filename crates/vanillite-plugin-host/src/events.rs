@@ -19,7 +19,7 @@ fn known_kind(kind: u32) -> bool {
     matches!(kind,
         event::PLAYER_JOIN..=event::PLAYER_FISH
         | event::ENTITY_SPAWN..=event::ENTITY_ATTRIBUTE_CHANGE
-        | event::BLOCK_DROP..=event::WORLD_UNLOAD
+        | event::BLOCK_DROP..=event::WORLD_OVERLOAD
         | event::INVENTORY_OPEN..=event::BREW)
 }
 

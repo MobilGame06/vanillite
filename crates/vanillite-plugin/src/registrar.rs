@@ -1020,6 +1020,15 @@ impl<P: Plugin> Registrar<P> {
         self.on_event(abi::event::WORLD_UNLOAD, priority, f)
     }
 
+    /// A world's overload regulator changed its level. See [`abi::event::WORLD_OVERLOAD`]. Since ABI 1.14.
+    pub fn on_world_overload(
+        &mut self,
+        priority: i32,
+        f: impl FnMut(&mut P, &mut Ctx<'_>, &mut GameEvent<'_>) + Send + 'static,
+    ) -> &mut Self {
+        self.on_event(abi::event::WORLD_OVERLOAD, priority, f)
+    }
+
     /// A world's weather is about to change; cancellable. See [`abi::event::WEATHER_CHANGE`]. Since ABI 1.6.
     pub fn on_weather_change(
         &mut self,

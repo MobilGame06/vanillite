@@ -162,6 +162,9 @@ pub struct LevelSettings {
     pub hopper_check_cooldown: i32,
     /// Radius of the experience orb merge scan (Vanilla 0.5).
     pub xp_merge_radius: f64,
+    /// `performance.explosions.exposure-cache`: explosions of one tick share their entity
+    /// exposures (off in Vanilla).
+    pub exposure_cache: bool,
     /// The difficulty is peaceful (set by the server every tick).
     pub peaceful: bool,
     /// `spawnWardens` game rule (set by the server every tick).
@@ -214,6 +217,7 @@ impl Default for LevelSettings {
             piglins_zombify: true,
             increased_fire_burnout: false,
             tnt_explodes: true,
+            exposure_cache: false,
             tnt_explosion_drop_decay: false,
             spawning_monsters: true,
             has_sky_light: true,
@@ -552,6 +556,8 @@ pub struct Level {
     /// The block phase of the last explosion, waiting for the entities it hit to take their
     /// damage ([`Level::finish_explosion`]).
     pending_blast: Option<explosion::PendingBlast>,
+    /// Reused buffers of the explosions and their per-tick exposure cache.
+    explosion_scratch: explosion::Scratch,
     /// The immune blocks and look of the enchantment explosion in progress
     /// ([`Level::explode_custom`]).
     custom_explosion: Option<explosion::CustomExplosion>,
@@ -688,6 +694,7 @@ impl Level {
             game_time: 0,
             output: LevelOutput::default(),
             pending_blast: None,
+            explosion_scratch: explosion::Scratch::default(),
             custom_explosion: None,
             menu_requests: Vec::new(),
             sign_editors: Vec::new(),

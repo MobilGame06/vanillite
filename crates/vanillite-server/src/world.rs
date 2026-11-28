@@ -41,6 +41,7 @@ struct PreparedSpawn {
     closed_at: Option<u64>,
 }
 
+pub(crate) mod overload;
 mod travel;
 
 /// A world (dimension) of this server: its index in Vanilla's tick order (overworld, nether,
@@ -107,6 +108,10 @@ pub struct ServerWorld {
     fan_out: FanOut,
     /// Overload protection of the tracker.
     overload: Overload,
+    /// The overload regulator (`performance.overload`).
+    regulator: overload::Regulator,
+    /// The simulation distance of the world's rules, before the regulator's relief.
+    rule_simulation_distance: u8,
     viewers: Vec<Viewer>,
     /// Players the server moved for their client this tick (`ChunkMap.move`), for the
     /// tracker.
@@ -261,6 +266,8 @@ impl ServerWorld {
         }
         let mut packets = ChunkPackets::default();
         packets.set_anti_xray(&rules.anti_xray, &dimension);
+        let rule_simulation_distance =
+            u8::try_from(level.chunks.settings().simulation_distance).unwrap_or(10);
         ServerWorld {
             id,
             dimension,
@@ -272,6 +279,8 @@ impl ServerWorld {
             entity_updates: TrackerOutput::default(),
             fan_out: FanOut::default(),
             overload: Overload::default(),
+            regulator: overload::Regulator::default(),
+            rule_simulation_distance,
             viewers: Vec::new(),
             moved_viewers: Vec::new(),
             players,
@@ -1045,6 +1054,14 @@ impl ServerWorld {
         lap!(self, NetworkOut);
         self.overload
             .update(started.elapsed(), &self.rules.tracking, &self.dimension);
+        if let Some(change) = self.regulator.update(
+            self.overload.average_millis,
+            &self.rules.overload,
+            self.rule_simulation_distance,
+            self.rules.mobs.path_nodes_per_tick > 0,
+        ) {
+            self.apply_relief(&change, ctx.global);
+        }
         self.report_rules();
         // Save rounds take only the time left in the tick (#47).
         let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
@@ -1289,6 +1306,68 @@ impl ServerWorld {
             now.deferred_actions - self.reported.deferred_actions
         );
         self.reported = now;
+    }
+
+    /// Applies a level change of the overload regulator: logs it, hands the relief to the
+    /// mobs, sets the simulation distance and tells the plugins (`WORLD_OVERLOAD`).
+    fn apply_relief(&mut self, change: &overload::LevelChange, global: &Global) {
+        let what = overload::Regulator::describe(&change.relief);
+        if change.to > change.from {
+            log::warn!(
+                "{} is overloaded ({:.1} ms per tick): overload level {}, {what} \
+                 (performance.overload)",
+                self.dimension,
+                change.millis,
+                change.to
+            );
+        } else {
+            log::info!(
+                "{}: overload level {} ({:.1} ms per tick), {what}",
+                self.dimension,
+                change.to,
+                change.millis
+            );
+        }
+        self.mobs.set_relief(change.relief);
+        self.set_simulation_distance(
+            change
+                .relief
+                .simulation_distance
+                .unwrap_or(self.rule_simulation_distance),
+        );
+        let mut ev = vanillite_game::hooks::Event {
+            key: self.dimension.clone(),
+            value: i64::try_from(change.to).unwrap_or(i64::MAX),
+            extra: i64::try_from(change.from).unwrap_or(i64::MAX),
+            amount: change.millis,
+            text: what,
+            ..vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_OVERLOAD)
+        };
+        crate::plugins::Hooks::of_world(global, self.id).event(&mut ev);
+    }
+
+    /// Changes the simulation distance at runtime (`PlayerList.setSimulationDistance`): the
+    /// players' simulation tickets move to the new level and the clients learn it.
+    fn set_simulation_distance(&mut self, distance: u8) {
+        let chunks = &mut self.level.chunks;
+        if chunks.settings().simulation_distance == i32::from(distance) {
+            return;
+        }
+        chunks.set_simulation_distance(i32::from(distance));
+        let level = chunks.player_simulation_level();
+        for (center, entry) in &mut self.center_tickets {
+            // The new ticket first: chunks in both distances keep ticking.
+            let ticket = chunks.add_simulation_ticket(*center, level);
+            chunks.remove_simulation_ticket(entry.2);
+            entry.2 = ticket;
+        }
+        self.players.level.simulation_distance = i32::from(distance);
+        let packet = vanillite_protocol::packets::play::clientbound::SetSimulationDistance {
+            distance: i32::from(distance),
+        };
+        for (_, player) in self.level.entities.players.iter() {
+            player.connection.sink.send(&packet);
+        }
     }
 
     /// Runs the entity tracker over this tick's state and resets the per-tick sync state.
