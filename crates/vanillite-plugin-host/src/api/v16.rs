@@ -105,6 +105,41 @@ pub(crate) unsafe extern "C" fn entity_passengers(
     })
 }
 
+/// `entity_viewers` (ABI 1.19): the players an entity is shown to.
+pub(crate) unsafe extern "C" fn entity_viewers(
+    raw: *mut abi::Context,
+    world: u32,
+    entity: abi::Uuid,
+    out: *mut abi::Uuid,
+    cap: usize,
+    count: *mut usize,
+) -> Status {
+    on_world(raw, world, |w| match w.viewers(entity.to_u128()) {
+        Ok(found) => write_uuids(&found, out, cap, count),
+        Err(s) => s,
+    })
+}
+
+/// `entity_attribute_modifiers` (ABI 1.19): the modifiers of an attribute as JSON.
+pub(crate) unsafe extern "C" fn entity_attribute_modifiers(
+    raw: *mut abi::Context,
+    world: u32,
+    entity: abi::Uuid,
+    attribute: abi::Str,
+    out: *mut abi::StrBuf,
+) -> Status {
+    on_world(raw, world, |w| {
+        let attribute = match name_arg(attribute) {
+            Ok(a) => a,
+            Err(s) => return s,
+        };
+        match w.attribute_modifiers(entity.to_u128(), attribute) {
+            Ok(json) => write_str(out, &json),
+            Err(s) => s,
+        }
+    })
+}
+
 pub(crate) unsafe extern "C" fn entity_vehicle(
     raw: *mut abi::Context,
     world: u32,

@@ -1427,6 +1427,14 @@ impl WorldAccess for PluginWorld<'_> {
         entity_api::vehicle(self, entity)
     }
 
+    fn viewers(&self, entity: u128) -> Result<Vec<u128>, i32> {
+        entity_api::viewers(self, entity)
+    }
+
+    fn attribute_modifiers(&self, entity: u128, attribute: &str) -> Result<String, i32> {
+        entity_api::attribute_modifiers(self, entity, attribute)
+    }
+
     fn mount(&mut self, passenger: u128, vehicle: u128) -> Result<(), i32> {
         entity_api::mount(self, passenger, vehicle)
     }
