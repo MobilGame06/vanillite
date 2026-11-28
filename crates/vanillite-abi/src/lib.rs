@@ -1808,7 +1808,8 @@ abi! {
             /// Non-zero to show them up to 512 blocks away (`force`), else 32.
             pub force: u32,
         }
-        /// A world's weather (`world_weather`), as `level.dat` keeps it. Since ABI 1.16.
+        /// A world's weather (`world_weather`), as `level.dat` keeps it: times in ticks, 0
+        /// when not set (Vanilla then rolls a new one). Since ABI 1.16.
         pub struct WeatherInfo {
             /// Size of this record in bytes.
             pub size: u32,
@@ -2416,8 +2417,9 @@ abi! {
             /// Replaces the body. Monitors must not use it.
             pub out: *const PacketOut,
             /// The connection's remote address (`ip:port`, an IPv6 address in brackets; of a
-            /// virtual connection the one its opener gave); empty in a broadcast call. Since
-            /// ABI 1.16.
+            /// virtual connection the one its opener gave; behind a forwarding proxy the
+            /// player's forwarded address once the login is done); empty in a broadcast call.
+            /// Since ABI 1.16.
             pub address: Str,
         }
         /// The host's functions for plugins.

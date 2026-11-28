@@ -39,8 +39,9 @@ pub(crate) enum Out {
     Adapter(Box<ClientboundHalf>),
     /// The protocol state of the packets from here (for the packet tap).
     State(State),
-    /// The player this connection belongs to (for the packet tap).
-    Player(u128),
+    /// The player this connection belongs to and its address, the forwarded one behind a
+    /// proxy (for the packet tap).
+    Player(u128, std::net::SocketAddr),
     /// Flush and close the connection.
     Close,
 }
@@ -309,8 +310,9 @@ impl OutTap {
                 self.state = state;
                 None
             }
-            Out::Player(player) => {
+            Out::Player(player, address) => {
                 self.peer.player = player;
+                self.peer.address = Some(address);
                 None
             }
             msg if self.tap.active(Direction::Clientbound) => self.apply(msg, codec),
@@ -477,7 +479,7 @@ impl Wire {
                 *adapter = Some(a);
                 true
             }
-            Out::State(_) | Out::Player(_) => true,
+            Out::State(_) | Out::Player(..) => true,
             Out::Close => false,
         }
     }
@@ -641,7 +643,7 @@ pub(crate) async fn virtual_writer(
                 adapter = Some(a);
                 continue;
             }
-            Out::Compression(_) | Out::Encryption(_) | Out::State(_) | Out::Player(_) => continue,
+            Out::Compression(_) | Out::Encryption(_) | Out::State(_) | Out::Player(..) => continue,
             Out::Close => break,
         };
         if let Some(body) = body
@@ -717,7 +719,10 @@ mod tests {
         );
         let mut codec = Codec::default();
         assert!(out.filter(Out::State(State::Play), &mut codec).is_none());
-        assert!(out.filter(Out::Player(3), &mut codec).is_none());
+        assert!(
+            out.filter(Out::Player(3, ([127, 0, 0, 1], 1).into()), &mut codec)
+                .is_none()
+        );
         out
     }
 
