@@ -1727,6 +1727,18 @@ impl WorldPlayers {
             }
             None => log::info!("{name} lost connection: Disconnected"),
         }
+        // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
+        // it is saved and removed, as Paper's `PlayerList.remove` fires it.
+        let world = global
+            .dimensions
+            .world(self.level.dimension.as_str())
+            .map_or(0, |w| u32::from(w.0));
+        let message = join::left_message(crate::scoreboard::display_name(global, &name, uuid));
+        let message = crate::plugins::player_message(global, message, |json| {
+            let mut view =
+                crate::plugins::LevelView::new(vanillite_game::hooks::HookWorld::of(level), world);
+            global.plugins.player_leave(&mut view, uuid, &name, json)
+        });
         self.save_player(level, Some(global), id);
         level.remove_root_vehicle(id);
         self.store_pearls(level, global, uuid);
@@ -1743,14 +1755,6 @@ impl WorldPlayers {
         entities.despawn(id);
         // Vanilla's order: the message, the entity removal (sent by the tracker this tick),
         // then the tab list entry.
-        let message = join::left_message(crate::scoreboard::display_name(global, &name, uuid));
-        let world = global
-            .dimensions
-            .world(self.level.dimension.as_str())
-            .map_or(0, |w| u32::from(w.0));
-        let message = crate::plugins::player_message(global, message, |json| {
-            global.plugins.player_leave(world, uuid, &name, json)
-        });
         if let Some(message) = message {
             global
                 .players
