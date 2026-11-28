@@ -303,23 +303,9 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
 
 /// `hurtServer` and `actuallyHurt`: stands up; wolf armour takes the damage.
 pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
-    // `#bypasses_wolf_armor`.
     let bypasses = h.env.types.is(
         h.source.kind,
-        crate::survival::damage::tag::BYPASSES_INVULNERABILITY,
-    ) || matches!(
-        h.env.types.get(h.source.kind).id.as_str(),
-        "minecraft:cramming"
-            | "minecraft:drown"
-            | "minecraft:dry_out"
-            | "minecraft:freeze"
-            | "minecraft:in_wall"
-            | "minecraft:indirect_magic"
-            | "minecraft:magic"
-            | "minecraft:outside_border"
-            | "minecraft:starve"
-            | "minecraft:thorns"
-            | "minecraft:wither"
+        crate::survival::damage::tag::BYPASSES_WOLF_ARMOR,
     );
     let m = h.ents.mob_mut(h.target)?;
     m.order_to_sit = false;

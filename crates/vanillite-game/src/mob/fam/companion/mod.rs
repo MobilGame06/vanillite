@@ -1214,17 +1214,9 @@ fn should_panic(t: &Tick<'_, '_>, env_only: bool) -> bool {
         return false;
     };
     if env_only {
-        let id = &t.env.types.get(kind).id;
-        matches!(
-            id.as_str(),
-            "minecraft:cactus"
-                | "minecraft:freeze"
-                | "minecraft:hot_floor"
-                | "minecraft:sulfur_cube_hot"
-                | "minecraft:in_fire"
-                | "minecraft:lava"
-                | "minecraft:lightning_bolt"
-                | "minecraft:on_fire"
+        t.env.types.is(
+            kind,
+            crate::survival::damage::tag::PANIC_ENVIRONMENTAL_CAUSES,
         )
     } else {
         t.env

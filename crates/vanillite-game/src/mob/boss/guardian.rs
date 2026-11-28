@@ -860,9 +860,7 @@ pub fn thorns_apply(
     source: &DamageSource,
     direct_is_living: bool,
 ) -> bool {
-    let avoids = source.kind == types.magic
-        || source.kind == types.thorns
-        || types.is(source.kind, tag::IS_EXPLOSION);
+    let avoids = types.is(source.kind, tag::AVOIDS_GUARDIAN_THORNS);
     !moving && !avoids && direct_is_living
 }
 

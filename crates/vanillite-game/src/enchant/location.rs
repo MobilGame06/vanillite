@@ -772,9 +772,7 @@ pub fn frost_walker_immune(
     if boots.is_empty() || types.is(kind, tag::BYPASSES_INVULNERABILITY) {
         return false;
     }
-    let stepping = kind == types.hot_floor
-        || kind == types.campfire
-        || types.kind("minecraft:sulfur_cube_hot") == Some(kind);
+    let stepping = types.is(kind, tag::BURN_FROM_STEPPING);
     stepping
         && crate::player::play::game_data()
             .is_some_and(|d| d.enchantment_level(boots, "minecraft:frost_walker") > 0)

@@ -1409,8 +1409,10 @@ pub fn filter_hurt(
     amount: f32,
 ) -> Option<f32> {
     let _ = (level, cx);
-    // `#wither_immune_to`.
-    if source.kind == env.types.drown {
+    if env
+        .types
+        .is(source.kind, crate::survival::damage::tag::WITHER_IMMUNE_TO)
+    {
         return None;
     }
     if source

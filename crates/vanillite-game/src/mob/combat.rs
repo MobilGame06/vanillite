@@ -967,10 +967,10 @@ fn angers(
     target: EntityId,
     source: &DamageSource,
 ) -> bool {
-    let id = types.get(source.kind).id.as_str();
-    if id == "minecraft:mob_attack_no_aggro" {
+    if types.is(source.kind, crate::survival::damage::tag::NO_ANGER) {
         return false;
     }
+    let id = types.get(source.kind).id.as_str();
     !(id == "minecraft:wind_charge"
         && ents.store.get(target).is_some_and(|e| {
             crate::effect::entity_in_tag(e.kind(), "minecraft:no_anger_from_wind_charge")
