@@ -509,7 +509,7 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
         "meta": { "version": "PTDL_v2", "update_url": null },
         "exported_at": "2026-11-24T00:00:00+00:00",
         "name": name,
-        "author": "hthoene@users.noreply.github.com",
+        "author": "vanillite@hthoene.de",
         "description": description,
         "features": ["eula"],
         "docker_images": docker_images(root)?,
