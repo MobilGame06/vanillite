@@ -205,7 +205,8 @@ pub const USAGE: &str = "usage:
       target/incidents/<id>/ (without ids: all not downloaded yet).
   cargo xtask docker [--push] [--in-docker] [--tag <tag>]...
       Build the server image (Dockerfile) for linux/amd64 and linux/arm64, tagged dev and the
-      short commit hash, as $VANILLITE_IMAGE (default docker.hthoene.de/vanillite/vanillite).
+      short commit hash, as $VANILLITE_IMAGE (default vanillite; --push needs it set to
+      <registry>/<name>).
       The static binaries are cross-compiled here with cargo-zigbuild (--in-docker builds them
       in the image instead). Builds on $DOCKER_HOST, the local engine, or else the test server
       over SSH. --push logs in as $VANILLITE_REGISTRY_USER (default deploy) with the password

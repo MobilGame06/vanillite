@@ -306,24 +306,20 @@ Tests, code generation, parity goldens, benchmarks and releases are described in
 
 ## Contributing
 
-Issues and pull requests are welcome; base pull requests on `dev`. Before you push, run the
-quick check:
-
-```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo xtask egg --check
-```
-
-Behaviour changes need a parity scenario against Vanilla (see the
+Issues and pull requests are welcome; base pull requests on `dev`. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and the quick check
+(`scripts/quick-check.sh`), and the [Code of Conduct](CODE_OF_CONDUCT.md). Behaviour changes
+need a parity scenario against Vanilla (see the
 [development guide](docs/development.md#parity-tests)). Contributions are licensed under
-Apache 2.0 like the project.
+Apache 2.0 like the project. Report security problems privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 
 Copyright 2026 Hannes Thöne. Licensed under the [Apache License, Version 2.0](LICENSE); see
 [NOTICE](NOTICE) for third-party attributions.
 
-Vanillite is not an official Minecraft product and is not approved by or associated with
-Mojang or Microsoft. It contains no Minecraft code or assets: it downloads Mojang's server jar
-on first start and reads the Vanilla data from it.
+Vanillite is not an official Minecraft product and is not approved by, associated with or
+endorsed by Mojang or Microsoft. Minecraft is a trademark of Mojang AB. Vanillite contains no
+Minecraft code or assets: it downloads Mojang's server jar on first start and reads the Vanilla
+data from it. Running a server requires accepting the
+[Minecraft EULA](https://aka.ms/MinecraftEULA).
