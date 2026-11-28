@@ -197,6 +197,9 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     entity_ids_reserve,
     data_packs,
     register_generator,
+    world_weather,
+    player_statistic,
+    player_set_statistic,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world.
@@ -2303,6 +2306,26 @@ unsafe extern "C" fn world_set_weather(id: abi::PluginId, kind: u32, duration: i
     })
 }
 
+unsafe extern "C" fn world_weather(
+    id: abi::PluginId,
+    world: u32,
+    out: *mut abi::WeatherInfo,
+) -> Status {
+    with(id, |inner, _| match server!(inner).weather(world) {
+        Some(w) => write(
+            out,
+            abi::WeatherInfo {
+                size: abi::size_of::<abi::WeatherInfo>(),
+                weather: w.weather,
+                rain_time: w.rain_time,
+                thunder_time: w.thunder_time,
+                clear_time: w.clear_time,
+            },
+        ),
+        None => status::NOT_FOUND,
+    })
+}
+
 unsafe extern "C" fn game_rule_get(
     id: abi::PluginId,
     name: abi::Str,
@@ -2365,6 +2388,44 @@ unsafe extern "C" fn player_set(
             return status::INVALID_ARGUMENT;
         }
         done(w.player_set(player.to_u128(), prop, value))
+    })
+}
+
+unsafe extern "C" fn player_statistic(
+    raw: *mut abi::Context,
+    world: u32,
+    player: abi::Uuid,
+    name: abi::Str,
+    out: *mut i32,
+) -> Status {
+    on_world(raw, world, |w| {
+        let name = match arg(name) {
+            Ok(n) => n,
+            Err(s) => return s,
+        };
+        match w.player_statistic(player.to_u128(), name) {
+            Ok(v) => write(out, v),
+            Err(s) => s,
+        }
+    })
+}
+
+unsafe extern "C" fn player_set_statistic(
+    raw: *mut abi::Context,
+    world: u32,
+    player: abi::Uuid,
+    name: abi::Str,
+    value: i32,
+) -> Status {
+    on_world(raw, world, |w| {
+        let name = match arg(name) {
+            Ok(n) => n,
+            Err(s) => return s,
+        };
+        if value < 0 {
+            return status::INVALID_ARGUMENT;
+        }
+        done(w.player_set_statistic(player.to_u128(), name, value))
     })
 }
 

@@ -292,13 +292,10 @@ struct OutTap {
 }
 
 impl OutTap {
-    fn new(tap: Arc<PacketTap>, connection: u64) -> Self {
+    fn new(tap: Arc<PacketTap>, peer: Peer) -> Self {
         Self {
             tap,
-            peer: Peer {
-                connection,
-                player: 0,
-            },
+            peer,
             state: State::Handshake,
         }
     }
@@ -494,7 +491,7 @@ pub(crate) async fn tcp_writer(
     compression_level: i32,
     sent: Arc<SentLog>,
     tap: Arc<PacketTap>,
-    connection: u64,
+    peer: Peer,
 ) {
     let mut wire = Wire {
         encoder: FrameEncoder::new(),
@@ -502,7 +499,7 @@ pub(crate) async fn tcp_writer(
         buf: Vec::with_capacity(8192),
         adapter: None,
     };
-    let mut tap = OutTap::new(tap, connection);
+    let mut tap = OutTap::new(tap, peer);
     let mut open = true;
     // A full buffer was written with messages left in the queue.
     let mut more = false;
@@ -572,10 +569,10 @@ pub(crate) async fn virtual_writer(
     queued: Arc<AtomicUsize>,
     sent: Arc<SentLog>,
     tap: Arc<PacketTap>,
-    connection: u64,
+    peer: Peer,
 ) {
     let mut adapter: Option<Box<ClientboundHalf>> = None;
-    let mut tap = OutTap::new(tap, connection);
+    let mut tap = OutTap::new(tap, peer);
     let mut codec = Codec::default();
     while let Some(msg) = rx.recv().await {
         queued.fetch_sub(msg.queued(), Ordering::Relaxed);
@@ -711,7 +708,13 @@ mod tests {
             mask.set(Stage::Broadcast, State::Play, 9);
             tap.store(&mask);
         }
-        let mut out = OutTap::new(tap, 1);
+        let mut out = OutTap::new(
+            tap,
+            Peer {
+                connection: 1,
+                ..Peer::default()
+            },
+        );
         let mut codec = Codec::default();
         assert!(out.filter(Out::State(State::Play), &mut codec).is_none());
         assert!(out.filter(Out::Player(3), &mut codec).is_none());

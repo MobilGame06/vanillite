@@ -249,6 +249,7 @@ impl Conn {
             peer: Peer {
                 connection,
                 player: 0,
+                address: Some(addr),
             },
             injected: None,
             details,

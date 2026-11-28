@@ -132,7 +132,16 @@ impl VirtualOpener {
             memory,
         );
         self.runtime.spawn(outbound::virtual_writer(
-            client_tx, out_rx, queued, sent, tap, connection,
+            client_tx,
+            out_rx,
+            queued,
+            sent,
+            tap,
+            vanillite_protocol::tap::Peer {
+                connection,
+                player: 0,
+                address: Some(address),
+            },
         ));
         self.runtime.spawn(conn.run());
         VirtualConnection {
@@ -335,7 +344,11 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
             shared.config.compression_level,
             out.sent_log(),
             tap,
-            connection,
+            vanillite_protocol::tap::Peer {
+                connection,
+                player: 0,
+                address: Some(addr),
+            },
         ));
         tokio::spawn(conn::Conn::tcp(Arc::clone(&shared), addr, read, out, guard).run());
     }
