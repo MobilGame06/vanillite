@@ -220,7 +220,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 None => false,
             }
         }
-        Goal::AttackPlayers { state, found } => {
+        Goal::AttackPlayers { found, .. } => {
             if t.mob_ref().baby {
                 return false;
             }
@@ -231,13 +231,9 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             let area = t.aabb().inflate(range, range, range);
             let players: TargetFilter = crate::mob::common::any_player;
             *found = crate::mob::common::find_nearest(
-                t,
-                players,
-                None,
-                range,
-                state.must_see,
-                true,
-                area,
+                t, players, None, range,
+                // `forCombat()`: always with the line of sight.
+                true, true, area,
             );
             if found.is_none() {
                 return false;

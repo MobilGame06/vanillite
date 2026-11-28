@@ -312,7 +312,7 @@ fn item_in_sight(t: &Tick<'_, '_>, item: EntityId) -> bool {
     let ip = e.pos();
     let to = vanillite_base::Vec3::new(ip.x, ip.y + f64::from(e.dims().height) * 0.85, ip.z);
     to.distance_to_sqr(from) <= 128.0 * 128.0
-        && crate::mob::physics::clip(t.level as &dyn crate::mob::physics::Blocks, from, to)
+        && crate::mob::physics::clip_as(t.level as &dyn crate::mob::physics::Blocks, from, to, p.y)
             .is_none()
 }
 

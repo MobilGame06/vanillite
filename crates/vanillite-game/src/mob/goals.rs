@@ -1358,7 +1358,7 @@ fn can_use_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             interval,
             found,
             spider,
-            state,
+            ..
         } => {
             if *spider && t.light_magic_value() >= 0.5 {
                 return false;
@@ -1367,7 +1367,8 @@ fn can_use_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 return false;
             }
             let range = t.mob_ref().attrs.follow_range;
-            *found = nearest_player(t, true, range, state.must_see);
+            // `forCombat()` checks the line of sight whatever `mustSee` says.
+            *found = nearest_player(t, true, range, true);
             found.is_some()
         }
         Goal::HurtBy { timestamp, .. } => {

@@ -545,6 +545,25 @@ fn effects_along(
             level.entity_inside(p, id);
         }
     }
+    // Nether and end portals (`NetherPortalBlock.entityInside`): the entity goes through
+    // them in its next tick. Players enter portals in their own tick.
+    let player = level
+        .entities
+        .store
+        .get(id)
+        .is_none_or(|e| e.kind() == entity_ids::PLAYER);
+    if !player {
+        let (a, b) = (dims.bounding_box(from), dims.bounding_box(to));
+        let swept = Aabb::new(
+            a.min_x.min(b.min_x),
+            a.min_y.min(b.min_y),
+            a.min_z.min(b.min_z),
+            a.max_x.max(b.max_x),
+            a.max_y.max(b.max_y),
+            a.max_z.max(b.max_z),
+        );
+        crate::portal::enter_pushed(level, id, swept);
+    }
 }
 
 /// `getEntityCollisions(entity, box.expandTowards(movement))` of an entity that is not a mob:

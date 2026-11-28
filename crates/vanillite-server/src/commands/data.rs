@@ -137,6 +137,8 @@ pub(crate) fn write(
         }
         DataTarget::Block(pos) => {
             if env.level.load_block_entity_nbt(*pos, &data) {
+                // `BlockDataAccessor.setData`: `setChanged`, so comparators read the new data.
+                vanillite_game::block::container::set_changed(env.level, *pos);
                 Ok(())
             } else {
                 Err(CommandError::new("commands.data.block.invalid", vec![]))
@@ -213,7 +215,15 @@ pub(crate) fn apply_entity_nbt(
     // `readAdditionalSaveData` of mobs and minecarts.
     let (game_time, day_time) = (entities.game_time, entities.day_time);
     if let Some(m) = entities.mob_mut(id) {
+        let before = vanillite_game::mob::kinds::mob_dimensions(m);
         vanillite_game::mob::nbt::apply_mob(m, data, game_time, day_time);
+        // `refreshDimensions` of a new size or age (`Slime.setSize`, `setBaby`).
+        let after = vanillite_game::mob::kinds::mob_dimensions(m);
+        if after != before
+            && let Some(mut e) = entities.store.get_mut(id)
+        {
+            e.set_dims(after);
+        }
     } else if let Some(m) = entities.minecart_mut(id) {
         vanillite_game::mob::nbt::apply_minecart(m, data);
     }

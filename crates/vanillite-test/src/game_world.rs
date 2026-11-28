@@ -893,6 +893,19 @@ impl GameWorld {
                 let level = &mut self.level;
                 let (types, facts) = PACK.get().expect("installed");
                 let mut ents = std::mem::take(&mut level.entities);
+                // `baseTick` handles the portal before the item moves (as the server's
+                // `WorldMobs`; the scenario level is the overworld).
+                if vanillite_game::portal::tick_portal(
+                    level,
+                    &mut ents,
+                    id,
+                    false,
+                    &mut self.mobs.travel,
+                ) {
+                    level.entities = ents;
+                    self.portal_travel_now();
+                    continue;
+                }
                 let burn = {
                     let raining = |pos| level.is_raining_at(pos);
                     vanillite_server::tick_item(
@@ -918,6 +931,7 @@ impl GameWorld {
                 if !burn.is_none() {
                     vanillite_game::item_entity::burn_effects(level, id, burn);
                 }
+                self.enter_portals(id);
                 continue;
             }
             let is_mob = is_mob_kind(kind);
@@ -944,8 +958,32 @@ impl GameWorld {
             {
                 continue;
             }
+            // `baseTick` handles the portal first (as the server's `WorldMobs`; throwables
+            // inside their own tick).
+            let throwable = is_missile
+                && self
+                    .level
+                    .entities
+                    .missile(id)
+                    .is_some_and(|d| d.kind.is_throwable());
+            if !throwable {
+                let mut ents = std::mem::take(&mut self.level.entities);
+                let leaves = vanillite_game::portal::tick_portal(
+                    &self.level,
+                    &mut ents,
+                    id,
+                    false,
+                    &mut self.mobs.travel,
+                );
+                self.level.entities = ents;
+                if leaves {
+                    self.portal_travel_now();
+                    continue;
+                }
+            }
             if kind == ids::EXPERIENCE_ORB {
                 vanillite_game::entities::tick_entity(&mut self.level, id, kind);
+                self.enter_portals(id);
                 continue;
             }
             self.with_env(|level, ents, env, cx| {
@@ -970,6 +1008,9 @@ impl GameWorld {
             if !self.mobs.actions.is_empty() {
                 self.apply_actions();
             }
+            if !throwable {
+                self.enter_portals(id);
+            }
             let ents = &mut self.level.entities;
             if ents.mob(id).is_some_and(|m| m.removed) {
                 ents.despawn(id);
@@ -992,9 +1033,54 @@ impl GameWorld {
             self.level.entities.despawn(d);
         }
         // No chunk tickets or other worlds here: every chunk of the scenario is forced.
-        self.mobs.travel.clear();
+        for request in std::mem::take(&mut self.mobs.travel) {
+            if let vanillite_game::portal::TravelRequest::Portal { entity, .. } = request {
+                self.leave_through_portal(entity);
+            }
+        }
         self.mobs.gateways.clear();
         self.spawn_drops();
+    }
+
+    /// The nether and end portal travels queued by the entity that just ticked: Vanilla moves
+    /// it inside `handlePortal`, before the next entity ticks.
+    fn portal_travel_now(&mut self) {
+        for request in std::mem::take(&mut self.mobs.travel) {
+            if let vanillite_game::portal::TravelRequest::Portal { entity, .. } = request {
+                self.leave_through_portal(entity);
+            } else {
+                self.mobs.travel.push(request);
+            }
+        }
+    }
+
+    /// `entityInside` of the portals on the entity's way this tick.
+    fn enter_portals(&mut self, id: EntityId) {
+        let mut ents = std::mem::take(&mut self.level.entities);
+        vanillite_game::portal::enter_portals(&self.level, &mut ents, id, &mut self.mobs.gateways);
+        self.level.entities = ents;
+    }
+
+    /// An entity through a nether or end portal leaves the level with its passengers
+    /// (`teleportCrossDimension`). The other dimension is not observed, but the copies made
+    /// there take an entity id and a seed each, the vehicle's first.
+    fn leave_through_portal(&mut self, entity: EntityId) {
+        let ents = &mut self.level.entities;
+        let passengers: Vec<EntityId> = ents
+            .riding
+            .passengers_of(entity)
+            .iter()
+            .copied()
+            .filter(|&p| ents.player(p).is_none())
+            .collect();
+        for _ in 0..=passengers.len() {
+            self.network_ids.next();
+            mob::new_entity_seed();
+        }
+        for p in passengers {
+            ents.despawn(p);
+        }
+        ents.despawn(entity);
     }
 
     /// What the last mob tick queued (`WorldMobs::apply_actions` of the server).
