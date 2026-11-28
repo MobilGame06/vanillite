@@ -7,6 +7,7 @@
 //! existing world, unless `generation.switch` is on (with a warning about the border between
 //! the old and the new chunks). A world whose plugin generator is missing does not start.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use vanillite_chunk::slots::{ChunkGenerator, ChunkGeneratorProvider, WorldInfo};
@@ -15,18 +16,92 @@ use vanillite_plugin_host::PluginHost;
 use vanillite_storage::level_dat::GeneratorRecord;
 
 /// What the configuration asks for: an extra world's `generator` when it names a plugin
-/// generator, else `generation.generator`, with `generation.engine`.
+/// generator, else `generation.generator`, else the plugin generator a Bukkit server gave the
+/// world in its `bukkit.yml` (`bukkit`, see [`bukkit_yml`]), with `generation.engine`.
 pub(crate) fn configured(
     rules: &GenerationRules,
     extra_generator: Option<&str>,
+    bukkit: Option<&str>,
 ) -> GeneratorRecord {
     let generator = extra_generator
         .filter(|g| plugin_generator(g).is_some())
-        .unwrap_or(&rules.generator);
+        .or_else(|| (!rules.generator.is_empty()).then_some(rules.generator.as_str()))
+        .or(bukkit)
+        .unwrap_or_default();
     GeneratorRecord {
         generator: generator.to_owned(),
         engine: rules.engine.name().to_owned(),
     }
+}
+
+/// The plugin generator `worlds.<world>.generator: Plugin[:id]` of the `bukkit.yml` in
+/// `server_dir`, as `bukkit:Plugin[:id]`: a world taken over from a Bukkit server keeps the
+/// generator it was created with there (Bukkit names the default world's dimensions
+/// `<level-name>`, `<level-name>_nether` and `<level-name>_the_end`).
+pub(crate) fn bukkit_yml(server_dir: &Path, world: &str) -> Option<String> {
+    let text = std::fs::read_to_string(server_dir.join("bukkit.yml")).ok()?;
+    let generator = format!("bukkit:{}", bukkit_yml_generator(&text, world)?);
+    match plugin_generator(&generator) {
+        Some(Ok(_)) => Some(generator),
+        _ => {
+            log::warn!("bukkit.yml: ignoring the generator {generator:?} of world {world}");
+            None
+        }
+    }
+}
+
+/// The Bukkit name of a dimension of the default world `level_name`; `None` for a dimension
+/// Bukkit has no world of its own for.
+pub(crate) fn bukkit_world_name(level_name: &str, dimension: &str) -> Option<String> {
+    match dimension {
+        "minecraft:overworld" => Some(level_name.to_owned()),
+        "minecraft:the_nether" => Some(format!("{level_name}_nether")),
+        "minecraft:the_end" => Some(format!("{level_name}_the_end")),
+        _ => None,
+    }
+}
+
+/// `worlds.<world>.generator` of a `bukkit.yml` text (block style, as Bukkit writes it).
+fn bukkit_yml_generator(text: &str, world: &str) -> Option<String> {
+    let unquote = |s: &str| {
+        let s = s.trim();
+        s.strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .or_else(|| s.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+            .unwrap_or(s)
+            .to_owned()
+    };
+    let mut in_worlds = false;
+    let mut world_indent = None;
+    let mut in_world = false;
+    for line in text.lines() {
+        let line = line.split(" #").next().unwrap_or_default().trim_end();
+        let content = line.trim_start();
+        if content.is_empty() || content.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - content.len();
+        let Some((key, value)) = content.split_once(':') else {
+            continue;
+        };
+        if indent == 0 {
+            in_worlds = key == "worlds";
+            world_indent = None;
+            in_world = false;
+            continue;
+        }
+        if !in_worlds {
+            continue;
+        }
+        let world_level = *world_indent.get_or_insert(indent);
+        if indent <= world_level {
+            in_world = indent == world_level && unquote(key) == world;
+        } else if in_world && unquote(key) == "generator" {
+            let generator = unquote(value);
+            return (!generator.is_empty()).then_some(generator);
+        }
+    }
+    None
 }
 
 /// How a record reads in the log.
@@ -208,8 +283,43 @@ mod tests {
             )
             .generation
         };
-        assert_eq!(configured(&rules, Some("flat")), record("plugin:a"));
-        assert_eq!(configured(&rules, Some("plugin:b:x")), record("plugin:b:x"));
-        assert_eq!(configured(&rules, None), record("plugin:a"));
+        assert_eq!(configured(&rules, Some("flat"), None), record("plugin:a"));
+        assert_eq!(
+            configured(&rules, Some("plugin:b:x"), None),
+            record("plugin:b:x")
+        );
+        assert_eq!(configured(&rules, None, None), record("plugin:a"));
+        assert_eq!(
+            configured(&rules, None, Some("bukkit:VoidGen")),
+            record("plugin:a")
+        );
+        let unset = GenerationRules {
+            generator: String::new(),
+            ..rules
+        };
+        assert_eq!(
+            configured(&unset, None, Some("bukkit:VoidGen")),
+            record("bukkit:VoidGen")
+        );
+    }
+
+    #[test]
+    fn bukkit_yml_names_the_generator_of_a_world() {
+        let yml = "settings:\n  allow-end: true\nworlds:\n  world:\n    generator: Terra:OVERWORLD # pack\n  \
+                   world_nether:\n    other: 1\n  'void':\n    generator: \"VoidGen\"\naliases: now-in-commands.yml\n";
+        assert_eq!(
+            bukkit_yml_generator(yml, "world").as_deref(),
+            Some("Terra:OVERWORLD")
+        );
+        assert_eq!(bukkit_yml_generator(yml, "world_nether"), None);
+        assert_eq!(
+            bukkit_yml_generator(yml, "void").as_deref(),
+            Some("VoidGen")
+        );
+        assert_eq!(bukkit_yml_generator(yml, "aliases"), None);
+        assert_eq!(
+            bukkit_world_name("survival", "minecraft:the_nether").as_deref(),
+            Some("survival_nether")
+        );
     }
 }
