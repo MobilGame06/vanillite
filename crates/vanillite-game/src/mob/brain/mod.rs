@@ -723,17 +723,20 @@ pub fn brain_ref<'a>(t: &'a Tick<'_, '_>) -> &'a Brain {
 /// `Brain.tick`: forget outdated memories, tick the sensors, start the behaviours of the
 /// active activities by priority, then tick the running ones.
 pub fn tick(t: &mut Tick<'_, '_>) {
-    if t.mob_ref().brain.is_none() {
+    // Dynamic activation skips the brain of a throttled mob.
+    if t.mob_ref().brain.is_none() || t.cx.ai_throttled {
         return;
     }
     brain(t).forget_outdated();
+    // `performance.mobs.sensor-interval-scale`.
+    let scale = i64::from(t.cx.settings.sensor_interval_scale.max(1));
     let n = brain_ref(t).sensors.len();
     for i in 0..n {
         let due = {
             let s = &mut brain(t).sensors[i];
             s.time_to_tick -= 1;
             if s.time_to_tick <= 0 {
-                s.time_to_tick = i64::from(s.scan_rate);
+                s.time_to_tick = i64::from(s.scan_rate) * scale;
                 true
             } else {
                 false

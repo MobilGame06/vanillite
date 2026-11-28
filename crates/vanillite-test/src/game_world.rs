@@ -937,6 +937,7 @@ impl GameWorld {
                         vanillite_server::ItemSettings {
                             lifetime: ITEM_LIFETIME,
                             merge_radius: 0.5,
+                            idle_interval: 1,
                         },
                         &mut self.item_scratch,
                         &vanillite_game::item_entity::FireWorld {

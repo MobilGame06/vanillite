@@ -1402,7 +1402,7 @@ fn follow_ok(t: &Tick<'_, '_>) -> bool {
         && bh::dist_sqr(t, player) <= 16.0
 }
 
-fn near_job_site(t: &Tick<'_, '_>) -> bool {
+pub(super) fn near_job_site(t: &Tick<'_, '_>) -> bool {
     global_pos(t, M::JobSite)
         .is_some_and(|g| same_dimension(t, &g) && closer_to_center(g.pos, t.pos(), 1.73))
 }

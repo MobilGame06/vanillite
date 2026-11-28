@@ -952,6 +952,26 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Mobs › Sensor Interval Scale",
+      "description": "Multiplies the scan interval of the sensors of brain mobs (villagers, piglins, axolotls, goats, frogs, wardens, ...): with 2 they look for players, items, food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain mobs notice things up to a second later. 1 = Vanilla. Applies to every world. Range: 1 to 8. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.mobs.sensor-interval-scale.",
+      "env_variable": "VANILLITE_PERFORMANCE__MOBS__SENSOR_INTERVAL_SCALE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,8",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Mobs › Villager Lobotomy",
+      "description": "Villagers that cannot walk away (no free space next to them, e.g. a 1 × 1 cell of a trading hall, or riding) skip their AI. They still trade, restock at an adjacent job site during work time, let gossip decay, age and fall. The value is the interval in ticks of the check whether a villager is trapped; a villager that is hurt or stands in a raid thinks again at once. Deviation: trapped villagers do not look at players, sleep, socialise, panic or call iron golems (iron golem farms with trapped villagers stop working). \"disabled\" = Vanilla. Applies to every world. Range: 1 to 6000. Also accepts disabled. Empty: the profile's value (paper profile: disabled). vanillite.toml: performance.mobs.villager-lobotomy.",
+      "env_variable": "VANILLITE_PERFORMANCE__MOBS__VILLAGER_LOBOTOMY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Activation Range › Animals",
       "description": "Range of animals (`creature` and `ambient` mobs: cows, sheep, bats, ...). Applies to every world. Range: 0 to 128. Empty: the profile's value (paper profile: 32). vanillite.toml: performance.activation-range.animals.",
       "env_variable": "VANILLITE_PERFORMANCE__ACTIVATION_RANGE__ANIMALS",
@@ -1059,6 +1079,36 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Activation Range Dynamic › Start Distance",
+      "description": "Blocks from the nearest player within which mobs always think; \"disabled\" turns dynamic activation off (Vanilla). Applies to every world. Range: 0 to 128. Also accepts disabled. Empty: the profile's value (paper profile: disabled). vanillite.toml: performance.activation-range.dynamic.start-distance.",
+      "env_variable": "VANILLITE_PERFORMANCE__ACTIVATION_RANGE__DYNAMIC__START_DISTANCE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Activation Range Dynamic › Max Interval",
+      "description": "Most ticks between two thinking ticks of a mob. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 20). vanillite.toml: performance.activation-range.dynamic.max-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__ACTIVATION_RANGE__DYNAMIC__MAX_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,100",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Activation Range Dynamic › Distance Shift",
+      "description": "The squared distance is shifted right by this to give the interval: higher values throttle less. Applies to every world. Range: 0 to 16. Empty: the profile's value (paper profile: 8). vanillite.toml: performance.activation-range.dynamic.distance-shift.",
+      "env_variable": "VANILLITE_PERFORMANCE__ACTIVATION_RANGE__DYNAMIC__DISTANCE_SHIFT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,16",
       "field_type": "text"
     },
     {
@@ -1219,6 +1269,16 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:20,1200",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Items › Idle Interval",
+      "description": "Items lying still on the ground (not moving, not burning, not in a fluid) run their movement, fluid and fire checks only every this many ticks; in between they only age, so they despawn and can be picked up at Vanilla's times, and merging keeps Vanilla's rhythm. Deviation: an item falls up to this many ticks late when the block below it goes, and notices fire or lava that late. 1 = Vanilla. Applies to every world. Range: 1 to 20. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.items.idle-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__ITEMS__IDLE_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,20",
       "field_type": "text"
     },
     {

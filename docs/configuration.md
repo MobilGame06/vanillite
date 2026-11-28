@@ -363,6 +363,8 @@ view-distance = 8
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `path-nodes-per-tick` | performance |  | `0` | `0` | `0` | `0` | `50000` | `50000` | Path finding nodes all mobs of the world may visit per tick; searches over the budget fail and are retried later. 0 = unlimited (Vanilla). Integer from 0 to 10000000. Environment: `VANILLITE_PERFORMANCE__MOBS__PATH_NODES_PER_TICK`. |
+| `sensor-interval-scale` | performance |  | `1` | `1` | `1` | `1` | `2` | `2` | Multiplies the scan interval of the sensors of brain mobs (villagers, piglins, axolotls, goats, frogs, wardens, ...): with 2 they look for players, items, food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain mobs notice things up to a second later. 1 = Vanilla. Integer from 1 to 8. Environment: `VANILLITE_PERFORMANCE__MOBS__SENSOR_INTERVAL_SCALE`. |
+| `villager-lobotomy` | performance |  | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `100` | `100` | Villagers that cannot walk away (no free space next to them, e.g. a 1 × 1 cell of a trading hall, or riding) skip their AI. They still trade, restock at an adjacent job site during work time, let gossip decay, age and fall. The value is the interval in ticks of the check whether a villager is trapped; a villager that is hurt or stands in a raid thinks again at once. Deviation: trapped villagers do not look at players, sleep, socialise, panic or call iron golems (iron golem farms with trapped villagers stop working). "disabled" = Vanilla. Integer from 1 to 6000. Also accepts `"disabled"`. Environment: `VANILLITE_PERFORMANCE__MOBS__VILLAGER_LOBOTOMY`. |
 
 #### `[performance.activation-range]`
 
@@ -379,6 +381,14 @@ view-distance = 8
 | `villagers-work-immunity-for` | performance |  | `0` | `0` | `20` | `20` | `20` | `20` | Ticks a working villager then stays active. Integer from 0 to 12000. Environment: `VANILLITE_PERFORMANCE__ACTIVATION_RANGE__VILLAGERS_WORK_IMMUNITY_FOR`. |
 | `villagers-active-for-panic` | performance |  | `false` | `false` | `true` | `true` | `true` | `true` | Panicking villagers stay active (they flee and alarm the village, which spawns iron golems). Environment: `VANILLITE_PERFORMANCE__ACTIVATION_RANGE__VILLAGERS_ACTIVE_FOR_PANIC`. |
 | `inactive-mob-goal-selector-throttle` | performance |  | `"disabled"` | `"disabled"` | `10` | `"disabled"` | `"disabled"` | `"disabled"` | Ticks between the goal and target selector runs of an inactive mob between its full ticks: it notices targets, food and partners sooner, but does not move before its next full tick. Lower values cost more. "disabled": inactive mobs choose goals only in their full ticks (cheapest). Integer from 1 to 20. Also accepts `"disabled"`. Environment: `VANILLITE_PERFORMANCE__ACTIVATION_RANGE__INACTIVE_MOB_GOAL_SELECTOR_THROTTLE`. |
+
+#### `[performance.activation-range.dynamic]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `start-distance` | performance |  | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `12` | `12` | Blocks from the nearest player within which mobs always think; "disabled" turns dynamic activation off (Vanilla). Integer from 0 to 128. Also accepts `"disabled"`. Environment: `VANILLITE_PERFORMANCE__ACTIVATION_RANGE__DYNAMIC__START_DISTANCE`. |
+| `max-interval` | performance |  | `20` | `20` | `20` | `20` | `20` | `20` | Most ticks between two thinking ticks of a mob. Integer from 1 to 100. Environment: `VANILLITE_PERFORMANCE__ACTIVATION_RANGE__DYNAMIC__MAX_INTERVAL`. |
+| `distance-shift` | performance |  | `8` | `8` | `8` | `8` | `8` | `8` | The squared distance is shifted right by this to give the interval: higher values throttle less. Integer from 0 to 16. Environment: `VANILLITE_PERFORMANCE__ACTIVATION_RANGE__DYNAMIC__DISTANCE_SHIFT`. |
 
 #### `[performance.activation-range.wake-up-inactive]`
 
@@ -405,6 +415,7 @@ view-distance = 8
 | `merge-radius` | performance |  | `0.5` | `0.5` | `0.5` | `0.5` | `2.5` | `2.5` | Horizontal radius in blocks within which equal item stacks merge into one entity (vertically the radius minus 0.5). Fewer item entities to tick, track and send near farms and mob grinders. Deviation: with more than Vanilla's 0.5, items lying apart jump together into one stack. Number from 0.5 to 16. Environment: `VANILLITE_PERFORMANCE__ITEMS__MERGE_RADIUS`. |
 | `xp-merge-radius` | performance |  | `0.5` | `0.5` | `0.5` | `0.5` | `3.0` | `3.0` | Radius in blocks within which experience orbs of the same value merge (Vanilla's scan every 20 ticks). Fewer orb entities after mob grinders. Deviation: with more than Vanilla's 0.5, orbs lying apart merge and fly to the player as one. Number from 0.5 to 16. Environment: `VANILLITE_PERFORMANCE__ITEMS__XP_MERGE_RADIUS`. |
 | `arrow-despawn-ticks` | performance |  | `1200` | `1200` | `1200` | `1200` | `300` | `300` | Ticks an arrow stuck in a block stays before it despawns. Fewer arrow entities on PvP servers and around skeletons. Deviation: arrows vanish earlier than Vanilla's 60 seconds. Integer from 20 to 1200. Environment: `VANILLITE_PERFORMANCE__ITEMS__ARROW_DESPAWN_TICKS`. |
+| `idle-interval` | performance |  | `1` | `1` | `1` | `1` | `4` | `4` | Items lying still on the ground (not moving, not burning, not in a fluid) run their movement, fluid and fire checks only every this many ticks; in between they only age, so they despawn and can be picked up at Vanilla's times, and merging keeps Vanilla's rhythm. Deviation: an item falls up to this many ticks late when the block below it goes, and notices fire or lava that late. 1 = Vanilla. Integer from 1 to 20. Environment: `VANILLITE_PERFORMANCE__ITEMS__IDLE_INTERVAL`. |
 
 #### `[performance.spawning]`
 

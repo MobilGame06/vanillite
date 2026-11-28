@@ -584,6 +584,22 @@ rules! {
             /// budget fail and are retried later. 0 = unlimited (Vanilla).
             path_nodes_per_tick: u32 = "path-nodes-per-tick", Performance,
                 range = [0, 10_000_000], vanilla = 0, performance = 50_000;
+            /// Multiplies the scan interval of the sensors of brain mobs (villagers, piglins,
+            /// axolotls, goats, frogs, wardens, ...): with 2 they look for players, items,
+            /// food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain
+            /// mobs notice things up to a second later. 1 = Vanilla.
+            sensor_interval_scale: u8 = "sensor-interval-scale", Performance, range = [1, 8],
+                vanilla = 1, performance = 2;
+            /// Villagers that cannot walk away (no free space next to them, e.g. a 1 × 1 cell
+            /// of a trading hall, or riding) skip their AI. They still trade, restock at an
+            /// adjacent job site during work time, let gossip decay, age and fall. The value is
+            /// the interval in ticks of the check whether a villager is trapped; a villager
+            /// that is hurt or stands in a raid thinks again at once. Deviation: trapped
+            /// villagers do not look at players, sleep, socialise, panic or call iron golems
+            /// (iron golem farms with trapped villagers stop working). "disabled" = Vanilla.
+            villager_lobotomy: DisabledOr<u16> = "villager-lobotomy", Performance,
+                range = [1, 6000], vanilla = DisabledOr::Disabled,
+                performance = DisabledOr::Value(100);
         }
         /// Activation range: mobs farther from every player than their group's range (in
         /// blocks on the X and Z axes, at any height; spectators do not count) are inactive.
@@ -636,6 +652,26 @@ rules! {
             inactive_mob_goal_selector_throttle: DisabledOr<u32> =
                 "inactive-mob-goal-selector-throttle", Performance, range = [1, 20],
                 vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(10);
+        }
+        /// Dynamic activation: active mobs farther from the nearest player than
+        /// `start-distance` choose goals and run their brain only every
+        /// `clamp(distance² >> distance-shift, 1, max-interval)` ticks. Movement, physics,
+        /// collisions, ageing and damage still run every tick, and the immunities of the
+        /// activation range apply (new, leashed, burning, hurt, in water, falling, riding,
+        /// with a target, attacked, in love, panicking or working villagers). Bosses always
+        /// think. With the performance values a mob 16 blocks away thinks every tick, at 24
+        /// blocks every 2nd, at 32 every 4th and from 72 every 20th. Deviation: mobs away
+        /// from players react a few ticks later.
+        dynamic_activation: DynamicActivationRules = "performance.activation-range.dynamic" {
+            /// Blocks from the nearest player within which mobs always think; "disabled"
+            /// turns dynamic activation off (Vanilla).
+            start_distance: DisabledOr<u16> = "start-distance", Performance, range = [0, 128],
+                vanilla = DisabledOr::Disabled, performance = DisabledOr::Value(12);
+            /// Most ticks between two thinking ticks of a mob.
+            max_interval: u8 = "max-interval", Performance, range = [1, 100], vanilla = 20;
+            /// The squared distance is shifted right by this to give the interval: higher
+            /// values throttle less.
+            distance_shift: u8 = "distance-shift", Performance, range = [0, 16], vanilla = 8;
         }
         /// Wake-up plan of the activation range: mobs of a group that were inactive for
         /// `<group>-every` ticks tick fully for `<group>-for` ticks, so breeders, villages and
@@ -698,6 +734,14 @@ rules! {
             /// Vanilla's 60 seconds.
             arrow_despawn_ticks: u16 = "arrow-despawn-ticks", Performance, range = [20, 1200],
                 vanilla = 1200, performance = 300;
+            /// Items lying still on the ground (not moving, not burning, not in a fluid) run
+            /// their movement, fluid and fire checks only every this many ticks; in between
+            /// they only age, so they despawn and can be picked up at Vanilla's times, and
+            /// merging keeps Vanilla's rhythm. Deviation: an item falls up to this many ticks
+            /// late when the block below it goes, and notices fire or lava that late. 1 =
+            /// Vanilla.
+            idle_interval: u8 = "idle-interval", Performance, range = [1, 20], vanilla = 1,
+                performance = 4;
         }
         /// Natural mob spawning and despawning (`NaturalSpawner`). Values per category
         /// replace Vanilla's mob caps (per 17 × 17 chunks around players, also per player).
