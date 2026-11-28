@@ -124,7 +124,7 @@ pub(crate) fn run(
     match op {
         TeamOp::List => {
             let board = global.systems.scoreboard();
-            let teams = java_hash_order(board.teams().collect(), |t| t.name.as_str());
+            let teams: Vec<_> = board.teams_by_name().collect();
             let n = count(teams.len());
             let message = if teams.is_empty() {
                 t("commands.team.list.teams.empty", vec![])

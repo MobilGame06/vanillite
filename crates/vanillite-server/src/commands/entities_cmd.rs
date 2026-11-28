@@ -701,8 +701,12 @@ fn turn(entities: &mut Entities, id: EntityId, turn: Turn) {
             };
             let d = at - origin;
             let horizontal = (d.x * d.x + d.z * d.z).sqrt();
-            let x = wrap_degrees((-(d.y.atan2(horizontal) * 180.0 / std::f64::consts::PI)) as f32);
-            let y = wrap_degrees((d.z.atan2(d.x) * 180.0 / std::f64::consts::PI) as f32 - 90.0);
+            // `Mth.atan2(..) * 180.0F / (float)Math.PI`: the float constant folded
+            // (`57.295776F`), the product in double.
+            let to_degrees = f64::from(180.0_f32 / std::f32::consts::PI);
+            let atan2 = vanillite_base::math::atan2;
+            let x = wrap_degrees((-(atan2(d.y, horizontal) * to_degrees)) as f32);
+            let y = wrap_degrees((atan2(d.z, d.x) * to_degrees) as f32 - 90.0);
             let packet = SharedPacket::of(&PlayerLookAt {
                 from_anchor: anchor_id(from),
                 x: at.x,
@@ -713,16 +717,32 @@ fn turn(entities: &mut Entities, id: EntityId, turn: Turn) {
             (y, x, packet)
         }
     };
-    if !(y_rot.is_finite() && x_rot.is_finite()) {
-        return;
-    }
+    // `LivingEntity.lookAt`: the body faces the head.
+    let body = matches!(turn, Turn::Face { .. });
+    // `setYRot` and `setXRot` each keep the old angle instead of a non-finite one.
+    let y_rot = if y_rot.is_finite() {
+        y_rot
+    } else {
+        current.y_rot
+    };
+    let x_rot = if x_rot.is_finite() {
+        (x_rot % 360.0).clamp(-90.0, 90.0)
+    } else {
+        current.x_rot
+    };
     if let Some(mut e) = entities.store.get_mut(id) {
         e.set_rot(Rotation {
             y_rot,
-            // `setXRot`.
-            x_rot: (x_rot % 360.0).clamp(-90.0, 90.0),
+            x_rot,
             y_head_rot: y_rot,
         });
+    }
+    if body {
+        if let Some(m) = entities.mob_mut(id) {
+            m.y_body_rot = y_rot;
+        } else if let Some(p) = entities.player_mut(id) {
+            p.survival.y_body_rot = y_rot;
+        }
     }
     if let Some(player) = entities.player(id) {
         player.connection.sink.send_shared(&packet);

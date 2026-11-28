@@ -16,12 +16,12 @@ use vanillite_protocol::types::Uuid;
 pub(crate) const SAVED_DATA: &str = "custom_boss_events";
 
 const COLORS: [(BossBarColor, &str, NamedColor); 7] = [
-    (BossBarColor::Pink, "pink", NamedColor::LightPurple),
+    (BossBarColor::Pink, "pink", NamedColor::Red),
     (BossBarColor::Blue, "blue", NamedColor::Blue),
-    (BossBarColor::Red, "red", NamedColor::Red),
+    (BossBarColor::Red, "red", NamedColor::DarkRed),
     (BossBarColor::Green, "green", NamedColor::Green),
     (BossBarColor::Yellow, "yellow", NamedColor::Yellow),
-    (BossBarColor::Purple, "purple", NamedColor::DarkPurple),
+    (BossBarColor::Purple, "purple", NamedColor::DarkBlue),
     (BossBarColor::White, "white", NamedColor::White),
 ];
 

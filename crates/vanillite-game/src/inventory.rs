@@ -114,6 +114,9 @@ pub struct PlayerInventory {
     pub(crate) inventory_updates: Vec<(usize, ItemStack)>,
     /// Crafting results taken since the server last took them (statistics and triggers).
     pub crafted: Vec<Crafted>,
+    /// A shift-click on the crafting result counted its statistic already
+    /// (`ResultSlot.onQuickCraft`), so its `onTake` does not.
+    pub(crate) quick_crafted: bool,
     /// The selected item of a bundle: its contents key and index ([`crate::bundle`]).
     pub bundle_selection: Option<(u64, i32)>,
     /// Statistics and triggers menus awarded since the server last took them.
@@ -139,6 +142,7 @@ impl Default for PlayerInventory {
             result_updates: Vec::new(),
             inventory_updates: Vec::new(),
             crafted: Vec::new(),
+            quick_crafted: false,
             bundle_selection: None,
             awards: Vec::new(),
             equips: Vec::new(),
@@ -563,8 +567,13 @@ impl PlayerInventory {
         };
         let input = crate::recipe::CraftingInput::of(2, 2, &self.craft);
         let recipe = data.recipes.crafting_for(&input);
+        let counted = if std::mem::take(&mut self.quick_crafted) {
+            &ItemStack::EMPTY
+        } else {
+            taken
+        };
         self.crafted
-            .push(crafted(taken, recipe, self.craft.to_vec()));
+            .push(crafted(counted, recipe, self.craft.to_vec()));
         let remaining = data.recipes.remainders(recipe, &input);
         for y in 0..input.height {
             for x in 0..input.width {
@@ -638,6 +647,19 @@ impl PlayerInventory {
     pub fn broadcast_full_state(&mut self, sink: &dyn PacketSink) {
         self.flush_result_updates(sink);
         menu::broadcast_full_state(self, sink);
+    }
+}
+
+/// `ResultSlot.onQuickCraft` → `checkTakeAchievements`: `onCraftedBy` of the shift-clicked
+/// result with the count moved.
+pub(crate) fn quick_crafted(
+    awards: &mut Vec<crate::advancements::award::Award>,
+    item: u16,
+    count: i32,
+) {
+    if count > 0 && item != 0 {
+        let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
+        awards.push(crate::advancements::award::Award::Stat(stat, count));
     }
 }
 
@@ -780,6 +802,14 @@ impl MenuSlots for PlayerInventory {
         }
     }
 
+    /// `ResultSlot.onQuickCraft`: the crafted statistic of what a shift-click moved.
+    fn on_quick_craft(&mut self, slot: usize, count: i32) {
+        if slot == 0 {
+            quick_crafted(&mut self.awards, self.craft_result.item, count);
+            self.quick_crafted = true;
+        }
+    }
+
     fn quick_move(&mut self, index: usize, ctx: ClickContext, drops: &mut Vec<Drop>) -> ItemStack {
         let original = self.item(index).clone();
         if original.is_empty() {
@@ -795,7 +825,11 @@ impl MenuSlots for PlayerInventory {
             _ => None,
         };
         let moved = if index == 0 {
-            menu::move_to(self, &mut stack, 9, 45, true)
+            let moved = menu::move_to(self, &mut stack, 9, 45, true);
+            if moved {
+                self.on_quick_craft(index, original.count - stack.count);
+            }
+            moved
         } else if (1..9).contains(&index) {
             menu::move_to(self, &mut stack, 9, 45, false)
         } else if let Some(pos) = armor_dest.filter(|&p| self.item(p).is_empty()) {

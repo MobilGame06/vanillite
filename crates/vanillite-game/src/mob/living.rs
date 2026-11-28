@@ -2974,10 +2974,18 @@ pub fn player_push_entities(ents: &mut super::Entities, player: EntityId) {
             ids.push(other);
         }
     });
+    // `isPassengerOfSameVehicle`: neither its vehicle nor what rides with it.
+    let root = super::root_vehicle(ents, player);
     ids.retain(|&o| {
-        ents.mob(o)
-            .is_some_and(|m| m.is_alive() && crate::decoration::stand::pushable(m))
-            || ents.minecart(o).is_some()
+        if super::root_vehicle(ents, o) == root {
+            return false;
+        }
+        ents.mob(o).is_some_and(|m| {
+            m.is_alive()
+                && crate::decoration::stand::pushable(m)
+                // `AbstractHorse.isPushable`: not while carrying someone.
+                && !(m.kind.is_abstract_horse() && !ents.riding.passengers_of(o).is_empty())
+        }) || ents.minecart(o).is_some()
             || ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
                     && p.game_mode != vanillite_config::GameMode::Spectator
