@@ -29,7 +29,7 @@ use crate::biome::climate::{ClimateCache, ClimateSampler};
 use crate::biome::{BiomeManager, BiomeRegistry, BiomeSource};
 use crate::blocks::BlockSet;
 use crate::carver::{CarverId, CarverPlans, CarverRegistry, carve_chunk};
-use crate::density::{ContextSampler, DensityCompiler, FnId, Program, SamplerContext};
+use crate::density::{ContextSampler, CornerCache, DensityCompiler, FnId, Program, SamplerContext};
 use crate::feature::{FeatureSet, WorldGenRegion};
 use crate::material::MaterialSystem;
 use crate::proto::{ProtoChunk, WgHeightmap};
@@ -232,6 +232,8 @@ pub struct TerrainGenerator {
     carver_plans: CarverPlans,
     /// The buffers of the terrain jobs, reused from job to job ([`Self::release_scratch`]).
     terrain_scratch: ScratchPool<TerrainScratch>,
+    /// The interpolation corners on chunk borders, kept for the neighbours (#291).
+    corners: Arc<CornerCache>,
     /// Carvers per biome id.
     biome_carvers: Vec<Vec<CarverId>>,
     /// Climates of the columns the carvers look up their biomes at.
@@ -629,6 +631,7 @@ impl TerrainGenerator {
             carvers,
             carver_plans: CarverPlans::default(),
             terrain_scratch: ScratchPool::default(),
+            corners: Arc::default(),
             biome_carvers,
             carver_climates: ClimateCache::new(),
             uncarvable: BlockSet::from_tag(packs, "minecraft:uncarvable"),
@@ -1104,11 +1107,13 @@ impl TerrainGenerator {
             return;
         }
         let mut scratch = self.terrain_scratch.take_or(TerrainScratch::default);
+        scratch.ctx.share_corners(Some(Arc::clone(&self.corners)));
         for job in batch {
             scratch.ctx.reset();
             self.bind_beardifier(&mut scratch.ctx, job.chunk.pos(), &job.structures);
             self.build_terrain(&mut job.chunk, &job.neighbours, &mut scratch, None);
         }
+        scratch.ctx.share_corners(None);
         scratch.ctx.set_beardifier(None);
         self.terrain_scratch.give(scratch);
     }
@@ -1116,6 +1121,7 @@ impl TerrainGenerator {
     /// Drops the reused job buffers (they are made again by the next job): for idle times.
     pub fn release_scratch(&self) {
         self.terrain_scratch.release();
+        self.corners.clear();
         self.material.release_scratch();
     }
 

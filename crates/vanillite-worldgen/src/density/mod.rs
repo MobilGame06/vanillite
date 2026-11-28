@@ -43,7 +43,9 @@ use crate::noise::{Noise, NormalNoise};
 use crate::random::AnyRandom;
 
 pub use compile::DensityCompiler;
-pub use exec::{ContextSampler, SamplerContext};
+pub use exec::{
+    CORNER_CACHE_COLUMNS, ContextSampler, CornerCache, SHARED_CORNER_NOISES, SamplerContext,
+};
 pub use function::{Axis, DensityFunction, DistanceMetric, RoundMode};
 pub use parse::DensityParser;
 pub use program::{ContextField, GradientTiling, IntervalSelectTable, Op, OpIndex, Program};
