@@ -184,7 +184,7 @@ pub(crate) fn handle(
                 return;
             }
             // `teleportTo(..., resetCamera = true)`.
-            crate::spectator::set_camera(&mut level.entities, id, None);
+            crate::spectator::set_camera(&mut level.entities, id, None, true);
             teleport_to_entity(level, global, id, world, to);
         }
     }

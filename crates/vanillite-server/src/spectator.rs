@@ -29,8 +29,15 @@ pub(crate) fn pickable(entities: &Entities, id: EntityId) -> bool {
 
 /// `ServerPlayer.setCamera(camera)`: `None` (or the player itself) watches through the
 /// player. A new camera moves the player to it (`teleportTo` with its own rotation), the
-/// client is told (`set_camera`) and the position resets.
-pub(crate) fn set_camera(entities: &mut Entities, player: EntityId, camera: Option<EntityId>) {
+/// client is told (`set_camera`) and the position resets. `moves` is Vanilla's
+/// `newCamera != null` (false only for `/spectate` without a target): `ChunkMap.move` runs,
+/// so every entity is checked against the player again in this tick.
+pub(crate) fn set_camera(
+    entities: &mut Entities,
+    player: EntityId,
+    camera: Option<EntityId>,
+    moves: bool,
+) {
     let camera = camera.filter(|&c| c != player);
     let Some(data) = entities.player(player) else {
         return;
@@ -51,6 +58,9 @@ pub(crate) fn set_camera(entities: &mut Entities, player: EntityId, camera: Opti
     if let Some(p) = entities.player_mut(player) {
         p.connection.sink.send(&SetCamera { camera_id });
         p.connection.movement.reset_position(to);
+        if moves {
+            p.connection.movement.chunk_move = true;
+        }
     }
 }
 
@@ -98,7 +108,7 @@ pub(crate) fn tick(entities: &mut Entities) {
     for (player, camera, spectator) in watching {
         // `setGameMode` out of spectator sets the camera back (`setCamera(this)`).
         if !spectator || !alive(entities, camera) {
-            set_camera(entities, player, None);
+            set_camera(entities, player, None, true);
             continue;
         }
         // `absSnapTo(camera position and rotation)`.
@@ -121,7 +131,7 @@ pub(crate) fn tick(entities: &mut Entities) {
         }
         // `wantsToStopRiding`.
         if sneaking {
-            set_camera(entities, player, None);
+            set_camera(entities, player, None, true);
         }
     }
 }
@@ -159,6 +169,6 @@ pub(crate) fn spectate(
                 return;
             }
         }
-        set_camera(entities, player, Some(target));
+        set_camera(entities, player, Some(target), true);
     }
 }
