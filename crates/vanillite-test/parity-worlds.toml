@@ -629,6 +629,13 @@ sha256 = "37503b1ad567b7c88fb34ac4d794e135b76a18d600bce01ca4224cfb4a0dce49"
 licence = "none stated"
 source = "https://archive.org/details/mredog_1-wide_tileable_villager_trading_halls"
 contents = "world of the trading hall, around the saved player"
+# The cell selection runs on levers: the player selects one cell at tick 20 and releases it at
+# tick 400.
+player = [23.5, 5.0, -39.5]
+actions = [
+  {tick = 20, op = "use", entity = "player", pos = [23, 5, -37]},
+  {tick = 400, op = "use", entity = "player", pos = [23, 5, -37]},
+]
 
 [[world]]
 name = "trading_hall_zombie"

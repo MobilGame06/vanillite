@@ -78,13 +78,13 @@ import net.minecraft.world.ticks.ScheduledTick;
  * the seed. The action {@code bonemeal} uses bone meal on a block ({@code
  * BoneMealItem.growCrop}).
  *
- * <p>Scenarios with {@code "dimensions": true} run with all three dimensions (the Nether and the
- * End flat too) and players that load chunks; their region lies in {@code dimension}, the
- * entities of their {@code views} (regions of other dimensions) join the frames with their
- * {@code dim}, and block operations work in their {@code dimension}. Before every tick the chunk
- * system runs without a game tick until the chunks around every player are loaded, promoted and
- * with their entities as their ticket levels say ({@link #settlePlayers}): a joined, respawned or
- * teleported player has the same loaded chunks (and spawn candidates) in every recording.
+ * <p>The Nether and the End are flat in every scenario. Scenarios with {@code "dimensions":
+ * true} run with all three dimensions and players that load chunks; their region lies in {@code
+ * dimension}, the entities of their {@code views} (regions of other dimensions) join the frames
+ * with their {@code dim}, and block operations work in their {@code dimension}. Before every
+ * tick the chunk system runs without a game tick until the chunks around every player are loaded,
+ * promoted and with their entities as their ticket levels say ({@link #settlePlayers}): a joined,
+ * respawned or teleported player has the same loaded chunks (and spawn candidates) in every recording.
  *
  * <p>Usage: {@code java -cp ... dev.vanillite.extractor.golden.ScenarioRecorder (<scenario.json>
  * <trace.json>)...}
@@ -317,8 +317,11 @@ public final class ScenarioRecorder {
     if (normalEnd && !dimensions) {
       throw new IllegalArgumentException("\"end\" needs \"dimensions\"");
     }
-    ParityServer server =
-        ParityServer.start(dir, seed, layers, biome, dimensions, datapack, normalEnd);
+    // The Nether and the End are flat in every scenario: without "dimensions" an entity that
+    // goes through a portal still reaches Vanilla's other level, and generated terrain there
+    // (lava flowing into mushrooms, falling gravel) would create entities whose ids and seeds
+    // depend on when the worker threads finish its chunks.
+    ParityServer server = ParityServer.start(dir, seed, layers, biome, true, datapack, normalEnd);
     ScenarioEntities entities = null;
     try {
       rules(server, scenario);
@@ -494,7 +497,7 @@ public final class ScenarioRecorder {
                 // `stopServer` saves every level with its chunks and chunk tickets; the new
                 // server loads them, and `prepareLevels` loads the chunks of the saved tickets.
                 server.shutdown();
-                server = ParityServer.start(dir, seed, layers, biome);
+                server = ParityServer.start(dir, seed, layers, biome, true);
                 rules(server, scenario);
                 level = server.level();
                 timeAndDifficulty(server, level, scenario);
