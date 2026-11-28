@@ -27,6 +27,16 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
     let Some(packs) = packs else {
         return GameData::default();
     };
+    // Loot tables and recipes are parsed on threads of their own meanwhile (#325).
+    std::thread::scope(|scope| game_data_of(packs, scope))
+}
+
+/// [`game_data`] of loaded packs; parses on threads of `scope`.
+fn game_data_of<'scope, 'env>(
+    packs: &'env LoadedPacks,
+    scope: &'scope std::thread::Scope<'scope, 'env>,
+) -> GameData {
+    let loot = scope.spawn(|| LootTables::load(packs.roots()));
     let tag_ids = |registry: &str, tag: &str| -> Vec<u16> {
         packs
             .tag_ids(registry, tag)
@@ -36,8 +46,6 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
             .collect()
     };
     let mut tools = ToolTable::new(&|tag| tag_ids("minecraft:block", tag));
-    let mut loot = LootTables::load(packs.roots());
-    log::info!("Loaded {} loot tables", loot.len());
     let enchantments = packs
         .registry("minecraft:enchantment")
         .map(|r| {
@@ -56,6 +64,12 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
                 .collect()
         })
         .unwrap_or_default();
+    let recipe_tags = item_tags.clone();
+    let recipes = scope.spawn(move || {
+        vanillite_game::recipe::Recipes::load(packs.roots(), &|tag| {
+            recipe_tags.get(tag).cloned().unwrap_or_default()
+        })
+    });
     let block_tags: HashMap<String, Vec<u16>> = packs
         .tags("minecraft:block")
         .map(|tags| {
@@ -71,7 +85,6 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
         .unwrap_or_default();
     let block_tags = std::sync::Arc::new(block_tags);
     tools.set_block_tags(std::sync::Arc::clone(&block_tags));
-    loot.set_block_tags(std::sync::Arc::clone(&block_tags));
     let entity_tags: HashMap<String, Vec<u16>> = packs
         .tags("minecraft:entity_type")
         .map(|tags| {
@@ -165,9 +178,9 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
                 .collect()
         })
         .unwrap_or_default();
-    let recipes = vanillite_game::recipe::Recipes::load(packs.roots(), &|tag| {
-        item_tags.get(tag).cloned().unwrap_or_default()
-    });
+    let recipes = recipes
+        .join()
+        .unwrap_or_else(|e| std::panic::resume_unwind(e));
     log::info!(
         "Loaded {} crafting, {} cooking, {} stonecutter and {} smithing recipes",
         recipes.crafting.len(),
@@ -283,6 +296,9 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
         trades.trades.len(),
         trades.sets.len()
     );
+    let mut loot = loot.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+    log::info!("Loaded {} loot tables", loot.len());
+    loot.set_block_tags(std::sync::Arc::clone(&block_tags));
     GameData {
         trades,
         tools,

@@ -477,12 +477,13 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
         };
         let (min_y, has_sky_light) = (world.min_y, world.has_sky_light);
         let height = i32::try_from(world.height).map_err(|e| e.to_string())?;
-        // Built now and again after an empty server released it (`performance.memory`).
+        // Built by the first use (the world's `prepare` job on a worker while the server starts,
+        // #325) and again after an empty server released it (`performance.memory`).
         let terrain = {
             let (packs, biome_source) = (Arc::clone(packs), biome_source.clone());
             let (seed, dimension) = (world_gen.seed, world.dimension.clone());
             let templates = Arc::clone(&self.templates);
-            vanillite_worldgen::SharedTerrain::rebuildable(move || {
+            vanillite_worldgen::SharedTerrain::deferred(move || {
                 let started = std::time::Instant::now();
                 let spec = DimensionSpec {
                     noise_settings: &noise_settings,
@@ -511,7 +512,6 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
                 );
                 terrain
             })
-            .map_err(|e| e.to_string())?
         };
         let generator = VanillaChunkGenerator::new(terrain, world.clone())
             .with_structures(world_gen.generate_structures);

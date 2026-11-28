@@ -1340,7 +1340,12 @@ impl Chunks {
             if progress || !self.level_changes.is_empty() {
                 continue;
             }
-            if self.in_flight == 0 && self.check.is_empty() {
+            // Light steps wait for the light updates of blocks features wrote: started here as
+            // in `tick` and `pump`, else a load waiting for them could never finish (#325).
+            if std::mem::take(&mut self.light_waits) {
+                self.start_relights();
+            }
+            if self.in_flight == 0 && self.check.is_empty() && self.relighting.is_empty() {
                 break false;
             }
             match self
