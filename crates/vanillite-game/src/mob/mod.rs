@@ -35,6 +35,7 @@ pub mod spawn;
 pub mod structures;
 pub mod tame;
 pub mod teleport;
+pub mod variants;
 
 use vanillite_base::random::{LegacyRandom, RandomSource};
 use vanillite_base::{Aabb, BlockPos, Vec3};

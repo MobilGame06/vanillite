@@ -2558,8 +2558,8 @@ pub fn cat_spawner_tick(
     spawn_cat(level, table, env, difficulty, pos, true);
 }
 
-/// `CatSpawner.spawnCat(pos, level, makePersistent)`: black in swamp huts, else a random
-/// variant (all black only under a full moon).
+/// `CatSpawner.spawnCat(pos, level, makePersistent)`. Vanilla finalizes the cat before it is
+/// moved to `pos`, so the variant's spawn conditions see the origin.
 fn spawn_cat(
     level: &mut Level,
     table: Option<&SpawnTable>,
@@ -2570,23 +2570,18 @@ fn spawn_cat(
 ) {
     let seed = crate::mob::new_entity_seed();
     let mut cat = MobData::new(Kind::Cat, seed);
-    // The moon's brightness is at least 0.9 at full moon only (surface slime chance 0.5).
-    let full_moon = env.surface_slime_chance >= 0.45;
     let extra = with_level_random(level, |level, random| {
-        let extra = finalize(
+        finalize(
             level,
             table,
             env,
             &mut cat,
-            pos,
+            BlockPos::new(0, 0, 0),
             difficulty,
             0,
             SpawnReason::Natural,
             random,
-        );
-        // The variant's spawn conditions with the level random.
-        cat.variant = super::fam::companion::feline::pick_cat_variant(random, in_hut, full_moon);
-        extra
+        )
     });
     if in_hut {
         cat.persistent = true;

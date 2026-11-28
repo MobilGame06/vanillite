@@ -124,9 +124,14 @@ pub fn check_spawn_rules(level: &Level, env: &Environment, pos: BlockPos) -> boo
 
 /// `finalizeSpawn`: the attack cooldown memory and the zombie variant by biome.
 pub fn finalize(m: &mut MobData, ctx: &SpawnContext<'_>) {
-    if m.kind == Kind::ZombieNautilus {
-        let warm = ctx.biome_is("minecraft:spawns_coral_variant_zombie_nautilus");
-        nautilus_mut(m).variant = i32::from(warm);
+    if m.kind == Kind::ZombieNautilus
+        && let Some(v) = crate::mob::variants::pick(
+            crate::mob::variants::Variant::ZombieNautilus,
+            ctx,
+            &mut m.random,
+        )
+    {
+        nautilus_mut(m).variant = v;
     }
     super::ai::nautilus_init_memories(m);
 }
@@ -410,11 +415,15 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
 pub fn save(m: &MobData, out: &mut Compound) {
     save_ageable(m, out, m.kind == Kind::Nautilus);
     if m.kind == Kind::ZombieNautilus {
-        let v = if nautilus(m).variant == 1 {
-            "minecraft:warm"
-        } else {
-            "minecraft:temperate"
-        };
+        let id = nautilus(m).variant;
+        let v = crate::mob::variants::entry_name("minecraft:zombie_nautilus_variant", id, || {
+            if id == 1 {
+                "minecraft:warm"
+            } else {
+                "minecraft:temperate"
+            }
+            .to_owned()
+        });
         out.insert("variant", v);
     }
     super::ai::save_brain(m, out);
@@ -423,11 +432,13 @@ pub fn save(m: &MobData, out: &mut Compound) {
 pub fn load(m: &mut MobData, tag: &Compound) {
     load_ageable(m, tag, m.kind == Kind::Nautilus);
     if m.kind == Kind::ZombieNautilus {
-        let warm = matches!(
-            tag.get("variant").and_then(vanillite_nbt::Tag::as_str),
-            Some("minecraft:warm" | "warm")
-        );
-        nautilus_mut(m).variant = i32::from(warm);
+        let name = tag.get("variant").and_then(vanillite_nbt::Tag::as_str);
+        let id = name.and_then(|v| {
+            crate::mob::variants::entry_id("minecraft:zombie_nautilus_variant", v, |v| {
+                Some(usize::from(v == "warm"))
+            })
+        });
+        nautilus_mut(m).variant = id.and_then(|i| i32::try_from(i).ok()).unwrap_or(0);
     }
     super::ai::load_brain(m, tag);
 }

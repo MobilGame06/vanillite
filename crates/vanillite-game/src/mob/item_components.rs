@@ -112,7 +112,19 @@ fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
     };
     let colour = u8::try_from(id.clamp(0, 15)).unwrap_or(0);
     let short = name.strip_prefix("minecraft:").unwrap_or(name);
-    let index = |names: &[&str]| index_in(names, cid, wire).and_then(|i| i32::try_from(i).ok());
+    // The registry of a `<mob>/variant` or `<mob>/sound_variant` component: with installed
+    // registries the wire id is the entry, else the built-in names give it.
+    let registry = short.replace('/', "_");
+    let index = |names: &[&str]| {
+        use vanillite_protocol::components::Registries;
+        let installed = vanillite_protocol::item::InstalledRegistries
+            .size(&format!("minecraft:{registry}"))
+            .filter(|n| *n > 0);
+        match installed {
+            Some(n) => usize::try_from(id).ok().filter(|i| *i < n).map(|_| id),
+            None => index_in(names, cid, wire).and_then(|i| i32::try_from(i).ok()),
+        }
+    };
     match short {
         "pig/variant" | "cow/variant" | "chicken/variant" => {
             if let Some(i) = index(&["cold", "temperate", "warm"]) {

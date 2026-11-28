@@ -291,6 +291,13 @@ fn game_data_of<'scope, 'env>(
                 .and_then(|i| u32::try_from(i).ok())
         },
     );
+    let variants = vanillite_game::mob::variants::Variants::load(&json_entries, &|tag| {
+        packs
+            .tags("minecraft:worldgen/structure")
+            .and_then(|t| t.get(tag))
+            .cloned()
+            .unwrap_or_default()
+    });
     log::info!(
         "Loaded {} villager trades in {} trade sets",
         trades.trades.len(),
@@ -318,6 +325,7 @@ fn game_data_of<'scope, 'env>(
         painting_variants,
         compostables: vanillite_game::block::composter::load_providers(packs.roots()),
         jukebox_songs,
+        variants,
     }
 }
 

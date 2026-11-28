@@ -67,6 +67,8 @@ pub struct GameData {
     pub trades: crate::trading::data::TradeData,
     /// The `minecraft:jukebox_song` registry, by registry id.
     pub jukebox_songs: Vec<crate::block::jukebox::JukeboxSong>,
+    /// The mob variant and sound variant registries.
+    pub variants: crate::mob::variants::Variants,
 }
 
 impl crate::predicate::EntityTags for GameData {

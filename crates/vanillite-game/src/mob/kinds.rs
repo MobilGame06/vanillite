@@ -513,6 +513,27 @@ pub fn sound_variant_names(kind: Kind) -> &'static [&'static str] {
     }
 }
 
+/// The variant and sound variant registries of pigs, cows and chickens.
+pub fn farm_registries(kind: Kind) -> (&'static str, &'static str) {
+    match kind {
+        Kind::Cow => ("minecraft:cow_variant", "minecraft:cow_sound_variant"),
+        Kind::Chicken => (
+            "minecraft:chicken_variant",
+            "minecraft:chicken_sound_variant",
+        ),
+        _ => ("minecraft:pig_variant", "minecraft:pig_sound_variant"),
+    }
+}
+
+fn farm_variants(kind: Kind) -> (super::variants::Variant, super::variants::SoundVariant) {
+    use super::variants::{SoundVariant as S, Variant as V};
+    match kind {
+        Kind::Cow => (V::Cow, S::Cow),
+        Kind::Chicken => (V::Chicken, S::Chicken),
+        _ => (V::Pig, S::Pig),
+    }
+}
+
 /// The registry index of the `classic` sound variant (the entity data default).
 pub fn classic_sound_variant(kind: Kind) -> u8 {
     u8::from(kind == Kind::Pig)
@@ -539,6 +560,16 @@ fn farm_sound_set(m: &MobData) -> [&'static str; 4] {
                 ],
             }
         };
+    }
+    let (_, sound) = farm_variants(m.kind);
+    let data = crate::player::play::game_data();
+    let data = ["ambient", "hurt", "death", "eat"].map(|k| {
+        data.as_ref()
+            .and_then(|d| d.variants.sound(sound, m.sound_variant, m.baby, k))
+            .filter(|s| !s.is_empty())
+    });
+    if let [Some(a), Some(h), Some(d), e] = data {
+        return [a, h, d, e.unwrap_or("minecraft:entity.pig.eat")];
     }
     let v = sound_variant_names(m.kind)
         .get(usize::from(m.sound_variant))
@@ -967,18 +998,13 @@ fn finalize_spawn_inner(m: &mut MobData, ctx: &mut fam::SpawnContext<'_>) {
             let color = sheep_color(climate, &mut m.random);
             classic::sheep_mut(m).color = color;
         } else {
-            let _ = m.random.next_int_bounded(1);
-            m.variant = match climate {
-                FarmClimate::Cold => 0,
-                FarmClimate::Temperate => 1,
-                FarmClimate::Warm => 2,
-            };
+            let (variant, sound) = farm_variants(m.kind);
+            if let Some(v) = super::variants::pick(variant, ctx, &mut m.random) {
+                m.variant = v;
+            }
             // `*SoundVariants.pickRandomSoundVariant`: any entry of the registry.
             let sounds = sound_variant_names(m.kind).len();
-            let i = m
-                .random
-                .next_int_bounded(i32::try_from(sounds).unwrap_or(1));
-            m.sound_variant = u8::try_from(i).unwrap_or(0);
+            m.sound_variant = super::variants::random_sound(sound, &mut m.random, sounds);
         }
         if group_index > 0 && m.random.next_float() <= 0.05 {
             m.age = -24000;

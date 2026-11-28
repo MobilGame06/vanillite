@@ -195,28 +195,6 @@ fn encode_starts_with_the_baby_flag_and_writes_the_kind_ids() {
 }
 
 #[test]
-fn wolf_variant_follows_the_biome() {
-    let forest = crate::mob::spawn::BiomeSpawns {
-        name: "minecraft:forest".into(),
-        ..Default::default()
-    };
-    let mut random = LegacyRandom::new(0);
-    let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
-    ctx.biome = Some(&forest);
-    assert_eq!(wolf::variant_for(&ctx, &mut random), 8);
-    let savanna = crate::mob::spawn::BiomeSpawns {
-        name: "minecraft:savanna".into(),
-        tags: vec!["minecraft:is_savanna".into()],
-        ..Default::default()
-    };
-    let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
-    ctx.biome = Some(&savanna);
-    assert_eq!(wolf::variant_for(&ctx, &mut random), 6);
-    let ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
-    assert_eq!(wolf::variant_for(&ctx, &mut random), wolf::VARIANT_PALE);
-}
-
-#[test]
 fn snow_foxes_spawn_in_snowy_biomes() {
     let snowy = crate::mob::spawn::BiomeSpawns {
         name: "minecraft:snowy_taiga".into(),
@@ -228,16 +206,6 @@ fn snow_foxes_spawn_in_snowy_biomes() {
     let mut m = MobData::new(Kind::Fox, 1);
     fox::finalize_spawn(&mut m, &mut ctx);
     assert_eq!(m.variant, 1);
-}
-
-#[test]
-fn cat_variant_pick() {
-    let mut r = LegacyRandom::new(1);
-    assert_eq!(feline::pick_cat_variant(&mut r, true, false), 0);
-    for _ in 0..100 {
-        let v = feline::pick_cat_variant(&mut r, false, false);
-        assert!((1..=10).contains(&v));
-    }
 }
 
 #[test]

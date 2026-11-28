@@ -449,41 +449,6 @@ pub fn encode_long(w: &mut DataWriter<'_>, id: u8, v: i64, default: i64) {
     });
 }
 
-/// A random entry of a biome-dependent variant list (`VariantUtils.selectVariantToSpawn`,
-/// `PriorityProvider.pick`): `(index, condition)` pairs in registry order; the entries whose
-/// biome condition holds (priority 1) win over the default (priority 0), and one of the
-/// winners is drawn (`Util.getRandomSafe`, a draw even for a single one).
-pub fn pick_variant(
-    ctx: &SpawnContext<'_>,
-    random: &mut LegacyRandom,
-    entries: &[(i32, Option<&str>)],
-    default: i32,
-) -> i32 {
-    let mut matched: Vec<i32> = entries
-        .iter()
-        .filter(|(_, c)| c.is_some_and(|c| biome_matches(ctx, c)))
-        .map(|(i, _)| *i)
-        .collect();
-    if matched.is_empty() {
-        matched.push(default);
-    }
-    let n = i32::try_from(matched.len()).unwrap_or(i32::MAX);
-    let i = usize::try_from(random.next_int_bounded(n)).unwrap_or(0);
-    matched[i]
-}
-
-/// A biome condition: a biome id or `#tag`.
-pub fn biome_matches(ctx: &SpawnContext<'_>, cond: &str) -> bool {
-    let Some(b) = ctx.biome else {
-        return false;
-    };
-    if cond.starts_with('#') {
-        b.is(cond)
-    } else {
-        &*b.name == cond
-    }
-}
-
 /// `Animal.checkAnimalSpawnRules`: grass (`#animals_spawnable_on`) below and bright enough.
 pub fn animal_spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
     let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));

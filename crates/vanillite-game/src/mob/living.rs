@@ -1754,7 +1754,18 @@ fn play_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
     use super::Kind;
     let m = t.mob_ref();
     let baby = m.baby;
+    // The `step_sound` of the mob's sound variant.
+    use super::variants::SoundVariant as V;
+    let variant = match m.kind {
+        Kind::Pig => Some((V::Pig, m.sound_variant)),
+        Kind::Chicken => Some((V::Chicken, m.sound_variant)),
+        Kind::Cow => Some((V::Cow, m.sound_variant)),
+        Kind::Wolf => Some((V::Wolf, super::fam::companion::st(m).sound_variant)),
+        _ => None,
+    };
+    let data = variant.and_then(|(v, i)| super::variants::sound(v, i, baby, "step"));
     let (sound, volume) = match m.kind {
+        _ if data.is_some() => (data.unwrap_or_default(), 0.15),
         Kind::Cod
         | Kind::Salmon
         | Kind::Pufferfish

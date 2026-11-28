@@ -17,6 +17,7 @@ use crate::mob::common::{CommonGoal, TargetFilter};
 use crate::mob::fam::{GroupData, Hurt, SpawnReason};
 use crate::mob::goals::{flag, reduced};
 use crate::mob::kinds::Kind;
+use crate::mob::variants;
 use crate::mob::{MobData, Tick};
 use crate::player::encode::{DataWriter, serializer};
 
@@ -141,28 +142,14 @@ pub fn register_goals(m: &mut MobData) {
     m.nav.can_float = true;
 }
 
-/// The wolf variant of a biome (`wolf_variant` spawn conditions).
+/// The wolf variant of a spawn (`wolf_variant` spawn conditions), pale without data.
 pub fn variant_for(ctx: &SpawnContext<'_>, random: &mut LegacyRandom) -> i32 {
-    super::pick_variant(
-        ctx,
-        random,
-        &[
-            (0, Some("minecraft:snowy_taiga")),
-            (1, Some("minecraft:old_growth_pine_taiga")),
-            (2, Some("minecraft:old_growth_spruce_taiga")),
-            (4, Some("#minecraft:is_jungle")),
-            (5, Some("minecraft:grove")),
-            (6, Some("#minecraft:is_savanna")),
-            (7, Some("#minecraft:is_badlands")),
-            (8, Some("minecraft:forest")),
-        ],
-        VARIANT_PALE,
-    )
+    variants::pick(variants::Variant::Wolf, ctx, random).unwrap_or(VARIANT_PALE)
 }
 
 /// `WolfSoundVariants.pickRandomSoundVariant`.
 pub fn random_sound_variant(r: &mut LegacyRandom) -> u8 {
-    u8::try_from(r.next_int_bounded(7)).unwrap_or(SOUND_CLASSIC)
+    variants::random_sound(variants::SoundVariant::Wolf, r, SOUND_NAMES.len())
 }
 
 /// `finalizeSpawn`: the pack variant of the biome and a random sound variant, before
@@ -190,7 +177,15 @@ pub fn apply_taming_side_effects(m: &mut MobData) {
 }
 
 fn sound_set(m: &MobData, sound: &str) -> &'static str {
-    // The sound variants differ only in the event name prefix (`entity.wolf_<v>.*`).
+    if let Some(s) = variants::sound(
+        variants::SoundVariant::Wolf,
+        st(m).sound_variant,
+        m.baby,
+        sound,
+    ) {
+        return s;
+    }
+    // Without data packs: the event name prefix of the built-in variants (`entity.wolf_<v>.*`).
     let v = SOUND_NAMES
         .get(usize::from(st(m).sound_variant))
         .copied()
@@ -504,26 +499,34 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
 /// `Wolf.addAdditionalSaveData`.
 pub fn save(m: &MobData, out: &mut Compound) {
     out.insert("CollarColor", i8::try_from(st(m).collar).unwrap_or(14));
-    let v = VARIANT_NAMES
-        .get(usize::try_from(m.variant).unwrap_or(3))
-        .copied()
-        .unwrap_or("pale");
-    out.insert("variant", format!("minecraft:{v}"));
+    let v = variants::entry_name("minecraft:wolf_variant", m.variant, || {
+        let v = VARIANT_NAMES
+            .get(usize::try_from(m.variant).unwrap_or(3))
+            .copied()
+            .unwrap_or("pale");
+        format!("minecraft:{v}")
+    });
+    out.insert("variant", v);
     crate::mob::common::save_anger(m, out);
-    let sv = SOUND_NAMES
-        .get(usize::from(st(m).sound_variant))
-        .copied()
-        .unwrap_or("classic");
-    out.insert("sound_variant", format!("minecraft:{sv}"));
+    let sound = st(m).sound_variant;
+    let sv = variants::entry_name("minecraft:wolf_sound_variant", i32::from(sound), || {
+        let sv = SOUND_NAMES
+            .get(usize::from(sound))
+            .copied()
+            .unwrap_or("classic");
+        format!("minecraft:{sv}")
+    });
+    out.insert("sound_variant", sv);
 }
 
 /// `Wolf.readAdditionalSaveData`.
 pub fn load(m: &mut MobData, tag: &Compound) {
-    if let Some(v) = super::string(tag, "variant") {
-        let v = v.strip_prefix("minecraft:").unwrap_or(v);
-        if let Some(i) = VARIANT_NAMES.iter().position(|n| *n == v) {
-            m.variant = i32::try_from(i).unwrap_or(3);
-        }
+    if let Some(v) = super::string(tag, "variant")
+        && let Some(i) = variants::entry_id("minecraft:wolf_variant", v, |v| {
+            VARIANT_NAMES.iter().position(|n| *n == v)
+        })
+    {
+        m.variant = i32::try_from(i).unwrap_or(3);
     }
     st_mut(m).collar =
         u8::try_from(super::int(tag, "CollarColor").unwrap_or(14).clamp(0, 15)).unwrap_or(14);
@@ -542,11 +545,12 @@ pub fn load(m: &mut MobData, tag: &Compound) {
         }
         m.health = m.health.min(m.max_health());
     }
-    if let Some(v) = super::string(tag, "sound_variant") {
-        let v = v.strip_prefix("minecraft:").unwrap_or(v);
-        if let Some(i) = SOUND_NAMES.iter().position(|n| *n == v) {
-            st_mut(m).sound_variant = u8::try_from(i).unwrap_or(SOUND_CLASSIC);
-        }
+    if let Some(v) = super::string(tag, "sound_variant")
+        && let Some(i) = variants::entry_id("minecraft:wolf_sound_variant", v, |v| {
+            SOUND_NAMES.iter().position(|n| *n == v)
+        })
+    {
+        st_mut(m).sound_variant = u8::try_from(i).unwrap_or(SOUND_CLASSIC);
     }
 }
 
