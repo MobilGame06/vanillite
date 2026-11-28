@@ -24,7 +24,7 @@ plugins over a stable C ABI. Vanillite always targets the newest Minecraft relea
 **26.3**; older clients can join through the built-in version translation, Bedrock players
 through the built-in Bedrock frontend.
 
-> **Beta.** Vanillite `0.1.0-beta.3` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
+> **Beta.** Vanillite `0.1.0-beta.4` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
 > report problems in the [issues](https://github.com/hthoene/vanillite/issues).
 
 ## Highlights
@@ -126,7 +126,7 @@ volumes:
 | `latest` | the newest release: the newest beta until the first stable release, then the newest stable |
 | `beta` | the newest beta, also across Minecraft versions |
 | `mc26.3-beta` | the newest beta for Minecraft 26.3 |
-| `0.1.0-beta.3-mc26.3` | exactly this release |
+| `0.1.0-beta.4-mc26.3` | exactly this release |
 
 The health check (`vanillite health`) sends a status ping. A bind-mounted `/data` must be
 writable by UID 10001. Console commands go through `docker attach` (start the container with
@@ -205,6 +205,7 @@ it. See [docs/plugins.md](docs/plugins.md#paper-and-spigot-plugins).
 | `paper` | Paper's defaults (exploit fixes, parallel dimensions); the default. |
 | `spigot` | Spigot's defaults, including Spigot's world folder layout. |
 | `performance` | The strongest optimisations that change Vanilla behaviour only a little. |
+| `crowd` | `performance` plus crowd mode for thousands of players in one place. |
 
 Rules without a restart marker are reloaded while the server runs (`vanillite reload config`).
 Every key with its values in each profile is listed in the generated

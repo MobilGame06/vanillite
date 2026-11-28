@@ -3,6 +3,63 @@
 The changes of each Vanillite release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.4
+
+Minecraft Java Edition 26.3.
+
+### Profiles
+
+- New servers now start with the `paper` profile: they behave like a default Paper server.
+  Set `profile = "vanilla"` in `vanillite.toml` (or `VANILLITE_PROFILE=vanilla`) for behaviour
+  that aims to match Vanilla as exactly as possible. An existing `vanillite.toml` without a
+  `profile` gets `profile = "vanilla"` written into it once, so existing servers keep their
+  behaviour.
+- New `crowd` profile for thousands of players in one place: the `performance` profile plus
+  crowd mode (`performance.crowd`), in which far players move less smoothly, each player sees
+  only the nearest players and the locator bar updates less often.
+- The `performance` profile throttles mob AI: mobs away from players think less often, brain
+  sensors scan less often, employed villagers that cannot walk away skip their brain while
+  trading, and items resting on the ground tick in full only every few ticks. `vanilla` and
+  `paper` keep Vanilla's behaviour.
+
+### Gameplay
+
+- Enchantments are read from Vanilla's data, with their world effects: tick and
+  location_changed effects, mob summons, team joins, hit_block on digging and conditional
+  projectile_spawned effects.
+- Console command feedback and errors are logged as `System chat: <text>` like Vanilla, and
+  `execute in` from the console continues at once.
+- Light is updated in chunks that a neighbour's features (trees and other decorations) write
+  into, so the light is right where features cross chunk borders.
+- More behaviour checked tick by tick against Vanilla 26.3, with fixes: commands, trading,
+  block entities, menus, maps and item frames, horses, bees, foxes, pandas, pistons,
+  collisions, points of interest and minecarts.
+- A player whose spectator camera changes sees the right entities again.
+
+### Performance
+
+- The server starts much faster: terrain generators are built in the background, data is
+  loaded in parallel and the initial spawn search works again.
+- Less memory: cached chunk packets are kept compressed only, idle buffers and per-load
+  leftovers are returned when the server is empty, scheduled ticks and structure templates
+  are stored more compactly, advancements are read only while players are online, and the
+  allocator gives memory back on every thread; the low-memory allocator options are built
+  into every binary, not only into the Docker image.
+- Faster world generation and light (ore veins, sky light, reused job buffers that are
+  freed when idle), still bit-exact with Vanilla.
+- Mobs in large numbers cost less: faster crowd queries and path searches, tick-exact.
+- Crowds of players cost less: player collisions, pressure plates and entity visibility are
+  worked out in parallel, with the same packets as on one thread; one copy less per network
+  batch, and `performance.threads.network = 0` now means one thread per two cores.
+
+### Server and plugins
+
+- Bedrock: when a client rejects a packet, the server now logs which one before the connection
+  closes, so join problems can be traced.
+- Docker: `latest` now follows the newest release.
+- The repository is ready for contributors: contributing guide, security policy, code of
+  conduct, issue and pull request templates.
+
 ## 0.1.0-beta.3
 
 Minecraft Java Edition 26.3.
