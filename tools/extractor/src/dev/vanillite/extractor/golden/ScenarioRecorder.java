@@ -461,6 +461,8 @@ public final class ScenarioRecorder {
       boolean feedback = scenario.has("feedback") && scenario.get("feedback").getAsBoolean();
       entities.clientAttributes =
           scenario.has("client_attributes") && scenario.get("client_attributes").getAsBoolean();
+      entities.clientCombat =
+          scenario.has("client_combat") && scenario.get("client_combat").getAsBoolean();
       trace.frame(level, 0, true);
       int ticks = scenario.get("ticks").getAsInt();
       Map<ServerLevel, Area> playerAreas = new java.util.IdentityHashMap<>();

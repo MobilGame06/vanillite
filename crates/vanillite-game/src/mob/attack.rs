@@ -17,6 +17,7 @@ use crate::enchant::{EntityEffect, Party};
 use crate::entities::Entities;
 use crate::item::{self, EquipmentSlot, ItemStack};
 use crate::level::Level;
+use crate::player::AttackPose;
 use crate::predicate::{EntityFacts, EntityTags, SourceFacts};
 use crate::survival::damage::DamageSource;
 use crate::survival::player::{self, Env};
@@ -503,6 +504,92 @@ pub fn player_attack(
         attack_hit(level, ents, env, cx, attacker, target, hit);
     }
     post_piercing_attack(level, ents, env, cx, attacker);
+}
+
+/// Runs `attack` with the attacker as its `attack` packet found it ([`AttackPose`]):
+/// position, rotation, ground, sprint and gliding state, hotbar slot, known movement and fall
+/// distance. Afterwards the attacker is as the tick's later packets left it, keeping what the
+/// attack changed: a knockback attack stops sprinting unless the client changed sprinting
+/// after the attack, and a smash attack's fall reset stays.
+pub fn with_attack_pose<R>(
+    ents: &mut Entities,
+    player: EntityId,
+    pose: &AttackPose,
+    attack: impl FnOnce(&mut Entities) -> R,
+) -> R {
+    use vanillite_world::entity::Rotation;
+    let Some(e) = ents.store.get(player) else {
+        return attack(ents);
+    };
+    let (pos, rot, flags) = (e.pos(), e.rot(), e.flags());
+    let Some(p) = ents.player_mut(player) else {
+        return attack(ents);
+    };
+    let selected = p.inventory.selected;
+    let known = p.connection.movement.known_movement;
+    let fall = p.survival.fall_distance;
+    let pose_fall = pose.fall_distance.unwrap_or(fall);
+    p.inventory.selected = pose.selected;
+    p.connection.movement.known_movement = pose.known_movement;
+    p.survival.fall_distance = pose_fall;
+    let poses = [
+        (EntityFlags::ON_GROUND, pose.on_ground),
+        (EntityFlags::SPRINTING, pose.sprinting),
+        (EntityFlags::FALL_FLYING, pose.fall_flying),
+    ];
+    if let Some(mut e) = ents.store.get_mut(player) {
+        if pos != pose.pos {
+            e.set_pos(pose.pos);
+        }
+        e.set_rot(Rotation {
+            y_rot: pose.y_rot,
+            x_rot: pose.x_rot,
+            ..rot
+        });
+        for (flag, on) in poses {
+            if flags.contains(flag) != on {
+                e.set_flags(flag, on);
+            }
+        }
+    }
+    let result = attack(ents);
+    let Some(p) = ents.player_mut(player) else {
+        return result;
+    };
+    p.inventory.selected = selected;
+    p.connection.movement.known_movement = known;
+    if p.survival.fall_distance == pose_fall {
+        p.survival.fall_distance = fall;
+    }
+    let sprint_later = p.connection.sprint_changes != pose.sprint_changes;
+    if let Some(mut e) = ents.store.get_mut(player) {
+        let sprinting = if sprint_later {
+            flags.contains(EntityFlags::SPRINTING)
+        } else {
+            e.as_ref().flags().contains(EntityFlags::SPRINTING)
+        };
+        if e.as_ref().pos() != pos {
+            e.set_pos(pos);
+        }
+        let y_head_rot = e.as_ref().rot().y_head_rot;
+        e.set_rot(Rotation { y_head_rot, ..rot });
+        for (flag, on) in [
+            (
+                EntityFlags::ON_GROUND,
+                flags.contains(EntityFlags::ON_GROUND),
+            ),
+            (EntityFlags::SPRINTING, sprinting),
+            (
+                EntityFlags::FALL_FLYING,
+                flags.contains(EntityFlags::FALL_FLYING),
+            ),
+        ] {
+            if e.as_ref().flags().contains(flag) != on {
+                e.set_flags(flag, on);
+            }
+        }
+    }
+    result
 }
 
 /// `LivingEntity.postPiercingAttack` of a player after a melee attack or a jab

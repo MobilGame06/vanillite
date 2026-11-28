@@ -27,8 +27,8 @@ pub mod world;
 
 pub use chunks::{ChunkSource, PlayerChunks};
 pub use connection::{
-    AdminRequest, ChatContext, ChatRequest, Connection, EntityAction, Handled, PlayerChatState,
-    PlayerState, SignedCommand, VehicleInput, effective_view_distance,
+    AdminRequest, AttackPose, ChatContext, ChatRequest, Connection, EntityAction, Handled,
+    PlayerChatState, PlayerState, SignedCommand, VehicleInput, effective_view_distance,
 };
 pub use movement::{Body, Kick, MoveContext, MoveRequest, Movement};
 pub use sink::PacketSink;

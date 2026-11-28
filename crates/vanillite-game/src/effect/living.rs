@@ -111,6 +111,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
             cause: name(source.cause),
             direct: name(source.direct).map(|a| a.name),
             responsible: name(source.responsible_player).map(|a| a.name),
+            ..SourceNames::default()
         };
         player::hurt_with(
             self.entity,
