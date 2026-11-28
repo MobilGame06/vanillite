@@ -716,6 +716,14 @@ impl ServerAccess for Services {
         server_api::boss_bar(&global, op)
     }
 
+    fn boss_bar_query(&self, key: Option<&str>) -> Result<String, i32> {
+        let global = self
+            .global
+            .upgrade()
+            .ok_or(vanillite_abi::status::WRONG_PHASE)?;
+        server_api::boss_bar_query(&global, key)
+    }
+
     fn stats(&self) -> Option<ServerStats> {
         let global = self.global.upgrade()?;
         let (tick, nanos) = {

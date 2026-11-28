@@ -200,6 +200,10 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     world_weather,
     player_statistic,
     player_set_statistic,
+    team_list,
+    team_info,
+    bossbar_list,
+    bossbar_info,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world.
@@ -2134,6 +2138,26 @@ unsafe extern "C" fn team_of(id: abi::PluginId, holder: abi::Str, out: *mut abi:
     }
 }
 
+unsafe extern "C" fn team_list(id: abi::PluginId, out: *mut abi::StrBuf) -> Status {
+    match scoreboard(id, || Ok(ScoreboardOp::Teams)) {
+        Ok(ScoreReply::Json(json)) => write_str(out, &json),
+        Ok(_) => status::ERROR,
+        Err(s) => s,
+    }
+}
+
+unsafe extern "C" fn team_info(id: abi::PluginId, team: abi::Str, out: *mut abi::StrBuf) -> Status {
+    match scoreboard(id, || {
+        Ok(ScoreboardOp::TeamInfo {
+            team: name_arg(team)?,
+        })
+    }) {
+        Ok(ScoreReply::Json(json)) => write_str(out, &json),
+        Ok(_) => status::NOT_FOUND,
+        Err(s) => s,
+    }
+}
+
 /// Runs a boss bar operation with the plugin's full key.
 fn boss_bar(
     id: abi::PluginId,
@@ -2205,6 +2229,30 @@ unsafe extern "C" fn bossbar_player(
             player: player.to_u128(),
             show: show != 0,
         })
+    })
+}
+
+unsafe extern "C" fn bossbar_list(id: abi::PluginId, out: *mut abi::StrBuf) -> Status {
+    with(id, |inner, _| match server!(inner).boss_bar_query(None) {
+        Ok(json) => write_str(out, &json),
+        Err(s) => s,
+    })
+}
+
+unsafe extern "C" fn bossbar_info(
+    id: abi::PluginId,
+    key: abi::Str,
+    out: *mut abi::StrBuf,
+) -> Status {
+    with(id, |inner, plugin| {
+        let key = match key_arg(plugin, key) {
+            Ok(key) => key,
+            Err(s) => return s,
+        };
+        match server!(inner).boss_bar_query(Some(&key)) {
+            Ok(json) => write_str(out, &json),
+            Err(s) => s,
+        }
     })
 }
 

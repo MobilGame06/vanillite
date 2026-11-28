@@ -1,4 +1,4 @@
-abi 1.16
+abi 1.17
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -895,7 +895,7 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1384 align=8
+struct HostApi size=1416 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1071,3 +1071,7 @@ struct HostApi size=1384 align=8
   world_weather: unsafeextern"C"fn(PluginId,u32,*mutWeatherInfo)->Status @1360
   player_statistic: unsafeextern"C"fn(*mutContext,u32,Uuid,Str,*muti32)->Status @1368
   player_set_statistic: unsafeextern"C"fn(*mutContext,u32,Uuid,Str,i32)->Status @1376
+  team_list: unsafeextern"C"fn(PluginId,*mutStrBuf)->Status @1384
+  team_info: unsafeextern"C"fn(PluginId,Str,*mutStrBuf)->Status @1392
+  bossbar_list: unsafeextern"C"fn(PluginId,*mutStrBuf)->Status @1400
+  bossbar_info: unsafeextern"C"fn(PluginId,Str,*mutStrBuf)->Status @1408
