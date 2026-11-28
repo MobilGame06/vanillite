@@ -848,6 +848,13 @@ impl MenuSlots for ContainerView<'_> {
         {
             self.menu.merchant.remove_count += count;
         }
+        if let (MenuKind::Crafting, Some(Source::Container(0))) =
+            (self.menu.kind, self.menu.source(slot))
+        {
+            let item = self.item(slot).item;
+            crate::inventory::quick_crafted(&mut self.inv.awards, item, count);
+            self.menu.quick_crafted = true;
+        }
         if let (MenuKind::Furnace(_), Some(Source::Container(2))) =
             (self.menu.kind, self.menu.source(slot))
         {
@@ -1184,9 +1191,14 @@ impl ContainerView<'_> {
         let recipe = data.recipes.crafting_for_in(&input, &|m| {
             crate::map::info(self.level, m).map(|i| i.scale)
         });
+        let counted = if std::mem::take(&mut self.menu.quick_crafted) {
+            &ItemStack::EMPTY
+        } else {
+            taken
+        };
         self.inv
             .crafted
-            .push(crate::inventory::crafted(taken, recipe, grid.clone()));
+            .push(crate::inventory::crafted(counted, recipe, grid.clone()));
         let remaining = data.recipes.remainders(recipe, &input);
         for y in 0..input.height {
             for x in 0..input.width {

@@ -259,7 +259,7 @@ fn drop_content(level: &mut Level, pos: BlockPos, user: Option<EntityId>, luck: 
     let part = item.split(n);
     // `new ItemEntity(level, x, y, z, stack)` draws a velocity from the item's own random,
     // replaced by zero.
-    super::drops::spawn_item(level, at, part, Vec3::default(), 10, None);
+    super::drops::spawn_item(level, at, part, Vec3::default(), 0, None);
 }
 
 /// `checkReset` (from the block's scheduled tick).

@@ -1,0 +1,29 @@
+{
+  "description": "A player brushes suspicious sand that holds a diamond and suspicious gravel with an archaeology loot table and seed: the loot is unpacked on the first brush, dusting steps, the item drops out of the face that was brushed and the block turns into sand or gravel; then the block entities' data.",
+  "level_rng": true,
+  "player_state": true,
+  "block_entities": true,
+  "feedback": true,
+  "dimensions": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 240,
+  "setup": [
+    {"op": "set", "pos": [8, -61, 8], "block": "minecraft:suspicious_sand"},
+    {"op": "set", "pos": [11, -61, 8], "block": "minecraft:suspicious_gravel"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [8.5, -60.0, 8.5], "rot": [0, 90]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "data merge block 8 -61 8 {item:{id:\"minecraft:diamond\",count:2}}"},
+    {"tick": 1, "op": "command", "command": "data merge block 11 -61 8 {LootTable:\"minecraft:archaeology/trail_ruins_common\",LootTableSeed:7L}"},
+    {"tick": 1, "op": "command", "command": "data get block 11 -61 8"},
+    {"tick": 2, "op": "use", "entity": "steve", "pos": [8, -61, 8], "face": "up", "item": "minecraft:brush"},
+    {"tick": 110, "op": "release_item", "entity": "steve"},
+    {"tick": 111, "op": "command", "command": "tp steve 11.5 -60 8.5 0 90"},
+    {"tick": 112, "op": "use", "entity": "steve", "pos": [11, -61, 8], "face": "up", "item": "minecraft:brush"},
+    {"tick": 150, "op": "command", "command": "data get block 11 -61 8"}
+  ],
+  "tier": "fast"
+}

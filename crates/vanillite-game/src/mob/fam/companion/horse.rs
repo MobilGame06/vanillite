@@ -799,24 +799,8 @@ fn ride(ix: &mut Interact<'_, '_>) -> Interaction {
             y_head_rot: rot.y_rot,
         });
     }
+    // `AbstractHorse.addPassenger` turns the rider (in `start_riding`).
     crate::riding::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
-    // `AbstractHorse.addPassenger`: the rider looks where the horse looked at the start of its
-    // last tick (`absSnapRotationTo(getViewYRot(0), getViewXRot(0))`); the mount teleport of
-    // the player keeps that rotation.
-    if ix.ents.vehicle_of(ix.player) == Some(ix.target) {
-        let [y, x] = ix
-            .ents
-            .mob(ix.target)
-            .map_or([0.0; 2], |m| st(m).view_rot_o);
-        if let Some(mut p) = ix.ents.store.get_mut(ix.player) {
-            let y_rot = y % 360.0;
-            p.set_rot(Rotation {
-                y_rot,
-                x_rot: x.clamp(-90.0, 90.0),
-                y_head_rot: y_rot,
-            });
-        }
-    }
     Interaction::Success
 }
 

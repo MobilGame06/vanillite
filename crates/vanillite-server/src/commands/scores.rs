@@ -281,7 +281,7 @@ pub(crate) fn run(
         S::ObjectivesList => {
             let board = systems.scoreboard();
             let list: Vec<Component> = board
-                .objectives()
+                .objectives_by_name()
                 .map(Objective::formatted_display_name)
                 .collect();
             drop(board);

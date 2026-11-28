@@ -7,7 +7,7 @@ use vanillite_base::{Aabb, BlockPos, Vec3};
 use vanillite_protocol::SharedPacket;
 use vanillite_protocol::packets::play::clientbound::{MoveVehicleBack, SetPassengers};
 use vanillite_protocol::types::VarIntList;
-use vanillite_world::entity::{EntityFlags, EntityId, Pose};
+use vanillite_world::entity::{EntityFlags, EntityId, Pose, Rotation};
 
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::entities::Entities;
@@ -215,6 +215,22 @@ pub fn start_riding(
         crate::mob::fam::mount::ghast::add_passenger(ents, env, vehicle, first);
     }
     ents.riding.add(passenger, vehicle, is_player);
+    // `AbstractHorse.addPassenger`: the passenger looks where the horse looked at the start
+    // of its last tick (`absSnapRotationTo(getViewYRot(0), getViewXRot(0))`).
+    let horse_view = ents
+        .mob(vehicle)
+        .filter(|m| crate::mob::fam::companion::is_horse(m.kind))
+        .map(|m| crate::mob::fam::companion::st(m).view_rot_o);
+    if let Some([y, x]) = horse_view
+        && let Some(mut p) = ents.store.get_mut(passenger)
+    {
+        let y_rot = y % 360.0;
+        p.set_rot(Rotation {
+            y_rot,
+            x_rot: x.clamp(-90.0, 90.0) % 360.0,
+            y_head_rot: y_rot,
+        });
+    }
     if ghast {
         crate::mob::fam::mount::ghast::passenger_added(ents, vehicle);
     }
@@ -822,7 +838,20 @@ pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
             if crate::mob::fam::companion::is_horse(m.kind) {
                 #[allow(clippy::cast_possible_truncation)]
                 let s = scale as f32;
-                base + crate::mob::fam::companion::horse::rearing_offset(m, y_rot, s)
+                // The llamas' passenger point sits 0.3 behind their centre, turned with the
+                // vehicle (`EntityAttachments.getClamped`).
+                let behind = if matches!(m.kind, Kind::Llama | Kind::TraderLlama) {
+                    let angle = -y_rot * (std::f32::consts::PI / 180.0);
+                    let z = -0.3 * scale;
+                    Vec3::new(
+                        z * f64::from(vanillite_base::math::sin(f64::from(angle))),
+                        0.0,
+                        z * f64::from(vanillite_base::math::cos(f64::from(angle))),
+                    )
+                } else {
+                    Vec3::ZERO
+                };
+                base + behind + crate::mob::fam::companion::horse::rearing_offset(m, y_rot, s)
             } else {
                 base
             }

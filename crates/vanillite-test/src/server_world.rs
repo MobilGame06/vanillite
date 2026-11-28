@@ -610,6 +610,8 @@ impl ServerWorld {
             // `Entity` constructor; the `LivingEntity` constructor then draws the yaw.
             p.survival.random = vanillite_base::random::LegacyRandom::new(spec.seed);
             vanillite_base::random::RandomSource::next_float(&mut p.survival.random);
+            // The same random for the throws (`own_random`), as `GameWorld` seeds it.
+            p.survival.own_random = p.survival.random.state();
         }
         Ok(())
     }

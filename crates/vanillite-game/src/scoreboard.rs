@@ -469,13 +469,16 @@ pub enum ScoreEvent {
 /// Display slots: list, sidebar, below name and the 16 team sidebars.
 pub const DISPLAY_SLOTS: usize = 19;
 
-/// The keys of a fastutil `Object2ObjectOpenHashMap<String, _>(16, 0.5f)` as it lays them
+/// The keys of a fastutil `Object2ObjectOpenHashMap<String, _>(16, f)` as it lays them
 /// out (linear probing over `HashCommon.mix(hashCode)`, growing and shrinking like fastutil),
-/// so iteration (from the last slot down) gives Vanilla's order of `playerScores`.
+/// so iteration (from the last slot down) gives Vanilla's order of `playerScores` and
+/// `objectivesByName` (`f` = 0.5) and `teamsByName` (the default 0.75).
 #[derive(Debug, Clone)]
 struct HolderTable {
     slots: Vec<Option<String>>,
     size: usize,
+    /// The load factor 0.75 instead of 0.5.
+    three_quarters: bool,
 }
 
 impl Default for HolderTable {
@@ -483,13 +486,32 @@ impl Default for HolderTable {
         HolderTable {
             slots: vec![None; Self::MIN_SLOTS],
             size: 0,
+            three_quarters: false,
         }
     }
 }
 
 impl HolderTable {
-    /// `arraySize(16, 0.5f)`.
+    /// `arraySize(16, f)` for both load factors.
     const MIN_SLOTS: usize = 32;
+
+    /// A table with the default load factor 0.75 (`new Object2ObjectOpenHashMap()`).
+    fn default_load() -> Self {
+        HolderTable {
+            three_quarters: true,
+            ..HolderTable::default()
+        }
+    }
+
+    /// `arraySize(expected, f)`.
+    fn array_size(&self, expected: usize) -> usize {
+        let n = if self.three_quarters {
+            (expected * 4).div_ceil(3)
+        } else {
+            expected * 2
+        };
+        n.next_power_of_two().max(2)
+    }
 
     /// `HashCommon.mix(String.hashCode())`.
     fn mix(key: &str) -> u32 {
@@ -504,9 +526,15 @@ impl HolderTable {
         self.slots.len() - 1
     }
 
-    /// `maxFill(n, 0.5f)`.
+    /// `maxFill(n, f)`.
     fn max_fill(&self) -> usize {
-        (self.slots.len() / 2).min(self.slots.len() - 1)
+        let n = self.slots.len();
+        let fill = if self.three_quarters {
+            (n * 3).div_ceil(4)
+        } else {
+            n / 2
+        };
+        fill.min(n - 1)
     }
 
     fn find(&self, key: &str) -> Result<usize, usize> {
@@ -529,8 +557,7 @@ impl HolderTable {
         let was = self.size;
         self.size += 1;
         if was >= self.max_fill() {
-            // `arraySize(size + 1, 0.5f)`.
-            self.rehash(((self.size + 1) * 2).next_power_of_two());
+            self.rehash(self.array_size(self.size + 1));
         }
     }
 
@@ -591,18 +618,32 @@ impl HolderTable {
     }
 }
 
+/// The [`HolderTable`] of `teamsByName` (load factor 0.75).
+#[derive(Debug, Clone)]
+struct TeamTable(HolderTable);
+
+impl Default for TeamTable {
+    fn default() -> Self {
+        TeamTable(HolderTable::default_load())
+    }
+}
+
 /// The scoreboard of the server.
 #[derive(Debug, Default)]
 pub struct Scoreboard {
     objectives: BTreeMap<String, Objective>,
     /// Objective names in creation order (`objectivesByName` iteration and the save order).
     objective_order: Vec<String>,
+    /// The objective names as `objectivesByName` (a fastutil open hash map) orders them.
+    objective_table: HolderTable,
     scores: FxHashMap<String, BTreeMap<String, Score>>,
     /// The holders as `playerScores` (a fastutil open hash map) orders them.
     holder_order: HolderTable,
     display: [Option<String>; DISPLAY_SLOTS],
     teams: BTreeMap<String, Team>,
     team_order: Vec<String>,
+    /// The team names as `teamsByName` (a fastutil open hash map) orders them.
+    team_table: TeamTable,
     team_of: FxHashMap<String, String>,
     events: Vec<ScoreEvent>,
     dirty: bool,
@@ -652,12 +693,20 @@ impl Scoreboard {
             .filter_map(|n| self.objectives.get(n))
     }
 
+    /// The objectives in `getObjectives()` order (the iteration of `objectivesByName`).
+    pub fn objectives_by_name(&self) -> impl Iterator<Item = &Objective> {
+        self.objective_table
+            .iter()
+            .filter_map(|n| self.objectives.get(n))
+    }
+
     /// `addObjective`; `false` if the name is taken.
     pub fn add_objective(&mut self, objective: Objective) -> bool {
         if self.objectives.contains_key(&objective.name) {
             return false;
         }
         let name = objective.name.clone();
+        self.objective_table.insert(&name);
         self.objective_order.push(name.clone());
         self.objectives.insert(name.clone(), objective);
         self.changed(ScoreEvent::ObjectiveAdded(name));
@@ -681,6 +730,7 @@ impl Scoreboard {
             return false;
         };
         self.objective_order.retain(|n| n != name);
+        self.objective_table.remove(name);
         for slot in 0..DISPLAY_SLOTS {
             if self.display.get(slot).and_then(Option::as_deref) == Some(name)
                 && let Ok(slot) = u8::try_from(slot)
@@ -905,6 +955,11 @@ impl Scoreboard {
         self.team_order.iter().filter_map(|n| self.teams.get(n))
     }
 
+    /// The teams in `getPlayerTeams()` order (the iteration of `teamsByName`).
+    pub fn teams_by_name(&self) -> impl Iterator<Item = &Team> {
+        self.team_table.0.iter().filter_map(|n| self.teams.get(n))
+    }
+
     /// `addPlayerTeam`; `false` if the name is taken.
     pub fn add_team(&mut self, name: &str) -> bool {
         if self.teams.contains_key(name) {
@@ -914,6 +969,7 @@ impl Scoreboard {
         let added = Box::new(team.clone());
         self.teams.insert(name.to_owned(), team);
         self.team_order.push(name.to_owned());
+        self.team_table.0.insert(name);
         self.changed(ScoreEvent::TeamAdded(added));
         true
     }
@@ -935,6 +991,7 @@ impl Scoreboard {
             return false;
         };
         self.team_order.retain(|n| n != name);
+        self.team_table.0.remove(name);
         for p in &team.players {
             self.team_of.remove(p);
         }
