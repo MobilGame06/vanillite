@@ -14,7 +14,7 @@ use super::{ai, merchant, state, state_mut};
 use crate::effect::{EffectInstance, MobEffect};
 use crate::item::ItemStack;
 use crate::mob::animal::Interaction;
-use crate::mob::brain::{self, Brain, MemValue, MemoryType as M, brain_ref};
+use crate::mob::brain::{self, Activity, Brain, MemValue, MemoryType as M, brain_ref};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Kind, MobData, Tick, WorldAction};
 use crate::player::encode::{DataWriter, serializer};
@@ -222,6 +222,20 @@ pub struct Villager {
     /// A player used the bed this villager sleeps in (`kickVillagerOutOfBed`): it wakes at
     /// its next tick.
     pub kicked_out: bool,
+    /// `performance.mobs.villager-lobotomy`: whether the villager is trapped and skips its
+    /// brain.
+    pub lobotomy: Lobotomy,
+}
+
+/// The state of `performance.mobs.villager-lobotomy` (not saved: checked again after a load).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Lobotomy {
+    /// The villager could not walk away at the last check.
+    pub trapped: bool,
+    /// Game time of the next check.
+    pub next_check: i64,
+    /// Game time a trapped villager last tried to work at its job site.
+    pub last_work: i64,
 }
 
 impl Default for Villager {
@@ -249,6 +263,7 @@ impl Default for Villager {
             willing_trades: Vec::new(),
             ticks_hidden: 0,
             kicked_out: false,
+            lobotomy: Lobotomy::default(),
         }
     }
 }
@@ -512,6 +527,87 @@ pub fn entity_event(t: &mut Tick<'_, '_>, id: EntityId, event: i8) {
 pub fn make_sound(t: &mut Tick<'_, '_>, sound: &str) {
     let id = t.id;
     crate::mob::combat::mob_sound(t.ents, t.env, id, sound);
+}
+
+// --- Lobotomy (`performance.mobs.villager-lobotomy`) ---------------------------------------
+
+/// Whether the villager skips its brain this tick: it was trapped at the last check. Only
+/// villagers with a job site are trapped (a new one still takes the workstation next to it);
+/// a hurt or sleeping villager, one in a raid or with a panicking brain thinks.
+fn lobotomized(t: &mut Tick<'_, '_>) -> bool {
+    let Some(interval) = t.cx.settings.villager_lobotomy else {
+        return false;
+    };
+    let now = t.game_time();
+    let m = t.mob_ref();
+    let awake = m.hurt_time > 0
+        || is_sleeping(m)
+        || m.brain.as_ref().is_some_and(|b| {
+            b.is_active(Activity::Panic)
+                || b.is_active(Activity::Raid)
+                || b.is_active(Activity::PreRaid)
+                || b.is_active(Activity::Hide)
+        });
+    if awake {
+        let l = &mut vs_mut(t.mob()).lobotomy;
+        l.trapped = false;
+        l.next_check = now + i64::from(interval);
+        return false;
+    }
+    if now >= vs(t.mob_ref()).lobotomy.next_check {
+        let pos = t.block_pos();
+        let raid = t
+            .ents
+            .raids
+            .raid_at(pos)
+            .is_some_and(|r| r.is_active() && !r.is_over());
+        let trapped = !raid && brain_ref(t).has(M::JobSite) && is_trapped(t);
+        let l = &mut vs_mut(t.mob()).lobotomy;
+        l.trapped = trapped;
+        l.next_check = now + i64::from(interval);
+    }
+    vs(t.mob_ref()).lobotomy.trapped
+}
+
+/// Whether the villager cannot walk away: it rides, or its box moved one block to any side
+/// (also one block up, a jump) collides with blocks.
+fn is_trapped(t: &mut Tick<'_, '_>) -> bool {
+    if t.ents.vehicle_of(t.id).is_some() {
+        return true;
+    }
+    let body = t.aabb();
+    let view = t.level.view();
+    for (dx, dz) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        for dy in [0.0, 1.0] {
+            if crate::mob::physics::no_collision(&view, &body.offset(dx, dy, dz), &mut t.cx.boxes) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// What a trapped villager keeps of `WorkAtPoi`: during its work time, every 300 ticks at an
+/// adjacent job site, the work sound and a restock when one is due.
+fn work_while_trapped(t: &mut Tick<'_, '_>) {
+    let now = t.game_time();
+    if now - vs(t.mob_ref()).lobotomy.last_work < 300 {
+        return;
+    }
+    let day_time = t.cx.env.day_time;
+    let working = brain_ref(t)
+        .schedule
+        .as_ref()
+        .is_some_and(|s| s.activity_at(day_time) == Activity::Work);
+    if !working || !ai::near_job_site(t) {
+        return;
+    }
+    vs_mut(t.mob()).lobotomy.last_work = now;
+    brain::brain(t).set(M::LastWorkedAtPoi, MemValue::Long(now));
+    play_work_sound(t);
+    if merchant::should_restock(t) {
+        merchant::restock(t);
+    }
 }
 
 /// `playWorkSound`.
@@ -1189,7 +1285,11 @@ impl FamilyHooks for Hooks {
     }
 
     fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
-        brain::tick(t);
+        if lobotomized(t) {
+            work_while_trapped(t);
+        } else {
+            brain::tick(t);
+        }
         if !t.exists() || t.mob_ref().removed {
             return;
         }

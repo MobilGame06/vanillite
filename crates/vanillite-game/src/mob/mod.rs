@@ -735,6 +735,11 @@ pub struct MobSettings {
     pub soft_despawn_range: f64,
     /// Primed TNT ticked per world tick; `None` = all (Vanilla).
     pub max_tnt_per_tick: Option<u32>,
+    /// Factor on the scan interval of brain sensors (Vanilla 1).
+    pub sensor_interval_scale: u8,
+    /// Ticks between the checks whether a villager is trapped and skips its AI; `None` = off
+    /// (Vanilla).
+    pub villager_lobotomy: Option<u16>,
 }
 
 impl Default for MobSettings {
@@ -747,6 +752,8 @@ impl Default for MobSettings {
             hard_despawn_range: None,
             soft_despawn_range: 32.0,
             max_tnt_per_tick: None,
+            sensor_interval_scale: 1,
+            villager_lobotomy: None,
         }
     }
 }
@@ -1089,6 +1096,9 @@ pub struct MobContext {
     /// What the entities' tick asks of the world: chunk tickets, gateway exits to load, ender
     /// pearl owners to bring over.
     pub travel: Vec<crate::portal::TravelRequest>,
+    /// The ticking mob skips its goal and target selectors and its brain this tick (dynamic
+    /// activation, [`activation::Decision::Throttled`]).
+    pub ai_throttled: bool,
 }
 
 impl MobContext {

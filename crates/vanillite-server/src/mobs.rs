@@ -15,7 +15,7 @@ use vanillite_game::level::Level;
 use vanillite_game::level::explosion::BlockInteraction;
 use vanillite_game::lightning::{self, StrikeInput};
 use vanillite_game::minecart::{self, MinecartKind};
-use vanillite_game::mob::activation::{ActivationSettings, Decision, WakeUp};
+use vanillite_game::mob::activation::{ActivationSettings, Decision, Dynamic, WakeUp};
 use vanillite_game::mob::boss;
 use vanillite_game::mob::boss::dragon::{self, fight::DragonFight};
 use vanillite_game::mob::boss::special::{self, is_special_kind};
@@ -964,9 +964,11 @@ impl WorldMobs {
             }
             // `performance.activation-range`: inactive mobs only age or think.
             let mut think = false;
+            self.cx.ai_throttled = false;
             if is_mob && activation {
                 match self.activation.check(&mut ents, id) {
                     Decision::Active => {}
+                    Decision::Throttled => self.cx.ai_throttled = true,
                     Decision::Inactive => {
                         if let Some(m) = ents.mob_mut(id) {
                             vanillite_game::mob::activation::age(m);
@@ -1045,6 +1047,7 @@ impl WorldMobs {
                 }
             }
             level.restore_random(random);
+            self.cx.ai_throttled = false;
             if !self.cx.actions.is_empty() || !self.cx.dragon_events.is_empty() {
                 level.entities = ents;
                 self.apply_actions(level, survival, global, dimension);
@@ -1060,6 +1063,7 @@ impl WorldMobs {
                 ents.despawn(d);
             }
         }
+        self.cx.ai_throttled = false;
         if let Some(profile) = &mut profile {
             profile.finish();
         }
@@ -1554,6 +1558,8 @@ fn settings(rules: &WorldRules) -> MobSettings {
             .soft_despawn_range
             .map_or(vanilla.soft_despawn_range, f64::from),
         max_tnt_per_tick: rules.explosions.max_tnt_per_tick.get(),
+        sensor_interval_scale: rules.mobs.sensor_interval_scale,
+        villager_lobotomy: rules.mobs.villager_lobotomy.get(),
     }
 }
 
@@ -1591,6 +1597,15 @@ fn activation_settings(rules: &WorldRules) -> ActivationSettings {
         villager_work_for: u32::from(a.villagers_work_immunity_for),
         villager_panic: a.villagers_active_for_panic,
         goal_throttle: a.inactive_mob_goal_selector_throttle.get(),
+        dynamic: rules
+            .dynamic_activation
+            .start_distance
+            .get()
+            .map(|start_distance| Dynamic {
+                start_distance,
+                max_interval: rules.dynamic_activation.max_interval,
+                distance_shift: rules.dynamic_activation.distance_shift,
+            }),
     }
 }
 

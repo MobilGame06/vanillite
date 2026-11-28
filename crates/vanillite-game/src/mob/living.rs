@@ -3003,7 +3003,9 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     }
     let id_based = t.mob_ref().tick_count + t.core().network_id().0;
     let full = id_based % 2 == 0 || t.mob_ref().tick_count <= 1;
-    if full {
+    if t.cx.ai_throttled {
+        // Dynamic activation: the mob goes on with the goals it chose before.
+    } else if full {
         goals::tick_selector(t, goals::Which::Targets);
         goals::tick_selector(t, goals::Which::Goals);
     } else {

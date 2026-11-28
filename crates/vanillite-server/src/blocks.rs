@@ -646,6 +646,8 @@ pub struct ItemSettings {
     pub lifetime: i16,
     /// Horizontal merge radius (Vanilla 0.5); vertically 0.5 less.
     pub merge_radius: f64,
+    /// Ticks between the full ticks of an item lying still (Vanilla 1, every tick).
+    pub idle_interval: u8,
 }
 
 /// Reused buffers of [`tick_item`].
@@ -705,6 +707,27 @@ pub fn tick_item(
     let Some(data) = items.get_mut(row) else {
         return burn;
     };
+    if settings.idle_interval > 1 && idle(data, &input) {
+        // `performance.items.idle-interval`: between its full ticks a resting item only ages.
+        // The full ticks fall on Vanilla's move ticks of a resting item (every 4th by its
+        // id) and on its merge ticks.
+        let next = data.tick_count.wrapping_add(1);
+        let nid = u32::from_ne_bytes(input.network_id.to_ne_bytes());
+        if !next
+            .wrapping_add(nid)
+            .is_multiple_of(u32::from(settings.idle_interval))
+            && !next.is_multiple_of(40)
+        {
+            data.tick_count = next;
+            if data.pickup_delay > 0 && data.pickup_delay != item_entity::NEVER_PICK_UP {
+                data.pickup_delay -= 1;
+            }
+            if item_entity::age_tick(data, lifetime) {
+                entities.despawn(id);
+            }
+            return burn;
+        }
+    }
     let ticked = item_entity::tick(
         data,
         input,
@@ -758,6 +781,20 @@ pub fn tick_item(
         entities.despawn(id);
     }
     burn
+}
+
+/// Whether an item lies still on the ground: not moving, burning, in water or stuck.
+fn idle(data: &item_entity::ItemData, input: &item_entity::TickInput) -> bool {
+    let v = input.velocity;
+    data.tick_count > 0
+        && input.on_ground
+        && v.y <= 0.0
+        && v.x * v.x + v.z * v.z <= f64::from(1.0e-5_f32)
+        && data.fire_ticks <= 0
+        && !data.in_water
+        && !data.no_physics
+        && data.stuck == Vec3::ZERO
+        && !data.stack.is_empty()
 }
 
 /// `ItemEntity.teleport`: an item that arrived merges with its neighbours at once (when it
