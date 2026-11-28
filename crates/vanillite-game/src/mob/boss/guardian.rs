@@ -1061,9 +1061,13 @@ mod tests {
         DamageTypes::new(vec![
             ty("minecraft:generic", 0),
             ty("minecraft:player_attack", 0),
-            ty("minecraft:magic", 0),
-            ty("minecraft:thorns", 0),
-            ty("minecraft:explosion", tag::IS_EXPLOSION),
+            // `#avoids_guardian_thorns`: magic, thorns and `#is_explosion`.
+            ty("minecraft:magic", tag::AVOIDS_GUARDIAN_THORNS),
+            ty("minecraft:thorns", tag::AVOIDS_GUARDIAN_THORNS),
+            ty(
+                "minecraft:explosion",
+                tag::IS_EXPLOSION | tag::AVOIDS_GUARDIAN_THORNS,
+            ),
             ty("minecraft:arrow", tag::IS_PROJECTILE),
         ])
     }
