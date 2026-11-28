@@ -20,7 +20,13 @@ pub fn pin(info: &VersionInfo) -> Pin {
 /// Stores the normalised data of a fully extracted version in the cache.
 pub fn store_full(root: &Path, x: &Extracted) -> Result<PathBuf> {
     cache::store(root, &pin(&x.info), Extractor::Full, |out| {
-        normalize::run(&x.generated.join("reports"), &x.extracted, &x.info, out)
+        normalize::run(
+            &x.generated.join("reports"),
+            &x.extracted,
+            &x.inner_jar,
+            &x.info,
+            out,
+        )
     })
 }
 

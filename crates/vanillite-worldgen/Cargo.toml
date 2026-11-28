@@ -24,6 +24,12 @@ vanillite-data.workspace = true
 vanillite-datapack.workspace = true
 vanillite-nbt.workspace = true
 
+# `build.rs` compiles the crate's density modules to generate the density kernels (#291 S7).
+[build-dependencies]
+rustc-hash.workspace = true
+serde_json.workspace = true
+vanillite-base.workspace = true
+
 [dev-dependencies]
 # Reads Vanilla worlds in the comparison test.
 vanillite-storage.workspace = true

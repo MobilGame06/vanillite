@@ -221,9 +221,13 @@ pub fn ensure(root: &Path, pin: &Pin, extractor: Extractor) -> Result<PathBuf> {
             ));
         }
         match extractor {
-            Extractor::Full => {
-                crate::normalize::run(&x.generated.join("reports"), &x.extracted, &x.info, out)?
-            }
+            Extractor::Full => crate::normalize::run(
+                &x.generated.join("reports"),
+                &x.extracted,
+                &x.inner_jar,
+                &x.info,
+                out,
+            )?,
             Extractor::Multiversion => crate::keep::keep(&x, out)?,
         }
         vanilla::remove_dir(&work_root)
