@@ -137,6 +137,19 @@ pub struct SpawnEntry {
     pub weight: i32,
     pub min: i32,
     pub max: i32,
+    /// `count` is a `ConstantInt` (a plain number): sampling it draws nothing.
+    pub constant: bool,
+}
+
+impl SpawnEntry {
+    /// `count().sample(random)`.
+    pub fn sample_count(&self, random: &mut impl RandomSource) -> i32 {
+        if self.constant {
+            self.min
+        } else {
+            random.next_int_between_inclusive(self.min, self.max)
+        }
+    }
 }
 
 /// The spawn settings of one biome.
@@ -563,6 +576,11 @@ trait Round {
     fn with_level_random<T>(&mut self, f: impl FnOnce(&Level, &mut LegacyRandom) -> T) -> T;
     /// The level next to the structure index.
     fn level_structures(&mut self) -> (&Level, &mut super::structures::StructureIndex);
+    /// Runs `f` with the level, the structure index and the round's random.
+    fn with_level_structures_random<T>(
+        &mut self,
+        f: impl FnOnce(&Level, &mut super::structures::StructureIndex, &mut LegacyRandom) -> T,
+    ) -> T;
     /// The seed of a new mob's own random.
     fn entity_seed(&mut self) -> i64;
     /// `PotentialCalculator.getPotentialEnergyChange`.
@@ -604,6 +622,15 @@ impl Round for WorldRound<'_> {
     #[inline]
     fn level_structures(&mut self) -> (&Level, &mut super::structures::StructureIndex) {
         (self.level, self.structures)
+    }
+
+    #[inline]
+    fn with_level_structures_random<T>(
+        &mut self,
+        f: impl FnOnce(&Level, &mut super::structures::StructureIndex, &mut LegacyRandom) -> T,
+    ) -> T {
+        let structures = &mut *self.structures;
+        with_level_random(self.level, |level, random| f(level, structures, random))
     }
 
     #[inline]
@@ -676,6 +703,14 @@ impl Round for TileRound<'_> {
     #[inline]
     fn level_structures(&mut self) -> (&Level, &mut super::structures::StructureIndex) {
         (self.level, self.structures)
+    }
+
+    #[inline]
+    fn with_level_structures_random<T>(
+        &mut self,
+        f: impl FnOnce(&Level, &mut super::structures::StructureIndex, &mut LegacyRandom) -> T,
+    ) -> T {
+        f(self.level, self.structures, &mut self.random)
     }
 
     #[inline]
@@ -810,8 +845,7 @@ fn tick_world(
         if round.level.chunks.in_entity_ticking_range(chunk) {
             crate::lightning::tick_thunder(round.level, chunk, input.thunder);
         }
-        // `canSpawnEntitiesInChunk`: the chunk is ticking and inside the world border.
-        if !round.level.border.is_chunk_within_bounds(chunk) {
+        if !can_spawn_entities_in_chunk(round.level, chunk) {
             continue;
         }
         // `canSpawnForCategoryLocal` of every category: the local caps only change when a mob
@@ -866,7 +900,7 @@ fn prefetch_starts(level: &Level, chunk: &ProtoChunk, pos: ChunkPos, attempts: u
             HeightmapKind::WorldSurface,
             pos.x * 16 + x,
             pos.z * 16 + z,
-        ) + 1;
+        );
         let y = random.next_int_between_inclusive(min_y, top);
         let Ok(index) = usize::try_from((y >> 4) - chunk.chunk.min_section()) else {
             continue;
@@ -1013,7 +1047,7 @@ pub fn tick_tiled(
         };
         if !categories.is_empty() {
             for &chunk in &spawning {
-                if !shared.border.is_chunk_within_bounds(chunk) {
+                if !can_spawn_entities_in_chunk(shared, chunk) {
                     continue;
                 }
                 let mut here = None;
@@ -1077,12 +1111,18 @@ fn shuffle(chunks: &mut [ChunkPos], random: &mut LegacyRandom) {
 /// parallel phase; their `canSpawnEntitiesInChunk` is kept for the tick ([`SpawnFlags`]).
 fn collect_spawning_chunks(level: &mut Level, spawner: &mut Spawner, phases: &Phases<'_>) {
     const TICKING: u8 = 1;
-    const IN_BORDER: u8 = 2;
+    const CAN_SPAWN: u8 = 2;
     const CLOSE: u8 = 4;
     spawner.chunks.clear();
     let mut candidates = std::mem::take(&mut spawner.candidates);
     candidates.clear();
-    candidates.extend(spawner.nearby.chunks());
+    // The natural spawn counter of the server's player tickets gives Vanilla's order; a
+    // level without them (tests) takes the chunks around the players, sorted.
+    level.chunks.spawn_candidates(&mut candidates);
+    let ordered = !candidates.is_empty();
+    if !ordered {
+        candidates.extend(spawner.nearby.chunks());
+    }
     {
         let shared: &Level = level;
         let nearby = &spawner.nearby;
@@ -1090,8 +1130,8 @@ fn collect_spawning_chunks(level: &mut Level, spawner: &mut Spawner, phases: &Ph
             out.extend(part.iter().map(|&c| {
                 let ticking = shared.is_block_ticking(c);
                 (if ticking { TICKING } else { 0 })
-                    | (if ticking && shared.border.is_chunk_within_bounds(c) {
-                        IN_BORDER
+                    | (if can_spawn_entities_in_chunk(shared, c) {
+                        CAN_SPAWN
                     } else {
                         0
                     })
@@ -1104,15 +1144,24 @@ fn collect_spawning_chunks(level: &mut Level, spawner: &mut Spawner, phases: &Ph
         });
         spawner.flags.reset(&candidates);
         for (&c, f) in candidates.iter().zip(flags) {
-            spawner.flags.set(c, f & IN_BORDER != 0);
+            spawner.flags.set(c, f & CAN_SPAWN != 0);
             if f & CLOSE != 0 {
                 spawner.chunks.push(c);
             }
         }
     }
     spawner.candidates = candidates;
-    sort_chunks(&mut spawner.chunks);
+    if !ordered {
+        sort_chunks(&mut spawner.chunks);
+    }
     shuffle(&mut spawner.chunks, level.random());
+}
+
+/// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its
+/// level is entity ticking) and it is inside the world border.
+fn can_spawn_entities_in_chunk(level: &Level, chunk: ChunkPos) -> bool {
+    level.chunks.visibility(chunk) == vanillite_world::chunks::Visibility::Ticking
+        && level.border.is_chunk_within_bounds(chunk)
 }
 
 /// The nether fortress enemies (`NetherFortressStructure.FORTRESS_ENEMIES`).
@@ -1125,6 +1174,7 @@ fn fortress_enemies() -> &'static [SpawnEntry] {
             weight,
             min,
             max,
+            constant: min == max,
         };
         [
             entry(e::BLAZE, 10, 2, 3),
@@ -1225,13 +1275,14 @@ fn spawn_category_for_chunk<R: Round>(
     }
     let x0 = chunk.x * 16 + round.random().next_int_bounded(16);
     let z0 = chunk.z * 16 + round.random().next_int_bounded(16);
+    // `chunk.getHeight(WORLD_SURFACE) + 1`: the first free y above the column.
     let top = surface_y_of(
         round.level(),
         here.as_deref(),
         HeightmapKind::WorldSurface,
         x0,
         z0,
-    ) + 1;
+    );
     let min_y = round.level().min_y();
     let y = round.random().next_int_between_inclusive(min_y, top);
     if y < min_y + 1 {
@@ -1311,21 +1362,18 @@ fn spawn_category_for_chunk<R: Round>(
                 let Some(entry) = pick(list, round.random()) else {
                     break;
                 };
-                max = round
-                    .random()
-                    .next_int_between_inclusive(entry.min, entry.max);
+                max = entry.sample_count(round.random());
                 current = Some(entry);
             }
             let Some(entry) = current else {
                 break;
             };
-            let valid = {
-                let (level, structures) = round.level_structures();
-                let known = listed.filter(|l| l.0 == pos).map(|l| l.1);
+            let known = listed.filter(|l| l.0 == pos).map(|l| l.1);
+            let valid = round.with_level_structures_random(|level, structures, random| {
                 valid_position_for_type(
-                    level, table, structures, input, category, entry, pos, nearest, known,
+                    level, table, structures, input, category, entry, pos, nearest, known, random,
                 )
-            };
+            });
             if !valid {
                 continue;
             }
@@ -1612,11 +1660,9 @@ fn right_distance(
     }
     let c = pos.chunk();
     c == chunk
-        || flags.get(c).unwrap_or_else(|| {
-            ticking.get(c, || {
-                level.is_block_ticking(c) && level.border.is_chunk_within_bounds(c)
-            })
-        })
+        || flags
+            .get(c)
+            .unwrap_or_else(|| ticking.get(c, || can_spawn_entities_in_chunk(level, c)))
 }
 
 /// The players around the chunk of the last position of a spawn attempt
@@ -1673,6 +1719,7 @@ fn valid_position_for_type(
     pos: BlockPos,
     nearest: f64,
     known: Option<&[SpawnEntry]>,
+    random: &mut LegacyRandom,
 ) -> bool {
     let info = entry.type_id.info();
     let despawn = f64::from(input.limits.despawn_distance(category));
@@ -1696,16 +1743,8 @@ fn valid_position_for_type(
     let Some(kind) = Kind::of(entry.type_id) else {
         return true;
     };
-    let mut random =
-        LegacyRandom::new(i64::from(pos.x) ^ (i64::from(pos.z) << 20) ^ level.game_time());
-    if !check_spawn_rules(
-        level,
-        &input.env,
-        kind,
-        pos,
-        &mut random,
-        SpawnReason::Natural,
-    ) {
+    // `SpawnPlacements.checkSpawnRules(..., level.random)`.
+    if !check_spawn_rules(level, &input.env, kind, pos, random, SpawnReason::Natural) {
         return false;
     }
     let dims = super::Dimensions::of(entry.type_id);
@@ -2294,7 +2333,7 @@ pub fn spawn_for_chunk_generation(
         let Some(entry) = pick(&mobs, &mut random) else {
             continue;
         };
-        let count = random.next_int_between_inclusive(entry.min, entry.max);
+        let count = entry.sample_count(&mut random);
         let mut x = xo + random.next_int_bounded(16);
         let mut z = zo + random.next_int_bounded(16);
         let (start_x, start_z) = (x, z);
@@ -2607,6 +2646,7 @@ mod tests {
             weight,
             min,
             max,
+            constant: min == max,
         };
         plains.by_category[Category::Monster.index()] =
             vec![entry(e::ZOMBIE, 100, 4, 4), entry(e::SPIDER, 100, 4, 4)];
@@ -2699,9 +2739,9 @@ mod tests {
     /// (#217: `checkSpawnObstruction` tests entities that block building, pack members no
     /// longer spawn inside each other; #257: the player ticket makes one more chunk ring block
     /// ticking and a spawn candidate; #316: without data packs the variant registries are
-    /// empty, so farm animals draw no variant.)
-    const EXPECTED_WORLD_ROUND: (usize, u64, i32) =
-        (84, 15_143_517_207_900_639_328, -1_286_318_487);
+    /// empty, so farm animals draw no variant; #355: spawning only in entity ticking chunks,
+    /// starts up to the first free y, constant counts and spawn rules on the level random.)
+    const EXPECTED_WORLD_ROUND: (usize, u64, i32) = (82, 12_213_660_348_269_917_415, 412_310_588);
 
     /// Packs wander up to 20 blocks from their start, across the 32-block tiles of this test:
     /// the mobs land in several tiles, only in ticking chunks, and the tiles together respect
