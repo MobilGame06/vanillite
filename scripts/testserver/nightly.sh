@@ -45,6 +45,13 @@ minutes_left() {
 }
 started_at=$(date +%s)
 
+# /tmp on vanillite-test2 is a tmpfs: the recorders' world copies there take RAM next to the
+# JVMs, and a killed run leaves them behind (#347). Temporary files go to the disk instead.
+export TMPDIR=$HOME/tmp
+rm -rf "$TMPDIR"
+mkdir -p "$TMPDIR"
+export JDK_JAVA_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
+
 rustup toolchain install --profile minimal > /dev/null 2>&1
 step build 30 bash -c 'cargo build --locked -q -p xtask -p vanillite-test --bins &&
     cargo build --locked -q --profile release-fast -p vanillite-test --bin parity_soak --bin parity_fuzz &&
