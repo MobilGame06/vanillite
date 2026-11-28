@@ -1811,17 +1811,11 @@ fn immune_to(type_id: EntityTypeId, state: BlockState) -> bool {
 
 /// `isValidEmptySpawnBlock` with an empty fluid state.
 fn valid_empty_spawn_block_ignoring_fluid(state: BlockState, type_id: EntityTypeId) -> bool {
-    let name = state.block().name();
-    if name.contains("rail") {
+    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(state) {
         return false;
     }
     let fire_immune = type_id.info().fire_immune;
-    let dangerous = (!fire_immune
-        && (state.block() == ids::FIRE
-            || state.block() == ids::SOUL_FIRE
-            || state.block() == ids::MAGMA_BLOCK
-            || state.block() == ids::LAVA_CAULDRON
-            || name.ends_with("campfire")))
+    let dangerous = (!fire_immune && crate::block::bed::is_burning(state))
         || state.block() == ids::WITHER_ROSE
         || state.block() == ids::SWEET_BERRY_BUSH
         || state.block() == ids::CACTUS
@@ -1990,18 +1984,12 @@ pub fn valid_empty_spawn_block(state: BlockState, type_id: EntityTypeId) -> bool
     if !state.fluid_state().is_empty() {
         return false;
     }
-    let name = state.block().name();
-    if name.contains("rail") {
+    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(state) {
         return false;
     }
     // `EntityType.isBlockDangerous`.
     let fire_immune = type_id.info().fire_immune;
-    let dangerous = (!fire_immune
-        && (state.block() == ids::FIRE
-            || state.block() == ids::SOUL_FIRE
-            || state.block() == ids::MAGMA_BLOCK
-            || state.block() == ids::LAVA_CAULDRON
-            || name.ends_with("campfire")))
+    let dangerous = (!fire_immune && crate::block::bed::is_burning(state))
         || state.block() == ids::WITHER_ROSE
         || state.block() == ids::SWEET_BERRY_BUSH
         || state.block() == ids::CACTUS

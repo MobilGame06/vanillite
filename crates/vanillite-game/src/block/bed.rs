@@ -176,15 +176,16 @@ pub fn sleep_height(level: &Level, state: BlockState, pos: BlockPos) -> Option<f
     shape_top(state)
 }
 
-/// `NodeEvaluator.isBurningBlock`.
-fn is_burning(state: BlockState) -> bool {
+/// `NodeEvaluator.isBurningBlock`: `#fire`, lava, magma, a lit `#campfires` campfire or a lava
+/// cauldron.
+pub(crate) fn is_burning(state: BlockState) -> bool {
+    use crate::block::place::tags;
     let block = state.block();
-    block == ids::FIRE
-        || block == ids::SOUL_FIRE
+    tags::FIRE.has(state)
         || block == ids::LAVA
         || block == ids::MAGMA_BLOCK
         || block == ids::LAVA_CAULDRON
-        || ((block == ids::CAMPFIRE || block == ids::SOUL_CAMPFIRE) && state.flag("lit"))
+        || (tags::CAMPFIRES.has(state) && state.flag("lit"))
 }
 
 /// `EntityType.isBlockDangerous` of an entity that is not fire immune (players, villagers).

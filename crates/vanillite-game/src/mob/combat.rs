@@ -1852,10 +1852,10 @@ fn enderman_potion_hurts(ents: &Entities, direct: Option<EntityId>) -> Option<bo
     if !crate::effect::thrown::is_thrown_potion(kind) {
         return None;
     }
-    let water = crate::effect::potion::water_id();
     let hurts = match ents.special(id) {
         Some(crate::mob::boss::special::SpecialData::ThrownPotion(p)) => {
-            crate::effect::potion::PotionContents::of_stack(&p.stack).potion == water
+            crate::effect::potion::PotionContents::of_stack(&p.stack)
+                .is_in("minecraft:hurts_water_sensitive_entities")
         }
         _ => false,
     };

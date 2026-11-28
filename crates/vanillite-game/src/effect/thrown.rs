@@ -383,7 +383,7 @@ fn on_hit(
     // `super.onHit`: the land game event comes first.
     crate::mob::missile::land_event(t.env.out, t.level, id, owner, block.map(|(b, _)| b), at);
     if let Some((pos, face)) = block
-        && PotionContents::of_stack(&stack).is_water()
+        && PotionContents::of_stack(&stack).is_in("minecraft:douses_fire")
     {
         // `douseFire` around the block in front of the hit face.
         let at = pos.relative(face);
