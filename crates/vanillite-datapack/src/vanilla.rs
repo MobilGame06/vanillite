@@ -43,8 +43,11 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     );
     std::fs::create_dir_all(&root).map_err(io_err(&root))?;
 
+    let kept = kept_jar(&root);
     let (jar, downloaded) = match local_jar {
         Some(p) => (p.to_path_buf(), false),
+        // A jar kept by `ensure_server_jar` saves the download.
+        None if kept.is_file() => (kept, false),
         None => {
             let p = root.join(format!("server-{VERSION_ID}.{unique}.jar"));
             download(SERVER_JAR_URL, &p)?;
@@ -88,6 +91,37 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     Ok(pack)
 }
 
+/// Where [`ensure_server_jar`] keeps the downloaded server jar in the cache's `vanilla` folder.
+fn kept_jar(root: &Path) -> PathBuf {
+    root.join(format!("server-{SERVER_JAR_SHA1}.jar"))
+}
+
+/// Returns Mojang's server jar of this version (the bundler jar with the inner server jar and
+/// its libraries): `local_jar` when given, else a copy kept in `<cache>/vanilla/`, downloaded
+/// once from the pinned URL. Both are checked against the pinned SHA-1. Used by plugins that
+/// load Mojang's classes on the user's machine (the Bukkit layer's NMS mode); the server itself
+/// only needs the extracted data pack.
+///
+/// Safe to call from several processes at once: the download goes to a temporary file that is
+/// renamed into place.
+pub fn ensure_server_jar(cache_dir: &Path, local_jar: Option<&Path>) -> Result<PathBuf, Error> {
+    if let Some(jar) = local_jar {
+        check_jar(jar, false)?;
+        return Ok(jar.to_path_buf());
+    }
+    let root = cache_dir.join("vanilla");
+    let kept = kept_jar(&root);
+    if kept.is_file() && check_jar(&kept, false).is_ok() {
+        return Ok(kept);
+    }
+    std::fs::create_dir_all(&root).map_err(io_err(&root))?;
+    let tmp = root.join(format!("server-{VERSION_ID}.{}.jar", std::process::id()));
+    download(SERVER_JAR_URL, &tmp)?;
+    check_jar(&tmp, true)?;
+    std::fs::rename(&tmp, &kept).map_err(io_err(&kept))?;
+    Ok(kept)
+}
+
 /// Checks the pinned SHA-1 of a server jar; a downloaded jar that fails is removed.
 fn check_jar(jar: &Path, downloaded: bool) -> Result<(), Error> {
     let actual = sha1_hex(jar)?;
@@ -112,8 +146,11 @@ pub fn ensure_language(pack: &Path, local_jar: Option<&Path>) -> Result<PathBuf,
         return Ok(file);
     }
     let root = pack.parent().unwrap_or(pack);
+    let kept = kept_jar(root);
     let (jar, downloaded) = match local_jar {
         Some(p) => (p.to_path_buf(), false),
+        // A jar kept by `ensure_server_jar` saves the download.
+        None if kept.is_file() => (kept, false),
         None => {
             let p = root.join(format!("server-{VERSION_ID}.{}.jar", std::process::id()));
             download(SERVER_JAR_URL, &p)?;

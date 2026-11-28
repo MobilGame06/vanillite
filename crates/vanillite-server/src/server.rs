@@ -359,7 +359,7 @@ impl ServerBuilder {
         phases.lap("config");
 
         // Plugins load first: they register commands, events and slot providers.
-        let plugins = crate::plugins::load(&dir, &config);
+        let plugins = crate::plugins::load(&dir, &config, &self.vanilla_pack);
         phases.lap("plugins");
         let parallel = config.server.tick.parallel_dimensions;
         // One worker per core at a lower OS priority: the tick threads take a core whenever they
