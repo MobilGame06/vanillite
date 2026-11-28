@@ -53,6 +53,9 @@ const MEMORY_RELEASE_TICKS: u64 = 600;
 /// Ticks after an empty server released its memory until what that freed (also in jobs that
 /// were still running) is handed back to the system.
 const EMPTY_RELEASE_SETTLE_TICKS: u32 = 100;
+/// Ticks after the start until a server nobody joined yet releases its memory the first time
+/// (`performance.memory.release-when-empty`): the start's world generation is over by then.
+const START_RELEASE_TICKS: u64 = 40;
 /// Minimum time between two "Can't keep up!" warnings (plus 100 ticks).
 const OVERLOADED_WARNING_INTERVAL: u64 = 10 * NANOS_PER_SECOND;
 /// Vanilla's autosave period in seconds of game time.
@@ -781,6 +784,7 @@ impl ServerBuilder {
             next_tick: 0,
             empty_ticks: 0,
             memory_settle_ticks: 0,
+            generators_released: false,
             ticks_until_autosave: 0,
             average_tick_nanos: 0.0,
             last_tick_nanos: 0,
@@ -1076,6 +1080,8 @@ pub struct Server {
     /// Ticks until the memory an empty server released is handed back to the system; 0 = no
     /// hand-back is due.
     memory_settle_ticks: u32,
+    /// The worlds released their generators: the next login has them built ahead.
+    generators_released: bool,
     ticks_until_autosave: i64,
     average_tick_nanos: f64,
     /// `lastTickNanos`: when the last full tick (tick and wait) ended.
@@ -1352,8 +1358,9 @@ impl Server {
     }
 
     /// `performance.memory.release-when-empty`: after that time without players (and again
-    /// every such interval while the server stays empty) the worlds free what they can build
-    /// again, and a little later the allocator hands the freed memory back to the system.
+    /// every such interval while the server stays empty; the first time soon after the start
+    /// if nobody joined) the worlds free what they can build again, and a little later the
+    /// allocator hands the freed memory back to the system.
     fn release_memory_when_empty(&mut self) {
         if self.empty_ticks == 0 {
             self.memory_settle_ticks = 0;
@@ -1369,7 +1376,10 @@ impl Server {
         let Some(seconds) = self.config.server.memory.release_when_empty.get() else {
             return;
         };
-        if !self.empty_ticks.is_multiple_of(u64::from(seconds) * 20) {
+        // Nobody joined since the start while the server was empty for every tick so far.
+        let after_start =
+            self.empty_ticks == START_RELEASE_TICKS && self.tick_count < self.empty_ticks;
+        if !after_start && !self.empty_ticks.is_multiple_of(u64::from(seconds) * 20) {
             return;
         }
         log::debug!("Server empty: releasing memory");
@@ -1380,6 +1390,7 @@ impl Server {
             self.run_in_world(id, Box::new(ServerWorld::release_memory));
         }
         self.memory_settle_ticks = EMPTY_RELEASE_SETTLE_TICKS;
+        self.generators_released = true;
     }
 
     /// G1: console commands and global tasks, with `&mut` to everything because no world is
@@ -1436,6 +1447,12 @@ impl Server {
     /// `security.max-joins-per-tick`.
     fn accept_joins(&mut self) {
         while let Some(check) = self.net.as_ref().and_then(NetState::next_login) {
+            if std::mem::take(&mut self.generators_released) {
+                // Built while the client configures, before its first chunks need them.
+                for id in self.loaded_worlds() {
+                    self.run_in_world(id, Box::new(ServerWorld::prepare_generator));
+                }
+            }
             self.verify_login(check);
         }
         for (joined, since) in std::mem::take(&mut self.dupe_waiting) {
