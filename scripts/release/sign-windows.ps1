@@ -234,9 +234,21 @@ foreach ($zip in $zips) {
         '/tr', $TimestampUrl, '/td', 'sha256', '/d', 'Vanillite', '/du', "https://github.com/$Repository", $exe)
     Invoke-Native $signtoolExe @('verify', '/pa', '/v', $exe)
 
+    # Entries are written one by one with '/' as separator: CreateFromDirectory of Windows
+    # PowerShell 5.1 (.NET Framework) writes '\', which the ZIP format does not allow and which
+    # unzip on Linux and macOS turns into file names with backslashes.
     $signed = Join-Path $out $zip.Name
-    [IO.Compression.ZipFile]::CreateFromDirectory($roots[0].FullName, $signed,
-        [IO.Compression.CompressionLevel]::Optimal, $true)
+    $base = $dir.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $archive = [IO.Compression.ZipFile]::Open($signed, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in @(Get-ChildItem -LiteralPath $roots[0].FullName -Recurse -File -Force)) {
+            $name = $file.FullName.Substring($base.Length).Replace('\', '/')
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $name,
+                [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    } finally {
+        $archive.Dispose()
+    }
     $sums[$zip.Name] = Get-Sha256 $signed
     $changed += $signed
     Write-Host "  signed, verified and packed: $signed"
