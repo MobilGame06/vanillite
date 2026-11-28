@@ -2708,9 +2708,10 @@ mod tests {
     /// next value after 60 rounds.
     /// (#217: `checkSpawnObstruction` tests entities that block building, pack members no
     /// longer spawn inside each other; #257: the player ticket makes one more chunk ring block
-    /// ticking and a spawn candidate.)
+    /// ticking and a spawn candidate; #316: without data packs the variant registries are
+    /// empty, so farm animals draw no variant.)
     const EXPECTED_WORLD_ROUND: (usize, u64, i32) =
-        (85, 15_489_036_134_221_526_530, -2_082_463_062);
+        (84, 15_143_517_207_900_639_328, -1_286_318_487);
 
     /// Packs wander up to 20 blocks from their start, across the 32-block tiles of this test:
     /// the mobs land in several tiles, only in ticking chunks, and the tiles together respect
