@@ -365,7 +365,8 @@ impl ServerWorld {
             players: Vec::new(),
             selected_player: WorldId(0),
             captures: Vec::new(),
-            clients: crate::client_view::ClientViews::with_attributes(spec.client_attributes),
+            clients: crate::client_view::ClientViews::with_attributes(spec.client_attributes)
+                .with_combat(spec.client_combat),
             use_echoes: Vec::new(),
             client_players: Vec::new(),
         };

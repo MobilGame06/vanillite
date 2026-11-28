@@ -1897,23 +1897,29 @@ fn entity_action(
         .player(player)
         .is_some_and(|p| p.game_mode != GameMode::Spectator && !p.survival.is_dead_or_dying());
     match action {
-        EntityAction::Attack(network_id) => {
+        EntityAction::Attack {
+            entity: network_id,
+            pose,
+        } => {
             if !usable {
                 return;
             }
-            let Some(target) = attack_target(level, ents, player, network_id) else {
-                return;
-            };
-            if player_entity_event(env.hooks, ents, player, target, None) {
-                return;
-            }
-            // The part the player hit takes the damage (`EnderDragon.hurt(part)`).
-            if let Some(i) = dragon::part_of(ents, target, network_id)
-                && let Some(s) = ents.mob_mut(target).and_then(|m| m.boss.dragon_mut())
-            {
-                s.hit_part = Some(i);
-            }
-            item_use::attack_entity(level, ents, env, cx, player, target);
+            // `handleAttack` runs when the packet arrives: the attacker as it was then.
+            vanillite_game::mob::attack::with_attack_pose(ents, player, &pose, |ents| {
+                let Some(target) = attack_target(level, ents, player, network_id) else {
+                    return;
+                };
+                if player_entity_event(env.hooks, ents, player, target, None) {
+                    return;
+                }
+                // The part the player hit takes the damage (`EnderDragon.hurt(part)`).
+                if let Some(i) = dragon::part_of(ents, target, network_id)
+                    && let Some(s) = ents.mob_mut(target).and_then(|m| m.boss.dragon_mut())
+                {
+                    s.hit_part = Some(i);
+                }
+                item_use::attack_entity(level, ents, env, cx, player, target);
+            });
         }
         EntityAction::Interact {
             entity,

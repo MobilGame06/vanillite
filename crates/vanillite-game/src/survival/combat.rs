@@ -69,6 +69,9 @@ pub struct SourceNames {
     pub direct: Option<Component>,
     /// The player responsible for the damage (`resolvePlayerResponsibleForDamage`).
     pub responsible: Option<Component>,
+    /// Network ids of the causing and the direct entity (`ClientboundDamageEventPacket`).
+    pub cause_id: Option<i32>,
+    pub direct_id: Option<i32>,
 }
 
 /// `CombatEntry`.
@@ -424,6 +427,7 @@ mod tests {
             cause: named("Ender Dragon"),
             direct: Some(Component::text("Area Effect Cloud")),
             responsible: None,
+            ..SourceNames::default()
         };
         tracker.record_damage(hit(source, names, 0.0), 1, true, true);
         assert_eq!(

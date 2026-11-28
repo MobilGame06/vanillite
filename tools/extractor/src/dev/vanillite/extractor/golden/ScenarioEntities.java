@@ -98,6 +98,18 @@ final class ScenarioEntities {
   /** Also records {@code update_attributes} ({@code "client_attributes"}). */
   boolean clientAttributes;
 
+  /** Also records the combat packets ({@code "client_combat"}). */
+  boolean clientCombat;
+
+  private static final java.util.Set<String> COMBAT_PACKETS =
+      java.util.Set.of(
+          "set_entity_motion",
+          "hurt_animation",
+          "damage_event",
+          "animate",
+          "player_position",
+          "player_rotation");
+
   private static final java.util.Set<String> VIEW_PACKETS =
       java.util.Set.of(
           "add_entity",
@@ -534,7 +546,9 @@ final class ScenarioEntities {
           acknowledging.add((ServerPlayer) byName.get(entry.getKey()));
         }
         String path = packet.type().id().getPath();
-        if (!VIEW_PACKETS.contains(path) && !(clientAttributes && path.equals("update_attributes"))) {
+        if (!VIEW_PACKETS.contains(path)
+            && !(clientAttributes && path.equals("update_attributes"))
+            && !(clientCombat && COMBAT_PACKETS.contains(path))) {
           continue;
         }
         io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();

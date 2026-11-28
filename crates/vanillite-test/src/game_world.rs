@@ -3186,10 +3186,7 @@ impl GameWorld {
                 let Some(data) = players.get_mut(entity.as_ref().kind_row()) else {
                     continue;
                 };
-                let moves = std::mem::take(&mut data.connection.movement.moves);
-                for mv in &moves {
-                    survival_player::on_move(&mut entity, data, env, *mv);
-                }
+                survival_player::apply_moves(&mut entity, data, env);
             }
         });
         self.post_player_game_events();
