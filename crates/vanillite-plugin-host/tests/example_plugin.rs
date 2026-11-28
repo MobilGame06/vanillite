@@ -401,6 +401,7 @@ fn example_plugin_runs_through_the_abi() {
             development: true,
             pins: String::new(),
             data_version: 1,
+            server_jar: None,
         },
     );
     assert_eq!(host.plugins(), ["hello"]);

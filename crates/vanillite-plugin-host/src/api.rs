@@ -193,6 +193,9 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     registry_tag,
     player_update_commands,
     set_hosted_plugins,
+    vanilla_server_jar,
+    entity_ids_reserve,
+    data_packs,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world.
@@ -2735,6 +2738,53 @@ unsafe extern "C" fn set_hosted_plugins(
             }
             None => status::INVALID_ARGUMENT,
         }
+    })
+}
+
+unsafe extern "C" fn vanilla_server_jar(id: abi::PluginId, out: *mut abi::StrBuf) -> Status {
+    with(id, |inner, plugin| {
+        let Some(provider) = inner.settings.server_jar.as_ref() else {
+            return status::UNSUPPORTED;
+        };
+        match (provider.0)() {
+            Ok(path) => write_str(out, &path.to_string_lossy()),
+            Err(e) => {
+                log::error!("[{}] Mojang's server jar: {e}", plugin.id());
+                status::ERROR
+            }
+        }
+    })
+}
+
+/// Most ids one `entity_ids_reserve` call reserves.
+const MAX_RESERVED_IDS: u32 = 1 << 20;
+
+unsafe extern "C" fn entity_ids_reserve(id: abi::PluginId, count: u32, out: *mut i32) -> Status {
+    with(id, |inner, _| {
+        if count == 0 || count > MAX_RESERVED_IDS {
+            return status::INVALID_ARGUMENT;
+        }
+        match server!(inner).reserve_entity_ids(count) {
+            Some(first) => write(out, first),
+            None => status::UNSUPPORTED,
+        }
+    })
+}
+
+unsafe extern "C" fn data_packs(
+    id: abi::PluginId,
+    folder: *mut abi::StrBuf,
+    sink: *const abi::ByteSink,
+) -> Status {
+    with(id, |inner, _| {
+        let Some((dir, ids)) = server!(inner).data_packs() else {
+            return status::UNSUPPORTED;
+        };
+        let s = write_str(folder, &dir.to_string_lossy());
+        if s != status::OK {
+            return s;
+        }
+        write_sink(sink, ids.join("\n").as_bytes())
     })
 }
 

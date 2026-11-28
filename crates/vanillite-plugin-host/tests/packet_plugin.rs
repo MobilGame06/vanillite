@@ -212,6 +212,7 @@ fn packet_plugin_listens_rewrites_and_cancels() {
             development: true,
             pins: String::new(),
             data_version: 1,
+            server_jar: None,
         },
     );
     assert_eq!(host.plugins(), ["packets"]);

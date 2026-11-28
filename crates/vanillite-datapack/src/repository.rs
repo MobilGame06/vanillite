@@ -303,6 +303,11 @@ impl PackRepository {
     }
 
     /// The selected pack ids in load order.
+    /// The world's `datapacks` folder.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     pub fn selected(&self) -> &[String] {
         &self.selected
     }
