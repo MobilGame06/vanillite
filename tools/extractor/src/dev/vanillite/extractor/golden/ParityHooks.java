@@ -94,6 +94,14 @@ public final class ParityHooks {
     }
   }
 
+  /**
+   * Replaces {@code Collectors.toSet()} where Vanilla collects {@code Pair<Holder<PoiType>,
+   * BlockPos>}: a set in the stream's order instead of the identity hash order of the holders.
+   */
+  public static <T> java.util.stream.Collector<T, ?, java.util.Set<T>> orderedSet() {
+    return java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new);
+  }
+
   /** Starts a scenario: unique seeds from the start, no entity stream yet. */
   public static synchronized void reset() {
     scenario = true;

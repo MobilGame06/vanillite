@@ -197,11 +197,11 @@ public final class ParityServer extends MinecraftServer {
     return loadStem(packs, seed, layers, biome, false, false);
   }
 
-  /** The Nether of scenarios across dimensions: bedrock and netherrack up to y 3. */
+  /** The Nether of the scenarios: bedrock and netherrack up to y 3. */
   public static final List<Layer> NETHER_LAYERS =
       List.of(new Layer("minecraft:bedrock", 1), new Layer("minecraft:netherrack", 3));
 
-  /** The End of scenarios across dimensions: bedrock and end stone up to y 3. */
+  /** The End of the scenarios: bedrock and end stone up to y 3. */
   public static final List<Layer> END_LAYERS =
       List.of(new Layer("minecraft:bedrock", 1), new Layer("minecraft:end_stone", 3));
 

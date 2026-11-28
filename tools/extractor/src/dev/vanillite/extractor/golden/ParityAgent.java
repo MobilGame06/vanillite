@@ -43,6 +43,11 @@ import java.security.ProtectionDomain;
  *   <li>{@code Collections.shuffle(list)} in {@code LongJumpToRandomPos} and {@code
  *       InsideBrownianWalk} (a JVM wide unseeded random) becomes {@link ParityHooks#shuffle}: in
  *       a scenario every such shuffle starts from the same seed.
+ *   <li>{@code Collectors.toSet()} in {@code AcquirePoi}, {@code SetClosestHomeAsWalkTarget}
+ *       and {@code NearestBedSensor} becomes {@link ParityHooks#orderedSet}: their sets of
+ *       {@code Pair<Holder<PoiType>, BlockPos>} hash the holder by identity, so a {@code HashSet}
+ *       iterates them (and {@code AcquirePoi} draws its retry delays) in an order that changes
+ *       from JVM run to JVM run; the ordered set keeps the stream's order, as Vanillite does.
  * </ul>
  *
  * <p>Only Vanilla's randomness changes; no game logic does.
@@ -74,6 +79,10 @@ public final class ParityAgent {
                 case "net/minecraft/world/entity/ai/behavior/LongJumpToRandomPos",
                     "net/minecraft/world/entity/ai/behavior/InsideBrownianWalk" ->
                     collectionsShuffle(bytes);
+                case "net/minecraft/world/entity/ai/behavior/AcquirePoi",
+                    "net/minecraft/world/entity/ai/behavior/SetClosestHomeAsWalkTarget",
+                    "net/minecraft/world/entity/ai/sensing/NearestBedSensor" ->
+                    orderedSet(bytes);
                 default -> null;
               };
             } catch (RuntimeException e) {
@@ -129,6 +138,28 @@ public final class ParityAgent {
                   && i.name().equalsString("shuffle")
                   && i.typeSymbol().equals(type)) {
                 b.invokestatic(HOOKS, "shuffle", type);
+              } else {
+                b.with(e);
+              }
+            });
+    return cf.transformClass(model, t);
+  }
+
+  /** Every {@code Collectors.toSet()} of the class → {@code ParityHooks.orderedSet()}. */
+  private static byte[] orderedSet(byte[] bytes) {
+    ClassFile cf = ClassFile.of();
+    ClassModel model = cf.parse(bytes);
+    ClassDesc collectors = ClassDesc.of("java.util.stream.Collectors");
+    MethodTypeDesc type = MethodTypeDesc.of(ClassDesc.of("java.util.stream.Collector"));
+    ClassTransform t =
+        ClassTransform.transformingMethodBodies(
+            (b, e) -> {
+              if (e instanceof InvokeInstruction i
+                  && i.opcode() == Opcode.INVOKESTATIC
+                  && i.owner().asSymbol().equals(collectors)
+                  && i.name().equalsString("toSet")
+                  && i.typeSymbol().equals(type)) {
+                b.invokestatic(HOOKS, "orderedSet", type);
               } else {
                 b.with(e);
               }
