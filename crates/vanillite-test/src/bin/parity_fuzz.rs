@@ -10,10 +10,15 @@
 //!
 //! ```text
 //! parity-fuzz --java <java> --agent <agent.jar> --classpath <cp> --work-dir <dir> --out <dir>
-//!             [--seed N] [--count N] [--minutes N] [--jobs N] [--shrink-rounds N]
+//!             [--seed N] [--count N] [--minutes N] [--jobs N] [--heap SIZE] [--shrink-rounds N]
 //!             [--replay <scenario.json>...] [--session <recording dir>... [--ticks N]]
 //!             [--coverage <coverage.json>]
 //! ```
+//!
+//! `--jobs` is the number of recorder JVMs and of the scenarios Vanillite runs at once; `--heap`
+//! is each recorder's `-Xmx` (default 1536m). The recorders stay up while Vanillite runs, so
+//! both are bounded: on the 6 GiB nightly host a JVM per core next to a Vanillite world per core
+//! ran out of memory (#347).
 //!
 //! `--coverage` weights the generated scenarios towards the behaviours, mobs, items and blocks
 //! whose Vanilla code the parity scenarios exercise least (`cargo xtask parity coverage`, #257).
@@ -49,6 +54,7 @@ struct Args {
     count: Option<u64>,
     minutes: Option<u64>,
     jobs: usize,
+    heap: String,
     shrink_rounds: usize,
     replay: Vec<PathBuf>,
     sessions: Vec<PathBuf>,
@@ -68,6 +74,7 @@ fn args() -> Result<Args, String> {
         count: None,
         minutes: None,
         jobs: std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 8)),
+        heap: "1536m".to_owned(),
         shrink_rounds: 40,
         replay: Vec::new(),
         sessions: Vec::new(),
@@ -87,6 +94,7 @@ fn args() -> Result<Args, String> {
             "--count" => a.count = Some(v()?.parse().map_err(|e| format!("--count: {e}"))?),
             "--minutes" => a.minutes = Some(v()?.parse().map_err(|e| format!("--minutes: {e}"))?),
             "--jobs" => a.jobs = v()?.parse().map_err(|e| format!("--jobs: {e}"))?,
+            "--heap" => a.heap = v()?,
             "--shrink-rounds" => {
                 a.shrink_rounds = v()?.parse().map_err(|e| format!("--shrink-rounds: {e}"))?;
             }
@@ -152,6 +160,7 @@ impl Recorder {
         let mut child = Command::new(&args.java)
             .current_dir(&args.work_dir)
             .arg(format!("-javaagent:{}", args.agent))
+            .arg(format!("-Xmx{}", args.heap))
             .arg("-cp")
             .arg(&args.classpath)
             .arg("dev.vanillite.extractor.golden.ScenarioRecorder")
@@ -322,14 +331,10 @@ fn evaluate(
     let started = Instant::now();
     let vanilla = record_vanilla(args, recorders, dir, &names);
     let vanilla_time = started.elapsed();
-    // Vanillite runs on all cores; scenarios are independent. Session replays are large: as
-    // many at once as recorders, so their traces fit into memory.
+    // Vanillite runs as many scenarios at once as there are recorders: the recorder JVMs stay
+    // up meanwhile, and a Vanillite world per core next to them does not fit a small host (#347).
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let threads = if names.iter().any(|n| n.starts_with("session_")) {
-        args.jobs.max(1)
-    } else {
-        std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
-    };
+    let threads = args.jobs.max(1);
     let mut outcomes: Vec<(usize, Outcome)> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads.min(batch.len()))
             .map(|_| {

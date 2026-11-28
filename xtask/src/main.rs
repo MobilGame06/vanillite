@@ -103,7 +103,7 @@ pub const USAGE: &str = "usage:
       and unpacked if needed; needs a JDK 25). --all records every repository golden, --bulk
       also the bulk scenario goldens into $VANILLITE_GOLDENS (default target/goldens); names
       (part like ChunkGoldens or chunk, or scenario) record just those.
-  cargo xtask parity fuzz [--seed N] [--count N] [--minutes N] [--jobs N] [--adopt] [--no-coverage]
+  cargo xtask parity fuzz [--seed N] [--count N] [--minutes N] [--jobs N] [--heap SIZE] [--adopt] [--no-coverage]
       Random parity scenarios (#132): generate scenarios with a packet-level player from
       consecutive seeds (default: 20 from seed 1), record them in Vanilla and run them in
       Vanillite, shrink every divergence to a small scenario. Writes target/parity-fuzz/found/
@@ -112,7 +112,8 @@ pub const USAGE: &str = "usage:
       Also: --replay <scenario.json> runs given scenarios without generating. With a
       target/parity-coverage/coverage.json (parity coverage) the generator picks behaviours,
       mobs, items and blocks whose Vanilla code is least exercised more often (--no-coverage:
-      not).
+      not). --jobs recorder JVMs (and as many Vanillite runs at once), --heap their -Xmx
+      (default 1536m).
   cargo xtask parity replay <recording dir | port:name | port:latest>... [--ticks N] [--jobs N]
       Replay recorded server sessions (debug.session-recording, #152) in Vanilla and
       Vanillite on its world snapshot and compare them tick by tick; a divergence is shrunk
