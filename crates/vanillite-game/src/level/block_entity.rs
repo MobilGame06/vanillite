@@ -1246,6 +1246,28 @@ impl Level {
         self.chunk_scratch = chunks;
     }
 
+    /// Lets chunks a player waits for go live between ticks ([`Chunks::promote_between_ticks`])
+    /// with what [`Level::tick_chunk_runtime`] and [`Level::post_process`] do for chunks that
+    /// became live, so they can be sent before the next tick. Only on the world's thread
+    /// between ticks. Returns whether any chunk went live.
+    ///
+    /// [`Chunks::promote_between_ticks`]: vanillite_world::chunks::Chunks::promote_between_ticks
+    pub fn promote_between_ticks(&mut self, chunks: &[ChunkPos]) -> bool {
+        if !self.chunks.promote_between_ticks(chunks) {
+            return false;
+        }
+        let mut promoted = Vec::new();
+        self.chunks.take_promoted(&mut promoted);
+        for &chunk in &promoted {
+            self.take_generation_entities(chunk);
+            self.load_block_entities(chunk);
+        }
+        self.chunks_loaded_event(&promoted);
+        self.apply_visibility();
+        self.post_process();
+        true
+    }
+
     /// Fires `CHUNK_LOAD` for chunks that became live (`flags` 1: generated now).
     pub(super) fn chunks_loaded_event(&self, chunks: &[ChunkPos]) {
         let Some(hooks) = self.hooks_for(vanillite_abi::event::CHUNK_LOAD) else {

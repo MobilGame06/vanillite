@@ -46,6 +46,10 @@ struct PreparedSpawn {
 }
 
 pub(crate) mod overload;
+/// How long before the next tick's deadline chunks stop going live between ticks
+/// ([`ServerWorld::pump_chunks`]).
+const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
+
 mod travel;
 
 /// A world (dimension) of this server: its index in Vanilla's tick order (overworld, nether,
@@ -120,6 +124,12 @@ pub struct ServerWorld {
     /// Players the server moved for their client this tick (`ChunkMap.move`), for the
     /// tracker.
     moved_viewers: Vec<EntityId>,
+    /// Until when chunks may go live and be sent between ticks: shortly before the next
+    /// tick's deadline ([`ServerWorld::pump_chunks`]).
+    between_until: Option<Instant>,
+    /// Chunks that became ready to go live between ticks, and the players waiting for them.
+    due_between: Vec<ChunkPos>,
+    waiting_players: Vec<EntityId>,
     pub(crate) players: WorldPlayers,
     packets: ChunkPackets,
     /// Sounds and crack progress of the player handlers.
@@ -291,6 +301,9 @@ impl ServerWorld {
             rule_simulation_distance,
             viewers: Vec::new(),
             moved_viewers: Vec::new(),
+            between_until: None,
+            due_between: Vec::new(),
+            waiting_players: Vec::new(),
             players,
             packets,
             updates: WorldUpdates::default(),
@@ -760,9 +773,53 @@ impl ServerWorld {
     }
 
     /// Applies finished chunk jobs and starts the next generation steps between ticks
-    /// ([`vanillite_world::chunks::Chunks::pump`]).
+    /// ([`vanillite_world::chunks::Chunks::pump`]). Chunks a player waits for that are ready
+    /// to go live then go live and are sent at once instead of with the next tick, while the
+    /// time before the next tick allows.
     pub(crate) fn pump_chunks(&mut self) {
         self.level.chunks.pump();
+        self.level.chunks.take_due(&mut self.due_between);
+        if self.due_between.is_empty() {
+            return;
+        }
+        if self
+            .between_until
+            .is_none_or(|until| Instant::now() >= until)
+        {
+            // The next tick takes them.
+            self.due_between.clear();
+            return;
+        }
+        let players = &self.level.entities.players;
+        let waiting = &mut self.waiting_players;
+        self.due_between.retain(|&pos| {
+            let mut wanted = false;
+            for (id, player) in players.iter() {
+                if player.connection.chunks.is_pending(pos) {
+                    wanted = true;
+                    if !waiting.contains(&id) {
+                        waiting.push(id);
+                    }
+                }
+            }
+            wanted
+        });
+        if !self.due_between.is_empty() && self.level.promote_between_ticks(&self.due_between) {
+            let source = self
+                .packets
+                .source(&self.level.chunks, &self.level.block_entities);
+            for &id in &self.waiting_players {
+                if let Some(player) = self.level.entities.player_mut(id) {
+                    let connection = &mut player.connection;
+                    connection
+                        .chunks
+                        .send_ready_chunks(&source, connection.sink.as_ref());
+                    connection.sink.flush();
+                }
+            }
+        }
+        self.due_between.clear();
+        self.waiting_players.clear();
     }
 
     /// The dimension key, e.g. `minecraft:overworld`.
@@ -1176,6 +1233,10 @@ impl ServerWorld {
             .chunks
             .autosave_step(std::time::Duration::from_nanos(left));
         lap!(self, Saving);
+        let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
+        self.between_until = Duration::from_nanos(left)
+            .checked_sub(BETWEEN_TICKS_MARGIN)
+            .map(|rest| Instant::now() + rest);
     }
 
     /// Takes what this world measured for the last profile (`/vanillite profile`), with its
