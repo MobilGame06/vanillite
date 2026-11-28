@@ -204,6 +204,52 @@ pub fn block_boxes_for(
     snow: SnowCollision,
     entity_bottom: Option<f64>,
 ) {
+    block_boxes_each(blocks, area, lava_bottom, snow, entity_bottom, |_, b| {
+        out.push(b)
+    });
+}
+
+/// `findSupportingBlock(entity, box)`: of the blocks whose collision boxes (for an entity with
+/// its feet at `bottom`) meet `area`, the one whose centre is nearest to `at`, the greater
+/// position on a tie.
+pub fn supporting_block(
+    blocks: &dyn Blocks,
+    area: &Aabb,
+    at: Vec3,
+    bottom: f64,
+) -> Option<BlockPos> {
+    let mut best: Option<(BlockPos, f64)> = None;
+    block_boxes_each(
+        blocks,
+        area,
+        None,
+        SnowCollision::None,
+        Some(bottom),
+        |pos, _| {
+            let (dx, dy, dz) = (
+                f64::from(pos.x) + 0.5 - at.x,
+                f64::from(pos.y) + 0.5 - at.y,
+                f64::from(pos.z) + 0.5 - at.z,
+            );
+            let d = dx * dx + dy * dy + dz * dz;
+            let greater = |b: BlockPos| (pos.y, pos.z, pos.x) > (b.y, b.z, b.x);
+            if best.is_none_or(|(b, bd)| d < bd || d == bd && greater(b)) {
+                best = Some((pos, d));
+            }
+        },
+    );
+    best.map(|(p, _)| p)
+}
+
+/// The collision boxes of [`block_boxes_for`], each with the position of its block.
+fn block_boxes_each(
+    blocks: &dyn Blocks,
+    area: &Aabb,
+    lava_bottom: Option<f64>,
+    snow: SnowCollision,
+    entity_bottom: Option<f64>,
+    mut each: impl FnMut(BlockPos, Aabb),
+) {
     let min_x = floor(area.min_x - EPSILON) - 1;
     let max_x = floor(area.max_x + EPSILON) + 1;
     let min_y = floor(area.min_y - EPSILON) - 1;
@@ -279,7 +325,7 @@ pub fn block_boxes_for(
                         max_z: oz + 1.0,
                     };
                     if shape.intersects(area) {
-                        out.push(shape);
+                        each(pos, shape);
                     }
                     continue;
                 }
@@ -304,7 +350,7 @@ pub fn block_boxes_for(
                             max_z: oz + 1.0,
                         };
                         if shape.intersects(area) {
-                            out.push(shape);
+                            each(pos, shape);
                         }
                     }
                     continue;
@@ -322,7 +368,7 @@ pub fn block_boxes_for(
                             max_z: oz + b[5],
                         };
                         if shape.intersects(area) {
-                            out.push(shape);
+                            each(pos, shape);
                         }
                     }
                     continue;
@@ -338,7 +384,7 @@ pub fn block_boxes_for(
                         max_z: oz + (b[5] + dz),
                     };
                     if shape.intersects(area) {
-                        out.push(shape);
+                        each(pos, shape);
                     }
                 }
             }
@@ -743,6 +789,13 @@ pub fn clip(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<(BlockPos, Vec3
     clip_with(blocks, from, to, Fluids::None, Shapes::Collider)
 }
 
+/// [`clip`] for an entity with its feet at `bottom` (`ClipContext` with the entity, as
+/// `LivingEntity.hasLineOfSight`): collision shapes from its `EntityCollisionContext`, so the
+/// bottom plate of an unstable scaffolding stops it ([`context_shape`]).
+pub fn clip_as(blocks: &dyn Blocks, from: Vec3, to: Vec3, bottom: f64) -> Option<(BlockPos, Vec3)> {
+    clip_with(blocks, from, to, Fluids::None, Shapes::Entity(bottom))
+}
+
 /// `Level.clip` with `ClipContext.Block.VISUAL` and `Fluid.NONE`: glass, iron bars, powder
 /// snow and the like do not stop it.
 pub fn clip_visual(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<(BlockPos, Vec3)> {
@@ -778,6 +831,8 @@ pub fn clip_outline_fluids(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<
 #[derive(Clone, Copy, PartialEq)]
 enum Shapes {
     Collider,
+    /// The collision shapes for an entity with its feet at this height.
+    Entity(f64),
     Visual,
     Outline,
 }
@@ -808,6 +863,7 @@ fn clip_with(
             Shapes::Visual => state.visual_shape(),
             Shapes::Outline => state.outline_shape(),
             Shapes::Collider => state.collision_shape(),
+            Shapes::Entity(bottom) => context_shape(state, f64::from(pos.y), Some(bottom)),
         };
         let block = shape_clip(from, to, pos, shape);
         let fluid = state.fluid_state();

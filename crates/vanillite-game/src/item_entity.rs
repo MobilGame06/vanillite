@@ -50,6 +50,10 @@ pub struct ItemData {
     /// `noPhysics`: the item was inside a block at its last tick and moves without
     /// collisions, also when a piston pushes it (not saved).
     pub no_physics: bool,
+    /// `mainSupportingBlockPos`: the block the item stands on (not saved).
+    pub supporting: Option<BlockPos>,
+    /// `onGroundNoBlocks`: on the ground without a block below (not saved).
+    pub ground_no_blocks: bool,
 }
 
 impl ItemData {
@@ -77,6 +81,8 @@ impl ItemData {
             last_movement: None,
             fall_distance: 0.0,
             no_physics: false,
+            supporting: None,
+            ground_no_blocks: false,
         }
     }
 
@@ -820,28 +826,77 @@ pub struct TickInput {
 
 /// `Entity.getBlockSpeedFactor`: the block at the item, else (when that is neither water nor
 /// a bubble column and has the factor 1) the block below that affects its movement.
-fn block_speed_factor(block: &dyn crate::mob::physics::Blocks, pos: Vec3) -> f32 {
+fn block_speed_factor(
+    block: &dyn crate::mob::physics::Blocks,
+    pos: Vec3,
+    supporting: Option<BlockPos>,
+) -> f32 {
     let state = block.state(BlockPos::containing(pos.x, pos.y, pos.z));
     let here = state.block().info().speed_factor;
     let name = state.block().name();
     if here != 1.0 || name == "minecraft:water" || name == "minecraft:bubble_column" {
         return here;
     }
-    let below = BlockPos::new(
-        floor(pos.x),
-        floor(pos.y - f64::from(0.500_001_f32)),
-        floor(pos.z),
-    );
+    let below = on_pos(block, pos, supporting, 0.500_001);
     block.state(below).block().info().speed_factor
 }
 
-/// `getOnPosLegacy` of an item (the block 0.2 below its feet).
-fn on_pos_legacy(pos: Vec3) -> BlockPos {
-    BlockPos::new(
-        floor(pos.x),
-        floor(pos.y - f64::from(0.2_f32)),
-        floor(pos.z),
-    )
+/// `Entity.getOnPos(offset)`: with a supporting block its column at `offset` below the feet
+/// (the supporting block itself under fences, walls and fence gates), else the block at
+/// `offset` below the position.
+fn on_pos(
+    block: &dyn crate::mob::physics::Blocks,
+    pos: Vec3,
+    supporting: Option<BlockPos>,
+    offset: f32,
+) -> BlockPos {
+    let y = floor(pos.y - f64::from(offset));
+    let Some(s) = supporting else {
+        return BlockPos::new(floor(pos.x), y, floor(pos.z));
+    };
+    if offset <= 1.0e-5 {
+        return s;
+    }
+    let state = block.state(s);
+    let tags = crate::block::block_tags();
+    let keeps = (f64::from(offset) <= 0.5 && tags.fences.contains(state))
+        || tags.walls.contains(state)
+        || vanillite_worldgen::behaviour::class_of_block(state.block())
+            == vanillite_worldgen::behaviour::Class::FenceGate;
+    if keeps { s } else { BlockPos::new(s.x, y, s.z) }
+}
+
+/// `checkSupportingBlock(onGround, movement)` after a move of the item to `pos`.
+fn check_supporting_block(
+    data: &mut ItemData,
+    block: &dyn crate::mob::physics::Blocks,
+    on_ground: bool,
+    pos: Vec3,
+    movement: Vec3,
+) {
+    if !on_ground {
+        data.ground_no_blocks = false;
+        data.supporting = None;
+        return;
+    }
+    let b = body_at(pos);
+    let test = Aabb::new(
+        b.min_x,
+        b.min_y - 1.0e-6,
+        b.min_z,
+        b.max_x,
+        b.min_y,
+        b.max_z,
+    );
+    let mut found = crate::mob::physics::supporting_block(block, &test, pos, b.min_y);
+    if found.is_some() || data.ground_no_blocks {
+        data.supporting = found;
+    } else {
+        let moved = test.offset(-movement.x, 0.0, -movement.z);
+        found = crate::mob::physics::supporting_block(block, &moved, pos, b.min_y);
+        data.supporting = found;
+    }
+    data.ground_no_blocks = found.is_none();
 }
 
 /// The bounding box of an item entity at `pos`.
@@ -971,6 +1026,7 @@ pub fn tick(
         // `Entity.move` with `noPhysics` leaves the ground flag as it was.
         if !no_physics {
             out.on_ground = moved.hit_y && delta.y < 0.0;
+            check_supporting_block(data, block, out.on_ground, out.pos, moved.movement);
         }
         // `checkFallDamage` (not in `noPhysics` moves).
         if !no_physics {
@@ -979,7 +1035,7 @@ pub fn tick(
             }
             if out.on_ground {
                 if data.fall_distance > 0.0 {
-                    burn.landed = Some((out.pos, on_pos_legacy(out.pos)));
+                    burn.landed = Some((out.pos, on_pos(block, out.pos, data.supporting, 0.2)));
                 }
                 data.fall_distance = 0.0;
             }
@@ -1023,7 +1079,9 @@ pub fn tick(
         // `applyEffectsFromBlocks`: `SlimeBlock.stepOn` slows a resting item.
         if !no_physics
             && out.on_ground
-            && block.state(on_pos_legacy(out.pos)).block()
+            && block
+                .state(on_pos(block, out.pos, data.supporting, 0.2))
+                .block()
                 == vanillite_data::block::ids::SLIME_BLOCK
         {
             v = crate::block::contact::slime_step_on(v);
@@ -1033,18 +1091,15 @@ pub fn tick(
         }
         // `Entity.move`: `getBlockSpeedFactor` (soul sand, honey) slows the horizontal motion.
         if !no_physics {
-            let factor = f64::from(block_speed_factor(block, out.pos));
+            let factor = f64::from(block_speed_factor(block, out.pos, data.supporting));
             v = Vec3::new(v.x * factor, v.y, v.z * factor);
         }
         // `getAirDrag()` and the ground friction are floats, widened to double.
         let air_drag = 0.98_f32;
         let mut ground = air_drag;
         if out.on_ground {
-            let below = block.state(BlockPos::new(
-                floor(out.pos.x),
-                floor(out.pos.y - 0.999_999),
-                floor(out.pos.z),
-            ));
+            // `getBlockPosBelowThatAffectsMyMovement`.
+            let below = block.state(on_pos(block, out.pos, data.supporting, 0.500_001));
             ground = air_drag * below.block().info().friction;
         }
         let (ground, air_drag) = (f64::from(ground), f64::from(air_drag));
@@ -1056,7 +1111,9 @@ pub fn tick(
         // `applyEffectsFromBlocksForLastMovements`: `SlimeBlock.stepOn` of a resting item, then
         // the blocks on the way of its last move.
         if out.on_ground
-            && block.state(on_pos_legacy(out.pos)).block()
+            && block
+                .state(on_pos(block, out.pos, data.supporting, 0.2))
+                .block()
                 == vanillite_data::block::ids::SLIME_BLOCK
         {
             v = crate::block::contact::slime_step_on(v);
@@ -1068,7 +1125,7 @@ pub fn tick(
     // `applyEffectsFromBlocks` on the way of the move, for a resting item on the way of its
     // last one (`isAffectedByBlocks`): `stepOn` of the block below, then `entityInside`.
     if !no_physics && out.on_ground {
-        let on = on_pos_legacy(out.pos);
+        let on = on_pos(block, out.pos, data.supporting, 0.2);
         if crate::block::contact::has_step_on(block.state(on).block()) {
             burn.step_on = Some(on);
         }

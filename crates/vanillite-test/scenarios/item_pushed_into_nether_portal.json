@@ -1,0 +1,125 @@
+{
+  "description": "PistonMovingBlockEntity.moveEntityByPiston (#314): applyEffectsFromBlocks after the push puts an item pushed into a nether portal's cell inside the portal, and it leaves the level in its next tick (a new entity in the Nether takes an id and a seed).",
+  "tier": "fast",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      10
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        8,
+        -61,
+        6
+      ],
+      "to": [
+        11,
+        -61,
+        6
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "fill",
+      "from": [
+        8,
+        -57,
+        6
+      ],
+      "to": [
+        11,
+        -57,
+        6
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "fill",
+      "from": [
+        8,
+        -60,
+        6
+      ],
+      "to": [
+        8,
+        -58,
+        6
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "fill",
+      "from": [
+        11,
+        -60,
+        6
+      ],
+      "to": [
+        11,
+        -58,
+        6
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "fill",
+      "from": [
+        9,
+        -60,
+        6
+      ],
+      "to": [
+        10,
+        -58,
+        6
+      ],
+      "block": "minecraft:nether_portal[axis=x]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -60,
+        4
+      ],
+      "block": "minecraft:piston[facing=south]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:item 9.5 -60 5.3 {Item:{id:\"minecraft:carved_pumpkin\",count:1},PickupDelay:200s}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:item 3.5 -60 3.5 {Item:{id:\"minecraft:stone\",count:1},PickupDelay:200s}"
+    },
+    {
+      "tick": 10,
+      "op": "place",
+      "pos": [
+        9,
+        -60,
+        3
+      ],
+      "block": "minecraft:redstone_block"
+    },
+    {
+      "tick": 20,
+      "op": "command",
+      "command": "summon minecraft:item 5.5 -60 3.5 {Item:{id:\"minecraft:dirt\",count:1},PickupDelay:200s}"
+    }
+  ]
+}

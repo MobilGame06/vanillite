@@ -552,6 +552,15 @@ sha256 = "02796e6c1e62037e6d6243ef2c2afcc1af9bba9c8c5e9fe954a6d7e86ac5b80c"
 licence = "none stated"
 source = "https://github.com/Mindstormman06/litematics"
 contents = "swamp slime farm platforms with a few mobs in the file"
+# The void world is plains, where no slime spawns: summoned slimes hop around the fenced ring
+# and into the portals around the middle tower (one is sent into the north portal).
+actions = [
+  {tick = 20, op = "command", command = "summon minecraft:slime 6.5 1 16.5 {Size:1}"},
+  {tick = 20, op = "command", command = "summon minecraft:slime 25.5 1 16.5 {Size:1}"},
+  {tick = 20, op = "command", command = "summon minecraft:slime 16.5 1 6.5 {Size:1}"},
+  {tick = 20, op = "command", command = "summon minecraft:slime 16.5 1 25.5 {Size:1}"},
+  {tick = 20, op = "command", command = "summon minecraft:slime 15.5 2 12.2 {Size:0,Motion:[0.0d,0.0d,0.3d]}"},
+]
 
 [[world]]
 name = "sugarcane_8x8x8"

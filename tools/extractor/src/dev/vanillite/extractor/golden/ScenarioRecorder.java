@@ -349,6 +349,9 @@ public final class ScenarioRecorder {
           server.getWorldData().overworldData().setGameTime(0);
           ParityHooks.seedLoads();
         }
+        // `setChunkForced` loads the chunk at once (`getChunk`), which already promotes chunks
+        // and asks for their entities: those loads wait for the settle's flush too.
+        ParityHooks.deferEntityLoads(true);
         for (int cx = loading.minX; cx <= loading.maxX; cx++) {
           for (int cz = loading.minZ; cz <= loading.maxZ; cz++) {
             level.setChunkForced(cx, cz, true);
@@ -725,7 +728,7 @@ public final class ScenarioRecorder {
     try {
       while (true) {
         runChunkSystem(server, level);
-        if (ParityHooks.hasDeferredEntityLoads() && chunksSettled(source, area)) {
+        if (ParityHooks.hasDeferredEntityLoads() && chunksSettled(level, source, area)) {
           ParityHooks.flushEntityLoads();
           continue;
         }
@@ -747,14 +750,25 @@ public final class ScenarioRecorder {
     }
   }
 
-  /** Whether every chunk of the area is accessible exactly when its ticket level is full. */
-  private static boolean chunksSettled(ServerChunkCache source, Area area) {
+  /**
+   * Whether every chunk of the area is accessible exactly when its ticket level is full, and
+   * every accessible chunk has asked for its entities. A chunk is accessible once its full
+   * future completes on a worker thread, but asks for its entities only when the main thread
+   * runs the promotion task queued then: a flush before that would load its entities after
+   * the others, and the entity ids would depend on the worker timing.
+   */
+  private static boolean chunksSettled(ServerLevel level, ServerChunkCache source, Area area) {
     int margin = SETTLE_MARGIN;
     for (int x = area.minX - margin; x <= area.maxX + margin; x++) {
       for (int z = area.minZ - margin; z <= area.maxZ + margin; z++) {
         int ticketLevel = source.chunkMap.getDistanceManager().getChunkLevel(ChunkPos.pack(x, z), false);
         boolean full = ticketLevel <= ChunkLevel.byStatus(FullChunkStatus.FULL);
         if ((source.getChunkNow(x, z) != null) != full) {
+          return false;
+        }
+        if (full
+            && !level.areEntitiesLoaded(ChunkPos.pack(x, z))
+            && !ParityHooks.isEntityLoadDeferred(x, z)) {
           return false;
         }
       }
