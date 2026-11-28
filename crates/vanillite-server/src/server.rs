@@ -2586,9 +2586,9 @@ impl Server {
             name: &name,
             generator,
         };
-        let world = self
-            .factory
-            .build(&self.global, &self.config, id, (key, kind), &place, players)?;
+        let world =
+            self.factory
+                .build(&self.global, &self.config, id, (key, kind), &place, players)?;
         let prep = WorldPrep {
             spawn: saved_spawn.is_none().then(|| NewSpawn {
                 flat_height: world_gen.flat_spawn_height_of(key),
