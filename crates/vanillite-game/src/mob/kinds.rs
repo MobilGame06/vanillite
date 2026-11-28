@@ -1539,13 +1539,7 @@ pub fn after_attack(t: &mut Tick<'_, '_>, target: EntityId) {
 
 /// `#edible_for_sheep`.
 pub fn edible_for_sheep(state: BlockState) -> bool {
-    matches!(
-        state.block().name(),
-        "minecraft:short_grass"
-            | "minecraft:short_dry_grass"
-            | "minecraft:tall_dry_grass"
-            | "minecraft:fern"
-    )
+    crate::block::place::tags::EDIBLE_FOR_SHEEP.has(state)
 }
 
 /// `EatBlockGoal.tick` at the bite: grass becomes dirt, tall grass disappears.

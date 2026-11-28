@@ -137,7 +137,7 @@ pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool
 
 /// `state.is(BlockTags.ANVIL)`.
 pub fn is_anvil(block: BlockId) -> bool {
-    block == ids::ANVIL || block == ids::CHIPPED_ANVIL || block == ids::DAMAGED_ANVIL
+    crate::block::place::tags::ANVIL.contains(block)
 }
 
 /// `FallingBlockEntity.setHurtsEntities(damagePerDistance, max)`.
