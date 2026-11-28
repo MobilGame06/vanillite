@@ -79,7 +79,6 @@ pub mod weather;
 use vanillite_base::{BlockPos, Direction, Vec3};
 use vanillite_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
 use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
 use vanillite_worldgen::behaviour::{self as shared, Class, class_of_block, tags};
 
 use crate::level::Level;
@@ -447,7 +446,7 @@ pub fn is_rail(block: BlockId) -> bool {
 
 /// `state.is(BlockTags.FIRE)`.
 pub fn is_fire(state: BlockState) -> bool {
-    state.is(ids::FIRE) || state.is(ids::SOUL_FIRE)
+    place::tags::FIRE.has(state)
 }
 
 /// `state.getBlock() instanceof LiquidBlock`.

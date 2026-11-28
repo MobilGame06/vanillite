@@ -94,6 +94,7 @@ const WORLD_SERVERS: &[&str] = &["vanillite", "paper", "vanilla", "pumpkin"];
 const PLAYER_SERVERS: &[&str] = &[
     "vanillite",
     "vanillite-paper",
+    "vanillite-performance",
     "paper",
     "vanilla",
     "pumpkin",
@@ -374,6 +375,7 @@ const SCENARIOS: &[Scenario] = &[
 const SERVERS: &[(&str, &str)] = &[
     ("vanillite", "Vanillite"),
     ("vanillite-paper", "Vanillite (paper profile)"),
+    ("vanillite-performance", "Vanillite (performance profile)"),
     ("paper", "Paper"),
     ("vanilla", "Vanilla"),
     ("pumpkin", "Pumpkin"),
@@ -391,8 +393,10 @@ fn display(server: &str) -> &str {
 /// The test server target and the Vanillite rule profile of a server id.
 fn target_of(server: &str) -> Result<(Target, Option<&'static str>)> {
     Ok(match server {
-        "vanillite" => (Target::Vanillite, None),
+        // Explicit (#319): the binary's default profile is paper.
+        "vanillite" => (Target::Vanillite, Some("vanilla")),
         "vanillite-paper" => (Target::Vanillite, Some("paper")),
+        "vanillite-performance" => (Target::Vanillite, Some("performance")),
         "paper" => (Target::Paper, None),
         "vanilla" => (Target::Vanilla, None),
         "pumpkin" => (Target::Pumpkin, None),
@@ -703,8 +707,11 @@ fn weak(
     hold: u64,
 ) -> Result<Value> {
     reset(ctx, target.name(), limits)?;
+    let (_, profile) = target_of(server)?;
     let result = (|| {
-        let started = bench_json(&ctx.host, &["start", target.name()])?;
+        let mut args = vec!["start", target.name()];
+        args.extend(profile);
+        let started = bench_json(&ctx.host, &args)?;
         if let Some(v) = started["version"].as_str() {
             ctx.versions.insert(server.to_owned(), v.to_owned());
         }
@@ -764,7 +771,7 @@ fn fresh_start(
     if proxy {
         let limits = ctx.profile.clone();
         reset(ctx, "vanillite", &limits)?;
-        bench_json(&ctx.host, &["start", "vanillite"])?;
+        bench_json(&ctx.host, &["start", "vanillite", "vanilla"])?;
     }
     let limits = ctx.profile.clone();
     reset(ctx, target.name(), &limits)?;
@@ -1232,7 +1239,7 @@ fn environment(ctx: &Ctx) -> Value {
         ),
         "settings": "seed -578941029922802438, normal world, peaceful, view distance 10, simulation distance 10, offline mode, pause-when-empty off, a new world per scenario",
         "servers": {
-            "vanillite": format!("Vanillite dev {}, release-fast build, rule profile vanilla (paper profile as extra rows)", ctx.versions.get("vanillite").map_or("", String::as_str)),
+            "vanillite": format!("Vanillite dev {}, release-fast build, rule profile vanilla (paper and performance profiles as extra rows)", ctx.versions.get("vanillite").map_or("", String::as_str)),
             "paper": format!("{} build 262, default configuration (Paper's own optimisations on), Java 25, -Xms1G -Xmx6G", ctx.versions.get("paper").map_or("Paper 26.3", String::as_str)),
             "vanilla": "Mojang's server.jar 26.3, Java 25, -Xms1G -Xmx6G",
             "pumpkin": pumpkin_version(ctx.root),
@@ -1318,7 +1325,7 @@ fn no_setup(_: i32, _: i32, _: i32) -> Vec<String> {
     Vec::new()
 }
 
-fn redstone(x0: i32, y: i32, z0: i32) -> Vec<String> {
+pub(crate) fn redstone(x0: i32, y: i32, z0: i32) -> Vec<String> {
     let mut c = vec![platform(x0, y, z0)];
     let units: Vec<(i32, i32)> = (0..31)
         .flat_map(|row| (0..3).map(move |u| (x0 + 2 + 20 * u, z0 + 1 + 2 * row)))
@@ -1368,7 +1375,7 @@ fn pen(x: i32, y: i32, z: i32) -> Vec<String> {
     ]
 }
 
-fn mobs(x: i32, y: i32, z: i32) -> Vec<String> {
+pub(crate) fn mobs(x: i32, y: i32, z: i32) -> Vec<String> {
     let mut c = pen(x, y, z);
     for i in 0..500 {
         let cx = f64::from(x) + 2.0 + f64::from(i % 25) * 2.5;

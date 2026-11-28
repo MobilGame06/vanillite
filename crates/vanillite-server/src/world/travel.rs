@@ -666,6 +666,7 @@ impl ServerWorld {
             crate::blocks::ItemSettings {
                 lifetime: i16::try_from(self.rules.items.despawn_ticks).unwrap_or(i16::MAX),
                 merge_radius: self.rules.items.merge_radius,
+                idle_interval: self.rules.items.idle_interval,
             },
         );
         if let Some(pos) = landing.ticket {

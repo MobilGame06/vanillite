@@ -111,12 +111,25 @@ pub(crate) fn read(target: &DataTarget, env: &Env<'_>) -> Result<Compound, Comma
         DataTarget::Block(pos) => env
             .level
             .block_entity_nbt(*pos)
+            .map(metadata_last)
             .ok_or_else(|| CommandError::new("commands.data.block.invalid", vec![])),
     }
     .map(|mut c| {
         c.positive_zeros();
         c
     })
+}
+
+/// The keys in the order `BlockEntity.saveWithFullMetadata` puts them into its `HashMap`
+/// (`saveAdditional`, then `components`, `id`, `x`, `y`, `z`), which decides the order of
+/// keys that share a hash bucket in `/data get`.
+fn metadata_last(mut c: Compound) -> Compound {
+    for key in ["components", "id", "x", "y", "z"] {
+        if let Some(v) = c.remove(key) {
+            c.insert(key, v);
+        }
+    }
+    c
 }
 
 /// `DataAccessor.setData`.
@@ -137,6 +150,8 @@ pub(crate) fn write(
         }
         DataTarget::Block(pos) => {
             if env.level.load_block_entity_nbt(*pos, &data) {
+                // `BlockDataAccessor.setData`: `setChanged`, so comparators read the new data.
+                vanillite_game::block::container::set_changed(env.level, *pos);
                 Ok(())
             } else {
                 Err(CommandError::new("commands.data.block.invalid", vec![]))
@@ -213,7 +228,15 @@ pub(crate) fn apply_entity_nbt(
     // `readAdditionalSaveData` of mobs and minecarts.
     let (game_time, day_time) = (entities.game_time, entities.day_time);
     if let Some(m) = entities.mob_mut(id) {
+        let before = vanillite_game::mob::kinds::mob_dimensions(m);
         vanillite_game::mob::nbt::apply_mob(m, data, game_time, day_time);
+        // `refreshDimensions` of a new size or age (`Slime.setSize`, `setBaby`).
+        let after = vanillite_game::mob::kinds::mob_dimensions(m);
+        if after != before
+            && let Some(mut e) = entities.store.get_mut(id)
+        {
+            e.set_dims(after);
+        }
     } else if let Some(m) = entities.minecart_mut(id) {
         vanillite_game::mob::nbt::apply_minecart(m, data);
     }

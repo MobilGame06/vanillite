@@ -1,4 +1,4 @@
-abi 1.13
+abi 1.14
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -885,7 +885,7 @@ struct PacketEvent size=80 align=8
   player: Uuid @40
   body: Bytes @56
   out: *constPacketOut @72
-struct HostApi size=1328 align=8
+struct HostApi size=1352 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1054,3 +1054,6 @@ struct HostApi size=1328 align=8
   registry_tag: unsafeextern"C"fn(PluginId,Str,Str,*constByteSink)->Status @1304
   player_update_commands: unsafeextern"C"fn(PluginId,Uuid)->Status @1312
   set_hosted_plugins: unsafeextern"C"fn(PluginId,*constHostedPlugin,usize,usize)->Status @1320
+  vanilla_server_jar: unsafeextern"C"fn(PluginId,*mutStrBuf)->Status @1328
+  entity_ids_reserve: unsafeextern"C"fn(PluginId,u32,*muti32)->Status @1336
+  data_packs: unsafeextern"C"fn(PluginId,*mutStrBuf,*constByteSink)->Status @1344

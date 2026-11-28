@@ -231,13 +231,13 @@ fn affect_entities_around(
     potion_box: Aabb,
     center: Vec3,
 ) {
-    // `#hurts_water_sensitive_entities` and `#extinguishes_entities`: the water potion.
-    if !contents.is_water() {
-        return;
-    }
+    let hurts = contents.is_in("minecraft:hurts_water_sensitive_entities");
+    let extinguishes = contents.is_in("minecraft:extinguishes_entities");
     let area = potion_box.inflate(4.0, 2.0, 4.0);
     let mut targets = Vec::new();
-    ents.store.for_each_in(&area, false, |id| targets.push(id));
+    if hurts || extinguishes {
+        ents.store.for_each_in(&area, false, |id| targets.push(id));
+    }
     for id in targets {
         let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
             continue;
@@ -245,7 +245,7 @@ fn affect_entities_around(
         if pos.distance_to_sqr(center) >= 16.0 {
             continue;
         }
-        if ents.mob(id).is_some_and(|m| m.kind.sensitive_to_water()) {
+        if hurts && ents.mob(id).is_some_and(|m| m.kind.sensitive_to_water()) {
             let source = crate::survival::damage::DamageSource {
                 cause: owner,
                 direct: projectile,
@@ -255,7 +255,9 @@ fn affect_entities_around(
         }
         // `extinguishFire`: `playEntityOnFireExtinguishedSound`, then `clearFire`.
         use vanillite_base::random::RandomSource;
-        let extinguished = if let Some(m) = ents.mob_mut(id)
+        let extinguished = if !extinguishes {
+            None
+        } else if let Some(m) = ents.mob_mut(id)
             && m.fire_ticks > 0
             && m.is_alive()
         {
@@ -289,6 +291,9 @@ fn affect_entities_around(
         }
     }
     // `#rehydrates_axolotls`: every axolotl in the box gets 1800 air (`rehydrate`).
+    if !contents.is_in("minecraft:rehydrates_axolotls") {
+        return;
+    }
     let mut axolotls = Vec::new();
     ents.store.for_each_in(&area, false, |id| axolotls.push(id));
     for id in axolotls {

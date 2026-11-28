@@ -1099,8 +1099,7 @@ fn memory_poi(t: &Tick<'_, '_>, memory: M, ty: PoiType) -> bool {
 
 /// `#mob_interactable_doors`: wooden and copper doors.
 fn is_mob_door(state: BlockState) -> bool {
-    let n = state.block().name();
-    n.ends_with("_door") && n != "minecraft:iron_door"
+    crate::block::place::tags::MOB_INTERACTABLE_DOORS.has(state)
 }
 
 fn is_open(state: BlockState) -> bool {
@@ -1402,7 +1401,7 @@ fn follow_ok(t: &Tick<'_, '_>) -> bool {
         && bh::dist_sqr(t, player) <= 16.0
 }
 
-fn near_job_site(t: &Tick<'_, '_>) -> bool {
+pub(super) fn near_job_site(t: &Tick<'_, '_>) -> bool {
     global_pos(t, M::JobSite)
         .is_some_and(|g| same_dimension(t, &g) && closer_to_center(g.pos, t.pos(), 1.73))
 }
@@ -1467,8 +1466,9 @@ fn nearest_hero(t: &Tick<'_, '_>) -> Option<EntityId> {
         .then_some(p)
 }
 
+/// `#villager_babies_can_jump_on_bed`.
 fn is_jumpable(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
-    v::is_villager_bed(t.level.block(pos))
+    crate::block::place::tags::VILLAGER_BABIES_CAN_JUMP_ON_BED.has(t.level.block(pos))
 }
 
 fn on_or_over_bed(t: &Tick<'_, '_>) -> bool {
@@ -2847,14 +2847,11 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
     };
     let center = t.block_pos();
     let records = t.ents.poi.in_range(pred, center, 48, Occupancy::HasSpace);
-    let mut ordered: Vec<(PoiType, BlockPos)> = records.iter().map(|r| (r.ty, r.pos)).collect();
-    ordered.sort_by(|a, b| a.1.dist_sqr(center).total_cmp(&b.1.dist_sqr(center)));
-    // The cache test runs lazily over the sorted stream until five pass.
+    // `findAllClosestFirstWithType(...).limit(5)`: the cache test runs on every record in
+    // range in stream order (`sorted` takes the whole stream), then the closest five stay.
     let mut picked: Vec<(PoiType, BlockPos)> = Vec::new();
-    for (ty, pos) in ordered {
-        if picked.len() >= 5 {
-            break;
-        }
+    for r in &records {
+        let (ty, pos) = (r.ty, r.pos);
         let pass = {
             let mut r =
                 std::mem::replace(t.env.random, vanillite_base::random::LegacyRandom::new(0));
@@ -2877,6 +2874,8 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
             picked.push((ty, pos));
         }
     }
+    picked.sort_by(|a, b| a.1.dist_sqr(center).total_cmp(&b.1.dist_sqr(center)));
+    picked.truncate(5);
     if which == Acquire::Home {
         picked.retain(|&(_, pos)| {
             let s = t.level.block(pos);

@@ -65,7 +65,8 @@ impl Category {
         })
     }
 
-    fn index(self) -> usize {
+    /// The position in [`Category::ALL`].
+    pub fn index(self) -> usize {
         self as usize
     }
 
@@ -157,6 +158,8 @@ pub struct BiomeSpawns {
     pub patrol_spawn: bool,
     /// `minecraft:gameplay/snow_golem_melts` where the biome sets it (else the dimension's).
     pub snow_golem_melts: Option<bool>,
+    /// `minecraft:gameplay/increased_fire_burnout` where the biome sets it.
+    pub increased_fire_burnout: Option<bool>,
 }
 
 impl BiomeSpawns {
@@ -275,9 +278,17 @@ pub struct SpawnInput<'a> {
     /// The `spawn_mobs` rule and the clock for lightning (`tickThunder` runs in every spawning
     /// chunk, whether mobs spawn or not).
     pub thunder: crate::lightning::StrikeInput,
-    /// Whether this tick is a natural spawn round (`performance.spawning.spawn-interval`; always
-    /// in the vanilla profile). Off: only the shuffled chunks and their thunder.
-    pub natural: bool,
+    /// The categories whose natural spawn round is this tick, by [`Category::index`]
+    /// ([`due_categories`]). None: only the shuffled chunks and their thunder.
+    pub due: [bool; 7],
+}
+
+/// The categories whose natural spawn round is at `game_time`, given the ticks between rounds
+/// per category in [`Category::ALL`] order (`performance.spawning.*-interval`). Vanilla's
+/// intervals (1, and 400 for the persistent `creature`) give `spawnPersistent` and every other
+/// category each tick.
+pub fn due_categories(intervals: [u16; 7], game_time: i64) -> [bool; 7] {
+    intervals.map(|n| n <= 1 || game_time.rem_euclid(i64::from(n)) == 0)
 }
 
 /// Per-player mob counts (`LocalMobCapCalculator.MobCounts`), by [`NearbyPlayers`] slot.
@@ -741,14 +752,13 @@ pub fn tick(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    spawn_persistent: bool,
     phases: &Phases<'_>,
 ) {
     if input.players.is_empty() {
         return;
     }
     spawner.nearby.update(input.players);
-    tick_world(level, table, spawner, input, spawn_persistent, phases);
+    tick_world(level, table, spawner, input, phases);
 }
 
 /// [`tick`] after the players were taken over: the round on the world itself.
@@ -757,11 +767,10 @@ fn tick_world(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    spawn_persistent: bool,
     phases: &Phases<'_>,
 ) {
     spawner.close.clear();
-    if !input.thunder.spawn_mobs || !input.natural {
+    if !input.thunder.spawn_mobs || !input.due.contains(&true) {
         // No categories: only the shuffled chunks and their thunder.
         collect_spawning_chunks(level, spawner, phases);
         let chunks = std::mem::take(&mut spawner.chunks);
@@ -776,7 +785,7 @@ fn tick_world(
         return;
     }
     let mut state = create_state(level, table, spawner, input);
-    let categories = spawn_categories(&state, input, spawn_persistent);
+    let categories = spawn_categories(&state, input);
     collect_spawning_chunks(level, spawner, phases);
     let chunks = std::mem::take(&mut spawner.chunks);
     let flags = &spawner.flags;
@@ -923,16 +932,12 @@ fn create_state(
 }
 
 /// The categories that spawn this tick (`getFilteredSpawningCategories`).
-fn spawn_categories(
-    state: &SpawnState,
-    input: &SpawnInput<'_>,
-    spawn_persistent: bool,
-) -> Vec<Category> {
+fn spawn_categories(state: &SpawnState, input: &SpawnInput<'_>) -> Vec<Category> {
     Category::ALL
         .into_iter()
         .filter(|c| {
             (input.spawn_enemies || c.is_friendly())
-                && (spawn_persistent || !c.is_persistent())
+                && input.due[c.index()]
                 && state.can_spawn_global(*c, &input.limits)
         })
         .collect()
@@ -948,7 +953,6 @@ pub fn tick_tiled(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    spawn_persistent: bool,
     run: &TileRun<'_>,
     phases: &Phases<'_>,
 ) {
@@ -963,13 +967,13 @@ pub fn tick_tiled(
     if !run.applies(level, &chunks) {
         spawner.chunks = chunks;
         spawner.tiles.clear();
-        tick_world(level, table, spawner, input, spawn_persistent, phases);
+        tick_world(level, table, spawner, input, phases);
         return;
     }
     // Without categories only the chunks tick (their thunder).
-    let (state, categories) = if input.thunder.spawn_mobs && input.natural {
+    let (state, categories) = if input.thunder.spawn_mobs && input.due.contains(&true) {
         let state = create_state(level, table, spawner, input);
-        let categories = spawn_categories(&state, input, spawn_persistent);
+        let categories = spawn_categories(&state, input);
         (state, categories)
     } else {
         (SpawnState::default(), Vec::new())
@@ -988,7 +992,7 @@ pub fn tick_tiled(
     let caps = &state.local;
     let categories = &categories;
     let no_flags = SpawnFlags::default();
-    let replies = run.map(jobs, |tile, (mut spawning, mut own)| {
+    let replies = run.map(Phase::Spawning, jobs, |tile, (mut spawning, mut own)| {
         let mut random = LegacyRandom::new(tile_seed(seed, time, tile, Phase::Spawning));
         // `collectSpawningChunks` of the tile, shuffled with its random.
         spawning.retain(|&c| shared.is_block_ticking(c) && nearby.any_close_for_spawning(c));
@@ -1807,17 +1811,11 @@ fn immune_to(type_id: EntityTypeId, state: BlockState) -> bool {
 
 /// `isValidEmptySpawnBlock` with an empty fluid state.
 fn valid_empty_spawn_block_ignoring_fluid(state: BlockState, type_id: EntityTypeId) -> bool {
-    let name = state.block().name();
-    if name.contains("rail") {
+    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(state) {
         return false;
     }
     let fire_immune = type_id.info().fire_immune;
-    let dangerous = (!fire_immune
-        && (state.block() == ids::FIRE
-            || state.block() == ids::SOUL_FIRE
-            || state.block() == ids::MAGMA_BLOCK
-            || state.block() == ids::LAVA_CAULDRON
-            || name.ends_with("campfire")))
+    let dangerous = (!fire_immune && crate::block::bed::is_burning(state))
         || state.block() == ids::WITHER_ROSE
         || state.block() == ids::SWEET_BERRY_BUSH
         || state.block() == ids::CACTUS
@@ -1986,18 +1984,12 @@ pub fn valid_empty_spawn_block(state: BlockState, type_id: EntityTypeId) -> bool
     if !state.fluid_state().is_empty() {
         return false;
     }
-    let name = state.block().name();
-    if name.contains("rail") {
+    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(state) {
         return false;
     }
     // `EntityType.isBlockDangerous`.
     let fire_immune = type_id.info().fire_immune;
-    let dangerous = (!fire_immune
-        && (state.block() == ids::FIRE
-            || state.block() == ids::SOUL_FIRE
-            || state.block() == ids::MAGMA_BLOCK
-            || state.block() == ids::LAVA_CAULDRON
-            || name.ends_with("campfire")))
+    let dangerous = (!fire_immune && crate::block::bed::is_burning(state))
         || state.block() == ids::WITHER_ROSE
         || state.block() == ids::SWEET_BERRY_BUSH
         || state.block() == ids::CACTUS
@@ -2556,8 +2548,8 @@ pub fn cat_spawner_tick(
     spawn_cat(level, table, env, difficulty, pos, true);
 }
 
-/// `CatSpawner.spawnCat(pos, level, makePersistent)`: black in swamp huts, else a random
-/// variant (all black only under a full moon).
+/// `CatSpawner.spawnCat(pos, level, makePersistent)`. Vanilla finalizes the cat before it is
+/// moved to `pos`, so the variant's spawn conditions see the origin.
 fn spawn_cat(
     level: &mut Level,
     table: Option<&SpawnTable>,
@@ -2568,23 +2560,18 @@ fn spawn_cat(
 ) {
     let seed = crate::mob::new_entity_seed();
     let mut cat = MobData::new(Kind::Cat, seed);
-    // The moon's brightness is at least 0.9 at full moon only (surface slime chance 0.5).
-    let full_moon = env.surface_slime_chance >= 0.45;
     let extra = with_level_random(level, |level, random| {
-        let extra = finalize(
+        finalize(
             level,
             table,
             env,
             &mut cat,
-            pos,
+            BlockPos::new(0, 0, 0),
             difficulty,
             0,
             SpawnReason::Natural,
             random,
-        );
-        // The variant's spawn conditions with the level random.
-        cat.variant = super::fam::companion::feline::pick_cat_variant(random, in_hut, full_moon);
-        extra
+        )
     });
     if in_hut {
         cat.persistent = true;
@@ -2651,7 +2638,7 @@ mod tests {
                 spawn_mobs: true,
                 clock_time: 0,
             },
-            natural: true,
+            due: [true; 7],
         };
         crate::mob::set_entity_seed_stream(Some(7));
         for _ in 0..ticks {
@@ -2662,18 +2649,10 @@ mod tests {
                     &table,
                     &mut spawner,
                     &input,
-                    true,
                     run,
                     &Phases::INLINE,
                 ),
-                None => tick(
-                    &mut level,
-                    &table,
-                    &mut spawner,
-                    &input,
-                    true,
-                    &Phases::INLINE,
-                ),
+                None => tick(&mut level, &table, &mut spawner, &input, &Phases::INLINE),
             }
         }
         crate::mob::set_entity_seed_stream(None);
@@ -2694,11 +2673,7 @@ mod tests {
 
     fn tiles<'a>(fork: &'a Fork<'a>) -> TileRun<'a> {
         // The test world ticks the chunks around the origin: tiles of 2 × 2 chunks.
-        TileRun {
-            size: 2,
-            min_chunks: 0,
-            fork,
-        }
+        TileRun::new(2, 0, fork)
     }
 
     /// The round on the world itself draws from the level's random in Vanilla's order: the
@@ -2723,9 +2698,10 @@ mod tests {
     /// next value after 60 rounds.
     /// (#217: `checkSpawnObstruction` tests entities that block building, pack members no
     /// longer spawn inside each other; #257: the player ticket makes one more chunk ring block
-    /// ticking and a spawn candidate.)
+    /// ticking and a spawn candidate; #316: without data packs the variant registries are
+    /// empty, so farm animals draw no variant.)
     const EXPECTED_WORLD_ROUND: (usize, u64, i32) =
-        (85, 15_489_036_134_221_526_530, -2_082_463_062);
+        (84, 15_143_517_207_900_639_328, -1_286_318_487);
 
     /// Packs wander up to 20 blocks from their start, across the 32-block tiles of this test:
     /// the mobs land in several tiles, only in ticking chunks, and the tiles together respect
@@ -2770,11 +2746,7 @@ mod tests {
     #[test]
     fn a_tiled_round_that_does_not_apply_is_the_world_round() {
         let fork: &Fork<'_> = &inline_fork;
-        let small = TileRun {
-            size: 2,
-            min_chunks: 1_000_000,
-            fork,
-        };
+        let small = TileRun::new(2, 1_000_000, fork);
         assert_eq!(spawned(60, Some(&small)), spawned(60, None));
     }
 }

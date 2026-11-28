@@ -646,7 +646,12 @@ fn offer_flower_can_use(t: &mut Tick<'_, '_>, target: &mut Option<EntityId>) -> 
     for &id in &ids {
         if id == t.id
             || !t.ents.mob(id).is_some_and(|m| {
-                m.is_alive() && matches!(m.kind, Kind::Villager | Kind::CopperGolem)
+                m.is_alive()
+                    && crate::entity_tags::has(
+                        m.kind.type_id(),
+                        crate::entity_tags::bit::CANDIDATE_FOR_IRON_GOLEM_GIFT,
+                    )
+                    .unwrap_or(matches!(m.kind, Kind::Villager | Kind::CopperGolem))
             })
         {
             continue;
@@ -683,7 +688,12 @@ fn give_flower(t: &mut Tick<'_, '_>, id: EntityId) {
     let Some(m) = t.ents.mob_mut(id) else {
         return;
     };
-    if m.kind != Kind::CopperGolem
+    let accepts = crate::entity_tags::has(
+        m.kind.type_id(),
+        crate::entity_tags::bit::ACCEPTS_IRON_GOLEM_GIFT,
+    )
+    .unwrap_or(m.kind == Kind::CopperGolem);
+    if !accepts
         || !m
             .equipment
             .get(crate::item::EquipmentSlot::Saddle)

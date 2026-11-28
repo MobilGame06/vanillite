@@ -301,6 +301,9 @@ fn command_server() -> &'static vanillite_server::Global {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("scenario server directory");
         std::fs::write(dir.join("eula.txt"), "eula=true\n").expect("scenario server eula");
+        // Scenarios run the `vanilla` profile, not the default.
+        std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n")
+            .expect("scenario server profile");
         let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
             PathBuf::from,
@@ -313,6 +316,7 @@ fn command_server() -> &'static vanillite_server::Global {
             .vanilla_pack(vanillite_server::VanillaPack::Download)
             .network(false);
         let server = builder.start().expect("scenario server starts");
+        crate::assert_vanilla_profile(server.config().profile);
         let global = server.global().arc().expect("server global");
         // Kept for the whole test run: its global outlives every scenario.
         std::mem::forget(server);
@@ -436,6 +440,7 @@ impl GameWorld {
         let mut players = std::mem::take(&mut self.level.entities.players);
         let mut bind_fence = None;
         let mut start_using = None;
+        let mut hit_block = None;
         let result = (|| {
             let player = players.get_mut(row).ok_or("no player data")?;
             if let Some(food) = click.food {
@@ -585,6 +590,7 @@ impl GameWorld {
                 bind_fence = player.connection.play.bind_fence.take();
                 start_using = player.connection.play.start_using.take();
             }
+            hit_block = player.connection.play.hit_block.take();
             Ok::<bool, String>(false)
         })();
         self.level.entities.players = players;
@@ -599,6 +605,32 @@ impl GameWorld {
             let network_ids = Arc::clone(&self.network_ids);
             self.with_env(|_, ents, env, _| {
                 vanillite_game::player::using::start(ents, env, &network_ids, id, hand);
+            });
+        }
+        // `EntityAction::HitBlock`: the `hit_block` effects of the main hand.
+        if let Some((pos, state)) = hit_block {
+            self.with_env(|level, ents, env, cx| {
+                let Some(weapon) = ents.player(id).map(|p| p.inventory.selected_item().clone())
+                else {
+                    return;
+                };
+                vanillite_game::mob::attack::hit_block_effects(
+                    level,
+                    ents,
+                    env,
+                    cx,
+                    &weapon,
+                    id,
+                    Some(id),
+                    Some(vanillite_game::item::EquipmentSlot::MainHand),
+                    pos,
+                    state,
+                    vanillite_base::Vec3::new(
+                        f64::from(pos.x) + 0.5,
+                        f64::from(pos.y) + 0.5,
+                        f64::from(pos.z) + 0.5,
+                    ),
+                );
             });
         }
         // `EntityAction::BindToFence`: the fence ties the player's leashed mobs.
@@ -667,6 +699,7 @@ impl GameWorld {
     /// The world of `spec`. The simulation runs on the world's thread only, so serial and
     /// parallel execution are the same.
     pub fn new(spec: &WorldSpec) -> Result<Self, String> {
+        crate::assert_vanilla_environment();
         install();
         // The recorder seeds every shuffled behaviour list's random alike
         // (`ParityHooks.shuffleRandom`).
@@ -802,6 +835,7 @@ impl GameWorld {
                             .map(vanillite_game::scoreboard::Team::facts)
                     }
                 },
+                inside_ahead: &[],
             };
             f(level, &mut ents, &mut env, &mut self.mobs)
         };
@@ -893,6 +927,19 @@ impl GameWorld {
                 let level = &mut self.level;
                 let (types, facts) = PACK.get().expect("installed");
                 let mut ents = std::mem::take(&mut level.entities);
+                // `baseTick` handles the portal before the item moves (as the server's
+                // `WorldMobs`; the scenario level is the overworld).
+                if vanillite_game::portal::tick_portal(
+                    level,
+                    &mut ents,
+                    id,
+                    false,
+                    &mut self.mobs.travel,
+                ) {
+                    level.entities = ents;
+                    self.portal_travel_now();
+                    continue;
+                }
                 let burn = {
                     let raining = |pos| level.is_raining_at(pos);
                     vanillite_server::tick_item(
@@ -903,6 +950,7 @@ impl GameWorld {
                         vanillite_server::ItemSettings {
                             lifetime: ITEM_LIFETIME,
                             merge_radius: 0.5,
+                            idle_interval: 1,
                         },
                         &mut self.item_scratch,
                         &vanillite_game::item_entity::FireWorld {
@@ -918,6 +966,7 @@ impl GameWorld {
                 if !burn.is_none() {
                     vanillite_game::item_entity::burn_effects(level, id, burn);
                 }
+                self.enter_portals(id);
                 continue;
             }
             let is_mob = is_mob_kind(kind);
@@ -944,8 +993,32 @@ impl GameWorld {
             {
                 continue;
             }
+            // `baseTick` handles the portal first (as the server's `WorldMobs`; throwables
+            // inside their own tick).
+            let throwable = is_missile
+                && self
+                    .level
+                    .entities
+                    .missile(id)
+                    .is_some_and(|d| d.kind.is_throwable());
+            if !throwable {
+                let mut ents = std::mem::take(&mut self.level.entities);
+                let leaves = vanillite_game::portal::tick_portal(
+                    &self.level,
+                    &mut ents,
+                    id,
+                    false,
+                    &mut self.mobs.travel,
+                );
+                self.level.entities = ents;
+                if leaves {
+                    self.portal_travel_now();
+                    continue;
+                }
+            }
             if kind == ids::EXPERIENCE_ORB {
                 vanillite_game::entities::tick_entity(&mut self.level, id, kind);
+                self.enter_portals(id);
                 continue;
             }
             self.with_env(|level, ents, env, cx| {
@@ -970,6 +1043,9 @@ impl GameWorld {
             if !self.mobs.actions.is_empty() {
                 self.apply_actions();
             }
+            if !throwable {
+                self.enter_portals(id);
+            }
             let ents = &mut self.level.entities;
             if ents.mob(id).is_some_and(|m| m.removed) {
                 ents.despawn(id);
@@ -992,9 +1068,54 @@ impl GameWorld {
             self.level.entities.despawn(d);
         }
         // No chunk tickets or other worlds here: every chunk of the scenario is forced.
-        self.mobs.travel.clear();
+        for request in std::mem::take(&mut self.mobs.travel) {
+            if let vanillite_game::portal::TravelRequest::Portal { entity, .. } = request {
+                self.leave_through_portal(entity);
+            }
+        }
         self.mobs.gateways.clear();
         self.spawn_drops();
+    }
+
+    /// The nether and end portal travels queued by the entity that just ticked: Vanilla moves
+    /// it inside `handlePortal`, before the next entity ticks.
+    fn portal_travel_now(&mut self) {
+        for request in std::mem::take(&mut self.mobs.travel) {
+            if let vanillite_game::portal::TravelRequest::Portal { entity, .. } = request {
+                self.leave_through_portal(entity);
+            } else {
+                self.mobs.travel.push(request);
+            }
+        }
+    }
+
+    /// `entityInside` of the portals on the entity's way this tick.
+    fn enter_portals(&mut self, id: EntityId) {
+        let mut ents = std::mem::take(&mut self.level.entities);
+        vanillite_game::portal::enter_portals(&self.level, &mut ents, id, &mut self.mobs.gateways);
+        self.level.entities = ents;
+    }
+
+    /// An entity through a nether or end portal leaves the level with its passengers
+    /// (`teleportCrossDimension`). The other dimension is not observed, but the copies made
+    /// there take an entity id and a seed each, the vehicle's first.
+    fn leave_through_portal(&mut self, entity: EntityId) {
+        let ents = &mut self.level.entities;
+        let passengers: Vec<EntityId> = ents
+            .riding
+            .passengers_of(entity)
+            .iter()
+            .copied()
+            .filter(|&p| ents.player(p).is_none())
+            .collect();
+        for _ in 0..=passengers.len() {
+            self.network_ids.next();
+            mob::new_entity_seed();
+        }
+        for p in passengers {
+            ents.despawn(p);
+        }
+        ents.despawn(entity);
     }
 
     /// What the last mob tick queued (`WorldMobs::apply_actions` of the server).
@@ -1049,6 +1170,14 @@ impl GameWorld {
                 hurt.aim(ents);
                 let mut source = match (hurt.source, hurt.indirect) {
                     _ if hurt.bad_respawn_point => DamageSource::of(env.types.bad_respawn_point),
+                    // An enchantment's `explode` with a damage type: from the user or the centre.
+                    _ if hurt.damage.is_some() => {
+                        let (kind, by_user) = hurt.damage.unwrap_or((env.types.explosion, false));
+                        match hurt.source.filter(|_| by_user) {
+                            Some(user) => combat::entity_source(ents, kind, user, user),
+                            None => DamageSource::of(kind),
+                        }
+                    }
                     (Some(direct), Some(cause)) => {
                         combat::entity_source(ents, env.types.player_explosion, cause, direct)
                     }
@@ -2393,7 +2522,13 @@ impl ScenarioWorld for GameWorld {
             vanillite_server::install_command_runner(command_server(), &mut self.level);
         }
         let feedback = self.with_board(|w| {
-            vanillite_server::run_command_on_level(command_server(), &mut w.level, Vec3::ZERO, line)
+            vanillite_server::run_command_on_level(
+                command_server(),
+                &mut w.level,
+                Vec3::ZERO,
+                line,
+                w.spec.feedback,
+            )
         })?;
         self.finish_removals();
         self.spawn_drops();
@@ -2875,6 +3010,7 @@ impl GameWorld {
             blocks: None,
             movement_check: self.rules.bool(Rule::PLAYER_MOVEMENT_CHECK),
             elytra_movement_check: self.rules.bool(Rule::ELYTRA_MOVEMENT_CHECK),
+            ahead: None,
         };
         let ids: Vec<EntityId> = self.clients.iter().map(|c| c.id).collect();
         let mut players = std::mem::take(&mut self.level.entities.players);

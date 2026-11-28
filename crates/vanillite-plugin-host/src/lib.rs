@@ -386,6 +386,14 @@ pub trait ServerAccess: Send + Sync {
     fn update_commands(&self, _player: u128) -> bool {
         false
     }
+    /// Reserves `count` consecutive network entity ids; the first, `None` when unsupported.
+    fn reserve_entity_ids(&self, _count: u32) -> Option<i32> {
+        None
+    }
+    /// The world's `datapacks` folder and the selected data pack ids in load order.
+    fn data_packs(&self) -> Option<(PathBuf, Vec<String>)> {
+        None
+    }
     /// A `vanillite.toml` rule as TOML text.
     fn rule(&self, key: &str) -> Option<String>;
     /// Queues a console command.
@@ -996,6 +1004,18 @@ pub struct Settings {
     pub pins: String,
     /// The server's data version (providers and plugins built for another one are refused).
     pub data_version: i32,
+    /// Provides Mojang's server jar (`vanilla_server_jar`); `None` when the server has none.
+    pub server_jar: Option<ServerJar>,
+}
+
+/// Returns the path of Mojang's server jar, downloading it first when needed.
+#[derive(Clone)]
+pub struct ServerJar(pub Arc<dyn Fn() -> Result<PathBuf, String> + Send + Sync>);
+
+impl std::fmt::Debug for ServerJar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ServerJar")
+    }
 }
 
 const LOADING: u8 = 0;

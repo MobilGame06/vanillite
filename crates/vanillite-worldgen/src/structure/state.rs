@@ -92,17 +92,14 @@ impl<'g> StructureState<'g> {
         let mut angle = random.next_double() * std::f64::consts::PI * 2.0;
         let mut position_in_circle = 0;
         let mut circle = 0;
-        let mut positions = Vec::with_capacity(count as usize);
+        // The searches, each with its own fork of the random, in ring order.
+        let mut searches = Vec::with_capacity(count as usize);
         for i in 0..count {
             let dist = f64::from(4 * distance + distance * circle * 6)
                 + (random.next_double() - 0.5) * (f64::from(distance) * 2.5);
-            let initial_x = java_round(angle.cos() * dist);
-            let initial_z = java_round(angle.sin() * dist);
-            let mut search_random = random.fork();
-            positions.push(
-                self.find_ring_biome(rings, initial_x, initial_z, &mut search_random)
-                    .unwrap_or(ChunkPos::new(initial_x, initial_z)),
-            );
+            let initial_x = java_round(crate::mth::math_cos(angle) * dist);
+            let initial_z = java_round(crate::mth::math_sin(angle) * dist);
+            searches.push((initial_x, initial_z, random.fork()));
             angle += (std::f64::consts::PI * 2.0) / f64::from(spread);
             position_in_circle += 1;
             if position_in_circle == spread {
@@ -113,7 +110,34 @@ impl<'g> StructureState<'g> {
                 angle += random.next_double() * std::f64::consts::PI * 2.0;
             }
         }
-        positions
+        // Vanilla runs every search as its own task on the worker pool; they share nothing, so
+        // they run on all cores here too (#325).
+        let search = |(x, z, mut random): (i32, i32, LegacyRandom)| {
+            self.find_ring_biome(rings, x, z, &mut random)
+                .unwrap_or(ChunkPos::new(x, z))
+        };
+        let threads = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .min(searches.len());
+        if threads <= 1 {
+            return searches.into_iter().map(search).collect();
+        }
+        let per_thread = searches.len().div_ceil(threads);
+        let mut parts: Vec<Vec<(i32, i32, LegacyRandom)>> = Vec::with_capacity(threads);
+        let mut rest = searches.into_iter();
+        for _ in 0..threads {
+            parts.push(rest.by_ref().take(per_thread).collect());
+        }
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = parts
+                .into_iter()
+                .map(|part| scope.spawn(|| part.into_iter().map(search).collect::<Vec<_>>()))
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+                .collect()
+        })
     }
 
     /// `biomeSource.findBiomeHorizontal(sectionToBlockCoord(x, 8), 0, sectionToBlockCoord(z, 8),

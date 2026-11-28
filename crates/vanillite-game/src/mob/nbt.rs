@@ -296,11 +296,19 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
                     out.insert("Sheared", m.sheared);
                 }
                 _ => {
-                    out.insert("variant", variant_name(m.variant));
-                    if let Some(v) =
-                        super::kinds::sound_variant_names(m.kind).get(usize::from(m.sound_variant))
-                    {
-                        out.insert("sound_variant", format!("minecraft:{v}"));
+                    let (variants, sounds) = super::kinds::farm_registries(m.kind);
+                    let v = super::variants::entry_name(variants, m.variant, || {
+                        variant_name(m.variant).to_owned()
+                    });
+                    out.insert("variant", v);
+                    let sv =
+                        super::variants::entry_name(sounds, i32::from(m.sound_variant), || {
+                            super::kinds::sound_variant_names(m.kind)
+                                .get(usize::from(m.sound_variant))
+                                .map_or_else(String::new, |v| format!("minecraft:{v}"))
+                        });
+                    if !sv.is_empty() {
+                        out.insert("sound_variant", sv);
                     }
                     if m.kind == Kind::Chicken {
                         let c = super::fam::classic::chicken(m);
@@ -515,20 +523,32 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
                     u8::try_from(int(tag, "Color").unwrap_or(0) & 15).unwrap_or(0);
                 m.sheared = boolean(tag, "Sheared");
             } else {
-                m.variant = match tag.get("variant").and_then(Tag::as_str) {
-                    Some("minecraft:cold" | "cold") => 0,
-                    Some("minecraft:warm" | "warm") => 2,
-                    _ => 1,
+                let (variants, sounds) = super::kinds::farm_registries(kind);
+                let id = |name: &str| {
+                    super::variants::entry_id(variants, name, |v| match v {
+                        "cold" => Some(0),
+                        "temperate" => Some(1),
+                        "warm" => Some(2),
+                        _ => None,
+                    })
                 };
+                // An unknown or missing key keeps the default (`temperate`).
+                m.variant = tag
+                    .get("variant")
+                    .and_then(Tag::as_str)
+                    .and_then(id)
+                    .or_else(|| id("temperate"))
+                    .and_then(|i| i32::try_from(i).ok())
+                    .unwrap_or(1);
                 // An unknown or missing key keeps the default (`classic`), like Vanilla.
-                if let Some(v) = tag.get("sound_variant").and_then(Tag::as_str) {
-                    let v = v.strip_prefix("minecraft:").unwrap_or(v);
-                    if let Some(i) = super::kinds::sound_variant_names(kind)
-                        .iter()
-                        .position(|n| *n == v)
-                    {
-                        m.sound_variant = u8::try_from(i).unwrap_or(0);
-                    }
+                if let Some(v) = tag.get("sound_variant").and_then(Tag::as_str)
+                    && let Some(i) = super::variants::entry_id(sounds, v, |v| {
+                        super::kinds::sound_variant_names(kind)
+                            .iter()
+                            .position(|n| *n == v)
+                    })
+                {
+                    m.sound_variant = u8::try_from(i).unwrap_or(0);
                 }
                 if kind == Kind::Chicken {
                     let c = super::fam::classic::chicken_mut(m);
@@ -604,6 +624,7 @@ pub fn load_orb(tag: &Compound) -> Option<(Vec3, Vec3, u128, ExperienceOrbData)>
             random_state: vanillite_base::random::LegacyRandom::new(crate::mob::new_unique_seed())
                 .state(),
             fall_distance: double(tag, "fall_distance").unwrap_or(0.0),
+            fresh: false,
         },
     ))
 }

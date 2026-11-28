@@ -164,34 +164,75 @@ pub fn load(packs: &[&Path]) -> Result<LoadedPacks, Error> {
 /// Loads the dynamic registries of a world and the tags of all registries from opened packs in
 /// load order.
 pub fn load_opened(packs: &[OpenedPack]) -> Result<LoadedPacks, Error> {
-    let mut registries = Vec::new();
-    for &name in WORLD.iter().chain(DIMENSION.iter()) {
-        let mut files: BTreeMap<String, (PathBuf, bool)> = BTreeMap::new();
-        for pack in packs {
-            let mut found = BTreeMap::new();
-            for layer in &pack.layers {
-                list_entries(layer, &elements_dir(name), &mut found)?;
-            }
-            let known = pack.known_pack.is_some();
-            files.extend(found.into_iter().map(|(id, path)| (id, (path, known))));
-        }
-        let mut files: Vec<(String, (PathBuf, bool))> = files.into_iter().collect();
-        files.sort_by(|a, b| identifier_cmp(&a.0, &b.0));
-        let mut entries = Vec::with_capacity(files.len());
-        let mut index = HashMap::with_capacity(files.len());
-        for (id, (path, known)) in files {
-            let text = std::fs::read_to_string(&path).map_err(io_err(&path))?;
-            let json = RawValue::from_string(text).map_err(|e| Error::Json(path.clone(), e))?;
-            index.insert(id.clone(), entries.len());
-            entries.push(Entry { id, json, known });
-        }
-        registries.push(DynamicRegistry {
-            name,
-            entries,
-            index,
-        });
-    }
+    let names: Vec<&'static str> = WORLD.iter().chain(DIMENSION.iter()).copied().collect();
+    // Thousands of small files: the registries are read on all cores (#325).
+    let registries = par_map(&names, |&name| load_registry(packs, name))
+        .into_iter()
+        .collect::<Result<Vec<_>, Error>>()?;
     with_tags(Arc::new(registries), packs)
+}
+
+/// The registry `name` from the files of `packs` (later packs override earlier ones).
+fn load_registry(packs: &[OpenedPack], name: &'static str) -> Result<DynamicRegistry, Error> {
+    let mut files: BTreeMap<String, (PathBuf, bool)> = BTreeMap::new();
+    for pack in packs {
+        let mut found = BTreeMap::new();
+        for layer in &pack.layers {
+            list_entries(layer, &elements_dir(name), &mut found)?;
+        }
+        let known = pack.known_pack.is_some();
+        files.extend(found.into_iter().map(|(id, path)| (id, (path, known))));
+    }
+    let mut files: Vec<(String, (PathBuf, bool))> = files.into_iter().collect();
+    files.sort_by(|a, b| identifier_cmp(&a.0, &b.0));
+    let mut entries = Vec::with_capacity(files.len());
+    let mut index = HashMap::with_capacity(files.len());
+    for (id, (path, known)) in files {
+        let text = std::fs::read_to_string(&path).map_err(io_err(&path))?;
+        let json = RawValue::from_string(text).map_err(|e| Error::Json(path.clone(), e))?;
+        index.insert(id.clone(), entries.len());
+        entries.push(Entry { id, json, known });
+    }
+    Ok(DynamicRegistry {
+        name,
+        entries,
+        index,
+    })
+}
+
+/// `f` of every item, in their order, run on up to one thread per core (inline on one core).
+fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(items.len())
+        .min(16);
+    if threads <= 1 {
+        return items.iter().map(f).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let results: Mutex<Vec<Option<R>>> = Mutex::new(items.iter().map(|_| None).collect());
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, AtomicOrdering::Relaxed);
+                    let Some(item) = items.get(i) else { break };
+                    let result = f(item);
+                    results
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)[i] = Some(result);
+                }
+            });
+        }
+    });
+    results
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .into_iter()
+        .map(|r| r.expect("every item was mapped"))
+        .collect()
 }
 
 /// `registries` with the tags of all registries from `packs`.
@@ -214,8 +255,13 @@ fn with_tags(
         .map(|r| r.name)
         .chain(WORLD.iter().copied())
         .collect();
-    for registry in tagged {
-        let raw = read_tags(packs, registry, &mut loaded.warnings)?;
+    let read = par_map(&tagged, |&registry| {
+        let mut warnings = Vec::new();
+        read_tags(packs, registry, &mut warnings).map(|raw| (raw, warnings))
+    });
+    for (registry, read) in tagged.into_iter().zip(read) {
+        let (raw, warnings) = read?;
+        loaded.warnings.extend(warnings);
         if raw.is_empty() {
             continue;
         }

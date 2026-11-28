@@ -311,14 +311,11 @@ fn init_memories(m: &mut MobData, random: &mut impl RandomSource) {
 
 /// `finalizeSpawn`: the variant of the biome, then the jump cooldown.
 pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
-    let variant = if ctx.biome_is("minecraft:spawns_warm_variant_frogs") {
-        2
-    } else if ctx.biome_is("minecraft:spawns_cold_variant_frogs") {
-        0
-    } else {
-        1
-    };
-    state_mut(m).variant = variant;
+    if let Some(v) =
+        crate::mob::variants::pick(crate::mob::variants::Variant::Frog, ctx, &mut m.random)
+    {
+        state_mut(m).variant = v;
+    }
     let mut r = m.random.clone();
     init_memories(m, &mut r);
     m.random = r;
@@ -551,12 +548,15 @@ pub fn save(m: &MobData, out: &mut Compound) {
         out.insert("FromBucket", s.from_bucket);
         return;
     }
-    let v = usize::try_from(s.variant)
-        .ok()
-        .and_then(|i| VARIANTS.get(i))
-        .copied()
-        .unwrap_or("temperate");
-    out.insert("variant", format!("minecraft:{v}"));
+    let v = crate::mob::variants::entry_name("minecraft:frog_variant", s.variant, || {
+        let v = usize::try_from(s.variant)
+            .ok()
+            .and_then(|i| VARIANTS.get(i))
+            .copied()
+            .unwrap_or("temperate");
+        format!("minecraft:{v}")
+    });
+    out.insert("variant", v);
 }
 
 pub fn load(m: &mut MobData, tag: &Compound) {
@@ -566,11 +566,12 @@ pub fn load(m: &mut MobData, tag: &Compound) {
         m.age_locked = nbt_bool(tag, "AgeLocked", false);
         return;
     }
-    if let Some(Tag::String(v)) = tag.get("variant") {
-        let name = v.strip_prefix("minecraft:").unwrap_or(v);
-        if let Some(i) = VARIANTS.iter().position(|n| *n == name) {
-            state_mut(m).variant = i32::try_from(i).unwrap_or(1);
-        }
+    if let Some(Tag::String(v)) = tag.get("variant")
+        && let Some(i) = crate::mob::variants::entry_id("minecraft:frog_variant", v, |name| {
+            VARIANTS.iter().position(|n| *n == name)
+        })
+    {
+        state_mut(m).variant = i32::try_from(i).unwrap_or(1);
     }
 }
 

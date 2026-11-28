@@ -92,6 +92,22 @@ impl SharedTerrain {
         })))
     }
 
+    /// Like [`Self::rebuildable`], but not built yet: the first [`Self::get`] builds it (a
+    /// server start has a worker do that while it goes on, #325), and callers that come
+    /// meanwhile wait for that build.
+    ///
+    /// # Panics
+    /// That first [`Self::get`] panics if `build` fails.
+    pub fn deferred(
+        build: impl Fn() -> Result<TerrainGenerator, crate::Error> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(TerrainSlot {
+            build: Some(Box::new(build)),
+            current: Mutex::new(None),
+            memo: Mutex::default(),
+        }))
+    }
+
     /// The generator; built first if it was released (other callers wait for that build).
     ///
     /// # Panics
@@ -109,7 +125,7 @@ impl SharedTerrain {
         let build = self.0.build.as_ref().expect("only rebuildable is released");
         let generator = match build() {
             Ok(generator) => Arc::new(generator),
-            Err(e) => panic!("cannot build the terrain generator again: {e}"),
+            Err(e) => panic!("cannot build the terrain generator: {e}"),
         };
         generator.restore(&self.0.memo.lock().unwrap_or_else(PoisonError::into_inner));
         *current = Some(Arc::clone(&generator));

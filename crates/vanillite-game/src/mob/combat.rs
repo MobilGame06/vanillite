@@ -562,18 +562,20 @@ fn hurt_mob_inner(
             knock_mob(ents, env, target, f64::from(0.4_f32), xd, zd, by);
         }
     }
-    let dead = ents
+    // A death protection that saves the mob plays neither the death nor the hurt sound.
+    let dying = ents
         .mob(target)
-        .is_some_and(super::MobData::is_dead_or_dying)
-        && !mob_totem(level, ents, env, cx, target, source.kind);
-    if dead {
-        if took_full {
-            let sound = ents.mob(target).map(kinds::death_sound);
-            if let Some(sound) = sound {
-                mob_sound(ents, env, target, sound);
+        .is_some_and(super::MobData::is_dead_or_dying);
+    if dying {
+        if !mob_totem(level, ents, env, cx, target, source.kind) {
+            if took_full {
+                let sound = ents.mob(target).map(kinds::death_sound);
+                if let Some(sound) = sound {
+                    mob_sound(ents, env, target, sound);
+                }
             }
+            die(level, ents, env, cx, target, source);
         }
-        die(level, ents, env, cx, target, source);
     } else if took_full {
         let sound = ents.mob_mut(target).map(|m| {
             m.ambient_sound_time = -m.kind.ambient_sound_interval();
@@ -822,6 +824,8 @@ fn mob_experience(
         raining: false,
         thundering: false,
         location: None,
+        enchantment_active: None,
+        block_state: None,
     };
     let Some(m) = ents.mob_mut(killed) else {
         return amount;
@@ -963,10 +967,10 @@ fn angers(
     target: EntityId,
     source: &DamageSource,
 ) -> bool {
-    let id = types.get(source.kind).id.as_str();
-    if id == "minecraft:mob_attack_no_aggro" {
+    if types.is(source.kind, crate::survival::damage::tag::NO_ANGER) {
         return false;
     }
+    let id = types.get(source.kind).id.as_str();
     !(id == "minecraft:wind_charge"
         && ents.store.get(target).is_some_and(|e| {
             crate::effect::entity_in_tag(e.kind(), "minecraft:no_anger_from_wind_charge")
@@ -1004,41 +1008,47 @@ fn mob_totem(
     {
         return false;
     }
-    let mut rolls = Vec::new();
     if let Some(m) = ents.mob_mut(target) {
         let mut stack = m.equipment.get(slot).clone();
         stack.shrink(1);
         m.equipment.set(slot, stack);
         m.health = 1.0;
-        // `ApplyStatusEffectsConsumeEffect`: one roll of the mob's random per entry.
-        for e in &effects {
-            if matches!(e, crate::effect::consume::ConsumeEffect::Apply(..)) {
-                rolls.push(m.random.next_float());
-            }
-        }
     }
-    let mob_kind = ents
-        .mob(target)
-        .map(|m| (m.kind.type_id(), m.sound_source()));
-    if let Some((mob_kind, source)) = mob_kind {
-        let mut sounds = Vec::new();
-        crate::effect::living::with_host(level, ents, env, cx, target, |host| {
-            let mut rolls = rolls.into_iter();
-            let mut roll = || rolls.next().unwrap_or(0.0);
-            // `teleport_randomly` of a mob's death protection is not applied (no mob random
-            // teleport of `TeleportRandomlyConsumeEffect` yet).
-            crate::totem::apply_effects(
-                &effects,
-                mob_kind,
-                host,
-                &mut roll,
-                &mut |s| sounds.push(s.to_owned()),
-                &mut |_, _| {},
-            );
-        });
-        if let Some(at) = ents.store.get(target).map(|e| e.pos()) {
-            for s in sounds {
-                crate::totem::play_consume_sound(env.out, at, &s, source);
+    // `DeathProtection.applyEffects`: every effect in order, drawing from the mob's random.
+    for effect in &effects {
+        use crate::effect::consume::ConsumeEffect;
+        match effect {
+            &ConsumeEffect::Teleport(diameter, particles) => {
+                crate::mob::teleport::consume_teleport(
+                    level,
+                    ents,
+                    env,
+                    cx,
+                    target,
+                    f64::from(diameter),
+                    particles,
+                );
+            }
+            ConsumeEffect::PlaySound(s) => {
+                let source = ents.mob(target).map(|m| m.sound_source());
+                if let (Some(at), Some(source)) = (ents.store.get(target).map(|e| e.pos()), source)
+                {
+                    crate::totem::play_consume_sound(env.out, at, s, source);
+                }
+            }
+            _ => {
+                let Some(m) = ents.mob_mut(target) else {
+                    break;
+                };
+                let kind = m.kind.type_id();
+                // `ApplyStatusEffectsConsumeEffect`: one roll of the mob's random.
+                let roll =
+                    matches!(effect, ConsumeEffect::Apply(..)).then(|| m.random.next_float());
+                crate::effect::living::with_host(level, ents, env, cx, target, |host| {
+                    crate::effect::consume::apply_status(effect, kind, host, &mut || {
+                        roll.unwrap_or(0.0)
+                    });
+                });
             }
         }
     }
@@ -1455,6 +1465,16 @@ pub(crate) fn mob_name(m: &super::MobData) -> Component {
     Component::translatable(m.kind.translation_key(), vec![])
 }
 
+/// `Entity.getCustomName` of any entity: a mob's, a decoration's, a boat's or a minecart's.
+pub fn custom_name_of(ents: &Entities, id: EntityId) -> Option<Component> {
+    ents.mob(id)
+        .and_then(|m| m.custom_name.as_deref())
+        .or_else(|| crate::decoration::custom_name(ents, id))
+        .or_else(|| ents.boat(id).and_then(|b| b.custom_name.as_deref()))
+        .or_else(|| ents.minecart(id).and_then(|m| m.custom_name.as_deref()))
+        .and_then(nbt_name)
+}
+
 /// A custom name as network NBT.
 fn nbt_name(bytes: &[u8]) -> Option<Component> {
     let mut input = bytes;
@@ -1832,10 +1852,10 @@ fn enderman_potion_hurts(ents: &Entities, direct: Option<EntityId>) -> Option<bo
     if !crate::effect::thrown::is_thrown_potion(kind) {
         return None;
     }
-    let water = crate::effect::potion::water_id();
     let hurts = match ents.special(id) {
         Some(crate::mob::boss::special::SpecialData::ThrownPotion(p)) => {
-            crate::effect::potion::PotionContents::of_stack(&p.stack).potion == water
+            crate::effect::potion::PotionContents::of_stack(&p.stack)
+                .is_in("minecraft:hurts_water_sensitive_entities")
         }
         _ => false,
     };

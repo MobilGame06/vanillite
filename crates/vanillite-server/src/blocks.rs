@@ -27,6 +27,16 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
     let Some(packs) = packs else {
         return GameData::default();
     };
+    // Loot tables and recipes are parsed on threads of their own meanwhile (#325).
+    std::thread::scope(|scope| game_data_of(packs, scope))
+}
+
+/// [`game_data`] of loaded packs; parses on threads of `scope`.
+fn game_data_of<'scope, 'env>(
+    packs: &'env LoadedPacks,
+    scope: &'scope std::thread::Scope<'scope, 'env>,
+) -> GameData {
+    let loot = scope.spawn(|| LootTables::load(packs.roots()));
     let tag_ids = |registry: &str, tag: &str| -> Vec<u16> {
         packs
             .tag_ids(registry, tag)
@@ -36,8 +46,6 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
             .collect()
     };
     let mut tools = ToolTable::new(&|tag| tag_ids("minecraft:block", tag));
-    let mut loot = LootTables::load(packs.roots());
-    log::info!("Loaded {} loot tables", loot.len());
     let enchantments = packs
         .registry("minecraft:enchantment")
         .map(|r| {
@@ -56,6 +64,12 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
                 .collect()
         })
         .unwrap_or_default();
+    let recipe_tags = item_tags.clone();
+    let recipes = scope.spawn(move || {
+        vanillite_game::recipe::Recipes::load(packs.roots(), &|tag| {
+            recipe_tags.get(tag).cloned().unwrap_or_default()
+        })
+    });
     let block_tags: HashMap<String, Vec<u16>> = packs
         .tags("minecraft:block")
         .map(|tags| {
@@ -71,7 +85,6 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
         .unwrap_or_default();
     let block_tags = std::sync::Arc::new(block_tags);
     tools.set_block_tags(std::sync::Arc::clone(&block_tags));
-    loot.set_block_tags(std::sync::Arc::clone(&block_tags));
     let entity_tags: HashMap<String, Vec<u16>> = packs
         .tags("minecraft:entity_type")
         .map(|tags| {
@@ -165,9 +178,9 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
                 .collect()
         })
         .unwrap_or_default();
-    let recipes = vanillite_game::recipe::Recipes::load(packs.roots(), &|tag| {
-        item_tags.get(tag).cloned().unwrap_or_default()
-    });
+    let recipes = recipes
+        .join()
+        .unwrap_or_else(|e| std::panic::resume_unwind(e));
     log::info!(
         "Loaded {} crafting, {} cooking, {} stonecutter and {} smithing recipes",
         recipes.crafting.len(),
@@ -235,7 +248,7 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
             })
             .unwrap_or_default(),
     };
-    let registry_tags = packs
+    let registry_tags: HashMap<String, HashMap<String, Vec<u32>>> = packs
         .tagged_registries()
         .map(|registry| {
             let tags = packs
@@ -263,6 +276,11 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
             })
             .unwrap_or_default()
     };
+    enchanting.set_providers(&json_entries("minecraft:enchantment_provider"), &|tag| {
+        packs
+            .tag_ids("minecraft:enchantment", tag)
+            .unwrap_or_default()
+    });
     let trades = vanillite_game::trading::data::TradeData::load(
         &json_entries("minecraft:villager_trade"),
         &json_entries("minecraft:trade_set"),
@@ -278,11 +296,25 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
                 .and_then(|i| u32::try_from(i).ok())
         },
     );
+    let entity_tag_bits = vanillite_game::entity_tags::EntityTagBits::from_tags(
+        registry_tags.get("minecraft:entity_type"),
+    );
+    let place_tags = vanillite_game::block::place::tags::PlaceTags::from_tags(&block_tags);
+    let variants = vanillite_game::mob::variants::Variants::load(&json_entries, &|tag| {
+        packs
+            .tags("minecraft:worldgen/structure")
+            .and_then(|t| t.get(tag))
+            .cloned()
+            .unwrap_or_default()
+    });
     log::info!(
         "Loaded {} villager trades in {} trade sets",
         trades.trades.len(),
         trades.sets.len()
     );
+    let mut loot = loot.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+    log::info!("Loaded {} loot tables", loot.len());
+    loot.set_block_tags(std::sync::Arc::clone(&block_tags));
     GameData {
         trades,
         tools,
@@ -302,6 +334,9 @@ pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
         painting_variants,
         compostables: vanillite_game::block::composter::load_providers(packs.roots()),
         jukebox_songs,
+        variants,
+        entity_tag_bits,
+        place_tags,
     }
 }
 
@@ -646,6 +681,8 @@ pub struct ItemSettings {
     pub lifetime: i16,
     /// Horizontal merge radius (Vanilla 0.5); vertically 0.5 less.
     pub merge_radius: f64,
+    /// Ticks between the full ticks of an item lying still (Vanilla 1, every tick).
+    pub idle_interval: u8,
 }
 
 /// Reused buffers of [`tick_item`].
@@ -705,6 +742,27 @@ pub fn tick_item(
     let Some(data) = items.get_mut(row) else {
         return burn;
     };
+    if settings.idle_interval > 1 && idle(data, &input) {
+        // `performance.items.idle-interval`: between its full ticks a resting item only ages.
+        // The full ticks fall on Vanilla's move ticks of a resting item (every 4th by its
+        // id) and on its merge ticks.
+        let next = data.tick_count.wrapping_add(1);
+        let nid = u32::from_ne_bytes(input.network_id.to_ne_bytes());
+        if !next
+            .wrapping_add(nid)
+            .is_multiple_of(u32::from(settings.idle_interval))
+            && !next.is_multiple_of(40)
+        {
+            data.tick_count = next;
+            if data.pickup_delay > 0 && data.pickup_delay != item_entity::NEVER_PICK_UP {
+                data.pickup_delay -= 1;
+            }
+            if item_entity::age_tick(data, lifetime) {
+                entities.despawn(id);
+            }
+            return burn;
+        }
+    }
     let ticked = item_entity::tick(
         data,
         input,
@@ -758,6 +816,20 @@ pub fn tick_item(
         entities.despawn(id);
     }
     burn
+}
+
+/// Whether an item lies still on the ground: not moving, burning, in water or stuck.
+fn idle(data: &item_entity::ItemData, input: &item_entity::TickInput) -> bool {
+    let v = input.velocity;
+    data.tick_count > 0
+        && input.on_ground
+        && v.y <= 0.0
+        && v.x * v.x + v.z * v.z <= f64::from(1.0e-5_f32)
+        && data.fire_ticks <= 0
+        && !data.in_water
+        && !data.no_physics
+        && data.stuck == Vec3::ZERO
+        && !data.stack.is_empty()
 }
 
 /// `ItemEntity.teleport`: an item that arrived merges with its neighbours at once (when it

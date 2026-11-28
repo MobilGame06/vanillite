@@ -537,6 +537,9 @@ pub struct Env<'a> {
     /// `Entity.getTeam` by score holder (a player's name, another entity's UUID string): its
     /// scoreboard team.
     pub entity_team: &'a dyn Fn(&str) -> Option<crate::scoreboard::TeamFacts>,
+    /// The players' walks through the blocks of this tick (`applyEffectsFromBlocks`) worked
+    /// out ahead, by player row ([`blocks::inside_blocks_ahead`]); empty: none.
+    pub inside_ahead: &'a [blocks::InsideAhead],
 }
 
 impl std::fmt::Debug for Env<'_> {
@@ -1623,6 +1626,8 @@ fn with_damage_context<R>(
         raining: false,
         thundering: false,
         location: None,
+        enchantment_active: None,
+        block_state: None,
     };
     Some(f(&data.enchants, &equipment, &cx, env.random))
 }
@@ -2721,6 +2726,7 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     let e = entity.as_ref();
     let pos = e.pos();
     let id = e.id();
+    let row = usize::try_from(e.kind_row()).unwrap_or(usize::MAX);
     let flags = e.flags();
     let aabb = e.aabb();
     let dims = e.dims();
@@ -2760,25 +2766,28 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     let enter_block = crate::advancements::trigger::TriggerKind::ENTER_BLOCK;
     let listens = player.advancements.listens(enter_block);
     let mut entered = Vec::new();
-    let inside = blocks::inside_blocks(
-        env.blocks,
-        env.facts,
-        dims,
-        player.survival.fall_distance > 2.5,
-        &path,
-        |cell| {
-            if listens && cell.in_block {
-                entered.push(cell.state);
-            }
-            if cell.state.block() == vanillite_data::block::ids::HONEY_BLOCK {
-                honey.push((cell.pos, cell.state));
-            } else if cell.state.block() == vanillite_data::block::ids::BUBBLE_COLUMN
-                && cell.precise
-            {
-                bubbles.push(cell.pos);
-            }
-        },
-    );
+    let mut each = |cell: &crate::survival::inside::Cell| {
+        if listens && cell.in_block {
+            entered.push(cell.state);
+        }
+        if cell.state.block() == vanillite_data::block::ids::HONEY_BLOCK {
+            honey.push((cell.pos, cell.state));
+        } else if cell.state.block() == vanillite_data::block::ids::BUBBLE_COLUMN && cell.precise {
+            bubbles.push(cell.pos);
+        }
+    };
+    let fast_fall = player.survival.fall_distance > 2.5;
+    let ahead = env
+        .inside_ahead
+        .get(row)
+        .and_then(|a| a.get(env.blocks, dims, fast_fall, &path));
+    let inside = match ahead {
+        Some((inside, cells)) => {
+            cells.iter().for_each(&mut each);
+            *inside
+        }
+        None => blocks::inside_blocks(env.blocks, env.facts, dims, fast_fall, &path, each),
+    };
     // `BubbleColumnBlock.entityInside` of a player that does not fly: the particles at the
     // top of the column (the drag is the client's), the fall distance reset inside it.
     if !player.survival.flying {
@@ -2973,7 +2982,11 @@ fn player_can_freeze(player: &PlayerData) -> bool {
         EquipmentSlot::Body,
     ]
     .into_iter()
-    .any(|slot| leather.contains(&crate::item::item_id(player.inventory.equipment(slot))))
+    .any(|slot| {
+        let id = crate::item::item_id(player.inventory.equipment(slot));
+        crate::entity_tags::item_in_tag(id.0, "minecraft:freeze_immune_wearables")
+            .unwrap_or_else(|| leather.contains(&id))
+    })
 }
 
 /// `LivingEntity.aiStep`'s freezing: thawing outside powder snow and the freeze damage every
@@ -4042,7 +4055,8 @@ fn simulate_move(
                 let drag = 1.0 + portion * (f64::from(0.98_f32) - 1.0);
                 (portion * gravity - current.y) * drag * restitution
             } else {
-                -current.y * 0.0
+                // `(0.0 - y) * 1.0 * 0.0`: a resting `+0.0` stays `+0.0`.
+                (0.0 - current.y) * 0.0
             };
             if restitution > 0.0 {
                 if effect_state

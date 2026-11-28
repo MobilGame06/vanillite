@@ -227,13 +227,16 @@ fn eject_items(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
         if !move_allowed(level, source, target, &one, None) {
             return false;
         }
+        // The item leaves the hopper first (`removeItem`: the hopper `setChanged`s), and
+        // comes back when the target takes nothing.
+        source.remove_one_notifying(level, slot);
         let rest = add_item(level, Some(source), target, one, Some(face));
         if rest.is_empty() {
-            if let Some(s) = source.get_mut(level, slot) {
-                s.shrink(1);
-            }
             target.set_changed(level);
             return true;
+        }
+        if let Some(s) = source.get_mut(level, slot) {
+            *s = stack;
         }
     }
     false
@@ -322,6 +325,20 @@ fn suck(level: &mut Level, me: ContainerRef, point: Vec3, grid_aligned: bool) ->
             };
             if !move_allowed(level, source, me, &stack, minecart) {
                 return false;
+            }
+            // `tryTakeInItemFromSlot`: the item leaves the source first (its block entity
+            // `setChanged`s), and comes back when the hopper takes nothing.
+            let original = stack.clone();
+            if source.remove_one_notifying(level, slot) {
+                let rest = add_item(level, Some(source), me, stack.with_count(1), None);
+                if rest.is_empty() {
+                    source.set_changed(level);
+                    return true;
+                }
+                if let Some(s) = source.get_mut(level, slot) {
+                    *s = original;
+                }
+                continue;
             }
             let rest = add_item(level, Some(source), me, stack.with_count(1), None);
             if rest.is_empty() {

@@ -500,9 +500,11 @@ pub fn hurt_by_can_use(t: &mut Tick<'_, '_>, h: &HurtBy) -> bool {
 /// `isAlliedTo` without teams: illagers stand together.
 pub fn allied(t: &Tick<'_, '_>, other: EntityId) -> bool {
     let own = t.mob_ref().kind;
-    t.ents
-        .mob(other)
-        .is_some_and(|m| is_illager(own) && is_illager(m.kind))
+    t.ents.mob(other).is_some_and(|m| {
+        is_illager(own)
+            && crate::entity_tags::has(m.kind.type_id(), crate::entity_tags::bit::ILLAGER_FRIENDS)
+                .unwrap_or_else(|| is_illager(m.kind))
+    })
 }
 
 pub fn hurt_by_start(t: &mut Tick<'_, '_>, h: &mut HurtBy) {

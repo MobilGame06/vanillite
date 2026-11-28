@@ -24,7 +24,7 @@ plugins over a stable C ABI. Vanillite always targets the newest Minecraft relea
 **26.3**; older clients can join through the built-in version translation, Bedrock players
 through the built-in Bedrock frontend.
 
-> **Beta.** Vanillite `0.1.0-beta.3` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
+> **Beta.** Vanillite `0.1.0-beta.4` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
 > report problems in the [issues](https://github.com/hthoene/vanillite/issues).
 
 ## Highlights
@@ -35,8 +35,8 @@ through the built-in Bedrock frontend.
 - **Fast and lean.** Dimensions can tick in parallel, world generation, light and saving run
   on a shared worker pool, chunks are encoded once and sent to every viewer. Runs on a single
   core and respects container CPU and memory limits.
-- **Profiles instead of forks.** One switch between the Vanilla profile (`vanilla`, the default),
-  `technical`, `paper`, `spigot` and `performance`; every deviation from Vanilla is a single,
+- **Profiles instead of forks.** One switch between `paper` (the default), the Vanilla profile
+  `vanilla`, `technical`, `spigot` and `performance`; every deviation from Vanilla is a single,
   documented rule.
 - **Own world format.** New worlds are stored in a compact, crash-safe format; existing Anvil
   worlds keep working, and both convert into each other at any time.
@@ -73,6 +73,10 @@ Vanilla data) into `cache/` and creates `eula.txt`: accept the
 [Minecraft EULA](https://aka.ms/MinecraftEULA) there or with `VANILLITE_EULA=true`. Started
 from a terminal (or with a double click on Windows), the server asks instead: type `yes` and it
 saves `eula=true` and starts.
+
+New servers use the `paper` profile: they behave like a default Paper server. For the most
+exact Vanilla behaviour set `profile = "vanilla"` in `vanillite.toml` (or
+`VANILLITE_PROFILE=vanilla`); see [Configuration](#configuration).
 
 ### Release archive
 
@@ -122,7 +126,7 @@ volumes:
 | `latest` | the newest release: the newest beta until the first stable release, then the newest stable |
 | `beta` | the newest beta, also across Minecraft versions |
 | `mc26.3-beta` | the newest beta for Minecraft 26.3 |
-| `0.1.0-beta.3-mc26.3` | exactly this release |
+| `0.1.0-beta.4-mc26.3` | exactly this release |
 
 The health check (`vanillite health`) sends a status ping. A bind-mounted `/data` must be
 writable by UID 10001. Console commands go through `docker attach` (start the container with
@@ -189,13 +193,19 @@ it. See [docs/plugins.md](docs/plugins.md#paper-and-spigot-plugins).
 | `vanillite.toml` | The `profile` and every Vanillite rule, written on first start with documentation, commented out. Per-world overrides go into `[worlds."minecraft:the_nether"]` sections. |
 | `VANILLITE_<KEY>` | Environment variables override any key of both files for one run, e.g. `VANILLITE_MAX_PLAYERS=50`, `VANILLITE_PROFILE=performance`, `VANILLITE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false` (`.` becomes `__`, `-` becomes `_`). |
 
+**The default profile is `paper`: it behaves like a default Paper server. Set
+`profile = "vanilla"` in `vanillite.toml` for the most exact Vanilla behaviour.** A
+`vanillite.toml` without `profile` (written before `paper` became the default) gets
+`profile = "vanilla"` written into it once, so existing servers keep their behaviour.
+
 | Profile | |
 |---|---|
-| `vanilla` | Aims to be exactly like Vanilla, tick for tick (the default). Deviates only to close security holes. |
+| `vanilla` | Aims to be exactly like Vanilla, tick for tick. Deviates only to close security holes. |
 | `technical` | Vanilla plus what technical players need. |
-| `paper` | Paper's defaults (exploit fixes, parallel dimensions). |
+| `paper` | Paper's defaults (exploit fixes, parallel dimensions); the default. |
 | `spigot` | Spigot's defaults, including Spigot's world folder layout. |
 | `performance` | The strongest optimisations that change Vanilla behaviour only a little. |
+| `crowd` | `performance` plus crowd mode for thousands of players in one place. |
 
 Rules without a restart marker are reloaded while the server runs (`vanillite reload config`).
 Every key with its values in each profile is listed in the generated
@@ -297,24 +307,20 @@ Tests, code generation, parity goldens, benchmarks and releases are described in
 
 ## Contributing
 
-Issues and pull requests are welcome; base pull requests on `dev`. Before you push, run the
-quick check:
-
-```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo xtask egg --check
-```
-
-Behaviour changes need a parity scenario against Vanilla (see the
+Issues and pull requests are welcome; base pull requests on `dev`. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and the quick check
+(`scripts/quick-check.sh`), and the [Code of Conduct](CODE_OF_CONDUCT.md). Behaviour changes
+need a parity scenario against Vanilla (see the
 [development guide](docs/development.md#parity-tests)). Contributions are licensed under
-Apache 2.0 like the project.
+Apache 2.0 like the project. Report security problems privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 
 Copyright 2026 Hannes Thöne. Licensed under the [Apache License, Version 2.0](LICENSE); see
 [NOTICE](NOTICE) for third-party attributions.
 
-Vanillite is not an official Minecraft product and is not approved by or associated with
-Mojang or Microsoft. It contains no Minecraft code or assets: it downloads Mojang's server jar
-on first start and reads the Vanilla data from it.
+Vanillite is not an official Minecraft product and is not approved by, associated with or
+endorsed by Mojang or Microsoft. Minecraft is a trademark of Mojang AB. Vanillite contains no
+Minecraft code or assets: it downloads Mojang's server jar on first start and reads the Vanilla
+data from it. Running a server requires accepting the
+[Minecraft EULA](https://aka.ms/MinecraftEULA).

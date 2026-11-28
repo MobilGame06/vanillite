@@ -15,7 +15,7 @@ use vanillite_game::level::Level;
 use vanillite_game::level::explosion::BlockInteraction;
 use vanillite_game::lightning::{self, StrikeInput};
 use vanillite_game::minecart::{self, MinecartKind};
-use vanillite_game::mob::activation::{ActivationSettings, Decision, WakeUp};
+use vanillite_game::mob::activation::{ActivationSettings, Decision, Dynamic, WakeUp};
 use vanillite_game::mob::boss;
 use vanillite_game::mob::boss::dragon::{self, fight::DragonFight};
 use vanillite_game::mob::boss::special::{self, is_special_kind};
@@ -113,8 +113,8 @@ pub(crate) struct WorldMobs {
     seed: i64,
     settings: MobSettings,
     limits: SpawnLimits,
-    /// Ticks between natural spawn rounds (`performance.spawning.spawn-interval`).
-    spawn_interval: i64,
+    /// Ticks between natural spawn rounds per category (`performance.spawning.*-interval`).
+    spawn_intervals: [u16; 7],
     /// Generated chunks waiting to become live, with the ticks they waited.
     generated: Vec<(ChunkPos, u32)>,
     scratch: Vec<ChunkPos>,
@@ -164,7 +164,7 @@ impl WorldMobs {
             seed,
             settings: settings(rules),
             limits: spawn_limits(rules),
-            spawn_interval: i64::from(rules.spawning.spawn_interval.max(1)),
+            spawn_intervals: spawn_intervals(rules),
             generated: Vec::new(),
             scratch: Vec::new(),
             ticks: 0,
@@ -413,7 +413,7 @@ impl WorldMobs {
     pub(crate) fn set_rules(&mut self, rules: &WorldRules) {
         self.settings = settings(rules);
         self.limits = spawn_limits(rules);
-        self.spawn_interval = i64::from(rules.spawning.spawn_interval.max(1));
+        self.spawn_intervals = spawn_intervals(rules);
     }
 
     /// The attacks, interactions, entity item uses and vehicle input of the players since the
@@ -554,10 +554,6 @@ impl WorldMobs {
             }
             self.generated = waiting;
         }
-        let persistent = level.game_time() % 400 == 0;
-        // `performance.spawning.spawn-interval`: natural spawn rounds only every n-th tick.
-        let natural =
-            self.spawn_interval == 1 || persistent || level.game_time() % self.spawn_interval == 0;
         let players: Vec<(EntityId, Vec3)> = level
             .entities
             .players
@@ -577,21 +573,13 @@ impl WorldMobs {
                 spawn_mobs: rules.bool(Rule::SPAWN_MOBS),
                 clock_time: overworld_clock_time(global),
             },
-            natural,
+            due: spawn::due_categories(self.spawn_intervals, level.game_time()),
         };
         match tiles {
             Some(run) => {
-                spawn::tick_tiled(
-                    level,
-                    &table,
-                    &mut self.spawner,
-                    &input,
-                    persistent,
-                    run,
-                    phases,
-                );
+                spawn::tick_tiled(level, &table, &mut self.spawner, &input, run, phases);
             }
-            None => spawn::tick(level, &table, &mut self.spawner, &input, persistent, phases),
+            None => spawn::tick(level, &table, &mut self.spawner, &input, phases),
         }
         // `tickChunks`: the custom spawners only run with `doMobSpawning`.
         if dimension == "minecraft:overworld" && rules.bool(Rule::SPAWN_MOBS) {
@@ -964,9 +952,11 @@ impl WorldMobs {
             }
             // `performance.activation-range`: inactive mobs only age or think.
             let mut think = false;
+            self.cx.ai_throttled = false;
             if is_mob && activation {
                 match self.activation.check(&mut ents, id) {
                     Decision::Active => {}
+                    Decision::Throttled => self.cx.ai_throttled = true,
                     Decision::Inactive => {
                         if let Some(m) = ents.mob_mut(id) {
                             vanillite_game::mob::activation::age(m);
@@ -1045,6 +1035,7 @@ impl WorldMobs {
                 }
             }
             level.restore_random(random);
+            self.cx.ai_throttled = false;
             if !self.cx.actions.is_empty() || !self.cx.dragon_events.is_empty() {
                 level.entities = ents;
                 self.apply_actions(level, survival, global, dimension);
@@ -1060,6 +1051,7 @@ impl WorldMobs {
                 ents.despawn(d);
             }
         }
+        self.cx.ai_throttled = false;
         if let Some(profile) = &mut profile {
             profile.finish();
         }
@@ -1201,6 +1193,13 @@ impl WorldMobs {
                     e.run(level, rules);
                     self.apply_explosion_hurts(level, survival, global, dimension);
                 }
+                // An enchantment's world effect; an `explode` hurts at once.
+                WorldAction::Enchant(a) => {
+                    if let Some(summoned) = vanillite_game::enchant::world::apply(level, &a) {
+                        join_team_of(level, global, a.entity, summoned);
+                    }
+                    self.apply_explosion_hurts(level, survival, global, dimension);
+                }
                 WorldAction::Particles(p) => level.send_particles_packet(*p),
                 WorldAction::SetBlock(pos, block, flags) => {
                     level.set_block(pos, block, flags);
@@ -1230,6 +1229,7 @@ impl WorldMobs {
                                 vanillite_game::level::explosion::BlockResistance::WindCharge,
                             fire: false,
                             bad_respawn_point: false,
+                            damage: None,
                         },
                     );
                 }
@@ -1293,6 +1293,14 @@ impl WorldMobs {
             let mut source = match (hurt.source, hurt.indirect) {
                 // `badRespawnPointExplosion(center)`.
                 _ if hurt.bad_respawn_point => DamageSource::of(env.types.bad_respawn_point),
+                // An enchantment's `explode` with a damage type: from the user or the centre.
+                _ if hurt.damage.is_some() => {
+                    let (kind, by_user) = hurt.damage.unwrap_or((env.types.explosion, false));
+                    match hurt.source.filter(|_| by_user) {
+                        Some(user) => combat::entity_source(&ents, kind, user, user),
+                        None => DamageSource::of(kind),
+                    }
+                }
                 (Some(direct), Some(cause)) => {
                     combat::entity_source(&ents, env.types.player_explosion, cause, direct)
                 }
@@ -1538,6 +1546,8 @@ fn settings(rules: &WorldRules) -> MobSettings {
             .soft_despawn_range
             .map_or(vanilla.soft_despawn_range, f64::from),
         max_tnt_per_tick: rules.explosions.max_tnt_per_tick.get(),
+        sensor_interval_scale: rules.mobs.sensor_interval_scale,
+        villager_lobotomy: rules.mobs.villager_lobotomy.get(),
     }
 }
 
@@ -1575,6 +1585,15 @@ fn activation_settings(rules: &WorldRules) -> ActivationSettings {
         villager_work_for: u32::from(a.villagers_work_immunity_for),
         villager_panic: a.villagers_active_for_panic,
         goal_throttle: a.inactive_mob_goal_selector_throttle.get(),
+        dynamic: rules
+            .dynamic_activation
+            .start_distance
+            .get()
+            .map(|start_distance| Dynamic {
+                start_distance,
+                max_interval: rules.dynamic_activation.max_interval,
+                distance_shift: rules.dynamic_activation.distance_shift,
+            }),
     }
 }
 
@@ -1595,6 +1614,20 @@ fn spawn_limits(rules: &WorldRules) -> SpawnLimits {
         caps: std::array::from_fn(|i| caps[i].map_or(vanilla.caps[i], i32::from)),
         despawn_distance: s.hard_despawn_range.map(i32::from),
     }
+}
+
+/// `performance.spawning.*-interval` in [`spawn::Category::ALL`] order.
+fn spawn_intervals(rules: &WorldRules) -> [u16; 7] {
+    let s = &rules.spawning;
+    [
+        s.monster_interval,
+        s.creature_interval,
+        s.ambient_interval,
+        s.axolotls_interval,
+        s.underground_water_creature_interval,
+        s.water_creature_interval,
+        s.water_ambient_interval,
+    ]
 }
 
 fn distance_sqr_to_box(b: &Aabb, p: Vec3) -> f64 {
@@ -1626,12 +1659,21 @@ pub(crate) fn overworld_clock_time(global: &Global) -> i64 {
         .map_or(0, |c| c.total_ticks)
 }
 
-/// `ServerLevel.getMoonBrightness`: the overworld follows the `minecraft:moon` timeline, the
-/// other dimensions keep the attribute's default (`MoonPhase.FULL_MOON`).
+/// The facts of a loaded world's dimension type (Vanilla's by key when it is not loaded).
+pub(crate) fn dimension_facts(global: &Global, dimension: &str) -> crate::level::DimensionFacts {
+    global
+        .dimensions
+        .world(dimension)
+        .and_then(|w| global.dimensions.facts(w))
+        .unwrap_or_else(|| crate::dimensions::facts_of(None, dimension))
+}
+
+/// `ServerLevel.getMoonBrightness`: dimensions with the `minecraft:moon` timeline follow it, the
+/// others keep the attribute's default (`MoonPhase.FULL_MOON`).
 pub(crate) fn moon_brightness(global: &Global, dimension: &str) -> f32 {
     /// `DimensionType.MOON_BRIGHTNESS_PER_PHASE`.
     const MOON_BRIGHTNESS: [f32; 8] = [1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75];
-    if dimension != "minecraft:overworld" {
+    if !dimension_facts(global, dimension).timelines.moon {
         return 1.0;
     }
     let moon = {
@@ -1648,8 +1690,8 @@ pub(crate) fn moon_brightness(global: &Global, dimension: &str) -> f32 {
     MOON_BRIGHTNESS.get(phase).copied().unwrap_or(1.0)
 }
 
-/// This tick's environment: sky darkness from the day time and the weather, whether monsters
-/// burn, and the dimension's monster light rules.
+/// This tick's environment from the dimension type: its light rules and attributes, and the
+/// day and moon timelines where it has them (sky darkness, monsters burning, weather).
 fn environment(
     global: &Global,
     dimension: &str,
@@ -1657,8 +1699,7 @@ fn environment(
     seed: i64,
     sea_level: Option<i32>,
 ) -> Environment {
-    let overworld = dimension == "minecraft:overworld";
-    let nether = dimension == "minecraft:the_nether";
+    let facts = dimension_facts(global, dimension);
     let day = {
         let clocks = global.level.clocks();
         clocks.timeline("minecraft:day").and_then(|t| {
@@ -1680,41 +1721,42 @@ fn environment(
         })
     }
     .unwrap_or(0);
-    if !overworld {
-        return Environment {
-            day_count,
-            surface_slime_chance: 0.0,
-            world_seed: seed,
-            sea_level: sea_level.unwrap_or(if nether { 32 } else { 0 }),
-            sky_darken: if nether { 0 } else { 11 },
+    let w = survival.weather;
+    let mut env = if facts.timelines.day {
+        Environment::with_day(facts.sky_light_level, day, w.rain(), w.thunder())
+    } else {
+        #[allow(clippy::cast_possible_truncation)]
+        let sky_darken = (15.0 - facts.sky_light_level) as i32;
+        Environment {
+            sky_darken,
             monsters_burn: false,
             thundering: false,
             raining: false,
-            has_sky_light: false,
-            monster_block_light_limit: if nether { 15 } else { 0 },
-            monster_light_test: if nether { (7, 7) } else { (0, 7) },
-            ambient_light: if nether { 0.1 } else { 0.0 },
-            has_ceiling: nether,
-            day_time: day,
-            bees_stay_in_hive: false,
-            creaking_active: false,
             turtle_egg_hatch_chance: 0.002,
-            cat_waking_up_gift_chance: 0.0,
-            sun_angle: 0.0,
-            eyeblossom_open: None,
-            nether_portal_spawns_piglins: false,
-        };
-    }
-    let w = survival.weather;
-    // The surface slime chance is half the moon's brightness.
-    Environment {
-        surface_slime_chance: moon_brightness(global, dimension) * 0.5,
-        world_seed: seed,
-        day_time: day,
-        day_count,
-        sea_level: sea_level.unwrap_or(63),
-        ..Environment::overworld(day, w.rain(), w.thunder())
-    }
+            ..Environment::default()
+        }
+    };
+    env.has_sky_light = facts.has_sky_light;
+    env.has_ceiling = facts.has_ceiling;
+    env.ambient_light = facts.ambient_light;
+    env.monster_block_light_limit = facts.monster_block_light_limit;
+    env.monster_light_test = facts.monster_light_test;
+    env.nether_portal_spawns_piglins = facts.nether_portal_spawns_piglins;
+    // The surface slime chance is half the moon's brightness (`minecraft:moon`).
+    env.surface_slime_chance = if facts.timelines.moon {
+        moon_brightness(global, dimension) * 0.5
+    } else {
+        0.0
+    };
+    env.world_seed = seed;
+    env.day_time = day;
+    env.day_count = day_count;
+    env.sea_level = sea_level.unwrap_or(match dimension {
+        "minecraft:the_nether" => 32,
+        "minecraft:the_end" => 0,
+        _ => 63,
+    });
+    env
 }
 
 /// Bukkit's `PlayerInteractEntityEvent` (with the hand and the packet's offset from the
@@ -1764,11 +1806,48 @@ fn player_entity_event(
     ev.cancelled
 }
 
+/// `summon_entity` with `join_team`: the summoned entity joins the team of the entity the
+/// effect ran on, if it has one (`addPlayerToTeam(spawned.getScoreboardName(), team)`).
+fn join_team_of(level: &Level, global: &Global, entity: EntityId, summoned: EntityId) {
+    let ents = &level.entities;
+    let holder = |id: EntityId| match ents.player(id) {
+        Some(p) => Some(p.profile.name.clone()),
+        None => ents
+            .store
+            .get(id)
+            .map(|e| vanillite_protocol::types::Uuid(e.uuid()).to_string()),
+    };
+    let (Some(of), Some(new)) = (holder(entity), holder(summoned)) else {
+        return;
+    };
+    let Some(team) = crate::scoreboard::entity_team(global, &of).map(|t| t.name) else {
+        return;
+    };
+    if global.systems.scoreboard().join_team(&new, &team) {
+        crate::scoreboard::flush(global);
+    }
+}
+
 /// One attack, interaction, entity item use, spectate or pick of a player
 /// (`handleAttack`, `handleInteract`, `handleUseItem`, ...), as [`WorldMobs::player_actions`]
-/// runs it. The scenario harness drives its packet-level players through it too.
+/// runs it. The scenario harness drives its packet-level players through it too. The
+/// `projectile_spawned` effects of the arrows it shot follow.
 #[allow(clippy::too_many_arguments)]
 pub fn player_entity_action(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut vanillite_game::survival::player::Env<'_>,
+    cx: &mut MobContext,
+    network_ids: &Arc<vanillite_world::entity::NetworkIds>,
+    player: EntityId,
+    action: EntityAction,
+) {
+    entity_action(level, ents, env, cx, network_ids, player, action);
+    vanillite_game::mob::projectile::run_projectile_spawned(level, ents, env, cx);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn entity_action(
     level: &Level,
     ents: &mut Entities,
     env: &mut vanillite_game::survival::player::Env<'_>,
@@ -1864,6 +1943,36 @@ pub fn player_entity_action(
                 // `swingAndResetAttackStrength`.
                 p.survival.attack_ticker = 0;
             }
+        }
+        EntityAction::HitBlock(pos, state) => {
+            if !usable {
+                return;
+            }
+            // `EnchantmentHelper.onHitBlock(level, mainHand, player, player, MAINHAND,
+            // atCenterOf(pos), state)`.
+            let Some(weapon) = ents
+                .player(player)
+                .map(|p| p.inventory.selected_item().clone())
+            else {
+                return;
+            };
+            vanillite_game::mob::attack::hit_block_effects(
+                level,
+                ents,
+                env,
+                cx,
+                &weapon,
+                player,
+                Some(player),
+                Some(vanillite_game::item::EquipmentSlot::MainHand),
+                pos,
+                state,
+                Vec3::new(
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y) + 0.5,
+                    f64::from(pos.z) + 0.5,
+                ),
+            );
         }
         EntityAction::Punch => {
             // `handlePunch`: `resetAttackStrengthTicker` (also for spectators).

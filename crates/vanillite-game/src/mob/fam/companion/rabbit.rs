@@ -353,16 +353,8 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
 
 /// `checkRabbitSpawnRules`: `#rabbits_spawnable_on` below and bright enough.
 pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
-    super::below_is(
-        level,
-        pos,
-        &[
-            "minecraft:grass_block",
-            "minecraft:snow",
-            "minecraft:snow_block",
-            "minecraft:sand",
-        ],
-    ) && super::bright_enough(level, pos, reason)
+    super::below_is(level, pos, &crate::block::place::tags::RABBITS_SPAWNABLE_ON)
+        && super::bright_enough(level, pos, reason)
 }
 
 // --- Goals --------------------------------------------------------------------------------

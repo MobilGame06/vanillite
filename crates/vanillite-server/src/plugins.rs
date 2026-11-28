@@ -40,7 +40,11 @@ pub(crate) use world16_api::PluginTickets;
 const BACKGROUND_PRIORITY: u32 = 1 << 20;
 
 /// Loads the plugins of `dir/plugins` with the `plugins.*` settings.
-pub(crate) fn load(dir: &std::path::Path, config: &Config) -> PluginHost {
+pub(crate) fn load(
+    dir: &std::path::Path,
+    config: &Config,
+    pack: &crate::net::VanillaPack,
+) -> PluginHost {
     let rules = &config.server.plugins;
     if rules.enabled {
         bukkit_setup::prepare(&dir.join("plugins"), &config.server.bukkit);
@@ -53,8 +57,27 @@ pub(crate) fn load(dir: &std::path::Path, config: &Config) -> PluginHost {
             development: rules.development,
             pins: rules.pins.clone(),
             data_version: vanillite_data::version::DATA_VERSION,
+            server_jar: server_jar(dir, pack),
         },
     )
+}
+
+/// Provides Mojang's server jar to plugins (`vanilla_server_jar`): the local copy the server
+/// was started with, or one kept in `<server dir>/cache`.
+fn server_jar(
+    dir: &std::path::Path,
+    pack: &crate::net::VanillaPack,
+) -> Option<vanillite_plugin_host::ServerJar> {
+    let local = match pack {
+        crate::net::VanillaPack::None => return None,
+        crate::net::VanillaPack::Jar(jar) => Some(jar.clone()),
+        crate::net::VanillaPack::Download => None,
+    };
+    let cache = dir.join("cache");
+    Some(vanillite_plugin_host::ServerJar(Arc::new(move || {
+        vanillite_datapack::vanilla::ensure_server_jar(&cache, local.as_deref())
+            .map_err(|e| e.to_string())
+    })))
 }
 
 /// A block state as text: `minecraft:oak_log[axis=y]`.
@@ -402,6 +425,18 @@ impl ServerAccess for Services {
             log::info!("{}", global.console_text(&content));
             global.players.broadcast_system(content, false, None);
         }
+    }
+
+    fn reserve_entity_ids(&self, count: u32) -> Option<i32> {
+        let global = self.global.upgrade()?;
+        let count = i32::try_from(count).ok()?;
+        Some(global.network_ids.next_block(count).0)
+    }
+
+    fn data_packs(&self) -> Option<(std::path::PathBuf, Vec<String>)> {
+        let global = self.global.upgrade()?;
+        let repo = global.packs.repository();
+        Some((repo.folder().to_path_buf(), repo.selected().to_vec()))
     }
 
     fn update_commands(&self, player: u128) -> bool {

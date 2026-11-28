@@ -490,13 +490,13 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut CommonGoal) -> bool {
     match g {
         CommonGoal::Move(m) => super::movement::can_use(t, m),
         CommonGoal::NearestAttackable {
-            state,
             interval,
             found,
             filter,
             kinds,
             players_only,
             precheck,
+            ..
         } => {
             if precheck.is_some_and(|g| !g(t)) {
                 return false;
@@ -515,7 +515,9 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut CommonGoal) -> bool {
                 *filter,
                 *kinds,
                 range,
-                state.must_see,
+                // `TargetingConditions.forCombat()` always checks the line of sight; `mustSee`
+                // only counts in `canContinueToUse`.
+                true,
                 *players_only,
                 area,
             );

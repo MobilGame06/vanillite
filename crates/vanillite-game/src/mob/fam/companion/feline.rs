@@ -16,6 +16,7 @@ use crate::mob::common::{CommonGoal, MoveToBlock, TargetFilter};
 use crate::mob::fam::{Hurt, SpawnReason};
 use crate::mob::goals::{flag, reduced};
 use crate::mob::kinds::Kind;
+use crate::mob::variants;
 use crate::mob::{MobData, Tick, nav};
 use crate::player::encode::{DataWriter, serializer};
 
@@ -265,24 +266,6 @@ pub fn register_goals(m: &mut MobData) {
     m.nav.can_float = true;
 }
 
-/// The cat variant of a spawn (`VariantUtils.selectVariantToSpawn` over `cat_variant`): all
-/// black in swamp huts (`#cats_spawn_as_black`), else a random variant (all black only under
-/// a full moon). The cat spawner of villages and swamp huts uses it.
-pub fn pick_cat_variant(
-    random: &mut LegacyRandom,
-    in_black_cat_structure: bool,
-    full_moon: bool,
-) -> i32 {
-    if in_black_cat_structure {
-        return 0;
-    }
-    if full_moon {
-        random.next_int_bounded(11)
-    } else {
-        1 + random.next_int_bounded(10)
-    }
-}
-
 /// `finalizeSpawn` of cats and ocelots.
 pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
     if m.kind == Kind::Ocelot {
@@ -291,13 +274,25 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         return;
     }
     super::ageable_group(m, ctx, true, 0.05);
-    m.variant = pick_cat_variant(&mut m.random, false, false);
-    st_mut(m).sound_variant = u8::try_from(m.random.next_int_bounded(2)).unwrap_or(0);
+    if let Some(v) = variants::pick(variants::Variant::Cat, ctx, &mut m.random) {
+        m.variant = v;
+    }
+    st_mut(m).sound_variant =
+        variants::random_sound(variants::SoundVariant::Cat, &mut m.random, CAT_SOUNDS.len());
 }
 
 /// A cat sound of its sound variant (`entity.cat.*`, `entity.cat_royal.*`,
 /// `entity.baby_cat.*`).
 pub fn cat_sound(m: &MobData, which: &str) -> &'static str {
+    if let Some(s) = variants::sound(
+        variants::SoundVariant::Cat,
+        st(m).sound_variant,
+        m.baby,
+        which,
+    ) {
+        return s;
+    }
+    // Without data packs: the built-in sound sets.
     const KEYS: [&str; 9] = [
         "ambient",
         "beg_for_food",
@@ -529,32 +524,41 @@ pub fn cat_encode(w: &mut DataWriter<'_>, m: &MobData) {
 
 /// `Cat.addAdditionalSaveData`.
 pub fn cat_save(m: &MobData, out: &mut Compound) {
-    let v = CAT_VARIANTS
-        .get(usize::try_from(m.variant).unwrap_or(1))
-        .copied()
-        .unwrap_or("black");
-    out.insert("variant", format!("minecraft:{v}"));
-    let sv = CAT_SOUNDS
-        .get(usize::from(st(m).sound_variant))
-        .copied()
-        .unwrap_or("classic");
-    out.insert("sound_variant", format!("minecraft:{sv}"));
+    let v = variants::entry_name("minecraft:cat_variant", m.variant, || {
+        let v = CAT_VARIANTS
+            .get(usize::try_from(m.variant).unwrap_or(1))
+            .copied()
+            .unwrap_or("black");
+        format!("minecraft:{v}")
+    });
+    out.insert("variant", v);
+    let sound = st(m).sound_variant;
+    let sv = variants::entry_name("minecraft:cat_sound_variant", i32::from(sound), || {
+        let sv = CAT_SOUNDS
+            .get(usize::from(sound))
+            .copied()
+            .unwrap_or("classic");
+        format!("minecraft:{sv}")
+    });
+    out.insert("sound_variant", sv);
     out.insert("CollarColor", i8::try_from(st(m).collar).unwrap_or(14));
 }
 
 /// `Cat.readAdditionalSaveData`.
 pub fn cat_load(m: &mut MobData, tag: &Compound) {
-    if let Some(v) = super::string(tag, "variant") {
-        let v = v.strip_prefix("minecraft:").unwrap_or(v);
-        if let Some(i) = CAT_VARIANTS.iter().position(|n| *n == v) {
-            m.variant = i32::try_from(i).unwrap_or(CAT_DEFAULT);
-        }
+    if let Some(v) = super::string(tag, "variant")
+        && let Some(i) = variants::entry_id("minecraft:cat_variant", v, |v| {
+            CAT_VARIANTS.iter().position(|n| *n == v)
+        })
+    {
+        m.variant = i32::try_from(i).unwrap_or(CAT_DEFAULT);
     }
-    if let Some(v) = super::string(tag, "sound_variant") {
-        let v = v.strip_prefix("minecraft:").unwrap_or(v);
-        if let Some(i) = CAT_SOUNDS.iter().position(|n| *n == v) {
-            st_mut(m).sound_variant = u8::try_from(i).unwrap_or(0);
-        }
+    if let Some(v) = super::string(tag, "sound_variant")
+        && let Some(i) = variants::entry_id("minecraft:cat_sound_variant", v, |v| {
+            CAT_SOUNDS.iter().position(|n| *n == v)
+        })
+    {
+        st_mut(m).sound_variant = u8::try_from(i).unwrap_or(0);
     }
     st_mut(m).collar =
         u8::try_from(super::int(tag, "CollarColor").unwrap_or(14).clamp(0, 15)).unwrap_or(14);
@@ -563,16 +567,13 @@ pub fn cat_load(m: &mut MobData, tag: &Compound) {
 
 // --- Goals --------------------------------------------------------------------------------
 
-fn is_bed(name: &str) -> bool {
-    name.ends_with("_bed")
-}
-
-/// `CatLieOnBlockGoal.isValidTarget`: a bed with air above.
+/// `CatLieOnBlockGoal.isValidTarget`: `#cats_can_lie_on` with air above.
 fn lie_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
+    use crate::block::place::tags;
     t.level
         .block(BlockPos::new(pos.x, pos.y + 1, pos.z))
         .is_air()
-        && is_bed(t.level.block(pos).block().name())
+        && tags::CATS_CAN_LIE_ON.has(t.level.block(pos))
 }
 
 /// `CatSitOnBlockGoal.isValidTarget`: a closed chest, a lit furnace or a bed's foot.
@@ -584,14 +585,17 @@ fn sit_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     {
         return false;
     }
+    use crate::block::place::tags;
     let state = t.level.block(pos);
-    let name = state.block().name();
-    match name {
+    if !tags::CATS_CAN_SIT_ON.has(state) {
+        return false;
+    }
+    match state.block().name() {
         // The open count of the chest is not tracked; chests count as closed.
         "minecraft:chest" => true,
         "minecraft:furnace" => state.value("lit") == Some("true"),
-        n if is_bed(n) => state.value("part") != Some("head"),
-        _ => false,
+        _ if tags::BEDS.has(state) => state.value("part") != Some("head"),
+        _ => true,
     }
 }
 
@@ -654,7 +658,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             let p = oe.pos();
             let op = BlockPos::containing(p.x, p.y, p.z);
             let state = t.level.block(op);
-            if !is_bed(state.block().name()) {
+            if !crate::block::place::tags::CATS_CAN_LIE_ON.has(state) {
                 return false;
             }
             let target = match state.value("facing") {

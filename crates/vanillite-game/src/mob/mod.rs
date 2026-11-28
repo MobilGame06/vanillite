@@ -35,9 +35,10 @@ pub mod spawn;
 pub mod structures;
 pub mod tame;
 pub mod teleport;
+pub mod variants;
 
 use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, ChunkPos, Vec3};
+use vanillite_base::{Aabb, BlockPos, Vec3};
 use vanillite_data::block::BlockState;
 use vanillite_data::entity::{ATTRIBUTES, EntityTypeId};
 use vanillite_world::entity::{
@@ -171,6 +172,9 @@ pub struct MobData {
     pub persistent: bool,
     pub no_ai: bool,
     pub silent: bool,
+    /// The location based enchantment effects (`activeLocationDependentEnchantments`), once
+    /// its equipment had any.
+    pub location: Option<Box<crate::enchant::location::LocationState>>,
     pub ambient_sound_time: i32,
     pub target: Option<EntityId>,
     pub aggressive: bool,
@@ -340,6 +344,7 @@ impl MobData {
             persistent: false,
             no_ai: false,
             silent: false,
+            location: None,
             ambient_sound_time: 0,
             target: None,
             aggressive: false,
@@ -572,7 +577,13 @@ impl Environment {
     /// The overworld at `day` ticks of the day (the `minecraft:day` timeline) with the rain and
     /// thunder levels of the weather: sky darkness, whether monsters burn.
     pub fn overworld(day: i64, rain: f32, thunder: f32) -> Environment {
-        let mut sky = 15.0 * day_sky_factor(day);
+        Environment::with_day(15.0, day, rain, thunder)
+    }
+
+    /// [`Self::overworld`] of a dimension type whose `gameplay/sky_light_level` is
+    /// `sky_light_level` (the `day` timeline multiplies it).
+    pub fn with_day(sky_light_level: f32, day: i64, rain: f32, thunder: f32) -> Environment {
+        let mut sky = sky_light_level * day_sky_factor(day);
         sky += (4.0 - sky) * 0.3125 * rain;
         sky += (4.0 - sky) * 0.527_343_75 * thunder;
         #[allow(clippy::cast_possible_truncation)]
@@ -731,6 +742,11 @@ pub struct MobSettings {
     pub soft_despawn_range: f64,
     /// Primed TNT ticked per world tick; `None` = all (Vanilla).
     pub max_tnt_per_tick: Option<u32>,
+    /// Factor on the scan interval of brain sensors (Vanilla 1).
+    pub sensor_interval_scale: u8,
+    /// Ticks between the checks whether a villager is trapped and skips its AI; `None` = off
+    /// (Vanilla).
+    pub villager_lobotomy: Option<u16>,
 }
 
 impl Default for MobSettings {
@@ -743,6 +759,8 @@ impl Default for MobSettings {
             hard_despawn_range: None,
             soft_despawn_range: 32.0,
             max_tnt_per_tick: None,
+            sensor_interval_scale: 1,
+            villager_lobotomy: None,
         }
     }
 }
@@ -904,12 +922,8 @@ pub enum WorldAction {
     /// `PiglinAi.angerNearbyPiglins(player, true)` of a chest vehicle the player opened or
     /// broke: queued like the block containers' ([`crate::level::LevelOutput::piglin_anger`]).
     PiglinAnger(EntityId),
-    /// Frost Walker's `replace_disk` around a player's position.
-    FrostWalker {
-        pos: Vec3,
-        radius: i32,
-        source: EntityId,
-    },
+    /// A world effect of an enchantment (`replace_block`, `run_function`, `explode`, ...).
+    Enchant(Box<crate::enchant::world::EnchantAction>),
 }
 
 impl WorldAction {
@@ -957,12 +971,8 @@ impl WorldAction {
             WorldAction::PiglinAnger(player) => {
                 level.output().piglin_anger.push((player, true));
             }
-            WorldAction::FrostWalker {
-                pos,
-                radius,
-                source,
-            } => {
-                crate::enchant::location::frost_walker(level, pos, radius, source);
+            WorldAction::Enchant(ref a) => {
+                crate::enchant::world::apply(level, a);
             }
             WorldAction::ProjectileHitBlock(pos, at, id, speed) => {
                 crate::block::projectile_hit::projectile_hit_block(level, pos, at, id, speed);
@@ -1046,6 +1056,7 @@ impl WorldAction {
                         resistance: crate::level::explosion::BlockResistance::WindCharge,
                         fire: false,
                         bad_respawn_point: false,
+                        damage: None,
                     },
                 );
             }
@@ -1092,6 +1103,9 @@ pub struct MobContext {
     /// What the entities' tick asks of the world: chunk tickets, gateway exits to load, ender
     /// pearl owners to bring over.
     pub travel: Vec<crate::portal::TravelRequest>,
+    /// The ticking mob skips its goal and target selectors and its brain this tick (dynamic
+    /// activation, [`activation::Decision::Throttled`]).
+    pub ai_throttled: bool,
 }
 
 impl MobContext {
@@ -1551,7 +1565,15 @@ pub fn controlling_mob_passenger(ents: &Entities, vehicle: EntityId) -> Option<E
         return None;
     }
     let rider = ents.mob(first)?;
-    (!matches!(rider.kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube)).then_some(first)
+    let passive = crate::entity_tags::has(
+        rider.kind.type_id(),
+        crate::entity_tags::bit::NON_CONTROLLING_RIDER,
+    )
+    .unwrap_or(matches!(
+        rider.kind,
+        Kind::Slime | Kind::MagmaCube | Kind::SulfurCube
+    ));
+    (!passive).then_some(first)
 }
 
 /// `hasControllingPassenger`: a player steers `vehicle` or a mob rider does.
@@ -1615,24 +1637,10 @@ pub fn light_magic_value(level: &Level, env: &Environment, pos: BlockPos) -> f32
     env.ambient_light + (1.0 - env.ambient_light) * curved
 }
 
-/// `canSeeSky(pos)`: no light blocking block above (the sky light at full strength).
+/// `canSeeSky(pos)`: the sky light at `pos` is at full strength (it passes glass and leaves,
+/// unlike the motion blocking heightmap).
 pub fn can_see_sky(level: &Level, pos: BlockPos) -> bool {
-    if pos.y >= level.max_y() {
-        return true;
-    }
-    let Some(c) = level.chunks.chunk(ChunkPos::new(pos.x >> 4, pos.z >> 4)) else {
-        return false;
-    };
-    let Some(heights) = c
-        .chunk
-        .heightmaps()
-        .get(vanillite_chunk::HeightmapKind::MotionBlocking)
-    else {
-        return false;
-    };
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_wrap)]
-    let top = heights.get((pos.x & 15) as u32, (pos.z & 15) as u32) as i32 + c.chunk.min_y();
-    top <= pos.y
+    level.light(pos).0 >= 15
 }
 
 /// One mob tick (`ServerLevel.tickNonPassenger`: `tickCount++`, then `Mob.tick`), with the

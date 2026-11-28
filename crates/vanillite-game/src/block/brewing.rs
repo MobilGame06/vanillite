@@ -14,7 +14,7 @@ use crate::level::{BlockEntity, Level};
 
 /// `LevelEvent.SOUND_BREWING_STAND_BREW`.
 const BREW_FINISHED: i32 = 1035;
-/// Uses of one blaze powder (`brewing/uses_default`).
+/// Uses of one blaze powder without data packs (`brewing/uses_default`).
 const FUEL_USES: i32 = 20;
 
 /// The data of a brewing stand block entity.
@@ -47,9 +47,10 @@ impl Default for BrewingStand {
         BrewingStand {
             items: std::array::from_fn(|_| ItemStack::EMPTY),
             brew_time: 0,
-            total_brew_time: 400,
+            // A new stand's fields start at 0; loading defaults them to 400 and 20.
+            total_brew_time: 0,
             fuel: 0,
-            total_fuel: FUEL_USES,
+            total_fuel: 0,
             speed: 1.0,
             ingredient: 0,
             last_bottles: [false; 3],
@@ -84,7 +85,20 @@ pub fn is_fuel(stack: &ItemStack) -> bool {
 fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32) {
     use vanillite_protocol::components::ids::BREWING_FUEL;
     let item::Patched::Value(v) = item::patched(stack, BREWING_FUEL) else {
-        return (FUEL_USES, 1.0);
+        // Blaze powder's default `brewing_fuel`: `uses` is `brewing/uses_default`.
+        let provider = crate::player::play::game_data().and_then(|d| {
+            d.compostables
+                .get("minecraft:brewing/uses_default")
+                .cloned()
+        });
+        let uses = match provider {
+            Some(p) => {
+                let state = level.block(pos);
+                p.get(state, level.random())
+            }
+            None => FUEL_USES,
+        };
+        return (uses, 1.0);
     };
     let mut r = vanillite_protocol::codec::Reader::new(v);
     let uses = crate::recipe::read_resolvable(&mut r, false);

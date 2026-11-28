@@ -170,10 +170,13 @@ pub fn quick(root: &Path) -> Result<()> {
                 "profile.dev.package.vanillite-world.opt-level=1",
                 "--test",
                 "parity",
+                "--test",
+                "stream_identity",
                 "--",
                 "--ignored",
                 "--exact",
                 "quick_scenarios",
+                "stream_identity_16_players",
             ]),
     )
 }

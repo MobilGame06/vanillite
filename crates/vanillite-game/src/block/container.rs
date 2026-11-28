@@ -867,6 +867,34 @@ impl ContainerRef {
         }
     }
 
+    /// `removeItem(slot, 1)` of a plain container block entity (`BaseContainerBlockEntity
+    /// .removeItem`: chests, barrels, hoppers, dispensers, furnaces, brewing stands,
+    /// crafters): one item leaves and the block entity holding the slot `setChanged`s at once,
+    /// so comparators see the smaller count. `false` (nothing happened) for other containers.
+    pub fn remove_one_notifying(self, level: &mut Level, slot: usize) -> bool {
+        let Some((p, i)) = self.locate(level, slot) else {
+            return false;
+        };
+        if !matches!(
+            level.block_entity(p),
+            Some(
+                BlockEntity::Container(_)
+                    | BlockEntity::Hopper(_)
+                    | BlockEntity::Furnace(_)
+                    | BlockEntity::BrewingStand(_)
+                    | BlockEntity::Crafter(_)
+            )
+        ) {
+            return false;
+        }
+        let Some(s) = items_mut(level, p).and_then(|items| items.get_mut(i)) else {
+            return false;
+        };
+        s.shrink(1);
+        set_changed(level, p);
+        true
+    }
+
     /// `JukeboxBlockEntity.canTakeItem(into, …)`: a jukebox only gives its disc to a
     /// container with an empty slot.
     pub fn takes_only_into_empty(self, level: &Level) -> bool {

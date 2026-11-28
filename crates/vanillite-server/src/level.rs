@@ -53,6 +53,35 @@ pub struct DimensionFacts {
     pub has_ceiling: bool,
     /// `has_ender_dragon_fight`: the world keeps an `EndDragonFight`.
     pub has_ender_dragon_fight: bool,
+    /// `has_skylight`.
+    pub has_sky_light: bool,
+    /// `ambient_light`.
+    pub ambient_light: f32,
+    /// `monster_spawn_block_light_limit`.
+    pub monster_block_light_limit: i32,
+    /// `monster_spawn_light_level` as an inclusive range (a constant or `uniform` provider).
+    pub monster_light_test: (i32, i32),
+    /// The `gameplay/sky_light_level` attribute (15 by default).
+    pub sky_light_level: f32,
+    /// The `gameplay/nether_portal_spawns_piglin` attribute.
+    pub nether_portal_spawns_piglins: bool,
+    /// The `gameplay/can_start_raid` attribute (true by default).
+    pub can_start_raid: bool,
+    /// The `gameplay/piglins_zombify` attribute (true by default).
+    pub piglins_zombify: bool,
+    /// The `timelines` of the dimension type that the simulation follows.
+    pub timelines: DimensionTimelines,
+}
+
+/// Which of the timelines the simulation evaluates a dimension type has (`timelines`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DimensionTimelines {
+    /// `minecraft:day`: the day and night cycle.
+    pub day: bool,
+    /// `minecraft:moon`: the moon phases.
+    pub moon: bool,
+    /// `minecraft:early_game`: no patrols in the first days.
+    pub early_game: bool,
 }
 
 /// Shared level data. Each lock is held only for short reads or a command's change.

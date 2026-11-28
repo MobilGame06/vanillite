@@ -1,0 +1,95 @@
+{
+  "description": "HopperBlockEntity.tryTakeInItemFromSlot (#314): a full hopper under a chest takes the item out first (the chest setChanged, a comparator reading it schedules its tick) and puts it back when it cannot hold it; a second hopper with room takes one item.",
+  "tier": "fast",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      10
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        5
+      ],
+      "block": "minecraft:chest[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -60,
+        5
+      ],
+      "block": "minecraft:comparator[facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        5
+      ],
+      "block": "minecraft:redstone_wire"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        5
+      ],
+      "block": "minecraft:chest[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -60,
+        5
+      ],
+      "block": "minecraft:comparator[facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        12,
+        -60,
+        5
+      ],
+      "block": "minecraft:redstone_wire"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge block 4 -60 5 {Items:[{Slot:0b,id:\"minecraft:cobblestone\",count:1}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge block 10 -60 5 {Items:[{Slot:0b,id:\"minecraft:cobblestone\",count:1}]}"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 4 -61 5 minecraft:hopper[facing=down]{Items:[{Slot:0b,id:\"minecraft:dirt\",count:64},{Slot:1b,id:\"minecraft:dirt\",count:64},{Slot:2b,id:\"minecraft:dirt\",count:64},{Slot:3b,id:\"minecraft:dirt\",count:64},{Slot:4b,id:\"minecraft:dirt\",count:64}]}"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 10 -61 5 minecraft:hopper[facing=down]"
+    }
+  ]
+}

@@ -67,6 +67,13 @@ pub struct GameData {
     pub trades: crate::trading::data::TradeData,
     /// The `minecraft:jukebox_song` registry, by registry id.
     pub jukebox_songs: Vec<crate::block::jukebox::JukeboxSong>,
+    /// The mob variant and sound variant registries.
+    pub variants: crate::mob::variants::Variants,
+    /// The entity type tags ticking code tests, as bits per entity type.
+    pub entity_tag_bits: crate::entity_tags::EntityTagBits,
+    /// The block tags of placement and shape updates, as bit sets by
+    /// [`crate::block::place::tags::Tag`] index (empty without data packs).
+    pub place_tags: crate::block::place::tags::PlaceTags,
 }
 
 impl crate::predicate::EntityTags for GameData {
@@ -86,6 +93,33 @@ pub fn install_game_data(data: std::sync::Arc<GameData>) {
     *GAME_DATA
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(data);
+    GAME_DATA_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Release);
+}
+
+/// Bumped by every [`install_game_data`]: threads refresh their cached data when it moved.
+static GAME_DATA_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+thread_local! {
+    /// This thread's copy of the installed data with the generation it was taken at.
+    static GAME_DATA_CACHE: std::cell::RefCell<(u64, Option<std::sync::Arc<GameData>>)> =
+        const { std::cell::RefCell::new((u64::MAX, None)) };
+}
+
+/// Runs `f` with the installed gameplay data without a lock or a reference count change: each
+/// thread keeps the data until [`install_game_data`] installs new data. For lookups on hot
+/// paths (tag tests); a nested call during a reload may still see the previous data.
+#[inline]
+pub fn with_game_data<R>(f: impl FnOnce(Option<&GameData>) -> R) -> R {
+    let generation = GAME_DATA_GENERATION.load(std::sync::atomic::Ordering::Acquire);
+    GAME_DATA_CACHE.with(|cache| {
+        if let Ok(mut c) = cache.try_borrow_mut()
+            && c.0 != generation
+        {
+            *c = (generation, game_data());
+        }
+        let c = cache.borrow();
+        f(c.1.as_deref())
+    })
 }
 
 /// The installed gameplay data, if any. Callers keep the returned data for one operation, so
@@ -98,6 +132,27 @@ pub fn game_data() -> Option<std::sync::Arc<GameData>> {
 }
 
 impl GameData {
+    /// `LootTable.getRandomItems(params, random)` of a table with the level's registries (the
+    /// enchantments and tags its functions read) and an optional `origin`.
+    pub fn random_items(
+        &self,
+        table: &str,
+        origin: Option<vanillite_base::Vec3>,
+        rng: &mut dyn crate::loot::LootRandom,
+        out: &mut Vec<crate::item::ItemStack>,
+    ) {
+        let item_in_tag = |item: u16, tag: &str| self.item_in_tag(item, tag);
+        let holder_set = |registry: &str, entry: &str| self.holder_set(registry, entry);
+        let ctx = crate::loot::LootContext {
+            origin,
+            item_in_tag: &item_in_tag,
+            enchanting: Some(&self.enchanting),
+            holder_set: &holder_set,
+            ..crate::loot::LootContext::empty()
+        };
+        self.loot.random_items_in(table, &ctx, rng, out);
+    }
+
     /// Level of the enchantment `name` on `stack`.
     pub fn enchantment_level(&self, stack: &ItemStack, name: &str) -> i32 {
         let Some(&id) = self.enchantments.get(name) else {
@@ -496,6 +551,9 @@ pub struct Digging {
     /// `FenceBlock.useWithoutItem` of the last `use_item_on`: the fence the player's leashed
     /// mobs get tied to (the world runs it next).
     pub bind_fence: Option<BlockPos>,
+    /// The block a survival player started to break with its state then: the world runs the
+    /// `hit_block` enchantment effects of the main hand next (`EnchantmentHelper.onHitBlock`).
+    pub hit_block: Option<(BlockPos, BlockState)>,
     /// `BlockItem.useOn` fell back to `Item.use` of a consumable block item (carrots, berries)
     /// that could not be placed: the world starts using it with this hand next.
     pub start_using: Option<Hand>,
@@ -745,6 +803,7 @@ impl Digging {
                 let state = ctx.level.block(pos);
                 let mut progress = 1.0;
                 if !state.is_air() {
+                    self.hit_block = Some((pos, state));
                     if let Some(player) = ctx.actor.entity
                         && let Some(level) = ctx.level.level_mut()
                     {

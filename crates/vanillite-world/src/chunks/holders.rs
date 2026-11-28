@@ -50,6 +50,8 @@ pub(super) struct Holders {
     map: FxHashMap<ChunkPos, Holder>,
     id: u64,
     epoch: u64,
+    /// The epoch [`Holders::epoch`] reports while it stands still ([`Holders::freeze_epoch`]).
+    frozen: Option<u64>,
 }
 
 impl Holders {
@@ -58,7 +60,20 @@ impl Holders {
             map: FxHashMap::default(),
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             epoch: 0,
+            frozen: None,
         }
+    }
+
+    /// The epoch: it moves on with every mutable access ([`Holders::map_mut`]), so equal
+    /// epochs see equal chunks.
+    #[inline]
+    pub(super) fn epoch(&self) -> u64 {
+        self.frozen.unwrap_or(self.epoch)
+    }
+
+    /// Lets [`Holders::epoch`] stand still at its value now (`true`) or move again.
+    pub(super) fn freeze_epoch(&mut self, frozen: bool) {
+        self.frozen = frozen.then_some(self.epoch);
     }
 
     /// The map for changes. Every section pointer a thread cached before is stale from now on.

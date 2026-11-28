@@ -46,6 +46,31 @@ pub trait Blocks {
     fn plain_collision(&self, _x: i32, _y: i32, _z: i32) -> bool {
         false
     }
+    /// Everything the collision answers depend on besides their inputs: equal stamps give
+    /// equal answers, so work done ahead with one stamp holds while it stays the same. `None`
+    /// when that cannot be told (work done ahead never holds).
+    fn stamp(&self) -> Option<Stamp> {
+        None
+    }
+}
+
+/// What the blocks looked like for a collision ([`Blocks::stamp`]): the chunks' change epoch
+/// and the world border's edges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    epoch: u64,
+    border: [u64; 4],
+}
+
+impl Stamp {
+    /// The stamp of the chunks at `epoch` ([`vanillite_world::chunks::Chunks::change_epoch`])
+    /// with `border`.
+    pub fn new(epoch: u64, border: Option<&WorldBorder>) -> Stamp {
+        let border = border.map_or([0; 4], |b| {
+            [b.min_x(), b.min_z(), b.max_x(), b.max_z()].map(f64::to_bits)
+        });
+        Stamp { epoch, border }
+    }
 }
 
 impl Blocks for Level {
@@ -76,6 +101,12 @@ impl Blocks for Level {
 
     fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
         crate::block::piston::collision_boxes_at(&self.block_entities, pos, out);
+    }
+
+    /// Moving pistons change their boxes without a block change: none while one moves.
+    fn stamp(&self) -> Option<Stamp> {
+        (!self.block_entities.has_moving_pistons())
+            .then(|| Stamp::new(self.chunks.change_epoch(), Some(&self.border)))
     }
 }
 
@@ -173,6 +204,52 @@ pub fn block_boxes_for(
     snow: SnowCollision,
     entity_bottom: Option<f64>,
 ) {
+    block_boxes_each(blocks, area, lava_bottom, snow, entity_bottom, |_, b| {
+        out.push(b)
+    });
+}
+
+/// `findSupportingBlock(entity, box)`: of the blocks whose collision boxes (for an entity with
+/// its feet at `bottom`) meet `area`, the one whose centre is nearest to `at`, the greater
+/// position on a tie.
+pub fn supporting_block(
+    blocks: &dyn Blocks,
+    area: &Aabb,
+    at: Vec3,
+    bottom: f64,
+) -> Option<BlockPos> {
+    let mut best: Option<(BlockPos, f64)> = None;
+    block_boxes_each(
+        blocks,
+        area,
+        None,
+        SnowCollision::None,
+        Some(bottom),
+        |pos, _| {
+            let (dx, dy, dz) = (
+                f64::from(pos.x) + 0.5 - at.x,
+                f64::from(pos.y) + 0.5 - at.y,
+                f64::from(pos.z) + 0.5 - at.z,
+            );
+            let d = dx * dx + dy * dy + dz * dz;
+            let greater = |b: BlockPos| (pos.y, pos.z, pos.x) > (b.y, b.z, b.x);
+            if best.is_none_or(|(b, bd)| d < bd || d == bd && greater(b)) {
+                best = Some((pos, d));
+            }
+        },
+    );
+    best.map(|(p, _)| p)
+}
+
+/// The collision boxes of [`block_boxes_for`], each with the position of its block.
+fn block_boxes_each(
+    blocks: &dyn Blocks,
+    area: &Aabb,
+    lava_bottom: Option<f64>,
+    snow: SnowCollision,
+    entity_bottom: Option<f64>,
+    mut each: impl FnMut(BlockPos, Aabb),
+) {
     let min_x = floor(area.min_x - EPSILON) - 1;
     let max_x = floor(area.max_x + EPSILON) + 1;
     let min_y = floor(area.min_y - EPSILON) - 1;
@@ -248,7 +325,7 @@ pub fn block_boxes_for(
                         max_z: oz + 1.0,
                     };
                     if shape.intersects(area) {
-                        out.push(shape);
+                        each(pos, shape);
                     }
                     continue;
                 }
@@ -273,7 +350,7 @@ pub fn block_boxes_for(
                             max_z: oz + 1.0,
                         };
                         if shape.intersects(area) {
-                            out.push(shape);
+                            each(pos, shape);
                         }
                     }
                     continue;
@@ -291,7 +368,7 @@ pub fn block_boxes_for(
                             max_z: oz + b[5],
                         };
                         if shape.intersects(area) {
-                            out.push(shape);
+                            each(pos, shape);
                         }
                     }
                     continue;
@@ -307,7 +384,7 @@ pub fn block_boxes_for(
                         max_z: oz + (b[5] + dz),
                     };
                     if shape.intersects(area) {
-                        out.push(shape);
+                        each(pos, shape);
                     }
                 }
             }
@@ -331,6 +408,39 @@ fn axis_max(b: &Aabb, axis: usize) -> f64 {
     }
 }
 
+/// `Shapes.findBits(min, max)` of a box along one axis, in the block it starts in: the
+/// cells per block (2, 4 or 8) of the `CubeVoxelShape` Vanilla stores it in, `None` for a
+/// full-block span or an `ArrayVoxelShape` (not on a 1/8 grid or reaching past its block).
+fn grid_cells(lo: f64, hi: f64) -> Option<(f64, f64)> {
+    let origin = (lo + EPSILON).floor();
+    let (min, max) = (lo - origin, hi - origin);
+    if max > 1.000_000_1 {
+        return None;
+    }
+    (0..=3)
+        .find_map(|bits| {
+            let n = f64::from(1_i32 << bits);
+            let fits = |v: f64| (v * n - (v * n).round()).abs() < EPSILON * n;
+            (fits(min) && fits(max)).then_some((origin, n))
+        })
+        .filter(|&(_, n)| n > 1.0)
+}
+
+/// `VoxelShape.collideX` moving up into a box `aabb` already reaches into: the first cell
+/// line of the box's grid past `from` (the top of `aabb` less the epsilon) inside the box.
+fn grid_line_above(lo: f64, hi: f64, from: f64) -> Option<f64> {
+    let (origin, n) = grid_cells(lo, hi)?;
+    let line = origin + (((from - origin) * n).floor() + 1.0) / n;
+    (line > lo && line < hi - EPSILON).then_some(line)
+}
+
+/// [`grid_line_above`] moving down: the last cell line at or below `from` inside the box.
+fn grid_line_below(lo: f64, hi: f64, from: f64) -> Option<f64> {
+    let (origin, n) = grid_cells(lo, hi)?;
+    let line = origin + ((from - origin) * n).floor() / n;
+    (line > lo + EPSILON && line < hi).then_some(line)
+}
+
 /// `Shapes.collide(axis, aabb, shapes, distance)`: how far `aabb` moves along `axis` (0 = X,
 /// 1 = Y, 2 = Z) before it touches one of `boxes`.
 pub fn collide_axis(boxes: &[Aabb], aabb: &Aabb, axis: usize, delta: f64) -> f64 {
@@ -346,10 +456,21 @@ pub fn collide_axis(boxes: &[Aabb], aabb: &Aabb, axis: usize, delta: f64) -> f64
         if !overlaps {
             continue;
         }
-        if delta > 0.0 && axis_min(b, axis) >= axis_max(aabb, axis) - EPSILON {
-            delta = delta.min(axis_min(b, axis) - axis_max(aabb, axis));
-        } else if delta < 0.0 && axis_max(b, axis) <= axis_min(aabb, axis) + EPSILON {
-            delta = delta.max(axis_max(b, axis) - axis_min(aabb, axis));
+        let (lo, hi) = (axis_min(b, axis), axis_max(b, axis));
+        if delta > 0.0 {
+            let top = axis_max(aabb, axis);
+            if lo >= top - EPSILON {
+                delta = delta.min(lo - top);
+            } else if let Some(line) = grid_line_above(lo, hi, top - EPSILON) {
+                delta = delta.min(line - top);
+            }
+        } else {
+            let bottom = axis_min(aabb, axis);
+            if hi <= bottom + EPSILON {
+                delta = delta.max(hi - bottom);
+            } else if let Some(line) = grid_line_below(lo, hi, bottom + EPSILON) {
+                delta = delta.max(line - bottom);
+            }
         }
         if delta.abs() < EPSILON {
             return 0.0;
@@ -668,6 +789,13 @@ pub fn clip(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<(BlockPos, Vec3
     clip_with(blocks, from, to, Fluids::None, Shapes::Collider)
 }
 
+/// [`clip`] for an entity with its feet at `bottom` (`ClipContext` with the entity, as
+/// `LivingEntity.hasLineOfSight`): collision shapes from its `EntityCollisionContext`, so the
+/// bottom plate of an unstable scaffolding stops it ([`context_shape`]).
+pub fn clip_as(blocks: &dyn Blocks, from: Vec3, to: Vec3, bottom: f64) -> Option<(BlockPos, Vec3)> {
+    clip_with(blocks, from, to, Fluids::None, Shapes::Entity(bottom))
+}
+
 /// `Level.clip` with `ClipContext.Block.VISUAL` and `Fluid.NONE`: glass, iron bars, powder
 /// snow and the like do not stop it.
 pub fn clip_visual(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<(BlockPos, Vec3)> {
@@ -703,6 +831,8 @@ pub fn clip_outline_fluids(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<
 #[derive(Clone, Copy, PartialEq)]
 enum Shapes {
     Collider,
+    /// The collision shapes for an entity with its feet at this height.
+    Entity(f64),
     Visual,
     Outline,
 }
@@ -733,6 +863,7 @@ fn clip_with(
             Shapes::Visual => state.visual_shape(),
             Shapes::Outline => state.outline_shape(),
             Shapes::Collider => state.collision_shape(),
+            Shapes::Entity(bottom) => context_shape(state, f64::from(pos.y), Some(bottom)),
         };
         let block = shape_clip(from, to, pos, shape);
         let fluid = state.fluid_state();

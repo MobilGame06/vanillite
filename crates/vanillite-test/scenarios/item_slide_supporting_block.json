@@ -1,0 +1,68 @@
+{
+  "description": "Entity.getOnPos with mainSupportingBlockPos (#314): an item sliding on packed ice past the edge of a lower soul sand block keeps the ice's friction while the ice holds it.",
+  "tier": "fast",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -58,
+      8
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -61,
+        4
+      ],
+      "to": [
+        8,
+        -61,
+        4
+      ],
+      "block": "minecraft:packed_ice"
+    },
+    {
+      "op": "fill",
+      "from": [
+        9,
+        -61,
+        4
+      ],
+      "to": [
+        12,
+        -61,
+        4
+      ],
+      "block": "minecraft:soul_sand"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -61,
+        5
+      ],
+      "to": [
+        12,
+        -61,
+        5
+      ],
+      "block": "minecraft:packed_ice"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:item 2.5 -60 5.1 {Item:{id:\"minecraft:stone\",count:1},Motion:[0.5d,0.0d,0.0d],PickupDelay:200s}"
+    }
+  ]
+}

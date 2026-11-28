@@ -288,7 +288,12 @@ fn types_with_magic() -> DamageTypes {
         exhaustion: 0.0,
         effects: Effects::Hurt,
         death_message_type: DeathMessageType::Default,
-        tags: 0,
+        // `#witch_resistant_to`: magic and thorns of these.
+        tags: if id == "minecraft:generic" {
+            0
+        } else {
+            crate::survival::damage::tag::WITCH_RESISTANT_TO
+        },
     };
     DamageTypes::new(vec![
         t("minecraft:generic"),

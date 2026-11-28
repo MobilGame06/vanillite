@@ -41,7 +41,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 13;
+pub const ABI_MINOR: u16 = 14;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -2951,6 +2951,23 @@ abi! {
             /// Since ABI 1.11.
             pub set_hosted_plugins:
                 unsafe extern "C" fn(PluginId, *const HostedPlugin, usize, usize) -> Status,
+            /// The path of Mojang's server jar of this Minecraft version (the bundler jar with
+            /// the inner server jar and its libraries under `META-INF/`), checked against the
+            /// pinned SHA-1; downloaded into the server's cache first when needed, which blocks
+            /// (call it from `load` or a background thread, never from a tick). `ERROR` when the
+            /// jar cannot be had (offline without a local copy). Mojang's code is never shipped
+            /// with Vanillite; this is the copy the user's server downloads. Since ABI 1.14.
+            pub vanilla_server_jar: unsafe extern "C" fn(PluginId, *mut StrBuf) -> Status,
+            /// Reserves `count` (1 to 2^20) consecutive network entity ids from the server's
+            /// counter and writes the first: ids for entities that exist only in packets a
+            /// plugin sends (holograms, NPCs), so they never collide with the server's own.
+            /// From any thread. Since ABI 1.14.
+            pub entity_ids_reserve: unsafe extern "C" fn(PluginId, u32, *mut i32) -> Status,
+            /// The data packs the server loaded: writes the world's `datapacks` folder to the
+            /// buffer and the selected pack ids in load order to the sink, one per line
+            /// (`vanilla`, a feature pack's name, `file/<name>` for a pack in that folder),
+            /// as in `level.dat`. From any thread after `load`. Since ABI 1.14.
+            pub data_packs: unsafe extern "C" fn(PluginId, *mut StrBuf, *const ByteSink) -> Status,
         }
     }
 }

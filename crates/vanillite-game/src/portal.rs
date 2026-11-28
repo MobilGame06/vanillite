@@ -315,6 +315,27 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
     );
 }
 
+/// The nether and end portal part of `applyEffectsFromBlocks(from, to)` after a piston moved
+/// an entity besides players (`moveEntityByPiston`): `swept` is the box it covered.
+pub fn enter_pushed(level: &mut Level, id: EntityId, swept: vanillite_base::Aabb) {
+    let inside = crate::survival::blocks::inside_portals(&LevelBlocks(level), swept);
+    for (kind, pos) in [
+        (PortalKind::Nether, inside.nether),
+        (PortalKind::End, inside.end),
+    ] {
+        if let Some(pos) = pos
+            && can_use_portal(&level.entities, id)
+        {
+            level
+                .entities
+                .portals
+                .entry(id)
+                .or_default()
+                .set_inside_with(kind, pos, ENTITY_PORTAL_COOLDOWN);
+        }
+    }
+}
+
 /// `handlePortal` of an entity besides players: the portal it goes through now, if any (every
 /// portal takes it at once: `getPortalTransitionTime` is 0 for entities besides players).
 pub fn handle_portal(ents: &mut Entities, id: EntityId) -> Option<(PortalKind, BlockPos)> {

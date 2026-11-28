@@ -5,6 +5,7 @@
 mod effects;
 mod items;
 pub mod location;
+pub mod world;
 
 pub use effects::*;
 
@@ -273,6 +274,52 @@ pub struct Enchanting {
     trim_materials: HashMap<u16, u32>,
     /// `trim_pattern` id → registry id.
     trim_patterns: HashMap<String, u32>,
+    /// The `minecraft:enchantment_provider` registry by id.
+    providers: HashMap<String, Provider>,
+}
+
+/// One `minecraft:enchantment_provider` entry (`EnchantmentProvider`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Provider {
+    /// `minecraft:single`: the enchantment at a level within its levels.
+    Single { enchantment: u32, level: (i32, i32) },
+    /// `minecraft:by_cost`: `selectEnchantment` at a cost.
+    ByCost {
+        enchantments: Vec<u32>,
+        cost: (i32, i32),
+    },
+    /// `minecraft:by_cost_with_difficulty`: a cost from `min_cost` up to the difficulty's span.
+    ByCostWithDifficulty {
+        enchantments: Vec<u32>,
+        min_cost: i32,
+        max_cost_span: i32,
+    },
+}
+
+/// A constant or `minecraft:uniform` int provider as an inclusive range.
+fn int_range(v: Option<&Value>) -> Option<(i32, i32)> {
+    let int = |v: Option<&Value>| v?.as_i64().and_then(|n| i32::try_from(n).ok());
+    let v = v?;
+    if let Some(n) = int(Some(v)) {
+        return Some((n, n));
+    }
+    let v = v.get("value").unwrap_or(v);
+    match v.get("type").and_then(Value::as_str) {
+        Some("minecraft:constant" | "constant") => int(v.get("value")).map(|n| (n, n)),
+        Some("minecraft:uniform" | "uniform") => {
+            Some((int(v.get("min_inclusive"))?, int(v.get("max_inclusive"))?))
+        }
+        _ => None,
+    }
+}
+
+/// `IntProvider.sample` of [`int_range`]: no draw for a constant.
+fn sample(range: (i32, i32), random: &mut impl RandomSource) -> i32 {
+    if range.0 == range.1 {
+        range.0
+    } else {
+        random.next_int_between_inclusive(range.0, range.1)
+    }
 }
 
 /// A holder set of a registry: `"id"`, `"#tag"` or a list, resolved with `tag` and `id`.
@@ -382,7 +429,127 @@ impl Enchanting {
             repairable,
             trim_materials: HashMap::new(),
             trim_patterns: HashMap::new(),
+            providers: HashMap::new(),
         }
+    }
+
+    /// Sets the `minecraft:enchantment_provider` registry; `enchantment_tag` resolves the
+    /// enchantment tags (in tag order).
+    pub fn set_providers(
+        &mut self,
+        entries: &[(String, Value)],
+        enchantment_tag: &dyn Fn(&str) -> Vec<u32>,
+    ) {
+        let id = |s: &str| {
+            let s = if s.contains(':') {
+                s.to_owned()
+            } else {
+                format!("minecraft:{s}")
+            };
+            (0u32..)
+                .zip(&self.list)
+                .find(|(_, e)| e.name == s)
+                .map(|(i, _)| i)
+        };
+        let set = |v: Option<&Value>| -> Vec<u32> {
+            match v {
+                Some(Value::String(s)) => match s.strip_prefix('#') {
+                    Some(t) => enchantment_tag(t),
+                    None => id(s).into_iter().collect(),
+                },
+                Some(Value::Array(a)) => {
+                    a.iter().filter_map(Value::as_str).filter_map(id).collect()
+                }
+                _ => Vec::new(),
+            }
+        };
+        let int = |v: Option<&Value>| v?.as_i64().and_then(|n| i32::try_from(n).ok());
+        let mut providers = HashMap::new();
+        for (name, json) in entries {
+            let kind = json.get("type").and_then(Value::as_str).unwrap_or("");
+            let provider = match kind.strip_prefix("minecraft:").unwrap_or(kind) {
+                "single" => json
+                    .get("enchantment")
+                    .and_then(Value::as_str)
+                    .and_then(id)
+                    .zip(int_range(json.get("level")).or(Some((1, 1))))
+                    .map(|(enchantment, level)| Provider::Single { enchantment, level }),
+                "by_cost" => int_range(json.get("cost")).map(|cost| Provider::ByCost {
+                    enchantments: set(json.get("enchantments")),
+                    cost,
+                }),
+                "by_cost_with_difficulty" => Some(Provider::ByCostWithDifficulty {
+                    enchantments: set(json.get("enchantments")),
+                    min_cost: int(json.get("min_cost")).unwrap_or(1),
+                    max_cost_span: int(json.get("max_cost_span")).unwrap_or(0),
+                }),
+                _ => None,
+            };
+            if let Some(p) = provider {
+                providers.insert(name.clone(), p);
+            }
+        }
+        self.providers = providers;
+    }
+
+    /// `EnchantmentHelper.enchantItemFromProvider(stack, provider, difficulty, random)`: nothing
+    /// for an unknown provider. Without the provider registry (no data packs), Vanilla's
+    /// `mob_spawn_equipment` provider stays available.
+    pub fn enchant_from_provider(
+        &self,
+        stack: &mut ItemStack,
+        provider: &str,
+        special_multiplier: f32,
+        random: &mut impl RandomSource,
+    ) {
+        let fallback;
+        let p = match self.providers.get(provider) {
+            Some(p) => p,
+            None if self.providers.is_empty() && provider == "minecraft:mob_spawn_equipment" => {
+                fallback = Provider::ByCostWithDifficulty {
+                    enchantments: self.mob_spawn.clone(),
+                    min_cost: 5,
+                    max_cost_span: 17,
+                };
+                &fallback
+            }
+            None => return,
+        };
+        let chosen = match p {
+            Provider::Single { enchantment, level } => {
+                let (min, max) = (1, self.get(*enchantment).map_or(1, |e| e.max_level));
+                vec![(
+                    *enchantment,
+                    sample(*level, random).clamp(min, max.max(min)),
+                )]
+            }
+            Provider::ByCost { enchantments, cost } => {
+                let cost = sample(*cost, random);
+                self.select(random, stack, cost, enchantments)
+            }
+            Provider::ByCostWithDifficulty {
+                enchantments,
+                min_cost,
+                max_cost_span,
+            } => {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+                let span = (special_multiplier * *max_cost_span as f32) as i32;
+                let cost = random.next_int_between_inclusive(*min_cost, *min_cost + span);
+                self.select(random, stack, cost, enchantments)
+            }
+        };
+        if chosen.is_empty() {
+            return;
+        }
+        let id = vanillite_protocol::components::ids::ENCHANTMENTS;
+        let mut list = read(stack.component(id));
+        for (e, level) in chosen {
+            match list.iter_mut().find(|x| x.0 == e) {
+                Some(x) => x.1 = x.1.max(level),
+                None => list.push((e, level)),
+            }
+        }
+        stack.set_component(id, write(&list));
     }
 
     /// Sets the trim registries (`trim_material` and `trim_pattern` ids in protocol order).
@@ -543,31 +710,19 @@ impl Enchanting {
         results
     }
 
-    /// `enchantItemFromProvider(stack, MOB_SPAWN_EQUIPMENT, difficulty, random)`
-    /// (`EnchantmentsByCostWithDifficulty(#on_mob_spawn_equipment, 5, 17)`).
+    /// `enchantItemFromProvider(stack, MOB_SPAWN_EQUIPMENT, difficulty, random)`.
     pub fn enchant_mob_spawn_equipment(
         &self,
         stack: &mut ItemStack,
         special_multiplier: f32,
         random: &mut impl RandomSource,
     ) {
-        #[allow(clippy::cast_possible_truncation)]
-        let span = (special_multiplier * 17.0) as i32;
-        let cost = random.next_int_between_inclusive(5, 5 + span);
-        let source = self.mob_spawn.clone();
-        let chosen = self.select(random, stack, cost, &source);
-        if chosen.is_empty() {
-            return;
-        }
-        let id = vanillite_protocol::components::ids::ENCHANTMENTS;
-        let mut list = read(stack.component(id));
-        for (e, level) in chosen {
-            match list.iter_mut().find(|x| x.0 == e) {
-                Some(x) => x.1 = x.1.max(level),
-                None => list.push((e, level)),
-            }
-        }
-        stack.set_component(id, write(&list));
+        self.enchant_from_provider(
+            stack,
+            "minecraft:mob_spawn_equipment",
+            special_multiplier,
+            random,
+        );
     }
 
     /// `EnchantmentHelper.modifyDurabilityToRepairFromXp(level, stack, durability)`: the
@@ -732,4 +887,51 @@ pub fn write_int(value: i32) -> Box<[u8]> {
     let mut out = Vec::new();
     write_varint(&mut out, value);
     out.into_boxed_slice()
+}
+
+#[cfg(test)]
+mod provider_tests {
+    use super::*;
+    use vanillite_base::random::LegacyRandom;
+
+    /// A data pack's `enchantment_provider` entry changes what raiders get (#316).
+    #[test]
+    fn providers_come_from_the_data() {
+        let entries = vec![(
+            "minecraft:sharpness".to_owned(),
+            serde_json::json!({"max_level": 5, "weight": 10}),
+        )];
+        let mut e = Enchanting::load(&entries, &|_| Vec::new(), &|_| Vec::new());
+        e.set_providers(
+            &[
+                (
+                    "minecraft:raid/vindicator".to_owned(),
+                    serde_json::json!({"type": "minecraft:single", "enchantment": "minecraft:sharpness", "level": 4}),
+                ),
+                (
+                    "minecraft:raid/vindicator_post_wave_5".to_owned(),
+                    serde_json::json!({"type": "minecraft:single", "enchantment": "minecraft:sharpness", "level": 9}),
+                ),
+            ],
+            &|_| Vec::new(),
+        );
+        let axe = ITEM.id("minecraft:iron_axe").expect("iron axe");
+        let mut random = LegacyRandom::new(0);
+        let mut stack = ItemStack::new(axe, 1);
+        e.enchant_from_provider(&mut stack, "minecraft:raid/vindicator", 0.0, &mut random);
+        assert_eq!(crate::item::enchantments(&stack), vec![(0, 4)]);
+        // Clamped to the enchantment's levels.
+        let mut stack = ItemStack::new(axe, 1);
+        e.enchant_from_provider(
+            &mut stack,
+            "minecraft:raid/vindicator_post_wave_5",
+            0.0,
+            &mut random,
+        );
+        assert_eq!(crate::item::enchantments(&stack), vec![(0, 5)]);
+        // An unknown provider does nothing.
+        let mut stack = ItemStack::new(axe, 1);
+        e.enchant_from_provider(&mut stack, "minecraft:none", 0.0, &mut random);
+        assert!(crate::item::enchantments(&stack).is_empty());
+    }
 }

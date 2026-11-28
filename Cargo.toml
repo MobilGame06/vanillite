@@ -4,7 +4,7 @@ members = ["crates/*", "examples/*", "tools/loadbot", "tools/microbench", "xtask
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -15,30 +15,30 @@ homepage = "https://vanillite.org"
 [workspace.dependencies]
 # Internal crates.
 microbench = { path = "tools/microbench" }
-vanillite-abi = { path = "crates/vanillite-abi", version = "0.1.0-beta.3" }
-vanillite-base = { path = "crates/vanillite-base", version = "0.1.0-beta.3" }
-vanillite-bedrock = { path = "crates/vanillite-bedrock", version = "0.1.0-beta.3" }
-vanillite-chunk = { path = "crates/vanillite-chunk", version = "0.1.0-beta.3" }
-vanillite-command = { path = "crates/vanillite-command", version = "0.1.0-beta.3" }
-vanillite-config = { path = "crates/vanillite-config", version = "0.1.0-beta.3" }
-vanillite-data = { path = "crates/vanillite-data", version = "0.1.0-beta.3" }
-vanillite-datagen = { path = "crates/vanillite-datagen", version = "0.1.0-beta.3" }
-vanillite-datapack = { path = "crates/vanillite-datapack", version = "0.1.0-beta.3" }
-vanillite-game = { path = "crates/vanillite-game", version = "0.1.0-beta.3" }
-vanillite-light = { path = "crates/vanillite-light", version = "0.1.0-beta.3" }
-vanillite-macros = { path = "crates/vanillite-macros", version = "0.1.0-beta.3" }
-vanillite-multiversion = { path = "crates/vanillite-multiversion", version = "0.1.0-beta.3" }
-vanillite-nbt = { path = "crates/vanillite-nbt", version = "0.1.0-beta.3" }
-vanillite-net = { path = "crates/vanillite-net", version = "0.1.0-beta.3" }
-vanillite-plugin = { path = "crates/vanillite-plugin", version = "0.1.0-beta.3" }
-vanillite-plugin-host = { path = "crates/vanillite-plugin-host", version = "0.1.0-beta.3" }
-vanillite-protocol = { path = "crates/vanillite-protocol", version = "0.1.0-beta.3" }
-vanillite-proxy = { path = "crates/vanillite-proxy", version = "0.1.0-beta.3" }
-vanillite-server = { path = "crates/vanillite-server", version = "0.1.0-beta.3" }
-vanillite-storage = { path = "crates/vanillite-storage", version = "0.1.0-beta.3" }
-vanillite-test = { path = "crates/vanillite-test", version = "0.1.0-beta.3" }
-vanillite-world = { path = "crates/vanillite-world", version = "0.1.0-beta.3" }
-vanillite-worldgen = { path = "crates/vanillite-worldgen", version = "0.1.0-beta.3" }
+vanillite-abi = { path = "crates/vanillite-abi", version = "0.1.0-beta.4" }
+vanillite-base = { path = "crates/vanillite-base", version = "0.1.0-beta.4" }
+vanillite-bedrock = { path = "crates/vanillite-bedrock", version = "0.1.0-beta.4" }
+vanillite-chunk = { path = "crates/vanillite-chunk", version = "0.1.0-beta.4" }
+vanillite-command = { path = "crates/vanillite-command", version = "0.1.0-beta.4" }
+vanillite-config = { path = "crates/vanillite-config", version = "0.1.0-beta.4" }
+vanillite-data = { path = "crates/vanillite-data", version = "0.1.0-beta.4" }
+vanillite-datagen = { path = "crates/vanillite-datagen", version = "0.1.0-beta.4" }
+vanillite-datapack = { path = "crates/vanillite-datapack", version = "0.1.0-beta.4" }
+vanillite-game = { path = "crates/vanillite-game", version = "0.1.0-beta.4" }
+vanillite-light = { path = "crates/vanillite-light", version = "0.1.0-beta.4" }
+vanillite-macros = { path = "crates/vanillite-macros", version = "0.1.0-beta.4" }
+vanillite-multiversion = { path = "crates/vanillite-multiversion", version = "0.1.0-beta.4" }
+vanillite-nbt = { path = "crates/vanillite-nbt", version = "0.1.0-beta.4" }
+vanillite-net = { path = "crates/vanillite-net", version = "0.1.0-beta.4" }
+vanillite-plugin = { path = "crates/vanillite-plugin", version = "0.1.0-beta.4" }
+vanillite-plugin-host = { path = "crates/vanillite-plugin-host", version = "0.1.0-beta.4" }
+vanillite-protocol = { path = "crates/vanillite-protocol", version = "0.1.0-beta.4" }
+vanillite-proxy = { path = "crates/vanillite-proxy", version = "0.1.0-beta.4" }
+vanillite-server = { path = "crates/vanillite-server", version = "0.1.0-beta.4" }
+vanillite-storage = { path = "crates/vanillite-storage", version = "0.1.0-beta.4" }
+vanillite-test = { path = "crates/vanillite-test", version = "0.1.0-beta.4" }
+vanillite-world = { path = "crates/vanillite-world", version = "0.1.0-beta.4" }
+vanillite-worldgen = { path = "crates/vanillite-worldgen", version = "0.1.0-beta.4" }
 
 # External crates.
 bumpalo = { version = "3.20", features = ["collections"] }

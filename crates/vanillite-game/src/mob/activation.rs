@@ -99,6 +99,41 @@ pub struct ActivationSettings {
     /// Ticks between the goal and target selector runs of an inactive mob between its full
     /// ticks; `None` = none.
     pub goal_throttle: Option<u32>,
+    /// Dynamic activation (`performance.activation-range.dynamic`); `None` = off.
+    pub dynamic: Option<Dynamic>,
+}
+
+/// Dynamic activation: active mobs away from players think less often.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Dynamic {
+    /// Blocks from the nearest player within which mobs always think.
+    pub start_distance: u16,
+    /// Most ticks between two thinking ticks.
+    pub max_interval: u8,
+    /// The squared distance shifted right by this is the interval.
+    pub distance_shift: u8,
+}
+
+impl Dynamic {
+    /// Ticks between the thinking ticks of a mob `distance_sqr` blocks² from the nearest
+    /// player.
+    pub fn interval(&self, distance_sqr: f64) -> u64 {
+        let start = f64::from(self.start_distance);
+        if distance_sqr < start * start {
+            return 1;
+        }
+        let max = u64::from(self.max_interval.max(1));
+        // Saturating float to integer: infinity (no player near) gives the maximum.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let d = distance_sqr as u64;
+        (d >> self.distance_shift.min(63)).clamp(1, max)
+    }
+
+    /// Blocks from a player beyond which the interval is the maximum.
+    fn full_distance(&self) -> f64 {
+        let max = f64::from(self.max_interval.max(1));
+        (max * f64::from(1u32 << self.distance_shift.min(16))).sqrt()
+    }
 }
 
 /// Largest range: the index around a player reaches 8 chunks.
@@ -107,7 +142,7 @@ pub const MAX_RANGE: u16 = 128;
 impl ActivationSettings {
     /// Whether any group has a range.
     pub fn enabled(&self) -> bool {
-        self.ranges.iter().any(|&r| r > 0)
+        self.ranges.iter().any(|&r| r > 0) || self.dynamic.is_some()
     }
 }
 
@@ -120,6 +155,9 @@ pub enum Decision {
     Inactive,
     /// [`super::think`]: ageing and the goal and target selectors.
     Think,
+    /// The full tick without the goal and target selectors and the brain (dynamic
+    /// activation): the mob moves on with what it chose before.
+    Throttled,
 }
 
 /// Ticks a mob stays immune after it was created or loaded (`tickCount`).
@@ -164,9 +202,13 @@ impl Activation {
             }
             return;
         }
-        let max = settings.ranges.iter().copied().max().unwrap_or(0);
-        self.nearby
-            .set_radius(i32::from(max.min(MAX_RANGE)) / 16 + 1);
+        let mut max = f64::from(settings.ranges.iter().copied().max().unwrap_or(0));
+        if let Some(d) = settings.dynamic {
+            max = max.max(d.full_distance());
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let max = max.min(f64::from(MAX_RANGE)).ceil() as i32;
+        self.nearby.set_radius(max / 16 + 1);
         self.nearby.update(players);
         // One more wake-up per tick, saved up to the maximum: about one per tick on average.
         for (budget, wake) in self.budget.iter_mut().zip(&settings.wake_up) {
@@ -198,21 +240,27 @@ impl Activation {
             return Decision::Active;
         };
         let range = self.settings.ranges[group as usize].min(MAX_RANGE);
+        let busy = m.tick_count < FRESH_TICKS
+            || !m.is_alive()
+            || m.hurt_time > 0
+            || m.fire_ticks > 0
+            || leashed;
         if range == 0 {
-            return Decision::Active;
+            if busy {
+                return Decision::Active;
+            }
+            return self.dynamic(m, group, pos, flags, velocity, riding, phase);
         }
         if now <= m.active_until {
             return Decision::Active;
         }
-        if m.tick_count < FRESH_TICKS
-            || !m.is_alive()
-            || m.hurt_time > 0
-            || m.fire_ticks > 0
-            || leashed
-            || self.nearby.any_within_xz(pos, f64::from(range))
-        {
+        if busy {
             m.active_until = now;
             return Decision::Active;
+        }
+        if self.nearby.any_within_xz(pos, f64::from(range)) {
+            m.active_until = now;
+            return self.dynamic(m, group, pos, flags, velocity, riding, phase);
         }
         if (now + phase).is_multiple_of(INACTIVE_INTERVAL) {
             let inactive_for = now - m.active_until;
@@ -235,6 +283,59 @@ impl Activation {
         }
     }
 
+    /// Dynamic activation of an active mob that is not otherwise busy: whether it thinks this
+    /// tick.
+    #[allow(clippy::too_many_arguments)]
+    fn dynamic(
+        &self,
+        m: &MobData,
+        group: Group,
+        pos: Vec3,
+        flags: EntityFlags,
+        velocity: Vec3,
+        riding: bool,
+        phase: u64,
+    ) -> Decision {
+        let Some(d) = self.settings.dynamic else {
+            return Decision::Active;
+        };
+        let start = f64::from(d.start_distance);
+        let distance = self.nearby.nearest_distance_sqr(pos, start * start);
+        let interval = d.interval(distance);
+        if interval <= 1
+            || (self.now + phase).is_multiple_of(interval)
+            || Self::doing_something(m, group, flags, velocity, riding)
+            || (group == Group::Villagers
+                && m.brain
+                    .as_ref()
+                    .is_some_and(|b| b.is_active(Activity::Panic) || b.is_active(Activity::Work)))
+        {
+            return Decision::Active;
+        }
+        Decision::Throttled
+    }
+
+    /// The immunities of mobs in water, falling, riding or ridden, with a target, recently
+    /// attacked or in love.
+    fn doing_something(
+        m: &MobData,
+        group: Group,
+        flags: EntityFlags,
+        velocity: Vec3,
+        riding: bool,
+    ) -> bool {
+        let falling = !flags.contains(EntityFlags::ON_GROUND) && velocity.y < 0.0;
+        let attacked = (m.last_hurt_by_mob.is_some()
+            && m.tick_count - m.last_hurt_by_mob_time < 100)
+            || (m.last_hurt_by_player.is_some() && m.last_hurt_by_player_time > 0);
+        (group != Group::Water && m.fluids.in_water())
+            || (falling && group != Group::Flying)
+            || riding
+            || m.target.is_some()
+            || attacked
+            || m.in_love > 0
+    }
+
     /// Ticks an inactive mob stays active for what it is doing; `None`: it is idle.
     fn immunity(
         &self,
@@ -245,19 +346,8 @@ impl Activation {
         riding: bool,
         inactive_for: u64,
     ) -> Option<u64> {
-        let until_next_check = Some(INACTIVE_INTERVAL);
-        let falling = !flags.contains(EntityFlags::ON_GROUND) && velocity.y < 0.0;
-        let attacked = (m.last_hurt_by_mob.is_some()
-            && m.tick_count - m.last_hurt_by_mob_time < 100)
-            || (m.last_hurt_by_player.is_some() && m.last_hurt_by_player_time > 0);
-        if (group != Group::Water && m.fluids.in_water())
-            || (falling && group != Group::Flying)
-            || riding
-            || m.target.is_some()
-            || attacked
-            || m.in_love > 0
-        {
-            return until_next_check;
+        if Self::doing_something(m, group, flags, velocity, riding) {
+            return Some(INACTIVE_INTERVAL);
         }
         if group == Group::Villagers
             && let Some(brain) = &m.brain
@@ -367,5 +457,22 @@ mod tests {
         assert_eq!(run(&mut a, &mut ents, &[far, pig], 2400), [2, 1]);
         assert_eq!(ents.mob(far).unwrap().active_until, 2418 + 99);
         assert_eq!(ents.mob(pig).unwrap().active_until, 0);
+    }
+
+    /// The performance values: every tick within 16 blocks, every 2nd at 24, every 4th at 32,
+    /// every 20th from 72 blocks and without a player near.
+    #[test]
+    fn dynamic_interval_by_distance() {
+        let d = Dynamic {
+            start_distance: 12,
+            max_interval: 20,
+            distance_shift: 8,
+        };
+        let at = |blocks: f64| d.interval(blocks * blocks);
+        assert_eq!(
+            [at(5.0), at(16.0), at(24.0), at(32.0), at(72.0), at(200.0)],
+            [1, 1, 2, 4, 20, 20]
+        );
+        assert_eq!(d.interval(f64::INFINITY), 20);
     }
 }

@@ -274,6 +274,16 @@ fn world_id(server: &Server, dimension: &str) -> Result<WorldId, String> {
 impl ServerWorld {
     /// The server of `spec`, with the chunks of the region and the views ticking.
     pub fn new(spec: &WorldSpec) -> Result<Self, String> {
+        Self::with_scheduler(spec, Box::new(vanillite_server::InlineScheduler))
+    }
+
+    /// [`ServerWorld::new`] with the server's jobs on `scheduler` instead of inline (the
+    /// stream-identity check runs the tick phases on threads).
+    pub(crate) fn with_scheduler(
+        spec: &WorldSpec,
+        scheduler: Box<dyn vanillite_server::Scheduler>,
+    ) -> Result<Self, String> {
+        crate::assert_vanilla_environment();
         install();
         vanillite_game::mob::set_parity_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
         if spec.observe_light {
@@ -292,6 +302,8 @@ impl ServerWorld {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let io = |e: std::io::Error| e.to_string();
         std::fs::write(dir.join("eula.txt"), "eula=true\n").map_err(io)?;
+        // Scenarios run the `vanilla` profile, not the default.
+        std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").map_err(io)?;
         std::fs::write(
             dir.join("server.properties"),
             format!(
@@ -319,7 +331,7 @@ impl ServerWorld {
             .network(false)
             .harness();
         builder
-            .scheduler(Box::new(vanillite_server::InlineScheduler))
+            .scheduler(scheduler)
             .and_then(|b| b.chunk_storage(Box::new(MemoryStores)))
             .map_err(|e| e.to_string())?;
         let overworld = spec.layers.clone();
@@ -342,6 +354,7 @@ impl ServerWorld {
                 .map_err(|e| e.to_string())?;
         }
         let server = builder.start().map_err(|e| e.to_string())?;
+        crate::assert_vanilla_profile(server.config().profile);
         let selected = world_id(&server, &spec.dimension)?;
         let mut world = Self {
             server,
@@ -674,6 +687,36 @@ impl ServerWorld {
         } else {
             Err(format!("the packet of `{name}` was dropped"))
         }
+    }
+}
+
+impl ServerWorld {
+    /// The server.
+    pub(crate) fn server_mut(&mut self) -> &mut Server {
+        &mut self.server
+    }
+
+    /// The packets each scenario player's client received since the last call, in join
+    /// order (`"client_view"` only).
+    pub(crate) fn take_streams(&self) -> Vec<(String, Vec<Vec<u8>>)> {
+        self.captures
+            .iter()
+            .map(|(name, capture)| (name.clone(), capture.take()))
+            .collect()
+    }
+
+    /// The entity of the scenario player `name`.
+    pub(crate) fn player_id(&mut self, name: &str) -> Result<EntityId, String> {
+        self.player(name)
+    }
+
+    /// Queues a packet of the scenario player `name` for the next tick.
+    pub(crate) fn send_packet(
+        &mut self,
+        name: &str,
+        packet: vanillite_protocol::sets::ServerboundPlay,
+    ) -> Result<(), String> {
+        self.send(name, packet)
     }
 }
 

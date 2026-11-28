@@ -7,6 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
+publish = false
 
 [dependencies]
 vanillite-base.workspace = true
@@ -18,6 +20,8 @@ vanillite-data.workspace = true
 serde_json.workspace = true
 vanillite-nbt.workspace = true
 vanillite-storage.workspace = true
+# The chunk runtime, for light across generation steps.
+vanillite-world.workspace = true
 
 [lints]
 workspace = true

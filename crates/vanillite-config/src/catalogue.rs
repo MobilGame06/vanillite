@@ -36,7 +36,8 @@ rules! {
             compute_nice: u8 = "compute-nice", Setting, range = [0, 19], restart = true,
                 vanilla = 10;
             /// I/O threads of the network (connections, encryption, compression of outgoing
-            /// packets). 0 = 2, or 1 with less than two cores, so the tick keeps the only core.
+            /// packets). 0 = one per two cores, at least 2; 1 with less than two cores, so the
+            /// tick keeps the only core.
             network: u16 = "network", Setting, range = [0, 64], restart = true, vanilla = 0;
             /// Threads that share a parallel phase of a world's tick (in crowds: the entity
             /// packets, the delivery of sounds and particles, the advancement checks; with players
@@ -427,9 +428,10 @@ rules! {
             view_distance: VanillaOr<u8> = "view-distance", Performance, range = [2, 32],
                 vanilla = VanillaOr::Vanilla;
             /// Simulation distance in chunks; "vanilla" uses `simulation-distance` of
-            /// server.properties.
+            /// server.properties. The performance profile sets 8: the 128-block sphere mob farms
+            /// are built for keeps ticking, a third fewer chunks tick per player.
             simulation_distance: VanillaOr<u8> = "simulation-distance", Performance,
-                range = [2, 32], vanilla = VanillaOr::Vanilla;
+                range = [2, 32], vanilla = VanillaOr::Vanilla, performance = VanillaOr::Value(8);
         }
         /// Entity tracking: how far away players see entities. Ranges are in blocks and still
         /// capped by the view distance. "vanilla" uses the entity type's own range scaled by
@@ -465,6 +467,38 @@ rules! {
             overload_max_interval_scale: u32 = "overload-max-interval-scale", Performance,
                 range = [1, 20], vanilla = 4;
         }
+        /// Crowd mode: thousands of players in one place. Players far from a viewer are
+        /// updated less often, each player sees only the nearest players and the locator bar
+        /// updates less often, so the work and traffic of a crowd grow with players × the
+        /// visible ones instead of players². Off in every profile but `crowd`; while off it
+        /// costs nothing.
+        crowd: CrowdRules = "performance.crowd" {
+            /// Players farther than this many blocks (horizontally) from a viewer are in its
+            /// far tier: their movement, rotation and head reach that viewer every
+            /// `far-interval` ticks instead of with every Vanilla update. Coming nearer, the
+            /// viewer gets their exact position at once. Deviation: far players move less
+            /// smoothly (the client interpolates between the updates). "disabled" sends every
+            /// player's movement to everyone at Vanilla's rate.
+            near_radius: DisabledOr<u16> = "near-radius", Performance, range = [8, 512],
+                restart = true, vanilla = DisabledOr::Disabled,
+                crowd = DisabledOr::Value(24);
+            /// Ticks between two movement updates of a far player (`near-radius`).
+            far_interval: u8 = "far-interval", Performance, range = [2, 64], restart = true,
+                vanilla = 8;
+            /// Players each player sees at most: only the nearest ones are spawned for it
+            /// (with some slack, so the set does not change at every step); the others stay in
+            /// the tab list and on the locator bar. Deviation: players beyond the limit are
+            /// invisible. Bounds the traffic of a crowd to players × this value. "disabled"
+            /// shows every player within the tracking range.
+            max_visible_players: DisabledOr<u32> = "max-visible-players", Performance,
+                range = [8, 100_000], restart = true, vanilla = DisabledOr::Disabled,
+                crowd = DisabledOr::Value(256);
+            /// Ticks between two position updates of a player on the locator bar (changes of
+            /// visibility, team colour and view still apply at once). Deviation: with more than
+            /// 1, the locator bar follows moving players with a delay of up to this many ticks.
+            waypoint_interval: u8 = "waypoint-interval", Performance, range = [1, 100],
+                vanilla = 1, crowd = 10;
+        }
         /// Server-side checks of player movement (Vanilla's `ServerGamePacketListenerImpl`).
         movement: MovementRules = "movement" {
             /// Players that move faster than Vanilla allows are teleported back ("moved too
@@ -489,6 +523,18 @@ rules! {
             /// Background chunk jobs (loads, generation steps, light) in flight per world. Higher
             /// values load faster with many players at the cost of memory for queued work.
             max_jobs: u16 = "max-jobs", Performance, range = [1, 4096], vanilla = 64;
+            /// Fills a joining player's view faster, at the pace its client asks for: the first
+            /// batch goes out the moment the player is placed (Vanilla waits for the next
+            /// tick), carries all ready chunks around the spawn (as Vanilla sends to an
+            /// in-process client), and while no batch is unacknowledged a tick's chunks go out
+            /// as several small batches, so the client's chunks-per-tick estimate settles
+            /// sooner. The chunks per tick stay within the client's request. Deviation: the
+            /// client gets chunks earlier than from Vanilla, so a block changed meanwhile
+            /// arrives as a block update instead of inside the chunk (same world). `false`
+            /// (the `vanilla` and `technical` profiles) sends Vanilla's one batch per tick, 9
+            /// chunks first, from the tick after the join.
+            fast_view_fill: bool = "fast-view-fill", Performance, vanilla = false,
+                paper = true, spigot = true, performance = true;
         }
         /// Tile region mode: one world on several cores. The world is cut into fixed square
         /// tiles; the tiles' natural mob spawning and random ticks are worked out in parallel
@@ -552,6 +598,22 @@ rules! {
             /// budget fail and are retried later. 0 = unlimited (Vanilla).
             path_nodes_per_tick: u32 = "path-nodes-per-tick", Performance,
                 range = [0, 10_000_000], vanilla = 0, performance = 50_000;
+            /// Multiplies the scan interval of the sensors of brain mobs (villagers, piglins,
+            /// axolotls, goats, frogs, wardens, ...): with 2 they look for players, items,
+            /// food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain
+            /// mobs notice things up to a second later. 1 = Vanilla.
+            sensor_interval_scale: u8 = "sensor-interval-scale", Performance, range = [1, 8],
+                vanilla = 1, performance = 2;
+            /// Villagers that cannot walk away (no free space next to them, e.g. a 1 × 1 cell
+            /// of a trading hall, or riding) skip their AI. They still trade, restock at an
+            /// adjacent job site during work time, let gossip decay, age and fall. The value is
+            /// the interval in ticks of the check whether a villager is trapped; a villager
+            /// that is hurt or stands in a raid thinks again at once. Deviation: trapped
+            /// villagers do not look at players, sleep, socialise, panic or call iron golems
+            /// (iron golem farms with trapped villagers stop working). "disabled" = Vanilla.
+            villager_lobotomy: DisabledOr<u16> = "villager-lobotomy", Performance,
+                range = [1, 6000], vanilla = DisabledOr::Disabled,
+                performance = DisabledOr::Value(100);
         }
         /// Activation range: mobs farther from every player than their group's range (in
         /// blocks on the X and Z axes, at any height; spectators do not count) are inactive.
@@ -603,7 +665,28 @@ rules! {
             /// choose goals only in their full ticks (cheapest).
             inactive_mob_goal_selector_throttle: DisabledOr<u32> =
                 "inactive-mob-goal-selector-throttle", Performance, range = [1, 20],
-                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(10);
+                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(10),
+                performance = DisabledOr::Disabled;
+        }
+        /// Dynamic activation: active mobs farther from the nearest player than
+        /// `start-distance` choose goals and run their brain only every
+        /// `clamp(distance² >> distance-shift, 1, max-interval)` ticks. Movement, physics,
+        /// collisions, ageing and damage still run every tick, and the immunities of the
+        /// activation range apply (new, leashed, burning, hurt, in water, falling, riding,
+        /// with a target, attacked, in love, panicking or working villagers). Bosses always
+        /// think. With the performance values a mob 16 blocks away thinks every tick, at 24
+        /// blocks every 2nd, at 32 every 4th and from 72 every 20th. Deviation: mobs away
+        /// from players react a few ticks later.
+        dynamic_activation: DynamicActivationRules = "performance.activation-range.dynamic" {
+            /// Blocks from the nearest player within which mobs always think; "disabled"
+            /// turns dynamic activation off (Vanilla).
+            start_distance: DisabledOr<u16> = "start-distance", Performance, range = [0, 128],
+                vanilla = DisabledOr::Disabled, performance = DisabledOr::Value(12);
+            /// Most ticks between two thinking ticks of a mob.
+            max_interval: u8 = "max-interval", Performance, range = [1, 100], vanilla = 20;
+            /// The squared distance is shifted right by this to give the interval: higher
+            /// values throttle less.
+            distance_shift: u8 = "distance-shift", Performance, range = [0, 16], vanilla = 8;
         }
         /// Wake-up plan of the activation range: mobs of a group that were inactive for
         /// `<group>-every` ticks tick fully for `<group>-for` ticks, so breeders, villages and
@@ -666,15 +749,44 @@ rules! {
             /// Vanilla's 60 seconds.
             arrow_despawn_ticks: u16 = "arrow-despawn-ticks", Performance, range = [20, 1200],
                 vanilla = 1200, performance = 300;
+            /// Items lying still on the ground (not moving, not burning, not in a fluid) run
+            /// their movement, fluid and fire checks only every this many ticks; in between
+            /// they only age, so they despawn and can be picked up at Vanilla's times, and
+            /// merging keeps Vanilla's rhythm. Deviation: an item falls up to this many ticks
+            /// late when the block below it goes, and notices fire or lava that late. 1 =
+            /// Vanilla.
+            idle_interval: u8 = "idle-interval", Performance, range = [1, 20], vanilla = 1,
+                performance = 4;
         }
         /// Natural mob spawning and despawning (`NaturalSpawner`). Values per category
         /// replace Vanilla's mob caps (per 17 × 17 chunks around players, also per player).
         spawning: SpawningRules = "performance.spawning" {
-            /// Ticks between natural spawn rounds of monsters, ambient and water mobs (animals
-            /// keep Vanilla's 400). Saves spawn attempts, which cost a lot with many players.
-            /// Deviation: caps refill more slowly after mobs die (mob farms produce less).
-            spawn_interval: u16 = "spawn-interval", Performance, range = [1, 400],
+            /// Ticks between natural spawn rounds of monsters (Vanilla 1). Saves spawn attempts,
+            /// which cost a lot with many players. Deviation: the cap refills more slowly after
+            /// monsters die (mob farms produce less).
+            monster_interval: u16 = "monster-interval", Performance, range = [1, 24000],
                 vanilla = 1, performance = 2;
+            /// Ticks between natural spawn rounds of animals (`creature`, Vanilla 400).
+            creature_interval: u16 = "creature-interval", Performance, range = [1, 24000],
+                vanilla = 400;
+            /// Ticks between natural spawn rounds of bats (`ambient`, Vanilla 1). Most attempts
+            /// fail (bats need dark caves), so they cost a lot; bats come back more slowly.
+            ambient_interval: u16 = "ambient-interval", Performance, range = [1, 24000],
+                vanilla = 1, performance = 20;
+            /// Ticks between natural spawn rounds of axolotls (Vanilla 1).
+            axolotls_interval: u16 = "axolotls-interval", Performance, range = [1, 24000],
+                vanilla = 1, performance = 20;
+            /// Ticks between natural spawn rounds of glow squids (`underground_water_creature`,
+            /// Vanilla 1).
+            underground_water_creature_interval: u16 = "underground-water-creature-interval",
+                Performance, range = [1, 24000], vanilla = 1, performance = 20;
+            /// Ticks between natural spawn rounds of squids and dolphins (`water_creature`,
+            /// Vanilla 1).
+            water_creature_interval: u16 = "water-creature-interval", Performance,
+                range = [1, 24000], vanilla = 1, performance = 10;
+            /// Ticks between natural spawn rounds of fish (`water_ambient`, Vanilla 1).
+            water_ambient_interval: u16 = "water-ambient-interval", Performance,
+                range = [1, 24000], vanilla = 1, performance = 10;
             /// Mob cap of monsters (Vanilla 70). Fewer mobs to tick; fewer monsters at night.
             monster_cap: VanillaOr<u16> = "monster-cap", Gameplay, range = [0, 1000],
                 vanilla = VanillaOr::Vanilla, performance = VanillaOr::Value(50);
@@ -821,12 +933,13 @@ mod tests {
     use super::*;
     use crate::{Profile, RuleSet};
 
-    /// Only `performance` gives up the tick-exact redstone wire: `paper` and `spigot` follow
-    /// their servers' defaults, `technical` needs Vanilla's update order.
+    /// Only `performance` (and `crowd`, which builds on it) gives up the tick-exact redstone
+    /// wire: `paper` and `spigot` follow their servers' defaults, `technical` needs Vanilla's
+    /// update order.
     #[test]
     fn redstone_wire_by_profile() {
         for profile in Profile::ALL {
-            let expected = if profile == Profile::Performance {
+            let expected = if matches!(profile, Profile::Performance | Profile::Crowd) {
                 RedstoneImplementation::AlternateCurrent
             } else {
                 RedstoneImplementation::Vanilla
@@ -834,5 +947,67 @@ mod tests {
             let rules = ServerRules::for_profile(profile);
             assert_eq!(rules.redstone.implementation, expected, "{profile}");
         }
+    }
+
+    /// `performance` builds on `paper`: a rule without a `performance` value takes the `paper`
+    /// value, then the `vanilla` one; its own values win.
+    #[test]
+    fn performance_falls_back_to_paper() {
+        let (vanilla, paper, performance) = (
+            WorldRules::for_profile(Profile::Vanilla),
+            WorldRules::for_profile(Profile::Paper),
+            WorldRules::for_profile(Profile::Performance),
+        );
+        // Only `paper` sets these.
+        assert!(vanilla.exploits.tnt_duplication);
+        assert!(!paper.exploits.tnt_duplication);
+        assert_eq!(performance.exploits, paper.exploits);
+        assert_eq!(performance.anti_xray.engine_mode, AntiXrayMode::Hide);
+        assert!(
+            ServerRules::for_profile(Profile::Performance)
+                .commands
+                .bukkit_commands
+        );
+        // Neither sets it: `vanilla`.
+        assert_eq!(
+            performance.spawning.creature_interval,
+            vanilla.spawning.creature_interval
+        );
+        // `performance` sets its own.
+        assert_eq!(paper.spawning.monster_cap, VanillaOr::Vanilla);
+        assert_eq!(performance.spawning.monster_cap, VanillaOr::Value(50));
+        assert!(!paper.region_threading.enabled && performance.region_threading.enabled);
+        // `crowd` builds on `performance`, so on `paper` as well.
+        let crowd = WorldRules::for_profile(Profile::Crowd);
+        assert_eq!(crowd.exploits, paper.exploits);
+        assert_eq!(crowd.spawning, performance.spawning);
+        assert_eq!(crowd.distances, performance.distances);
+    }
+
+    /// The spawn intervals and the simulation distance deviate only in `performance`.
+    #[test]
+    fn spawn_intervals_and_simulation_distance_by_profile() {
+        for profile in [Profile::Vanilla, Profile::Paper] {
+            let rules = WorldRules::for_profile(profile);
+            let s = &rules.spawning;
+            assert_eq!(
+                [
+                    s.monster_interval,
+                    s.creature_interval,
+                    s.ambient_interval,
+                    s.axolotls_interval,
+                    s.underground_water_creature_interval,
+                    s.water_creature_interval,
+                    s.water_ambient_interval,
+                ],
+                [1, 400, 1, 1, 1, 1, 1],
+                "{profile}"
+            );
+            assert_eq!(rules.distances.simulation_distance, VanillaOr::Vanilla);
+        }
+        let rules = WorldRules::for_profile(Profile::Performance);
+        assert_eq!(rules.spawning.ambient_interval, 20);
+        assert_eq!(rules.spawning.water_ambient_interval, 10);
+        assert_eq!(rules.distances.simulation_distance, VanillaOr::Value(8));
     }
 }

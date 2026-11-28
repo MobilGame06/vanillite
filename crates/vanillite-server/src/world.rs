@@ -25,6 +25,22 @@ use crate::world_updates::WorldUpdates;
 /// joining player is placed.
 const PREPARE_CHUNK_RADIUS: u8 = 3;
 
+/// `TicketType.PLAYER_SPAWN`'s timeout: a prepared spawn ticket goes this many ticks after
+/// its connection ended.
+const PREPARED_SPAWN_TIMEOUT: u64 = 20;
+
+/// The spawn chunks of an admitted login, loading while the client configures
+/// (`PrepareSpawnTask`): taken over by [`ServerWorld::join_player`].
+struct PreparedSpawn {
+    uuid: u128,
+    ticket: TicketId,
+    chunk: ChunkPos,
+    /// Alive while the connection is.
+    connection: std::sync::Weak<vanillite_net::ClientDetails>,
+    /// The tick the connection was first seen closed.
+    closed_at: Option<u64>,
+}
+
 mod travel;
 
 /// A world (dimension) of this server: its index in Vanilla's tick order (overworld, nether,
@@ -107,6 +123,8 @@ pub struct ServerWorld {
     /// Joins waiting for the chunks around their spawn (`PrepareSpawnTask`), with the ticket
     /// that loads them.
     spawn_waiting: Vec<(TicketId, ChunkPos, crate::players::Arrival)>,
+    /// Spawn tickets of logins still configuring.
+    spawn_prepared: Vec<PreparedSpawn>,
     /// The players' chunk ticket and simulation ticket at each centre chunk with the number
     /// of players there: equal tickets at one chunk give the same levels as one, so dense
     /// players crossing chunks do not recompute the levels of their whole view.
@@ -114,6 +132,8 @@ pub struct ServerWorld {
     /// Where the moving players' views head ([`Chunks::set_focus`]); reused per tick.
     focus: Vec<ChunkPos>,
     scratch: Vec<ChunkPos>,
+    /// `performance.region-threading`: the busy tiles' measured costs (empty while it is off).
+    tile_costs: vanillite_game::level::tiles::TileCosts,
     /// Weather, lightning and the players' survival.
     pub(crate) survival: crate::survival::WorldSurvival,
     /// Mobs: their tick, the players' attacks and spawning.
@@ -121,6 +141,9 @@ pub struct ServerWorld {
     /// Loading and saving the entities of chunks.
     /// Player ids of the tick (block effects).
     player_scratch: Vec<vanillite_world::entity::EntityId>,
+    /// The players' walks for [`ServerWorld::players_inside_blocks`] worked out ahead on the
+    /// tick phase threads (by position in `player_scratch`; empty with one thread).
+    plates_ahead: Vec<vanillite_game::block::plate::PlatesAhead>,
     /// The dimension's saved data (`<dimension>/data/`: world border, chunk tickets, raids,
     /// ...); systems register here when they come.
     pub(crate) data: vanillite_storage::saved_data::SavedDataStore,
@@ -256,14 +279,17 @@ impl ServerWorld {
             updates: WorldUpdates::default(),
             player_tickets: FxHashMap::default(),
             spawn_waiting: Vec::new(),
+            spawn_prepared: Vec::new(),
             focus: Vec::new(),
             center_tickets: FxHashMap::default(),
             effects: LevelEffects::default(),
             reported: RuleCounters::default(),
             scratch: Vec::new(),
+            tile_costs: Default::default(),
             survival,
             mobs,
             player_scratch: Vec::new(),
+            plates_ahead: Vec::new(),
             data,
             kept_tickets: Vec::new(),
             tickets_dirty: false,
@@ -415,22 +441,82 @@ impl ServerWorld {
     /// `player_spawn` ticket loads them and the player is placed when they are ready, so it
     /// never stands above chunks that are not there).
     pub(crate) fn join_player(&mut self, global: &Global, arrival: crate::players::Arrival) {
-        let pos = arrival
-            .saved
-            .as_ref()
-            .map_or(self.players.level.spawn.0, |saved| {
-                vanillite_base::Vec3::new(saved.pos[0], saved.pos[1], saved.pos[2])
-            });
-        let chunk = ChunkPos::new(
+        let chunk = self.spawn_chunk(arrival.saved.as_ref().map(|saved| saved.pos));
+        let prepared = self
+            .spawn_prepared
+            .iter()
+            .position(|p| p.uuid == arrival.uuid)
+            .map(|i| self.spawn_prepared.swap_remove(i));
+        let ticket = match prepared {
+            Some(p) if p.chunk == chunk => p.ticket,
+            other => {
+                let ticket = self
+                    .level
+                    .chunks
+                    .add_ticket(chunk, FULL_LEVEL - PREPARE_CHUNK_RADIUS);
+                if let Some(p) = other {
+                    self.level.chunks.remove_ticket(p.ticket);
+                }
+                ticket
+            }
+        };
+        self.spawn_waiting.push((ticket, chunk, arrival));
+        self.place_ready_spawns(global);
+    }
+
+    /// The chunk a joining player appears in: its saved position, else the world spawn.
+    fn spawn_chunk(&self, saved: Option<[f64; 3]>) -> ChunkPos {
+        let pos = saved.map_or(self.players.level.spawn.0, |p| {
+            vanillite_base::Vec3::new(p[0], p[1], p[2])
+        });
+        ChunkPos::new(
             vanillite_base::math::floor(pos.x) >> 4,
             vanillite_base::math::floor(pos.z) >> 4,
-        );
+        )
+    }
+
+    /// `PrepareSpawnTask`: an admitted login's spawn chunks (around `saved`, else the world
+    /// spawn) start loading while the client configures; [`ServerWorld::join_player`] takes
+    /// the ticket over. It goes [`PREPARED_SPAWN_TIMEOUT`] ticks after the connection ended.
+    pub(crate) fn prepare_spawn(
+        &mut self,
+        uuid: u128,
+        saved: Option<[f64; 3]>,
+        connection: std::sync::Weak<vanillite_net::ClientDetails>,
+    ) {
+        let chunk = self.spawn_chunk(saved);
         let ticket = self
             .level
             .chunks
             .add_ticket(chunk, FULL_LEVEL - PREPARE_CHUNK_RADIUS);
-        self.spawn_waiting.push((ticket, chunk, arrival));
-        self.place_ready_spawns(global);
+        if let Some(old) = self.spawn_prepared.iter().position(|p| p.uuid == uuid) {
+            let old = self.spawn_prepared.swap_remove(old);
+            self.level.chunks.remove_ticket(old.ticket);
+        }
+        self.spawn_prepared.push(PreparedSpawn {
+            uuid,
+            ticket,
+            chunk,
+            connection,
+            closed_at: None,
+        });
+    }
+
+    /// Drops the prepared spawn tickets whose connection ended [`PREPARED_SPAWN_TIMEOUT`]
+    /// ticks ago.
+    fn expire_prepared_spawns(&mut self, now: u64) {
+        let chunks = &mut self.level.chunks;
+        self.spawn_prepared.retain_mut(|p| {
+            if p.connection.strong_count() > 0 {
+                return true;
+            }
+            let closed = *p.closed_at.get_or_insert(now);
+            if now.saturating_sub(closed) < PREPARED_SPAWN_TIMEOUT {
+                return true;
+            }
+            chunks.remove_ticket(p.ticket);
+            false
+        });
     }
 
     /// Places the waiting joins whose spawn chunks are full.
@@ -521,6 +607,17 @@ impl ServerWorld {
             if let Some(message) = message {
                 global.players.broadcast_system(message, false, None);
             }
+        }
+        // After the join listeners (they may move the player).
+        if let Some(id) = self.level.entities.player_by_uuid(uuid) {
+            WorldPlayers::send_first_chunks(
+                &mut self.level.entities,
+                id,
+                &self
+                    .packets
+                    .source(&self.level.chunks, &self.level.block_entities),
+                self.rules.chunks.fast_view_fill,
+            );
         }
     }
 
@@ -632,6 +729,7 @@ impl ServerWorld {
                 effects: &mut self.effects,
                 tracker: &*self.tracker,
             },
+            ctx.compute,
         );
         self.effects.flush(&self.level.entities);
         // `handleTestInstanceBlockAction` of the players' packets.
@@ -682,7 +780,7 @@ impl ServerWorld {
             );
             lap!(self, Functions);
         }
-        self.players_inside_blocks();
+        self.players_inside_blocks(ctx.compute);
         lap!(self, Players);
         // The rules block behaviour reads (sculk shriekers).
         self.level.settings.peaceful =
@@ -773,6 +871,8 @@ impl ServerWorld {
                 size: i32::from(region.tile_size),
                 min_chunks: vanillite_game::level::tiles::MIN_CHUNKS,
                 fork: &fork,
+                threads: compute.phase_threads(),
+                costs: Some(&self.tile_costs),
             });
             // `performance.threads.tick-phases`: the read-only parts of both in parallel.
             let phases = Phases {
@@ -845,7 +945,7 @@ impl ServerWorld {
         }
         self.updates.broadcast(&mut self.level, ctx.global, self.id);
         lap!(self, Chunks);
-        self.track_entities();
+        self.track_entities(ctx.compute);
         WorldPlayers::send_entity_updates(
             &self.level.entities,
             &self.entity_updates,
@@ -906,7 +1006,7 @@ impl ServerWorld {
                 .level
                 .rules()
                 .bool(vanillite_game::survival::rules::Rule::RAIDS),
-            self.dimension != "minecraft:the_nether",
+            crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid,
             ctx.global.level.difficulty(),
         );
         for pos in portals.gateways.drain(..) {
@@ -919,6 +1019,8 @@ impl ServerWorld {
         self.portal_requests = portals;
         self.post_player_game_events();
         lap!(self, PlayerTicks);
+        self.players
+            .set_waypoint_interval(self.rules.crowd.waypoint_interval);
         self.players.tick_connections(
             &mut self.level,
             ctx.tick,
@@ -932,6 +1034,10 @@ impl ServerWorld {
         );
         self.effects.flush(&self.level.entities);
         crate::scoreboard::flush(ctx.global);
+        // Joins whose spawn chunks became full in this tick are placed now, not at the start of
+        // the next one (Vanilla places them between ticks).
+        self.expire_prepared_spawns(ctx.tick);
+        self.place_ready_spawns(ctx.global);
         // One write per connection and tick.
         for (_, player) in self.level.entities.players.iter() {
             player.connection.sink.flush();
@@ -1103,12 +1209,34 @@ impl ServerWorld {
 
     /// `applyEffectsFromBlocks` after the players' moves: pressure plates, tripwire and other
     /// blocks they stand in react (`Entity.checkInsideBlocks`).
-    fn players_inside_blocks(&mut self) {
+    /// With several threads and enough players their walks are worked out ahead in parallel
+    /// first; each player takes its walk only while the blocks are unchanged and walks anew
+    /// otherwise, so the outcome is the same as with one thread.
+    fn players_inside_blocks(&mut self, compute: &Compute) {
+        use vanillite_game::block::plate;
         self.player_scratch.clear();
         self.player_scratch
             .extend(self.level.entities.players.iter().map(|(id, _)| id));
-        for &id in &self.player_scratch {
-            vanillite_game::block::plate::check_inside_blocks(&mut self.level, id);
+        let ahead = crate::players::works_ahead(compute, self.player_scratch.len());
+        if ahead {
+            self.plates_ahead
+                .resize_with(self.player_scratch.len(), Default::default);
+            let (level, ids) = (&self.level, &self.player_scratch);
+            compute.parts(
+                &mut self.plates_ahead[..ids.len()],
+                crate::players::AHEAD_PART,
+                |offset, part| {
+                    for (out, &id) in part.iter_mut().zip(&ids[offset..]) {
+                        plate::plates_ahead(level, id, out);
+                    }
+                },
+            );
+        } else if !self.plates_ahead.is_empty() {
+            self.plates_ahead = Vec::new();
+        }
+        for (i, &id) in self.player_scratch.iter().enumerate() {
+            let ahead = self.plates_ahead.get(i).filter(|_| ahead);
+            plate::check_inside_blocks(&mut self.level, id, ahead);
         }
     }
 
@@ -1121,6 +1249,7 @@ impl ServerWorld {
             settings: crate::blocks::ItemSettings {
                 lifetime: i16::try_from(self.rules.items.despawn_ticks).unwrap_or(i16::MAX),
                 merge_radius: self.rules.items.merge_radius,
+                idle_interval: self.rules.items.idle_interval,
             },
         };
         self.mobs.tick_entities(
@@ -1163,7 +1292,7 @@ impl ServerWorld {
     }
 
     /// Runs the entity tracker over this tick's state and resets the per-tick sync state.
-    fn track_entities(&mut self) {
+    fn track_entities(&mut self, compute: &Compute) {
         self.viewers.clear();
         self.entity_updates.clear();
         self.moved_viewers.clear();
@@ -1186,6 +1315,8 @@ impl ServerWorld {
             chunk_pending: &|player, chunk| WorldPlayers::chunk_pending(entities, player, chunk),
             moved_viewers: &self.moved_viewers,
             update_scale: self.overload.scale,
+            threads: compute.phase_threads(),
+            fork: &|n, job| compute.for_each(n, job),
         };
         self.tracker.update(&input, &mut self.entity_updates);
         self.level.entities.store.clear_removed();

@@ -155,6 +155,16 @@ public final class ParityHooks {
     return !deferred.isEmpty();
   }
 
+  /** Whether the entity load of chunk {@code pos} is held back for {@link #flushEntityLoads}. */
+  public static synchronized boolean isEntityLoadDeferred(int x, int z) {
+    for (DeferredLoad load : deferred) {
+      if (load.pos().x() == x && load.pos().z() == z) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * Called at the start of {@code EntityStorage.loadEntities}: while loads are deferred, the
    * load is held back and its future returned, otherwise {@code null} (the load runs).
