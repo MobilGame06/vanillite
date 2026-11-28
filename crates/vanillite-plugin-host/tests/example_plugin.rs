@@ -825,7 +825,9 @@ fn example_plugin_runs_through_the_abi() {
         .expect("the example registers it");
     assert_eq!(named.plugin(), "hello");
     let farm = world("minecraft:farm");
-    let generator = named.create(&farm, "farm", "70").unwrap();
+    let generator = named
+        .create(&farm, "farm", "70", &FlatGeneratorProvider)
+        .unwrap();
     let mut chunk = generator.new_chunk(ChunkPos::new(-1, 4));
     generator.generate(
         ChunkStatus::Terrain,
@@ -837,9 +839,13 @@ fn example_plugin_runs_through_the_abi() {
         Some(id("minecraft:grass_block"))
     );
     assert_eq!(chunk.chunk.block(0, 71, 0), Some(0));
-    assert!(named.create(&farm, "farm", "").is_ok());
+    assert!(
+        named
+            .create(&farm, "farm", "", &FlatGeneratorProvider)
+            .is_ok()
+    );
     let error = named
-        .create(&farm, "farm", "high")
+        .create(&farm, "farm", "high", &FlatGeneratorProvider)
         .err()
         .expect("no generator");
     assert!(error.contains("no generator \"high\""), "{error}");

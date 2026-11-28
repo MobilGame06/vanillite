@@ -187,15 +187,11 @@ impl NeighbourBiomes {
 type Observer<'a> = &'a mut dyn FnMut(TerrainStep, &ProtoChunk);
 
 /// The three steps of [`Stage::Terrain`], in order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TerrainStep {
-    /// `doFill`: final density and aquifers.
-    Noise,
-    /// `buildSurface`: material rules (surface, bedrock, ore veins, underground bands).
-    Surface,
-    /// `generateCarvers` and `applyCarvingMask`.
-    Carvers,
-}
+pub use vanillite_chunk::slots::{FeatureSteps, TerrainStep, TerrainSteps};
+
+/// What [`TerrainGenerator::generate_terrain_steps`] calls after each terrain step, with the
+/// chunk to change (through `block` / `set_block` only).
+pub type TerrainHook<'a> = &'a mut dyn FnMut(TerrainStep, &mut ProtoChunk);
 
 /// One chunk of a terrain batch: the chunk (at [`Stage::Biomes`]), its neighbours' biomes and
 /// the structure starts it references (for the `Beardifier`; [`ReferencedStarts::empty`]
@@ -783,12 +779,28 @@ impl TerrainGenerator {
     /// their pieces are placed before the features of their decoration step. With
     /// [`ReferencedStarts::empty`] this is decoration with structures disabled.
     pub fn generate_features(&self, area: [&mut ProtoChunk; 9], structures: &ReferencedStarts) {
+        self.generate_features_steps(area, structures, FeatureSteps::ALL);
+    }
+
+    /// [`Self::generate_features`] with only the parts of `steps`: the decoration steps run as
+    /// always and skip the structure pieces or the features, so the others stay bit-equal.
+    pub fn generate_features_steps(
+        &self,
+        area: [&mut ProtoChunk; 9],
+        structures: &ReferencedStarts,
+        steps: FeatureSteps,
+    ) {
         let mut region = self.feature_region(area.into());
         region.set_structure_starts(structures.clone());
         let center = region.center();
         let (min_y, height) = (region.min_y(), region.height());
-        self.features
-            .decorate(&mut region, &mut |region, random, decoration_seed, step| {
+        self.features.decorate(
+            &mut region,
+            steps.features,
+            &mut |region, random, decoration_seed, step| {
+                if !steps.structures {
+                    return;
+                }
                 for (index, &structure) in self.structures.by_step(step).iter().enumerate() {
                     random.set_feature_seed(decoration_seed, index as i32, step as i32);
                     for start in structures.for_structure(structure) {
@@ -803,7 +815,8 @@ impl TerrainGenerator {
                         start.place_in_chunk(&self.structures, &mut ctx, &mut chunk_bb, center);
                     }
                 }
-            });
+            },
+        );
     }
 
     /// [`Stage::StructureStarts`] for a batch (`ChunkGenerator.createStructures` of fresh
@@ -1116,7 +1129,49 @@ impl TerrainGenerator {
         for job in batch {
             scratch.ctx.reset();
             self.bind_beardifier(&mut scratch.ctx, job.chunk.pos(), &job.structures);
-            self.build_terrain(&mut job.chunk, &job.neighbours, &mut scratch, None);
+            self.build_terrain(&mut job.chunk, &job.neighbours, &mut scratch, None, None);
+        }
+        scratch.ctx.share_corners(None);
+        scratch.ctx.set_beardifier(None);
+        self.terrain_scratch.give(scratch);
+    }
+
+    /// [`Self::generate_terrain`] with only the parts of `steps`, calling `hook` with the chunk
+    /// after each part (also after one that does not run): for plugin generators that run
+    /// their own steps between the built-in ones.
+    pub fn generate_terrain_steps(
+        &self,
+        batch: &mut [TerrainJob],
+        steps: TerrainSteps,
+        hook: TerrainHook<'_>,
+    ) {
+        if let Some(flat) = &self.flat {
+            for job in batch {
+                if steps.any() {
+                    flat.build(&mut job.chunk);
+                }
+                for step in [
+                    TerrainStep::Noise,
+                    TerrainStep::Surface,
+                    TerrainStep::Carvers,
+                ] {
+                    hook(step, &mut job.chunk);
+                }
+            }
+            return;
+        }
+        let mut scratch = self.terrain_scratch.take_or(TerrainScratch::default);
+        scratch.ctx.share_corners(Some(Arc::clone(&self.corners)));
+        for job in batch {
+            scratch.ctx.reset();
+            self.bind_beardifier(&mut scratch.ctx, job.chunk.pos(), &job.structures);
+            self.build_terrain(
+                &mut job.chunk,
+                &job.neighbours,
+                &mut scratch,
+                None,
+                Some((steps, &mut *hook)),
+            );
         }
         scratch.ctx.share_corners(None);
         scratch.ctx.set_beardifier(None);
@@ -1164,19 +1219,22 @@ impl TerrainGenerator {
             &job.neighbours,
             &mut scratch,
             Some(&mut observe),
+            None,
         );
     }
 
     /// `buildTerrain` for one chunk with a fresh caching context (`scratch.ctx`, reset);
     /// `observe` sees the chunk after each step. The blocks are built in the chunk's dense
-    /// buffer.
+    /// buffer. With `hook`, only its steps run and it may change the chunk after each step.
     fn build_terrain(
         &self,
         chunk: &mut ProtoChunk,
         neighbours: &NeighbourBiomes,
         scratch: &mut TerrainScratch,
         mut observe: Option<Observer<'_>>,
+        mut hook: Option<(TerrainSteps, TerrainHook<'_>)>,
     ) {
+        let steps = hook.as_ref().map_or(TerrainSteps::ALL, |(steps, _)| *steps);
         let TerrainScratch {
             ctx,
             bounds,
@@ -1211,26 +1269,41 @@ impl TerrainGenerator {
             Some(&self.surface_levels),
         );
         chunk.begin_dense(dense);
-        self.fill_from_noise(chunk, &volume, &mut aquifer, ctx, bounds, density, states);
+        if steps.noise {
+            self.fill_from_noise(chunk, &volume, &mut aquifer, ctx, bounds, density, states);
+        }
         observe(TerrainStep::Noise, chunk, dense);
+        if let Some((_, hook)) = hook.as_mut() {
+            hook(TerrainStep::Noise, chunk);
+        }
 
         let biome_at = |x: i32, y: i32, z: i32| {
             self.biome_manager.get_biome(x, y, z, &mut |qx, qy, qz| {
                 neighbours.noise_biome(pos, qx, qy, qz)
             })
         };
-        self.material.build_surface(
-            &self.program,
-            ctx,
-            chunk,
-            &self.biomes,
-            &volume,
-            &biome_at,
-            &neighbours.possible_biomes(),
-        );
+        if steps.surface {
+            self.material.build_surface(
+                &self.program,
+                ctx,
+                chunk,
+                &self.biomes,
+                &volume,
+                &biome_at,
+                &neighbours.possible_biomes(),
+            );
+        }
         observe(TerrainStep::Surface, chunk, dense);
-        self.carve(chunk, &mut aquifer, ctx);
+        if let Some((_, hook)) = hook.as_mut() {
+            hook(TerrainStep::Surface, chunk);
+        }
+        if steps.carvers {
+            self.carve(chunk, &mut aquifer, ctx);
+        }
         chunk.finish_terrain();
+        if let Some((_, hook)) = hook.as_mut() {
+            hook(TerrainStep::Carvers, chunk);
+        }
         chunk.end_dense(dense);
         observe(TerrainStep::Carvers, chunk, dense);
         chunk.end_dense(dense);
