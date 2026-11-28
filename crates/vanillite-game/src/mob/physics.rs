@@ -46,6 +46,23 @@ pub trait Blocks {
     fn plain_collision(&self, _x: i32, _y: i32, _z: i32) -> bool {
         false
     }
+    /// Whether a block of the section at section coordinates (`x`, `y`, `z`) may match `test`:
+    /// `false` only if none does, `true` also when unknown.
+    fn section_may_contain(
+        &self,
+        _x: i32,
+        _y: i32,
+        _z: i32,
+        _test: &dyn Fn(BlockState) -> bool,
+    ) -> bool {
+        true
+    }
+    /// A key of the blocks' state: [`Blocks::state`] returns the same for every position as
+    /// long as the key stays the same, so facts derived from blocks can be kept across reads.
+    /// `None` = no such guarantee.
+    fn read_epoch(&self) -> Option<(u64, u64)> {
+        None
+    }
     /// Everything the collision answers depend on besides their inputs: equal stamps give
     /// equal answers, so work done ahead with one stamp holds while it stays the same. `None`
     /// when that cannot be told (work done ahead never holds).

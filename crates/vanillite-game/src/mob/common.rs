@@ -7,6 +7,7 @@
 use vanillite_base::random::RandomSource;
 use vanillite_base::{Aabb, BlockPos, Vec3};
 use vanillite_config::GameMode;
+use vanillite_data::block::BlockState;
 use vanillite_data::entity::ids;
 use vanillite_world::entity::{EntityFlags, EntityId, KindSet};
 
@@ -14,6 +15,7 @@ use super::goals::{
     TargetState, can_attack, distance_sqr, flag, reduced, set_target, target_can_continue,
 };
 use super::living::has_line_of_sight;
+use super::physics::Blocks;
 use super::{Kind, MobData, Tick, nav, randompos};
 use crate::survival::rules::{Difficulty, Rule};
 
@@ -899,6 +901,39 @@ impl MoveToBlock {
     }
 
     /// `findNearestBlock`: rings around the mob, the closest layers first.
+    /// Whether a block in a state that passes `test` may be at one of the positions
+    /// [`Self::find_nearest_block`] visits, by the palettes of their sections: `false` only if
+    /// none can be there and reading them has no side effects, so a filter that needs such a
+    /// block there finds nothing.
+    pub fn may_find(&self, t: &Tick<'_, '_>, test: &dyn Fn(BlockState) -> bool) -> bool {
+        if !t.level.chunks.reads_are_pure() {
+            return true;
+        }
+        let (mut low, mut high) = (i32::MAX, i32::MIN);
+        let mut y = self.vertical_search_start;
+        while y <= self.vertical_search_range {
+            low = low.min(y);
+            high = high.max(y);
+            y = if y > 0 { -y } else { 1 - y };
+        }
+        let r = self.search_range - 1;
+        if low > high || r < 0 {
+            return false;
+        }
+        let mob = t.block_pos();
+        let view = t.level.view();
+        for sx in (mob.x - r) >> 4..=(mob.x + r) >> 4 {
+            for sz in (mob.z - r) >> 4..=(mob.z + r) >> 4 {
+                for sy in (mob.y + low - 1) >> 4..=(mob.y + high - 1) >> 4 {
+                    if view.section_may_contain(sx, sy, sz, test) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub fn find_nearest_block(&mut self, t: &Tick<'_, '_>, valid: BlockFilter) -> bool {
         let mob = t.block_pos();
         let (h, v) = (self.search_range, self.vertical_search_range);

@@ -520,7 +520,12 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut MoveGoal) -> bool {
                 mtb.next_start_tick -= 1;
                 return false;
             }
-            if mtb.find_nearest_block(t, remove_filter(*block)) {
+            // `isValidTarget` needs the block at the position: without it in any section the
+            // search reaches, it finds nothing (same result, same random calls).
+            let wanted = *block;
+            if mtb.may_find(t, &|s| s.block() == wanted)
+                && mtb.find_nearest_block(t, remove_filter(wanted))
+            {
                 mtb.next_start_tick = reduced(20);
                 true
             } else {

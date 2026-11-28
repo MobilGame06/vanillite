@@ -522,6 +522,29 @@ impl ChunkView<'_> {
             .map(|section| section.summary())
     }
 
+    /// Whether a block of section `section_y` of the full chunk at `chunk` may match `test`
+    /// (`PalettedContainer::may_contain`: no false negatives); `None` outside full chunks and
+    /// the build height.
+    #[inline]
+    pub fn section_may_contain(
+        &self,
+        chunk: ChunkPos,
+        section_y: i32,
+        test: impl Fn(BlockStateId) -> bool,
+    ) -> Option<bool> {
+        self.holders
+            .full_section(chunk, section_y)
+            .map(|section| section.blocks().may_contain(test))
+    }
+
+    /// The chunk table and its state: every change to a chunk, a block or the set of full
+    /// chunks gives a new key, so reads under the same key see the same blocks. Unlike
+    /// [`ChunkView::change_epoch`] it never stands still and tells worlds apart.
+    #[inline]
+    pub fn read_key(&self) -> (u64, u64) {
+        self.holders.read_key()
+    }
+
     /// Whether the chunk is loaded as a full chunk.
     #[inline]
     pub fn is_full(&self, pos: ChunkPos) -> bool {
