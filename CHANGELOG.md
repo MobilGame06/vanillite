@@ -21,6 +21,9 @@ Minecraft Java Edition 26.3.
   sensors scan less often, employed villagers that cannot walk away skip their brain while
   trading, and items resting on the ground tick in full only every few ticks. `vanilla` and
   `paper` keep Vanilla's behaviour.
+- The `performance` profile now builds on `paper` (exploit fixes, anti-Xray, Bukkit-style
+  commands included), spawns per mob category at its own interval and uses a simulation
+  distance of 8.
 
 ### Gameplay
 
