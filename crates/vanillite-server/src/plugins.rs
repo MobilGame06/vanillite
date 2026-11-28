@@ -191,9 +191,9 @@ impl Services {
         if let Some(world) = global.dimensions.world(&key) {
             return Ok(u32::from(world.0));
         }
-        let folder = self.dir.join(&spec.name);
-        let saved =
-            crate::worlds::saved_world(&folder, &key).map_err(|_| status::INVALID_ARGUMENT)?;
+        let folder = crate::worlds::world_folder(&self.dir, &self.level_name, &spec.name, &key);
+        let saved = crate::worlds::saved_world(&folder.path, &key, spec.environment)
+            .map_err(|_| status::INVALID_ARGUMENT)?;
         let kind = match &saved {
             Some(saved) => saved.kind.clone(),
             None if !create => return Err(status::NOT_FOUND),

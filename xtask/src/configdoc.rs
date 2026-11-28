@@ -52,7 +52,9 @@ pub fn render() -> String {
          defaults. Unknown keys are kept.\n\
          - [`vanillite.toml`](#vanillitetoml): everything Vanillite-specific: the `profile` and \
          the rules below. Every rule is written commented out with its documentation; \
-         uncomment a key to override the profile.\n\n\
+         uncomment a key to override the profile. Started in the folder of a Paper, Spigot or \
+         Bukkit server, the first start writes that server's settings into it instead (see \
+         [Moving from Paper or Spigot](migration.md)).\n\n\
          Every key of both files can also be set with an environment variable for one run \
          (it is not written to the files): `VANILLITE_` plus the key in upper case, `-` \
          becomes `_` and `.` becomes `__`, e.g. `VANILLITE_MAX_PLAYERS=50` or \
