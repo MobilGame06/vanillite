@@ -2250,7 +2250,8 @@ impl Server {
                     self.global.dimensions.name_or_overworld(world),
                 ),
             };
-            if !sources.contains(&dir) {
+            // A world Paper created lies inside the default world's folder.
+            if !sources.iter().any(|s| dir.starts_with(s)) {
                 sources.push(dir);
             }
         }
@@ -2313,9 +2314,10 @@ impl Server {
                 "{name} is a folder of the default world"
             )));
         }
-        let folder = self.dir.join(name);
+        let place = crate::worlds::world_folder(&self.dir, level_name, name, &key);
+        let folder = place.path.clone();
         let packs = self.factory.packs.clone();
-        let saved = crate::worlds::saved_world(&folder, &key)?;
+        let saved = crate::worlds::saved_world(&folder, &key, spec.environment)?;
         let new_world = saved.is_none();
         let (kind, world_gen, files) = match saved {
             Some(saved) => (saved.kind, saved.world_gen, saved.files),
@@ -2357,10 +2359,16 @@ impl Server {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(key.clone(), world_gen.clone());
+        if place.in_default {
+            log::info!(
+                "World {name} is a world Paper created: opened in place, in {}",
+                place.relative(&self.dir)
+            );
+        }
         let built = self.build_extra(
             id,
             (&key, &kind),
-            &folder,
+            &place,
             &files,
             &world_gen,
             (&spec.generator, new_world),
@@ -2398,28 +2406,30 @@ impl Server {
         Ok(id)
     }
 
-    /// Builds the extra world `id` stored in `folder` (chunks in the folder of the dimension
+    /// Builds the extra world `id` stored in `place` (chunks in the folder of the dimension
     /// `files`), with its spawn and its generator choice (`generator` of its spec, whether it
     /// is new).
     fn build_extra(
         &mut self,
         id: WorldId,
         (key, kind): (&str, &str),
-        folder: &Path,
+        place: &crate::worlds::WorldFolder,
         files: &str,
         world_gen: &crate::world_setup::WorldGen,
         (generator, new_world): (&str, bool),
     ) -> Result<ServerWorld, StartError> {
+        let folder = place.path.as_path();
         let name = folder
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let relative = place.relative(&self.dir);
         let packs = self.factory.packs.clone();
-        let dir = vanillite_storage::dimension_dir(folder, files);
+        let dir = place.dimension_dir(files);
         let plan = crate::world_format::plan_in(
             &self.config,
             &self.dir,
-            &name,
+            &relative,
             std::slice::from_ref(&dir),
         )?;
         let format = if plan.convert_to.is_some() {
@@ -2434,7 +2444,7 @@ impl Server {
                 plan,
                 &self.config,
                 &self.dir,
-                &name,
+                &relative,
                 &[info],
                 self.compute.scheduler().workers(),
             )
@@ -2446,8 +2456,15 @@ impl Server {
                 .map_err(|e| StartError::Io(format!("world \"{name}\": {e}")))?,
             WorldFormat::Anvil => vanillite_storage::upgrade::Upgrades::none(),
         };
-        let mut level_data = vanillite_storage::level_dat::LevelData::read(folder)
-            .map_err(|e| StartError::io(folder, e))?;
+        let mut level_data = match vanillite_storage::level_dat::LevelData::read(folder) {
+            // Paper keeps the spawn of the worlds it creates in `data/paper/level_overrides.dat`.
+            Ok(None) if place.in_default => {
+                vanillite_storage::read_saved_data(folder, "paper:level_overrides")
+                    .map(|data| data.map(vanillite_storage::level_dat::LevelData::from_nbt))
+            }
+            other => other,
+        }
+        .map_err(|e| StartError::io(folder, e))?;
         let saved_spawn = level_data.as_ref().and_then(|l| l.spawn.clone());
         let generation = self.config.world_rules(key).generation;
         let (generator, store) = crate::generator_choice::resolve(

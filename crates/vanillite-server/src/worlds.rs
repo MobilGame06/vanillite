@@ -7,7 +7,9 @@
 //! `<name>/dimensions/minecraft/<name>/`, in the world format it was found in (new ones in
 //! `storage.world-format`). Its dimension key is `minecraft:<name in lower case>` and its
 //! dimension type that of its [`Environment`]. Time, weather, game rules, difficulty and the
-//! player data are those of the server, as in Vanilla for all dimensions.
+//! player data are those of the server, as in Vanilla for all dimensions. A world Paper 26
+//! created is opened where Paper keeps it, as a dimension folder of the default world
+//! ([`world_folder`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -378,14 +380,80 @@ pub(crate) struct SavedWorld {
     pub(crate) files: String,
 }
 
+/// Where the extra world `name` (key `key`) is stored.
+#[derive(Clone, Debug)]
+pub(crate) struct WorldFolder {
+    /// The world folder: `<name>/`, or Paper's dimension folder.
+    pub(crate) path: PathBuf,
+    /// A world Paper 26 created: a dimension folder of the default world,
+    /// `<level>/dimensions/minecraft/<name>/`, with its chunks (`region/`, `entities/`,
+    /// `poi/`) and its own `data/` directly in it.
+    pub(crate) in_default: bool,
+}
+
+impl WorldFolder {
+    /// The folder of the world's chunks; `files` is [`SavedWorld::files`].
+    pub(crate) fn dimension_dir(&self, files: &str) -> PathBuf {
+        if self.in_default {
+            self.path.clone()
+        } else {
+            vanillite_storage::dimension_dir(&self.path, files)
+        }
+    }
+
+    /// The folder relative to the server folder (for the format plan and the log).
+    pub(crate) fn relative(&self, server_dir: &Path) -> String {
+        self.path
+            .strip_prefix(server_dir)
+            .unwrap_or(&self.path)
+            .to_string_lossy()
+            .into_owned()
+    }
+}
+
+/// The folder of the extra world `name`: its own `<name>/` (Vanillite, Spigot, CraftBukkit),
+/// unless that holds no world and the default world `level_name` has a dimension folder of the
+/// world's key with saved world settings, which is where Paper 26 keeps the worlds it creates
+/// (Multiverse's too).
+pub(crate) fn world_folder(
+    server_dir: &Path,
+    level_name: &str,
+    name: &str,
+    key: &str,
+) -> WorldFolder {
+    let own = server_dir.join(name);
+    let settings = |dir: &Path| {
+        vanillite_storage::saved_data_path(dir, crate::world_setup::WORLD_GEN_SETTINGS).is_file()
+    };
+    if !own.join("level.dat").is_file() && !settings(&own) {
+        let paper = vanillite_storage::dimension_dir(&server_dir.join(level_name), key);
+        if settings(&paper) {
+            return WorldFolder {
+                path: paper,
+                in_default: true,
+            };
+        }
+    }
+    WorldFolder {
+        path: own,
+        in_default: false,
+    }
+}
+
 /// The extra world with the key `key` stored in `folder`, if it was created before: its own
-/// dimension, else the first of Vanilla's dimensions saved there (a world a Bukkit server
-/// created keeps Vanilla's keys).
-pub(crate) fn saved_world(folder: &Path, key: &str) -> Result<Option<SavedWorld>, StartError> {
+/// dimension, else the Vanilla dimension of its `environment`, else the first of Vanilla's
+/// dimensions saved there (a world a Bukkit server created keeps Vanilla's keys, Paper saves
+/// all three).
+pub(crate) fn saved_world(
+    folder: &Path,
+    key: &str,
+    environment: Environment,
+) -> Result<Option<SavedWorld>, StartError> {
     let Some(saved) = WorldGen::load(folder)? else {
         return Ok(None);
     };
-    let files = std::iter::once(key)
+    let files = [key, environment.kind()]
+        .into_iter()
         .chain(crate::server::VANILLA_DIMENSIONS)
         .find(|d| saved.kind_of(d).is_some());
     let Some(files) = files else {

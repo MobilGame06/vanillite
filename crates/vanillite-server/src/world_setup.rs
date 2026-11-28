@@ -70,7 +70,7 @@ pub(crate) fn random_seed() -> i64 {
 }
 
 /// Saved data id of Vanilla's `WorldGenSettings`.
-const WORLD_GEN_SETTINGS: &str = "minecraft:world_gen_settings";
+pub(crate) const WORLD_GEN_SETTINGS: &str = "minecraft:world_gen_settings";
 
 /// Vanilla's `WorldGenSettings` of a world: the seed and the dimensions (`LevelStem`s) the server
 /// loads, with each one's dimension type and generator.
