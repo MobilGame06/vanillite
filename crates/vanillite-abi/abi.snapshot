@@ -1,4 +1,4 @@
-abi 1.17
+abi 1.18
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -338,6 +338,7 @@ const environment::THE_END: u32 = 2
 const environment::CUSTOM: u32 = 3
 const world_create_flag::SEED: u32 = 1
 const world_create_flag::NO_STRUCTURES: u32 = 2
+const world_create_flag::EXISTING: u32 = 4
 const world_flag::LOADED: u32 = 1
 const world_flag::EXTRA: u32 = 2
 const block_type_flag::AIR: u32 = 1
@@ -919,7 +920,7 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1416 align=8
+struct HostApi size=1448 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1099,3 +1100,7 @@ struct HostApi size=1416 align=8
   team_info: unsafeextern"C"fn(PluginId,Str,*mutStrBuf)->Status @1392
   bossbar_list: unsafeextern"C"fn(PluginId,*mutStrBuf)->Status @1400
   bossbar_info: unsafeextern"C"fn(PluginId,Str,*mutStrBuf)->Status @1408
+  world_open: unsafeextern"C"fn(*mutContext,*constWorldCreate,*mutu32)->Status @1416
+  world_spawn: unsafeextern"C"fn(*mutContext,u32,*mutLocation)->Status @1424
+  world_set_spawn: unsafeextern"C"fn(*mutContext,u32,*constLocation)->Status @1432
+  chunk_load: unsafeextern"C"fn(*mutContext,u32,i32,i32)->Status @1440

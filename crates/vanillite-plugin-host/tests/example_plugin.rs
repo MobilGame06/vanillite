@@ -416,7 +416,7 @@ fn example_plugin_runs_through_the_abi() {
     let name_node = dispatcher.node(name).unwrap();
     let (name_command, provider) = (name_node.command.unwrap(), name_node.suggests.unwrap());
 
-    host.enable_all();
+    host.enable_all(&mut vanillite_plugin_host::NoWorlds);
     // Enabling creates the objective (shown in the player list), the boss bar and the MOTD.
     assert_eq!(
         server.called("scoreboard"),
@@ -787,10 +787,10 @@ fn example_plugin_runs_through_the_abi() {
 
     // The periodic background task runs every 6000 ticks.
     let before = server.online_calls.load(Ordering::Relaxed);
-    host.run_global_tasks(5999);
+    host.run_global_tasks(5999, &mut vanillite_plugin_host::NoWorlds);
     assert_eq!(server.online_calls.load(Ordering::Relaxed), before);
-    host.run_global_tasks(6000);
-    host.run_global_tasks(12000);
+    host.run_global_tasks(6000, &mut vanillite_plugin_host::NoWorlds);
+    host.run_global_tasks(12000, &mut vanillite_plugin_host::NoWorlds);
     assert_eq!(server.online_calls.load(Ordering::Relaxed), before + 2);
 
     let (id, provider) = host

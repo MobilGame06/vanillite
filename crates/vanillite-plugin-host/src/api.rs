@@ -19,8 +19,8 @@ use v16::*;
 use v18::*;
 
 use crate::{
-    AccessOp, BlockBox, BossBarOp, Inner, Location, Particles, Plugin, ScoreReply, ScoreboardOp,
-    SetMode, Sound, Text, Title, WorldAccess,
+    AccessOp, BlockBox, BossBarOp, GlobalWorlds, Inner, Location, Particles, Plugin, ScoreReply,
+    ScoreboardOp, SetMode, Sound, Text, Title, WorldAccess,
 };
 
 /// The table every plugin gets in `load`.
@@ -204,18 +204,38 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     team_info,
     bossbar_list,
     bossbar_info,
+    world_open,
+    world_spawn,
+    world_set_spawn,
+    chunk_load,
 };
 
-/// What a callback may touch: when the call runs on a world's owner, that world.
+/// What a callback may touch: when the call runs on a world's owner, that world; when it runs
+/// on the global owner, every loaded world.
 pub(crate) struct CallCtx<'w, 'p> {
     pub(crate) world: Option<&'w mut dyn WorldAccess>,
+    /// Every loaded world, for a callback of the global owner.
+    pub(crate) worlds: Option<&'w mut dyn GlobalWorlds>,
     /// The plugin called.
     pub(crate) plugin: &'p Plugin,
 }
 
 impl<'w, 'p> CallCtx<'w, 'p> {
     pub(crate) fn new(world: Option<&'w mut dyn WorldAccess>, plugin: &'p Plugin) -> Self {
-        CallCtx { world, plugin }
+        CallCtx {
+            world,
+            worlds: None,
+            plugin,
+        }
+    }
+
+    /// A context of the global owner, with every loaded world.
+    pub(crate) fn global(worlds: &'w mut dyn GlobalWorlds, plugin: &'p Plugin) -> Self {
+        CallCtx {
+            world: None,
+            worlds: Some(worlds),
+            plugin,
+        }
     }
 
     /// The pointer handed to the plugin; valid while `self` is borrowed.
@@ -1005,14 +1025,27 @@ unsafe extern "C" fn register_generator(
     })
 }
 
-/// The owned world of a context, if it is `world`.
-fn owned<'a>(raw: *mut abi::Context, world: u32) -> Result<&'a mut dyn WorldAccess, Status> {
+/// Runs `f` with `world` when the context owns it: the world a callback runs on, or any
+/// loaded world for a callback of the global owner; else [`status::WRONG_OWNER`].
+fn with_owned(
+    raw: *mut abi::Context,
+    world: u32,
+    f: impl FnOnce(&mut dyn WorldAccess) -> Status,
+) -> Status {
     // SAFETY: the plugin passes the context of the running callback.
-    let ctx = unsafe { ctx(raw) }.ok_or(status::INVALID_ARGUMENT)?;
-    match ctx.world.as_deref_mut() {
-        Some(w) if w.id() == world => Ok(w),
-        _ => Err(status::WRONG_OWNER),
+    let Some(ctx) = (unsafe { ctx(raw) }) else {
+        return status::INVALID_ARGUMENT;
+    };
+    if let Some(w) = ctx.world.as_deref_mut()
+        && w.id() == world
+    {
+        return f(w);
     }
+    let Some(worlds) = ctx.worlds.as_deref_mut() else {
+        return status::WRONG_OWNER;
+    };
+    let mut f = Some(f);
+    worlds.with_world(world, &mut |w| f.take().map_or(status::ERROR, |f| f(w)))
 }
 
 unsafe extern "C" fn owner_world(raw: *mut abi::Context, out: *mut u32) -> Status {
@@ -1034,12 +1067,9 @@ unsafe extern "C" fn block_get(
     pos: abi::BlockPos,
     out: *mut abi::StrBuf,
 ) -> Status {
-    guard(|| match owned(raw, world) {
-        Ok(w) => match w.block([pos.x, pos.y, pos.z]) {
-            Some(state) => write_str(out, &state),
-            None => status::NOT_FOUND,
-        },
-        Err(s) => s,
+    on_world(raw, world, |w| match w.block([pos.x, pos.y, pos.z]) {
+        Some(state) => write_str(out, &state),
+        None => status::NOT_FOUND,
     })
 }
 
@@ -1049,18 +1079,15 @@ unsafe extern "C" fn block_set(
     pos: abi::BlockPos,
     state: abi::Str,
 ) -> Status {
-    guard(|| match owned(raw, world) {
-        Ok(w) => {
-            // SAFETY: the plugin's string is valid for the call.
-            let Some(state) = (unsafe { str_checked(state) }) else {
-                return status::INVALID_ARGUMENT;
-            };
-            match w.set_block([pos.x, pos.y, pos.z], state) {
-                Ok(()) => status::OK,
-                Err(s) => s,
-            }
+    on_world(raw, world, |w| {
+        // SAFETY: the plugin's string is valid for the call.
+        let Some(state) = (unsafe { str_checked(state) }) else {
+            return status::INVALID_ARGUMENT;
+        };
+        match w.set_block([pos.x, pos.y, pos.z], state) {
+            Ok(()) => status::OK,
+            Err(s) => s,
         }
-        Err(s) => s,
     })
 }
 
@@ -1070,12 +1097,9 @@ unsafe extern "C" fn block_get_id(
     pos: abi::BlockPos,
     out: *mut u32,
 ) -> Status {
-    guard(|| match owned(raw, world) {
-        Ok(w) => match w.block_id([pos.x, pos.y, pos.z]) {
-            Some(state) => write(out, state),
-            None => status::NOT_FOUND,
-        },
-        Err(s) => s,
+    on_world(raw, world, |w| match w.block_id([pos.x, pos.y, pos.z]) {
+        Some(state) => write(out, state),
+        None => status::NOT_FOUND,
     })
 }
 
@@ -1086,15 +1110,12 @@ unsafe extern "C" fn block_set_id(
     state: u32,
     mode: u32,
 ) -> Status {
-    guard(|| match owned(raw, world) {
-        Ok(w) => match SetMode::from_abi(mode) {
-            Some(mode) => match w.set_block_id([pos.x, pos.y, pos.z], state, mode) {
-                Ok(_) => status::OK,
-                Err(s) => s,
-            },
-            None => status::INVALID_ARGUMENT,
+    on_world(raw, world, |w| match SetMode::from_abi(mode) {
+        Some(mode) => match w.set_block_id([pos.x, pos.y, pos.z], state, mode) {
+            Ok(_) => status::OK,
+            Err(s) => s,
         },
-        Err(s) => s,
+        None => status::INVALID_ARGUMENT,
     })
 }
 
@@ -1123,20 +1144,17 @@ unsafe extern "C" fn blocks_get(
     out: *mut u32,
     cap: usize,
 ) -> Status {
-    guard(|| match owned(raw, world) {
-        Ok(w) => {
-            let Some((area, volume)) = block_box(area) else {
-                return status::INVALID_ARGUMENT;
-            };
-            if out.is_null() || cap < volume {
-                return status::INVALID_ARGUMENT;
-            }
-            // SAFETY: the plugin passes `cap` writable entries.
-            let out = unsafe { std::slice::from_raw_parts_mut(out, volume) };
-            w.blocks(area, out);
-            status::OK
+    on_world(raw, world, |w| {
+        let Some((area, volume)) = block_box(area) else {
+            return status::INVALID_ARGUMENT;
+        };
+        if out.is_null() || cap < volume {
+            return status::INVALID_ARGUMENT;
         }
-        Err(s) => s,
+        // SAFETY: the plugin passes `cap` writable entries.
+        let out = unsafe { std::slice::from_raw_parts_mut(out, volume) };
+        w.blocks(area, out);
+        status::OK
     })
 }
 
@@ -1149,25 +1167,22 @@ unsafe extern "C" fn blocks_set(
     mode: u32,
     changed: *mut usize,
 ) -> Status {
-    guard(|| match owned(raw, world) {
-        Ok(w) => {
-            let Some((area, volume)) = block_box(area) else {
-                return status::INVALID_ARGUMENT;
-            };
-            let Some(mode) = SetMode::from_abi(mode) else {
-                return status::INVALID_ARGUMENT;
-            };
-            if states.is_null() || len != volume || changed.is_null() {
-                return status::INVALID_ARGUMENT;
-            }
-            // SAFETY: the plugin passes `len` readable entries.
-            let states = unsafe { std::slice::from_raw_parts(states, len) };
-            match w.set_blocks(area, states, mode) {
-                Ok(n) => write(changed, n),
-                Err(s) => s,
-            }
+    on_world(raw, world, |w| {
+        let Some((area, volume)) = block_box(area) else {
+            return status::INVALID_ARGUMENT;
+        };
+        let Some(mode) = SetMode::from_abi(mode) else {
+            return status::INVALID_ARGUMENT;
+        };
+        if states.is_null() || len != volume || changed.is_null() {
+            return status::INVALID_ARGUMENT;
         }
-        Err(s) => s,
+        // SAFETY: the plugin passes `len` readable entries.
+        let states = unsafe { std::slice::from_raw_parts(states, len) };
+        match w.set_blocks(area, states, mode) {
+            Ok(n) => write(changed, n),
+            Err(s) => s,
+        }
     })
 }
 
@@ -1308,24 +1323,22 @@ unsafe extern "C" fn entity_data_get(
         let Some(key) = ctx_key(raw, key) else {
             return status::INVALID_ARGUMENT;
         };
-        let w = match owned(raw, world) {
-            Ok(w) => w,
-            Err(s) => return s,
-        };
-        let data = match w.entity_data(entity.to_u128()) {
-            Ok(data) => data,
-            Err(s) => return s,
-        };
-        let Some(tag) = data.and_then(|d| d.get(&key)) else {
-            return status::NOT_FOUND;
-        };
-        let Some((t, bytes)) = tag_data(tag) else {
-            return status::UNSUPPORTED;
-        };
-        match write(kind, t) {
-            status::OK => write_sink(sink, &bytes),
-            s => s,
-        }
+        with_owned(raw, world, |w| {
+            let data = match w.entity_data(entity.to_u128()) {
+                Ok(data) => data,
+                Err(s) => return s,
+            };
+            let Some(tag) = data.and_then(|d| d.get(&key)) else {
+                return status::NOT_FOUND;
+            };
+            let Some((t, bytes)) = tag_data(tag) else {
+                return status::UNSUPPORTED;
+            };
+            match write(kind, t) {
+                status::OK => write_sink(sink, &bytes),
+                s => s,
+            }
+        })
     })
 }
 
@@ -1355,19 +1368,17 @@ unsafe extern "C" fn entity_data_set(
         let Some(tag) = data_tag(kind, bytes) else {
             return status::INVALID_ARGUMENT;
         };
-        let w = match owned(raw, world) {
-            Ok(w) => w,
-            Err(s) => return s,
-        };
-        let data = match w.entity_data_mut(entity.to_u128()) {
-            Ok(data) => data,
-            Err(s) => return s,
-        };
-        if data.get(&key).is_none() && data.len() >= abi::data_limits::MAX_KEYS as usize {
-            return status::INVALID_ARGUMENT;
-        }
-        data.insert(key, tag);
-        status::OK
+        with_owned(raw, world, |w| {
+            let data = match w.entity_data_mut(entity.to_u128()) {
+                Ok(data) => data,
+                Err(s) => return s,
+            };
+            if data.get(&key).is_none() && data.len() >= abi::data_limits::MAX_KEYS as usize {
+                return status::INVALID_ARGUMENT;
+            }
+            data.insert(key, tag);
+            status::OK
+        })
     })
 }
 
@@ -1381,17 +1392,13 @@ unsafe extern "C" fn entity_data_remove(
         let Some(key) = ctx_key(raw, key) else {
             return status::INVALID_ARGUMENT;
         };
-        let w = match owned(raw, world) {
-            Ok(w) => w,
-            Err(s) => return s,
-        };
-        match w.entity_data_mut(entity.to_u128()) {
+        with_owned(raw, world, |w| match w.entity_data_mut(entity.to_u128()) {
             Ok(data) => {
                 data.remove(&key);
                 status::OK
             }
             Err(s) => s,
-        }
+        })
     })
 }
 
@@ -1402,17 +1409,15 @@ unsafe extern "C" fn entity_data_keys(
     sink: *const abi::ByteSink,
 ) -> Status {
     guard(|| {
-        let w = match owned(raw, world) {
-            Ok(w) => w,
-            Err(s) => return s,
-        };
-        let keys = match w.entity_data(entity.to_u128()) {
-            Ok(data) => data
-                .map(|d| d.iter().map(|(k, _)| k).collect::<Vec<_>>().join("\n"))
-                .unwrap_or_default(),
-            Err(s) => return s,
-        };
-        write_sink(sink, keys.as_bytes())
+        with_owned(raw, world, |w| {
+            let keys = match w.entity_data(entity.to_u128()) {
+                Ok(data) => data
+                    .map(|d| d.iter().map(|(k, _)| k).collect::<Vec<_>>().join("\n"))
+                    .unwrap_or_default(),
+                Err(s) => return s,
+            };
+            write_sink(sink, keys.as_bytes())
+        })
     })
 }
 
@@ -2394,16 +2399,13 @@ unsafe extern "C" fn game_rule_set(id: abi::PluginId, name: abi::Str, value: abi
     })
 }
 
-/// Runs `f` on the owned world of a context call.
+/// Runs `f` on the owned world of a context call (host panics turned into an error).
 fn on_world(
     raw: *mut abi::Context,
     world: u32,
     f: impl FnOnce(&mut dyn WorldAccess) -> Status,
 ) -> Status {
-    guard(|| match owned(raw, world) {
-        Ok(w) => f(w),
-        Err(s) => s,
-    })
+    guard(|| with_owned(raw, world, f))
 }
 
 unsafe extern "C" fn player_get(
@@ -2512,6 +2514,39 @@ unsafe extern "C" fn entity_type(
 /// Whether a position is finite and inside the world's coordinate limits.
 fn valid_pos(p: [f64; 3]) -> bool {
     p.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
+}
+
+unsafe extern "C" fn world_spawn(
+    raw: *mut abi::Context,
+    world: u32,
+    out: *mut abi::Location,
+) -> Status {
+    on_world(raw, world, |w| match w.spawn() {
+        Ok(l) => write(out, to_abi_location(l)),
+        Err(s) => s,
+    })
+}
+
+unsafe extern "C" fn chunk_load(raw: *mut abi::Context, world: u32, x: i32, z: i32) -> Status {
+    on_world(raw, world, |w| done(w.load_chunk(x, z)))
+}
+
+unsafe extern "C" fn world_set_spawn(
+    raw: *mut abi::Context,
+    world: u32,
+    to: *const abi::Location,
+) -> Status {
+    on_world(raw, world, |w| {
+        // SAFETY: the plugin passes a valid record or null.
+        let Some(to) = (unsafe { to.as_ref() }) else {
+            return status::INVALID_ARGUMENT;
+        };
+        let pos = [to.pos.x, to.pos.y, to.pos.z];
+        if !valid_pos(pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
+            return status::INVALID_ARGUMENT;
+        }
+        done(w.set_spawn(pos, to.yaw, to.pitch))
+    })
 }
 
 unsafe extern "C" fn entity_teleport(

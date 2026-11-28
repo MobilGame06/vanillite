@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use vanillite_abi::{self as abi, Status, status};
 
 use crate::api::CallCtx;
-use crate::{Inner, Plugin, SendPtr, WorldAccess};
+use crate::{GlobalWorlds, Inner, Plugin, SendPtr, WorldAccess};
 
 #[derive(Debug)]
 struct Task {
@@ -192,7 +192,9 @@ impl Tasks {
         }
     }
 
-    pub(crate) fn run_global(&self, inner: &Inner, tick: u64) {
+    /// Runs the due global tasks, with every world lent before the first one runs.
+    pub(crate) fn run_global(&self, inner: &Inner, tick: u64, worlds: &mut dyn GlobalWorlds) {
+        let mut lent = false;
         for task in self.take_due(None, tick) {
             if task.background {
                 // A delayed background task: now off to a background thread.
@@ -204,7 +206,17 @@ impl Tasks {
                 }
                 continue;
             }
-            let ran = run(inner, &task, None);
+            if !lent {
+                worlds.lend();
+                lent = true;
+            }
+            let ran = match inner.plugin(task.plugin) {
+                Some(plugin) => {
+                    let mut ctx = CallCtx::global(worlds, &plugin);
+                    call_task(&plugin, &task, task.run, &mut ctx)
+                }
+                None => status::NOT_FOUND,
+            };
             self.finish(inner, task, None, tick, ran);
         }
     }
@@ -296,6 +308,11 @@ fn run_with(
         return status::NOT_FOUND;
     };
     let mut ctx = CallCtx::new(world, &plugin);
+    call_task(&plugin, task, f, &mut ctx)
+}
+
+/// Calls one of a task's functions with a context.
+fn call_task(plugin: &Plugin, task: &Task, f: abi::TaskFn, ctx: &mut CallCtx<'_, '_>) -> Status {
     plugin.call("a scheduled task", || {
         // SAFETY: the plugin's task and user data live until its drop function runs.
         unsafe { f(task.user.0, ctx.as_raw()) }

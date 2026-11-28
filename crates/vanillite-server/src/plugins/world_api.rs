@@ -706,3 +706,37 @@ pub(super) fn advancement_done(
         .ok_or(status::INVALID_ARGUMENT)?;
     Ok(p.advancements.is_done(index))
 }
+
+/// The world's spawn, where players without a respawn point appear in it.
+pub(crate) fn spawn(w: &PluginWorld<'_>) -> Location {
+    let (pos, yaw) = w.0.players.level.spawn;
+    Location {
+        world: u32::from(w.0.id().0),
+        pos: [pos.x, pos.y, pos.z],
+        yaw,
+        pitch: 0.0,
+    }
+}
+
+/// Sets the world's spawn: an extra world's own, else the server's (`/setworldspawn`).
+pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch: f32) {
+    let id = w.0.id();
+    let block = BlockPos::new(
+        pos[0].floor() as i32,
+        pos[1].floor() as i32,
+        pos[2].floor() as i32,
+    );
+    if w.1.dimensions.folder(id).is_some() {
+        w.0.players.level.spawn = (
+            Vec3::new(
+                f64::from(block.x) + 0.5,
+                f64::from(block.y),
+                f64::from(block.z) + 0.5,
+            ),
+            yaw,
+        );
+        return;
+    }
+    let dimension = w.1.dimensions.name_or_overworld(id).to_owned();
+    crate::commands::world_cmd::set_respawn(w.1, &dimension, block, yaw, pitch);
+}
