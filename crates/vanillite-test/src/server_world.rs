@@ -274,6 +274,7 @@ fn world_id(server: &Server, dimension: &str) -> Result<WorldId, String> {
 impl ServerWorld {
     /// The server of `spec`, with the chunks of the region and the views ticking.
     pub fn new(spec: &WorldSpec) -> Result<Self, String> {
+        crate::assert_vanilla_environment();
         install();
         vanillite_game::mob::set_parity_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
         if spec.observe_light {
@@ -292,6 +293,8 @@ impl ServerWorld {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let io = |e: std::io::Error| e.to_string();
         std::fs::write(dir.join("eula.txt"), "eula=true\n").map_err(io)?;
+        // Scenarios run the `vanilla` profile, not the default.
+        std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").map_err(io)?;
         std::fs::write(
             dir.join("server.properties"),
             format!(
@@ -342,6 +345,7 @@ impl ServerWorld {
                 .map_err(|e| e.to_string())?;
         }
         let server = builder.start().map_err(|e| e.to_string())?;
+        crate::assert_vanilla_profile(server.config().profile);
         let selected = world_id(&server, &spec.dimension)?;
         let mut world = Self {
             server,

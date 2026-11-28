@@ -628,7 +628,11 @@ fn set_rules(host: &str, rules: &[(String, String)]) -> Result<()> {
 
 fn deploy_or_restart(target: Target, o: &Options, host: &str, bin_dir: &Path) -> Result<()> {
     if target == Target::Vanillite {
-        set_rules(host, &o.rules)?;
+        // The rule profile is explicit (#319: the binary's default is paper); a
+        // `--rule profile=<name>` comes later and wins.
+        let mut rules = vec![("profile".to_owned(), "vanilla".to_owned())];
+        rules.extend(o.rules.iter().cloned());
+        set_rules(host, &rules)?;
     }
     match target {
         Target::Vanillite if o.deploy => {
@@ -1090,12 +1094,12 @@ fn aggregate(
     })
 }
 
-fn mean(v: &[f64]) -> Option<f64> {
+pub(crate) fn mean(v: &[f64]) -> Option<f64> {
     (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
 }
 
 /// Nearest-rank percentile of sorted values.
-fn pct(sorted: &[f64], p: f64) -> Option<f64> {
+pub(crate) fn pct(sorted: &[f64], p: f64) -> Option<f64> {
     let rank = ((p / 100.0) * sorted.len() as f64).ceil() as usize;
     sorted.get(rank.clamp(1, sorted.len().max(1)) - 1).copied()
 }
