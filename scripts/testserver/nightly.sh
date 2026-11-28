@@ -85,6 +85,11 @@ step parity-coverage 50 cargo xtask parity coverage --jobs 2 --heap 2g --history
 [ -f target/parity-coverage/summary.md ] && cp target/parity-coverage/summary.md "$out/parity-coverage.md"
 [ -f "$history" ] && cargo xtask parity coverage --trend "$history" > "$(dirname "$out")/coverage-trend.md" 2>/dev/null
 
+# Stream identity on the real server (#284): 64 players, every connection's packets with the
+# tick phases on threads must equal those with one thread; a run with stale blocks must differ.
+step stream-identity 20 cargo test --locked -q --profile release-fast -p vanillite-test \
+    --test stream_identity -- --ignored --exact stream_identity_64_players --nocapture
+
 # Weak hardware (#270): 20 minutes of a mixed survival load (explorers, builders, mob and
 # redstone farms) on one core with 1 GiB; MSPT, TPS, RSS and chunk delivery in result.json.
 step weak-hardware 35 cargo xtask loadtest weak --minutes 20

@@ -29,6 +29,7 @@ pub mod scenario;
 pub mod server_world;
 pub mod session;
 pub mod soak;
+pub mod stream_identity;
 pub mod trace;
 pub mod world;
 
