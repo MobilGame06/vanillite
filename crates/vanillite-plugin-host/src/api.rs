@@ -1887,10 +1887,8 @@ fn valid_channel(channel: &str) -> bool {
 }
 
 unsafe extern "C" fn register_channel(id: abi::PluginId, channel: abi::Str) -> Status {
+    // Any phase: plugin layers (Bukkit) learn their channels only while enabling.
     with(id, |inner, plugin| {
-        if !inner.may_register(plugin) {
-            return status::WRONG_PHASE;
-        }
         let channel = match arg(channel) {
             Ok(c) if valid_channel(c) => c,
             _ => return status::INVALID_ARGUMENT,
