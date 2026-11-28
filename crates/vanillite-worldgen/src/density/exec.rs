@@ -5,8 +5,10 @@
 //! block (`sampleValue`). Both follow the Vanilla samplers line by line, including the places
 //! where the two paths compute differently (interpolation, short-circuits, cache cells).
 
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use vanillite_base::hash::FxHashMap;
 use vanillite_base::math::{floor_div, floor_mod};
 use vanillite_base::pos::BlockPos;
 
@@ -96,6 +98,127 @@ pub struct SamplerContext {
     scratch: Vec<f32>,
     /// The bound `beardifier` field, if any.
     beardifier: Option<Arc<dyn ContextSampler>>,
+    /// The interpolation corners kept between chunks, if any ([`Self::share_corners`]).
+    corners: Option<Arc<CornerCache>>,
+}
+
+/// Corner values of interpolations kept between the chunks a generator builds (#291).
+///
+/// A chunk's interpolation cells end on its borders, so the corners on a border are the same
+/// for the chunks on both sides. The cache keeps those corner columns of the expensive
+/// position-only interpolation inputs (as many noise reads as [`SHARED_CORNER_NOISES`] or more),
+/// and a chunk samples only the corners none of its neighbours sampled. The values are the
+/// ones the chunk would sample itself (they depend on the position alone), and not sampling
+/// the input cannot change a value any other function reads: the cache cells it would have
+/// filled hold position-only values too, keyed by their volume or position, so a later reader
+/// that finds them empty samples the same values. Which chunk samples a corner first does not
+/// matter, so threads and order change nothing.
+#[derive(Debug)]
+pub struct CornerCache {
+    columns: Mutex<CornerColumns>,
+    /// The most columns kept; the oldest go first.
+    capacity: usize,
+}
+
+/// The most corner columns a [`CornerCache`] keeps by default (about 1 MiB for the overworld):
+/// the borders of a few hundred chunks at the edge of what is being generated.
+pub const CORNER_CACHE_COLUMNS: usize = 4096;
+
+/// The fewest noise reads (counting shared ones per reader) of an interpolation input whose
+/// corners a [`CornerCache`] keeps: below that, keeping them costs about what it saves.
+pub const SHARED_CORNER_NOISES: u16 = 8;
+
+#[derive(Debug, Default)]
+struct CornerColumns {
+    /// The program `slot_of` was made for.
+    program: u64,
+    /// Per instruction: the number (from 1) of its kept corners if it is a shared input.
+    slot_of: Vec<u32>,
+    /// By `(slot, block x, block z, cell height)`.
+    columns: FxHashMap<ColumnKey, CornerColumn>,
+    /// The keys in the order they came.
+    order: VecDeque<ColumnKey>,
+}
+
+/// `(slot, block x, block z, cell height)` of a [`CornerColumn`].
+type ColumnKey = (u32, i32, i32, i32);
+
+/// The corners of one column: rows from `min_y` up, by the cell height.
+#[derive(Debug)]
+struct CornerColumn {
+    min_y: i32,
+    values: Vec<f32>,
+    known: Vec<bool>,
+}
+
+impl Default for CornerCache {
+    fn default() -> Self {
+        Self::new(CORNER_CACHE_COLUMNS)
+    }
+}
+
+impl CornerCache {
+    /// A cache of at most `capacity` columns.
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            columns: Mutex::default(),
+            capacity,
+        }
+    }
+
+    /// Forgets every column (they are sampled again when needed) and frees the memory.
+    pub fn clear(&self) {
+        let mut columns = self.lock();
+        columns.columns = FxHashMap::default();
+        columns.order = VecDeque::new();
+    }
+
+    /// The columns kept.
+    pub fn len(&self) -> usize {
+        self.lock().columns.len()
+    }
+
+    /// Whether no column is kept.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, CornerColumns> {
+        self.columns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The slot of the corners of `cells` of the interpolation `cell` of `program`, if they
+    /// are kept: a shared input and a lattice stepped by the cell size.
+    fn slot(
+        &self,
+        program: &Program,
+        cell: &InterpolationCell,
+        cells: &DensityVolume,
+    ) -> Option<u32> {
+        if (cells.step_x, cells.step_y, cells.step_z) != (cell.size_xz, cell.size_y, cell.size_xz) {
+            return None;
+        }
+        let mut columns = self.lock();
+        if columns.program != program.id || columns.slot_of.len() != program.ops.len() {
+            columns.program = program.id;
+            columns.slot_of = program.shared_corner_inputs(SHARED_CORNER_NOISES);
+            columns.columns.clear();
+            columns.order.clear();
+        }
+        let slot = columns
+            .slot_of
+            .get(cell.input as usize)
+            .copied()
+            .unwrap_or(0);
+        (slot != 0).then_some(slot)
+    }
+}
+
+/// Whether a column of corners at block `x`, `z` lies on a chunk border (shared by the chunks
+/// on both sides).
+#[inline]
+fn on_border(x: i32, z: i32) -> bool {
+    x & 15 == 0 || z & 15 == 0
 }
 
 impl SamplerContext {
@@ -105,6 +228,13 @@ impl SamplerContext {
             caching,
             ..Self::default()
         }
+    }
+
+    /// Takes the corners of expensive interpolations from `cache` where another chunk sampled
+    /// them and adds those it samples, or stops it (`None`). Changes no value;
+    /// [`Self::reset`] keeps it.
+    pub fn share_corners(&mut self, cache: Option<Arc<CornerCache>>) {
+        self.corners = cache;
     }
 
     /// Empties every cache cell, as if the context were new, but keeps the allocations.
@@ -1842,7 +1972,14 @@ impl Program {
             (!needed.iter().all(|&n| n)).then_some(needed)
         });
         let mut corners = ctx.acquire(cells.len());
+        let shared = ctx
+            .corners
+            .as_ref()
+            .and_then(|cache| cache.slot(self, cell, &cells));
         match &needed {
+            None if shared.is_some() => {
+                self.shared_corners(ctx, cell.input, shared, &mut corners, &cells, None);
+            }
             None => self.volume(ctx, cell.input, &mut corners, &cells),
             Some(needed) if !needed.contains(&true) => {
                 // Nothing to fill; the input is still sampled if someone else may read what
@@ -1876,7 +2013,18 @@ impl Program {
                         }
                     }
                 }
-                self.volume_masked(ctx, cell.input, &mut corners, &cells, Some(&corner_mask));
+                if shared.is_some() {
+                    self.shared_corners(
+                        ctx,
+                        cell.input,
+                        shared,
+                        &mut corners,
+                        &cells,
+                        Some(&corner_mask),
+                    );
+                } else {
+                    self.volume_masked(ctx, cell.input, &mut corners, &cells, Some(&corner_mask));
+                }
             }
         }
         for cell_z in 0..count_z {
@@ -1914,6 +2062,143 @@ impl Program {
             }
         }
         ctx.release(corners);
+    }
+}
+
+impl Program {
+    /// The corners `cells` of an interpolation of `input` at the points of `needed` (all
+    /// without): from the context's corner cache where a neighbour sampled them, else sampled
+    /// (over the smallest box of `cells` holding them), adding those on chunk borders to it.
+    fn shared_corners(
+        &self,
+        ctx: &mut SamplerContext,
+        input: OpIndex,
+        slot: Option<u32>,
+        corners: &mut [f32],
+        cells: &DensityVolume,
+        needed: Option<&[bool]>,
+    ) {
+        let (Some(slot), Some(cache)) = (slot, ctx.corners.clone()) else {
+            return;
+        };
+        let rows = cells.size_y as usize;
+        let mut missing = vec![false; cells.len()];
+        // The box of the missing corners: lowest and highest X, Y and Z.
+        let (mut low, mut high) = ([i32::MAX; 3], [i32::MIN; 3]);
+        let mut count = 0;
+        {
+            let kept = cache.lock();
+            for z in 0..cells.size_z {
+                for x in 0..cells.size_x {
+                    let (block_x, block_z) = (cells.block_x(x), cells.block_z(z));
+                    let column = on_border(block_x, block_z)
+                        .then(|| kept.columns.get(&(slot, block_x, block_z, cells.step_y)))
+                        .flatten();
+                    let start = cells.index(x, 0, z);
+                    for y in 0..rows {
+                        let i = start + y;
+                        if needed.is_some_and(|needed| !needed[i]) {
+                            continue;
+                        }
+                        let row = column.and_then(|c| {
+                            let row = (cells.block_y(y as i32) - c.min_y) / cells.step_y;
+                            usize::try_from(row)
+                                .ok()
+                                .filter(|&r| c.known.get(r) == Some(&true))
+                        });
+                        if let (Some(row), Some(column)) = (row, column) {
+                            corners[i] = column.values[row];
+                        } else {
+                            missing[i] = true;
+                            count += 1;
+                            let y = y as i32;
+                            low = [low[0].min(x), low[1].min(y), low[2].min(z)];
+                            high = [high[0].max(x), high[1].max(y), high[2].max(z)];
+                        }
+                    }
+                }
+            }
+        }
+        if count == 0 {
+            return;
+        }
+        let sub = DensityVolume::with_step(
+            high[0] - low[0] + 1,
+            high[1] - low[1] + 1,
+            high[2] - low[2] + 1,
+            cells.block_x(low[0]),
+            cells.block_y(low[1]),
+            cells.block_z(low[2]),
+            cells.step_x,
+            cells.step_y,
+            cells.step_z,
+        );
+        let at = |x: i32, y: i32, z: i32| cells.index(x + low[0], y + low[1], z + low[2]);
+        let mut fresh = ctx.acquire(sub.len());
+        if count == sub.len() {
+            self.volume(ctx, input, &mut fresh, &sub);
+        } else {
+            let mut mask = vec![false; sub.len()];
+            for z in 0..sub.size_z {
+                for x in 0..sub.size_x {
+                    for y in 0..sub.size_y {
+                        mask[sub.index(x, y, z)] = missing[at(x, y, z)];
+                    }
+                }
+            }
+            self.volume_masked(ctx, input, &mut fresh, &sub, Some(&mask));
+        }
+        let mut kept = cache.lock();
+        let kept = &mut *kept;
+        for z in 0..sub.size_z {
+            for x in 0..sub.size_x {
+                let (block_x, block_z) = (sub.block_x(x), sub.block_z(z));
+                for y in 0..sub.size_y {
+                    let i = at(x, y, z);
+                    if missing[i] {
+                        corners[i] = fresh[sub.index(x, y, z)];
+                    }
+                }
+                if !on_border(block_x, block_z) || !(0..sub.size_y).any(|y| missing[at(x, y, z)]) {
+                    continue;
+                }
+                let key = (slot, block_x, block_z, sub.step_y);
+                let column = kept.columns.entry(key).or_insert_with(|| {
+                    kept.order.push_back(key);
+                    CornerColumn {
+                        min_y: sub.min_y,
+                        values: Vec::new(),
+                        known: Vec::new(),
+                    }
+                });
+                if sub.min_y < column.min_y {
+                    // Rows below the kept ones: move those up.
+                    let shift = ((column.min_y - sub.min_y) / sub.step_y) as usize;
+                    column.values.splice(0..0, std::iter::repeat_n(0.0, shift));
+                    column.known.splice(0..0, std::iter::repeat_n(false, shift));
+                    column.min_y = sub.min_y;
+                }
+                let first = ((sub.min_y - column.min_y) / sub.step_y) as usize;
+                let end = first + sub.size_y as usize;
+                if end > column.values.len() {
+                    column.values.resize(end, 0.0);
+                    column.known.resize(end, false);
+                }
+                for y in 0..sub.size_y {
+                    if missing[at(x, y, z)] {
+                        column.values[first + y as usize] = fresh[sub.index(x, y, z)];
+                        column.known[first + y as usize] = true;
+                    }
+                }
+            }
+        }
+        while kept.columns.len() > cache.capacity {
+            let Some(oldest) = kept.order.pop_front() else {
+                break;
+            };
+            kept.columns.remove(&oldest);
+        }
+        ctx.release(fresh);
     }
 }
 

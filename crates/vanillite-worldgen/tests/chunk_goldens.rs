@@ -178,6 +178,17 @@ fn chunks_match_vanilla() {
 /// area, then terrain with the neighbours as snapshots), yields Vanilla's chunk.
 #[test]
 fn slot_chunk_matches_vanilla() {
+    slot_chunk(false);
+}
+
+/// The same chunk built after its eight neighbours: it takes the interpolation corners on its
+/// borders from what they sampled (#291) and is still Vanilla's chunk.
+#[test]
+fn slot_chunk_after_its_neighbours_matches_vanilla() {
+    slot_chunk(true);
+}
+
+fn slot_chunk(neighbours_first: bool) {
     use std::sync::Arc;
     use vanillite_chunk::slots::{self, ChunkGenerator, ChunkStatus, Neighbours, WorldInfo};
     use vanillite_worldgen::VanillaChunkGenerator;
@@ -226,16 +237,40 @@ fn slot_chunk_matches_vanilla() {
         case["x"].as_i64().unwrap() as i32,
         case["z"].as_i64().unwrap() as i32,
     );
-    let mut area: Vec<slots::ProtoChunk> = (0..9)
-        .map(|i| generator.new_chunk(ChunkPos::new(center.x + i % 3 - 1, center.z + i / 3 - 1)))
+    let mut area: Vec<slots::ProtoChunk> = (0..25)
+        .map(|i| generator.new_chunk(ChunkPos::new(center.x + i % 5 - 2, center.z + i / 5 - 2)))
         .collect();
     generator.generate(
         ChunkStatus::Biomes,
         &mut area,
         &mut Neighbours::new(&mut []),
     );
-    let mut target = [area.swap_remove(4)];
+    for chunk in &mut area {
+        chunk.status = ChunkStatus::Biomes;
+    }
+    let mut target = [area.swap_remove(12)];
     let mut snapshots: Vec<Arc<slots::ProtoChunk>> = area.into_iter().map(Arc::new).collect();
+    if neighbours_first {
+        for i in 0..9 {
+            let pos = ChunkPos::new(center.x + i % 3 - 1, center.z + i / 3 - 1);
+            if pos == center {
+                continue;
+            }
+            let at = snapshots.iter().position(|c| c.pos == pos).unwrap();
+            let mut neighbour = [slots::ProtoChunk::clone(&snapshots[at])];
+            let mut around: Vec<Arc<slots::ProtoChunk>> = snapshots
+                .iter()
+                .filter(|c| c.pos != pos)
+                .cloned()
+                .chain(std::iter::once(Arc::new(target[0].clone())))
+                .collect();
+            generator.generate(
+                ChunkStatus::Terrain,
+                &mut neighbour,
+                &mut Neighbours::new(&mut around),
+            );
+        }
+    }
     generator.generate(
         ChunkStatus::Terrain,
         &mut target,

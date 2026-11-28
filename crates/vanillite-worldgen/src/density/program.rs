@@ -612,6 +612,28 @@ impl Program {
         true
     }
 
+    /// Per instruction: a number (from 1) if it is the input of an interpolation whose
+    /// corners chunks may share (#291), else 0: it reads at least `min_noises` noises
+    /// ([`Self::noise_ops`]) and is position-only ([`Self::is_position_only`]). Its values
+    /// depend on the position alone, and so do those of every cache marker it reads, so a cache
+    /// cell it would have filled gives any later reader the same values as sampling anew (cells
+    /// are keyed by their volume or position).
+    pub(super) fn shared_corner_inputs(&self, min_noises: u16) -> Vec<u32> {
+        let mut slots = vec![0; self.ops.len()];
+        let mut next = 0;
+        for op in &self.ops {
+            if let Op::Interpolated { input, .. } = *op
+                && slots[input as usize] == 0
+                && self.noise_ops[input as usize] >= min_noises
+                && self.is_position_only(super::FnId(input))
+            {
+                next += 1;
+                slots[input as usize] = next;
+            }
+        }
+        slots
+    }
+
     /// The instructions `op` reads.
     fn inputs(&self, op: OpIndex, out: &mut Vec<OpIndex>) {
         self.inputs_of(&self.ops[op as usize], out);
