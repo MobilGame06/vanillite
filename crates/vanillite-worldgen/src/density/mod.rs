@@ -31,6 +31,7 @@ mod bounds;
 mod compile;
 mod exec;
 mod function;
+pub mod kernel;
 mod parse;
 mod program;
 mod spline;
@@ -47,7 +48,7 @@ pub use exec::{
     CORNER_CACHE_COLUMNS, ContextSampler, CornerCache, SHARED_CORNER_NOISES, SamplerContext,
 };
 pub use function::{Axis, DensityFunction, DistanceMetric, RoundMode};
-pub use parse::DensityParser;
+pub use parse::{DensityParser, DensityRegistries};
 pub use program::{ContextField, GradientTiling, IntervalSelectTable, Op, OpIndex, Program};
 pub use spline::{SplineMultipoint, SplinePoint, SplineProgram, SplineValue};
 

@@ -551,6 +551,11 @@ impl TerrainGenerator {
         let mut program = compiler.finish();
         // The final density is only sampled as whole volumes.
         program.set_masked_cache_root(final_density);
+        // The pointwise parts of the functions run as compiled kernels (#291 S7);
+        // `VANILLITE_DENSITY_KERNELS=off` keeps the interpreter for all of them (A/B, debugging).
+        if std::env::var_os("VANILLITE_DENSITY_KERNELS").is_none_or(|v| v != "off") {
+            program.bind_kernels(&crate::density_kernels::KERNELS);
+        }
 
         // `adjustGenerationSettings`: layers that do not block motion become `fill_layer`
         // features (the layer list itself changes, as Vanilla's `validate()` does at start).

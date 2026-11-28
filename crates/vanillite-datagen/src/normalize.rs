@@ -87,7 +87,13 @@ impl VersionInfo {
     }
 }
 
-pub fn run(reports: &Path, extracted: &Path, info: &VersionInfo, out: &Path) -> Result<()> {
+pub fn run(
+    reports: &Path,
+    extracted: &Path,
+    inner_jar: &Path,
+    info: &VersionInfo,
+    out: &Path,
+) -> Result<()> {
     if out.exists() {
         std::fs::remove_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     }
@@ -140,6 +146,50 @@ pub fn run(reports: &Path, extracted: &Path, info: &VersionInfo, out: &Path) -> 
             &out.join(format!("biome_parameters/{dim}.json")),
             &lines(&as_array(&read_json(&src)?["biomes"])?),
         )?;
+    }
+    worldgen_pack(inner_jar, &out.join(WORLDGEN_PACK))
+}
+
+/// The directory of a cache entry holding the built-in data pack's files of
+/// [`WORLDGEN_REGISTRIES`], in the data pack layout (`data/<namespace>/worldgen/...`).
+pub const WORLDGEN_PACK: &str = "worldgen-pack";
+
+/// The worldgen registries `vanillite-density-kernels` generates its kernels from.
+const WORLDGEN_REGISTRIES: &[&str] = &[
+    "density_function",
+    "noise",
+    "noise_settings",
+    "material_rule",
+];
+
+/// Copies the files of [`WORLDGEN_REGISTRIES`] from the inner jar's data pack to `out`.
+fn worldgen_pack(inner_jar: &Path, out: &Path) -> Result<()> {
+    use std::io::Read as _;
+    let file =
+        std::fs::File::open(inner_jar).map_err(|e| format!("{}: {e}", inner_jar.display()))?;
+    let mut zip =
+        zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", inner_jar.display()))?;
+    let names: Vec<String> = zip
+        .file_names()
+        .filter_map(|name| name.ok())
+        .filter(|name| {
+            let mut parts = name.split('/');
+            parts.next() == Some("data")
+                && parts.next().is_some()
+                && parts.next() == Some("worldgen")
+                && parts
+                    .next()
+                    .is_some_and(|r| WORLDGEN_REGISTRIES.contains(&r))
+                && name.ends_with(".json")
+        })
+        .map(|name| name.into_owned())
+        .collect();
+    for name in names {
+        let fail = |e: &dyn std::fmt::Display| format!("{}!{name}: {e}", inner_jar.display());
+        let mut entry = zip.by_name(&name).map_err(|e| fail(&e))?;
+        let mut text = String::new();
+        entry.read_to_string(&mut text).map_err(|e| fail(&e))?;
+        write(&out.join(&name), &text)?;
     }
     Ok(())
 }

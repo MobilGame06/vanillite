@@ -136,104 +136,115 @@ fn density_goldens() {
             let id = compiler.compile(&f);
             ids.push((name, f, id));
         }
-        let program = compiler.finish();
-        let volumes: Vec<DensityVolume> = case["volumes"]
-            .as_array()
-            .expect("volumes")
-            .iter()
-            .map(volume)
-            .collect();
-
-        for (entry, (name, f, id)) in entries.iter().zip(&ids) {
-            let what = format!("{label} {name}");
-            let range = f.range();
-            let expected_range = (
-                common::f32_bits(&entry["range"][0]),
-                common::f32_bits(&entry["range"][1]),
-            );
-            if range.min().to_bits() != expected_range.0.to_bits()
-                || range.max().to_bits() != expected_range.1.to_bits()
-            {
-                failures.push(format!(
-                    "{what}: range [{}, {}] expected [{}, {}]",
-                    range.min(),
-                    range.max(),
-                    expected_range.0,
-                    expected_range.1
-                ));
+        let mut program = compiler.finish();
+        // The interpreter, then the compiled kernels (#291 S7): both must match Vanilla.
+        for kernels in [false, true] {
+            if kernels {
+                program.bind_kernels(&vanillite_worldgen::density_kernels::KERNELS);
             }
-            if i64::from(f.domain_axes()) != entry["axes"].as_i64().expect("axes") {
-                failures.push(format!("{what}: domain axes {}", f.domain_axes()));
-            }
-            let mut uncached = SamplerContext::new(false);
-            for (p, expected) in points
+            let label = if kernels {
+                format!("{label} (kernels)")
+            } else {
+                label.clone()
+            };
+            let volumes: Vec<DensityVolume> = case["volumes"]
+                .as_array()
+                .expect("volumes")
                 .iter()
-                .zip(entry["values"].as_array().expect("values"))
-            {
-                let value = program.sample_value(&mut uncached, *id, p[0], p[1], p[2]);
-                let expected = common::f32_bits(expected);
-                checked += 1;
-                if value.to_bits() != expected.to_bits() {
+                .map(volume)
+                .collect();
+
+            for (entry, (name, f, id)) in entries.iter().zip(&ids) {
+                let what = format!("{label} {name}");
+                let range = f.range();
+                let expected_range = (
+                    common::f32_bits(&entry["range"][0]),
+                    common::f32_bits(&entry["range"][1]),
+                );
+                if range.min().to_bits() != expected_range.0.to_bits()
+                    || range.max().to_bits() != expected_range.1.to_bits()
+                {
                     failures.push(format!(
-                        "{what}: value at {p:?}: got {value} expected {expected}"
+                        "{what}: range [{}, {}] expected [{}, {}]",
+                        range.min(),
+                        range.max(),
+                        expected_range.0,
+                        expected_range.1
                     ));
                 }
+                if i64::from(f.domain_axes()) != entry["axes"].as_i64().expect("axes") {
+                    failures.push(format!("{what}: domain axes {}", f.domain_axes()));
+                }
+                let mut uncached = SamplerContext::new(false);
+                for (p, expected) in points
+                    .iter()
+                    .zip(entry["values"].as_array().expect("values"))
+                {
+                    let value = program.sample_value(&mut uncached, *id, p[0], p[1], p[2]);
+                    let expected = common::f32_bits(expected);
+                    checked += 1;
+                    if value.to_bits() != expected.to_bits() {
+                        failures.push(format!(
+                            "{what}: value at {p:?}: got {value} expected {expected}"
+                        ));
+                    }
+                }
+                for (v, expected) in volumes
+                    .iter()
+                    .zip(entry["volumes"].as_array().expect("volumes"))
+                {
+                    let mut ctx = SamplerContext::new(true);
+                    let values = sample_volume(&program, &mut ctx, *id, v);
+                    checked += 1;
+                    check_volume(
+                        expected,
+                        &values,
+                        &format!("{what} volume {v:?}"),
+                        &mut failures,
+                    );
+                }
             }
-            for (v, expected) in volumes
+
+            // One shared caching context, like a `NoiseChunk`.
+            let chunk = volume(&case["sequence_volume"]);
+            let sequence_points: Vec<[i32; 3]> = case["sequence_points"]
+                .as_array()
+                .expect("points")
                 .iter()
-                .zip(entry["volumes"].as_array().expect("volumes"))
+                .map(pos)
+                .collect();
+            let mut shared = SamplerContext::new(true);
+            let min_y = settings.min_y;
+            for (step, (name, _, id)) in case["sequence"]
+                .as_array()
+                .expect("sequence")
+                .iter()
+                .zip(&ids)
             {
-                let mut ctx = SamplerContext::new(true);
-                let values = sample_volume(&program, &mut ctx, *id, v);
-                checked += 1;
+                let what = format!("{label} sequence {name}");
+                let before = program.sample_value(&mut shared, *id, 41, min_y + 33, -41);
+                if before.to_bits() != common::f32_bits(&step["before"][0]).to_bits() {
+                    failures.push(format!("{what}: value before the volume: {before}"));
+                }
+                let values = sample_volume(&program, &mut shared, *id, &chunk);
                 check_volume(
-                    expected,
+                    &step["volume"],
                     &values,
-                    &format!("{what} volume {v:?}"),
+                    &format!("{what} volume"),
                     &mut failures,
                 );
-            }
-        }
-
-        // One shared caching context, like a `NoiseChunk`.
-        let chunk = volume(&case["sequence_volume"]);
-        let sequence_points: Vec<[i32; 3]> = case["sequence_points"]
-            .as_array()
-            .expect("points")
-            .iter()
-            .map(pos)
-            .collect();
-        let mut shared = SamplerContext::new(true);
-        let min_y = settings.min_y;
-        for (step, (name, _, id)) in case["sequence"]
-            .as_array()
-            .expect("sequence")
-            .iter()
-            .zip(&ids)
-        {
-            let what = format!("{label} sequence {name}");
-            let before = program.sample_value(&mut shared, *id, 41, min_y + 33, -41);
-            if before.to_bits() != common::f32_bits(&step["before"][0]).to_bits() {
-                failures.push(format!("{what}: value before the volume: {before}"));
-            }
-            let values = sample_volume(&program, &mut shared, *id, &chunk);
-            check_volume(
-                &step["volume"],
-                &values,
-                &format!("{what} volume"),
-                &mut failures,
-            );
-            for (p, expected) in sequence_points
-                .iter()
-                .zip(step["after"].as_array().expect("after"))
-            {
-                let value = program.sample_value(&mut shared, *id, p[0], p[1], p[2]);
-                let expected = common::f32_bits(expected);
-                checked += 1;
-                if value.to_bits() != expected.to_bits() {
-                    failures.push(format!(
-                        "{what}: value at {p:?}: got {value} expected {expected}"
-                    ));
+                for (p, expected) in sequence_points
+                    .iter()
+                    .zip(step["after"].as_array().expect("after"))
+                {
+                    let value = program.sample_value(&mut shared, *id, p[0], p[1], p[2]);
+                    let expected = common::f32_bits(expected);
+                    checked += 1;
+                    if value.to_bits() != expected.to_bits() {
+                        failures.push(format!(
+                            "{what}: value at {p:?}: got {value} expected {expected}"
+                        ));
+                    }
                 }
             }
         }

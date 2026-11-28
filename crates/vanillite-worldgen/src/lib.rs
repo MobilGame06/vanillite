@@ -14,6 +14,10 @@ pub mod biome;
 pub mod blocks;
 pub mod carver;
 pub mod density;
+/// The kernels `build.rs` generated for the Vanilla programs ([`density::kernel`], #291 S7).
+pub mod density_kernels {
+    include!(concat!(env!("OUT_DIR"), "/density_kernels.rs"));
+}
 pub mod feature;
 pub mod generator;
 pub mod interval;

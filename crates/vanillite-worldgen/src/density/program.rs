@@ -286,6 +286,9 @@ pub struct Program {
     /// (interpolation, slices, surface search, `shift_b`), so its cache cells may end up
     /// holding other volumes depending on the order of evaluation.
     pub(super) other_volumes: Vec<bool>,
+    /// Per instruction: the kernel of the region rooted there, if one is bound
+    /// ([`Self::bind_kernels`]); empty without kernels.
+    pub(super) fused: Vec<Option<super::kernel::Fused>>,
 }
 
 impl Program {
