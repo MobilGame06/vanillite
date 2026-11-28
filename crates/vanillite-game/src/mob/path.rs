@@ -325,6 +325,19 @@ pub fn state_type(state: BlockState) -> PathType {
 
 /// `WalkNodeEvaluator.getPathTypeStatic`.
 pub fn path_type_static(blocks: &dyn Blocks, min_y: i32, x: i32, y: i32, z: i32) -> PathType {
+    path_type_static_hinted(blocks, min_y, x, y, z, || false)
+}
+
+/// [`path_type_static`]; `calm` says whether no block next to the position can be one that
+/// [`check_neighbour_blocks`] looks for (`true` only if certain), which saves reading them.
+fn path_type_static_hinted(
+    blocks: &dyn Blocks,
+    min_y: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    calm: impl FnOnce() -> bool,
+) -> PathType {
     let here = state_type(blocks.state(BlockPos::new(x, y, z)));
     if here == PathType::Open && y > min_y {
         match state_type(blocks.state(BlockPos::new(x, y - 1, z))) {
@@ -337,11 +350,24 @@ pub fn path_type_static(blocks: &dyn Blocks, min_y: i32, x: i32, y: i32, z: i32)
             PathType::PowderSnow => PathType::OnTopOfPowderSnow,
             PathType::DamageCautious => PathType::DamageCautious,
             PathType::Trapdoor => PathType::OnTopOfTrapdoor,
+            _ if calm() => PathType::Walkable,
             _ => check_neighbour_blocks(blocks, x, y, z, PathType::Walkable),
         }
     } else {
         here
     }
+}
+
+/// Whether [`check_neighbour_blocks`] stops at a block in `state`.
+fn alarms_neighbours(state: BlockState) -> bool {
+    matches!(
+        state_type(state),
+        PathType::Damaging
+            | PathType::Fire
+            | PathType::Lava
+            | PathType::Water
+            | PathType::DamageCautious
+    )
 }
 
 /// `WalkNodeEvaluator.checkNeighbourBlocks`.
@@ -628,15 +654,84 @@ fn key(x: i32, y: i32, z: i32) -> i64 {
 #[derive(Debug, Default)]
 pub struct PathFinder {
     nodes: Vec<Node>,
-    index: FxHashMap<i64, u32>,
+    index: NodeIndex,
     heap: Vec<u32>,
     types: FxHashMap<i64, PathType>,
     collisions: FxHashMap<[u64; 6], bool>,
     boxes: Vec<Aabb>,
     /// The block states the running search has read.
     states: StateCache,
+    /// Facts of positions kept across searches while the world's blocks stay the same.
+    world: WorldCache,
     /// Nodes visited by searches since the last [`Self::take_visited`] (for budgets).
     visited: u64,
+}
+
+/// The nodes of a search by position (`PathFinder.nodes`): open addressing with a stamp per
+/// slot, so a new search starts without clearing the table.
+#[derive(Debug, Default)]
+struct NodeIndex {
+    /// Position key, stamp of the search that wrote it, node.
+    slots: Vec<(i64, u32, u32)>,
+    stamp: u32,
+    len: usize,
+}
+
+impl NodeIndex {
+    /// Starts a search: all entries are forgotten.
+    fn begin(&mut self) {
+        self.stamp = self.stamp.wrapping_add(1);
+        self.len = 0;
+        if self.slots.is_empty() || self.stamp == 0 {
+            self.slots.clear();
+            self.slots.resize(4096, (0, 0, NONE));
+            self.stamp = 1;
+        }
+    }
+
+    #[inline]
+    fn slot(key: i64, mask: usize) -> usize {
+        #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+        let hash = ((key as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) as usize;
+        hash & mask
+    }
+
+    /// The node at `key`; `value` is entered (and returned) if there is none.
+    #[inline]
+    fn get_or_insert(&mut self, key: i64, value: u32) -> u32 {
+        if self.len * 2 >= self.slots.len() {
+            self.grow();
+        }
+        let mask = self.slots.len() - 1;
+        let mut i = Self::slot(key, mask);
+        loop {
+            let slot = &mut self.slots[i];
+            if slot.1 != self.stamp {
+                *slot = (key, self.stamp, value);
+                self.len += 1;
+                return value;
+            }
+            if slot.0 == key {
+                return slot.2;
+            }
+            i = (i + 1) & mask;
+        }
+    }
+
+    /// Doubles the table, keeping the entries of the running search.
+    #[cold]
+    fn grow(&mut self) {
+        let old = std::mem::take(&mut self.slots);
+        self.slots = vec![(0, 0, NONE); (old.len() * 2).max(4096)];
+        let mask = self.slots.len() - 1;
+        for entry in old.into_iter().filter(|e| e.1 == self.stamp) {
+            let mut i = Self::slot(entry.0, mask);
+            while self.slots[i].1 == self.stamp {
+                i = (i + 1) & mask;
+            }
+            self.slots[i] = entry;
+        }
+    }
 }
 
 /// The block states one search has read, by position. A search asks for most blocks many
@@ -720,6 +815,149 @@ impl StateCache {
     }
 }
 
+/// Facts of positions that depend only on the world's blocks (`getPathTypeStatic` and what
+/// `getFloorLevel` reads), kept across searches as long as the blocks cannot have changed: the
+/// key is the blocks' [`Blocks::read_epoch`], which moves on with every change to a chunk or a
+/// block. Many mobs search through the same area in one tick; each position is computed once
+/// per key instead of once per search, with the same result. In sections of 16³ positions, at
+/// most [`WorldCache::SECTIONS`] of them (positions beyond are computed per search as before).
+#[derive(Debug, Default)]
+struct WorldCache {
+    /// The read epoch and the world's minimum y the facts belong to.
+    key: Option<(u64, u64, i32)>,
+    /// Per position of an assigned section: the static path type + 1 in the low byte, the
+    /// floor facts ([`PathFinder::floor_facts`]) in the high byte; 0 = not computed.
+    cells: Vec<u16>,
+    /// Open addressing table: section key and section number + 1 (0 = empty slot).
+    table: Vec<(i64, u32)>,
+    /// Per section number: whether a block in it may alarm [`check_neighbour_blocks`]
+    /// (0 = not known yet, 1 = none can, 2 = one may).
+    alarms: Vec<u8>,
+    /// Sections assigned under the current key.
+    used: u32,
+}
+
+impl WorldCache {
+    /// Sections kept at most (2 bytes per position: 1 MiB).
+    const SECTIONS: usize = 128;
+    /// Slots of the section table, a power of two well above [`Self::SECTIONS`].
+    const TABLE: usize = 512;
+
+    /// Starts a search over blocks with read epoch `key`: whether the cache applies. Facts of
+    /// another key are forgotten.
+    fn begin(&mut self, key: Option<(u64, u64)>, min_y: i32) -> bool {
+        let Some((id, epoch)) = key else {
+            return false;
+        };
+        let key = Some((id, epoch, min_y));
+        if self.key != key {
+            self.key = key;
+            if self.used > 0 {
+                self.table.fill((0, 0));
+                self.used = 0;
+            }
+        }
+        if self.cells.is_empty() {
+            // Zeroed memory: pages of sections never used stay untouched.
+            self.cells = vec![0; Self::SECTIONS * 4096];
+            self.table = vec![(0, 0); Self::TABLE];
+            self.alarms = vec![0; Self::SECTIONS];
+        }
+        true
+    }
+}
+
+/// [`WorldCache`] during one search.
+struct WorldView<'a> {
+    cells: &'a [std::cell::Cell<u16>],
+    table: &'a [std::cell::Cell<(i64, u32)>],
+    alarms: &'a [std::cell::Cell<u8>],
+    used: std::cell::Cell<u32>,
+    /// The section found last: key and number + 1.
+    last: std::cell::Cell<(i64, u32)>,
+}
+
+impl WorldView<'_> {
+    /// The cell of position (`x`, `y`, `z`); `None` once all sections are assigned.
+    #[inline]
+    fn cell(&self, x: i32, y: i32, z: i32) -> Option<&std::cell::Cell<u16>> {
+        let number = self.find_cached(BlockPos::new(x >> 4, y >> 4, z >> 4).as_long())?;
+        #[allow(clippy::cast_sign_loss)]
+        let offset = (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize;
+        self.cells.get((number as usize - 1) * 4096 + offset)
+    }
+
+    /// Whether no block within one block of (`x`, `y`, `z`) can alarm
+    /// [`check_neighbour_blocks`], by the palettes of the sections there.
+    fn calm_around(&self, blocks: &dyn Blocks, x: i32, y: i32, z: i32) -> bool {
+        for sx in (x - 1) >> 4..=(x + 1) >> 4 {
+            for sy in (y - 1) >> 4..=(y + 1) >> 4 {
+                for sz in (z - 1) >> 4..=(z + 1) >> 4 {
+                    let Some(number) = self.find_cached(BlockPos::new(sx, sy, sz).as_long()) else {
+                        return false;
+                    };
+                    let flag = &self.alarms[number as usize - 1];
+                    let mut alarms = flag.get();
+                    if alarms == 0 {
+                        alarms = if blocks.section_may_contain(sx, sy, sz, &alarms_neighbours) {
+                            2
+                        } else {
+                            1
+                        };
+                        flag.set(alarms);
+                    }
+                    if alarms != 1 {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// [`Self::find`] after a look at the section found last.
+    #[inline]
+    fn find_cached(&self, key: i64) -> Option<u32> {
+        let last = self.last.get();
+        if last.1 != 0 && last.0 == key {
+            Some(last.1)
+        } else {
+            self.find(key)
+        }
+    }
+
+    /// The number + 1 of the section with `key`, assigned (and cleared) if it has none yet.
+    #[inline(never)]
+    fn find(&self, key: i64) -> Option<u32> {
+        let mask = self.table.len() - 1;
+        #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+        let mut i = ((key as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as usize & mask;
+        loop {
+            let (k, number) = self.table[i].get();
+            if number == 0 {
+                let used = self.used.get();
+                if used as usize >= WorldCache::SECTIONS {
+                    return None;
+                }
+                self.used.set(used + 1);
+                let number = used + 1;
+                self.table[i].set((key, number));
+                for c in &self.cells[used as usize * 4096..][..4096] {
+                    c.set(0);
+                }
+                self.alarms[used as usize].set(0);
+                self.last.set((key, number));
+                return Some(number);
+            }
+            if k == key {
+                self.last.set((key, number));
+                return Some(number);
+            }
+            i = (i + 1) & mask;
+        }
+    }
+}
+
 /// The blocks of a search: `inner` read once per position.
 struct SearchBlocks<'a> {
     inner: &'a dyn Blocks,
@@ -746,6 +984,22 @@ impl Blocks for SearchBlocks<'_> {
     #[inline]
     fn border(&self) -> Option<&crate::level::border::WorldBorder> {
         self.inner.border()
+    }
+
+    #[inline]
+    fn read_epoch(&self) -> Option<(u64, u64)> {
+        self.inner.read_epoch()
+    }
+
+    #[inline]
+    fn section_may_contain(
+        &self,
+        x: i32,
+        y: i32,
+        z: i32,
+        test: &dyn Fn(BlockState) -> bool,
+    ) -> bool {
+        self.inner.section_may_contain(x, y, z, test)
     }
 }
 
@@ -775,6 +1029,8 @@ struct Eval<'a> {
     blocks: &'a dyn Blocks,
     /// The search's cache of [`path_type_static`] (none in tests).
     statics: Option<&'a StateCache>,
+    /// The facts kept across searches (none without a read epoch).
+    world: Option<&'a WorldView<'a>>,
     mob: &'a PathMob,
     search: Search<'a>,
     entity_width: i32,
@@ -794,13 +1050,11 @@ impl PathFinder {
     }
 
     fn node(&mut self, x: i32, y: i32, z: i32) -> u32 {
-        let k = key(x, y, z);
-        if let Some(&i) = self.index.get(&k) {
-            return i;
+        let next = u32::try_from(self.nodes.len()).unwrap_or(NONE);
+        let i = self.index.get_or_insert(key(x, y, z), next);
+        if i == next {
+            self.nodes.push(Node::new(x, y, z));
         }
-        let i = u32::try_from(self.nodes.len()).unwrap_or(NONE);
-        self.nodes.push(Node::new(x, y, z));
-        self.index.insert(k, i);
         i
     }
 
@@ -922,22 +1176,47 @@ impl PathFinder {
             inner: blocks,
             cache: &states,
         };
-        let path = self.find_path_in(&cached, Some(&states), mob, targets, search, random);
+        let mut world = std::mem::take(&mut self.world);
+        let path = if world.begin(blocks.read_epoch(), search.min_y) {
+            let view = WorldView {
+                cells: std::cell::Cell::from_mut(&mut world.cells[..]).as_slice_of_cells(),
+                table: std::cell::Cell::from_mut(&mut world.table[..]).as_slice_of_cells(),
+                alarms: std::cell::Cell::from_mut(&mut world.alarms[..]).as_slice_of_cells(),
+                used: std::cell::Cell::new(world.used),
+                last: std::cell::Cell::new((0, 0)),
+            };
+            let path = self.find_path_in(
+                &cached,
+                Some(&states),
+                Some(&view),
+                mob,
+                targets,
+                search,
+                random,
+            );
+            world.used = view.used.get();
+            path
+        } else {
+            self.find_path_in(&cached, Some(&states), None, mob, targets, search, random)
+        };
+        self.world = world;
         self.states = states;
         path
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn find_path_in(
         &mut self,
         blocks: &dyn Blocks,
         statics: Option<&StateCache>,
+        world: Option<&WorldView<'_>>,
         mob: &PathMob,
         targets: &[BlockPos],
         search: Search<'_>,
         random: &mut LegacyRandom,
     ) -> Option<Path> {
         self.nodes.clear();
-        self.index.clear();
+        self.index.begin();
         self.heap.clear();
         self.types.clear();
         self.collisions.clear();
@@ -946,6 +1225,7 @@ impl PathFinder {
         let eval = Eval {
             blocks,
             statics,
+            world,
             mob,
             search,
             entity_width: w,
@@ -1330,10 +1610,80 @@ impl PathFinder {
 
     /// `getFloorLevel`: the middle of floatable water for floating or amphibious mobs.
     fn floor_level(&self, eval: &Eval<'_>, pos: BlockPos) -> f64 {
+        if let Some(world) = eval.world
+            && let Some(level) = Self::cached_floor_level(eval, world, pos)
+        {
+            return level;
+        }
         if (eval.mob.can_float || eval.mob.amphibious()) && is_water(eval.blocks.state(pos)) {
             f64::from(pos.y) + 0.5
         } else {
             floor_level(eval.blocks, pos)
+        }
+    }
+
+    /// [`Self::floor_level`] from the facts kept across searches; `None` if not kept.
+    #[inline]
+    fn cached_floor_level(eval: &Eval<'_>, world: &WorldView<'_>, pos: BlockPos) -> Option<f64> {
+        if (eval.mob.can_float || eval.mob.amphibious())
+            && Self::floor_facts(eval, world, pos.x, pos.y, pos.z)? & 0x80 != 0
+        {
+            return Some(f64::from(pos.y) + 0.5);
+        }
+        let below = Self::floor_facts(eval, world, pos.x, pos.y - 1, pos.z)?;
+        let index = (below & 0x7F) - 1;
+        if index == 126 {
+            return None;
+        }
+        Some(f64::from(pos.y - 1) + shape_tops().1[usize::from(index)])
+    }
+
+    /// The facts of the block at a position that `getFloorLevel` reads, kept across searches:
+    /// 1 + the index of its collision shape's top in [`shape_tops`] (126 = not in the table)
+    /// in the low 7 bits, whether it is water in the high bit.
+    #[inline]
+    fn floor_facts(eval: &Eval<'_>, world: &WorldView<'_>, x: i32, y: i32, z: i32) -> Option<u8> {
+        let cell = world.cell(x, y, z)?;
+        let v = cell.get();
+        #[allow(clippy::cast_possible_truncation)]
+        let high = (v >> 8) as u8;
+        if high != 0 {
+            return Some(high);
+        }
+        let state = eval.blocks.state(BlockPos::new(x, y, z));
+        let index = shape_tops()
+            .0
+            .get(usize::from(state.0))
+            .copied()
+            .unwrap_or(u8::MAX)
+            .min(126);
+        let high = 1 + index + if is_water(state) { 0x80 } else { 0 };
+        cell.set((v & 0xFF) | (u16::from(high) << 8));
+        Some(high)
+    }
+
+    /// `getPathTypeStatic`, kept across searches where possible.
+    #[inline]
+    fn static_type(eval: &Eval<'_>, x: i32, y: i32, z: i32) -> PathType {
+        let min_y = eval.search.min_y;
+        if let Some(world) = eval.world
+            && let Some(cell) = world.cell(x, y, z)
+        {
+            let v = cell.get();
+            #[allow(clippy::cast_possible_truncation)]
+            let kind = (v & 0xFF) as u8;
+            if kind != 0 {
+                return PathType::from_u8(kind - 1);
+            }
+            let kind = path_type_static_hinted(eval.blocks, min_y, x, y, z, || {
+                world.calm_around(eval.blocks, x, y, z)
+            });
+            cell.set((v & 0xFF00) | (kind as u16 + 1));
+            return kind;
+        }
+        match eval.statics {
+            Some(cache) => cache.path_type_static(eval.blocks, min_y, x, y, z),
+            None => path_type_static(eval.blocks, min_y, x, y, z),
         }
     }
 
@@ -1606,10 +1956,7 @@ impl PathFinder {
                         return PathType::Blocked;
                     }
                 }
-                match eval.statics {
-                    Some(cache) => cache.path_type_static(blocks, min_y, x, y, z),
-                    None => path_type_static(blocks, min_y, x, y, z),
-                }
+                Self::static_type(eval, x, y, z)
             }
         }
     }
@@ -2142,6 +2489,225 @@ mod tests {
         }
     }
 
+    /// A random world in x and z -24..24, y 56..72 (across a section border), stone below,
+    /// air above; `epoch` is its read epoch.
+    struct Random {
+        id: u64,
+        epoch: u64,
+        blocks: Vec<BlockState>,
+    }
+
+    impl Random {
+        const MIN: BlockPos = BlockPos {
+            x: -24,
+            y: 56,
+            z: -24,
+        };
+
+        fn new(id: u64, random: &mut LegacyRandom) -> Random {
+            let palette = [
+                ids::STONE.default_state(),
+                ids::WATER.default_state(),
+                ids::LAVA.default_state(),
+                ids::OAK_FENCE.default_state(),
+                ids::OAK_DOOR.default_state(),
+                ids::IRON_DOOR.default_state(),
+                ids::MAGMA_BLOCK.default_state(),
+                ids::CACTUS.default_state(),
+                ids::SWEET_BERRY_BUSH.default_state(),
+                ids::HONEY_BLOCK.default_state(),
+                ids::POWDER_SNOW.default_state(),
+                ids::OAK_TRAPDOOR.default_state(),
+                ids::RAIL.default_state(),
+                ids::OAK_SLAB.default_state(),
+                ids::OAK_STAIRS.default_state(),
+                ids::FIRE.default_state(),
+                ids::OAK_LEAVES.default_state(),
+                ids::SNOW.default_state(),
+                ids::CAMPFIRE.default_state(),
+                ids::COBWEB.default_state(),
+            ];
+            let blocks = (0..48 * 48 * 16)
+                .map(|_| match random.next_int_bounded(100) {
+                    0..60 => BlockState::AIR,
+                    60..85 => palette[0],
+                    // Even worlds: no block that alarms `checkNeighbourBlocks`.
+                    _ if id.is_multiple_of(2) => {
+                        let calm = [0, 3, 4, 5, 11, 12, 13, 14, 16, 17, 19];
+                        palette[calm[usize::try_from(random.next_int_bounded(11)).unwrap_or(0)]]
+                    }
+                    _ => palette[usize::try_from(random.next_int_bounded(20)).unwrap_or(0)],
+                })
+                .collect();
+            Random {
+                id,
+                epoch: 0,
+                blocks,
+            }
+        }
+
+        fn index(pos: BlockPos) -> Option<usize> {
+            let (x, y, z) = (
+                pos.x - Self::MIN.x,
+                pos.y - Self::MIN.y,
+                pos.z - Self::MIN.z,
+            );
+            if (0..48).contains(&x) && (0..16).contains(&y) && (0..48).contains(&z) {
+                usize::try_from((y * 48 + z) * 48 + x).ok()
+            } else {
+                None
+            }
+        }
+    }
+
+    impl Blocks for Random {
+        fn state(&self, pos: BlockPos) -> BlockState {
+            match Self::index(pos) {
+                Some(i) => self.blocks[i],
+                None if pos.y < Self::MIN.y => ids::STONE.default_state(),
+                None => BlockState::AIR,
+            }
+        }
+
+        fn read_epoch(&self) -> Option<(u64, u64)> {
+            Some((self.id, self.epoch))
+        }
+
+        fn section_may_contain(
+            &self,
+            x: i32,
+            y: i32,
+            z: i32,
+            test: &dyn Fn(BlockState) -> bool,
+        ) -> bool {
+            (0..4096).any(|i| {
+                let pos = BlockPos::new(
+                    x * 16 + (i & 15),
+                    y * 16 + (i >> 8),
+                    z * 16 + ((i >> 4) & 15),
+                );
+                test(self.state(pos))
+            })
+        }
+    }
+
+    /// The node index finds what a map finds, across searches and while it grows.
+    #[test]
+    fn node_index_is_a_map() {
+        let mut random = LegacyRandom::new(7);
+        let mut index = NodeIndex::default();
+        for search in 0..50 {
+            index.begin();
+            let mut map: FxHashMap<i64, u32> = FxHashMap::default();
+            let count = 100 + random.next_int_bounded(20_000);
+            for _ in 0..count {
+                let pos = BlockPos::new(
+                    random.next_int_bounded(64) - 32,
+                    random.next_int_bounded(16),
+                    random.next_int_bounded(64) - 32,
+                );
+                let next = u32::try_from(map.len()).unwrap_or(NONE);
+                let expected = *map.entry(pos.as_long()).or_insert(next);
+                assert_eq!(
+                    index.get_or_insert(pos.as_long(), next),
+                    expected,
+                    "{search}"
+                );
+            }
+        }
+    }
+
+    /// Paths with the facts kept across searches equal paths computed from the blocks alone,
+    /// over many random worlds, mobs, starts and goals, also after blocks change.
+    #[test]
+    fn kept_facts_give_the_same_paths() {
+        let mut random = LegacyRandom::new(318);
+        let mut kept = PathFinder::new();
+        let water_ok = [(PathType::Water, 0.0), (PathType::Fence, 2.0)];
+        let mut reached = 0;
+        for world in 0..40 {
+            let mut blocks = Random::new(world + 1, &mut random);
+            for round in 0..60 {
+                if round % 20 == 19 {
+                    // Some blocks change: a new read epoch.
+                    for _ in 0..1 + 199 * (world % 3) {
+                        let i = usize::try_from(random.next_int_bounded(48 * 48 * 16)).unwrap_or(0);
+                        blocks.blocks[i] = if blocks.blocks[i].is_air() {
+                            ids::WATER.default_state()
+                        } else {
+                            BlockState::AIR
+                        };
+                    }
+                    blocks.epoch += 1;
+                }
+                let coord = |random: &mut LegacyRandom| random.next_int_bounded(44) - 22;
+                let pos = Vec3::new(
+                    f64::from(coord(&mut random)) + 0.5,
+                    72.0,
+                    f64::from(coord(&mut random)) + 0.5,
+                );
+                let (width, height) = match round % 4 {
+                    0 => (0.6, 1.95),
+                    1 => (1.4, 0.9),
+                    2 => (0.4, 0.7),
+                    _ => (0.9, 1.4),
+                };
+                let half = f64::from(width) / 2.0;
+                let aabb = Aabb::new(
+                    pos.x - half,
+                    pos.y,
+                    pos.z - half,
+                    pos.x + half,
+                    pos.y + f64::from(height),
+                    pos.z + half,
+                );
+                let mut mob = PathMob::walking(pos, aabb, width, height);
+                mob.on_ground = false;
+                mob.can_float = round % 3 == 0;
+                mob.can_open_doors = round % 5 == 0;
+                mob.can_walk_over_fences = round % 7 == 0;
+                mob.max_up_step = if round % 6 == 0 { 1.0 } else { 0.6 };
+                let targets: Vec<BlockPos> = (0..1 + round % 2)
+                    .map(|_| {
+                        BlockPos::new(
+                            coord(&mut random),
+                            56 + random.next_int_bounded(16),
+                            coord(&mut random),
+                        )
+                    })
+                    .collect();
+                let malus: &MalusTable = if round % 2 == 0 { &[] } else { &water_ok };
+                let search = Search {
+                    max_path_length: 24.0,
+                    reach_range: round % 3,
+                    max_visited_nodes: 400,
+                    malus,
+                    min_y: -64,
+                };
+                let seed = i64::from(round);
+                let with_kept = kept.find_path(
+                    &blocks,
+                    &mob,
+                    &targets,
+                    search,
+                    &mut LegacyRandom::new(seed),
+                );
+                let plain = PathFinder::new().find_path_in(
+                    &blocks,
+                    None,
+                    None,
+                    &mob,
+                    &targets,
+                    search,
+                    &mut LegacyRandom::new(seed),
+                );
+                assert_eq!(with_kept, plain, "world {world} round {round}");
+                reached += usize::from(plain.is_some_and(|p| p.reached && p.nodes.len() > 3));
+            }
+        }
+        assert!(reached > 100, "too few real paths: {reached}");
+    }
+
     fn mob(pos: Vec3) -> PathMob {
         let aabb = Aabb::new(
             pos.x - 0.3,
@@ -2235,6 +2801,7 @@ mod tests {
                 &Eval {
                     blocks: &Pool,
                     statics: None,
+                    world: None,
                     mob: &mob(Vec3::new(1.5, 61.0, 0.5)),
                     search: search(&[]),
                     entity_width: 1,

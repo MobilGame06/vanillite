@@ -83,6 +83,13 @@ impl Holders {
         &mut self.map
     }
 
+    /// The table's id and its epoch as it is (never frozen): two reads under the same pair
+    /// see the same chunks and blocks.
+    #[inline]
+    pub(super) fn read_key(&self) -> (u64, u64) {
+        (self.id, self.epoch)
+    }
+
     /// The block state at `pos` in a full chunk and whether the chunk's level is at most full;
     /// `None` outside full chunks and the build height. No side effects.
     #[inline(always)]

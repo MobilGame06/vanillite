@@ -123,6 +123,24 @@ impl Blocks for LevelView<'_> {
             .section_summary(ChunkPos::new(x, z), y)
             .is_none_or(|summary| summary.special_collision == 0)
     }
+
+    #[inline]
+    fn read_epoch(&self) -> Option<(u64, u64)> {
+        Some(self.chunks.read_key())
+    }
+
+    fn section_may_contain(
+        &self,
+        x: i32,
+        y: i32,
+        z: i32,
+        test: &dyn Fn(BlockState) -> bool,
+    ) -> bool {
+        // Outside full chunks and the build height every read is (void) air.
+        self.chunks
+            .section_may_contain(ChunkPos::new(x, z), y, |s| test(BlockState(s)))
+            .unwrap_or_else(|| test(BlockState::AIR) || test(block::VOID_AIR))
+    }
 }
 
 impl BlockAccess for LevelView<'_> {
