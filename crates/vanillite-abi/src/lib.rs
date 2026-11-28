@@ -41,7 +41,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 16;
+pub const ABI_MINOR: u16 = 17;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -3025,6 +3025,24 @@ abi! {
             /// its next statistics request. Since ABI 1.16.
             pub player_set_statistic:
                 unsafe extern "C" fn(*mut Context, u32, Uuid, Str, i32) -> Status,
+            /// The teams of the main scoreboard as a JSON array of their names in creation
+            /// order. From any thread. Since ABI 1.17.
+            pub team_list: unsafe extern "C" fn(PluginId, *mut StrBuf) -> Status,
+            /// A team of the main scoreboard as a JSON object: `name`, its options under their
+            /// `team_modify` names (`displayName`, `prefix`, `suffix` as JSON text, `color` as a
+            /// colour name or `reset`, `friendlyFire`, `seeFriendlyInvisibles` as booleans,
+            /// `nametagVisibility`, `deathMessageVisibility`, `collisionRule` as their Vanilla
+            /// values) and `players`, the members in join order. [`status::NOT_FOUND`] for an
+            /// unknown team. From any thread. Since ABI 1.17.
+            pub team_info: unsafe extern "C" fn(PluginId, Str, *mut StrBuf) -> Status,
+            /// The keys of all custom boss bars (also those of `/bossbar` and of other
+            /// plugins) as a JSON array. From any thread. Since ABI 1.17.
+            pub bossbar_list: unsafe extern "C" fn(PluginId, *mut StrBuf) -> Status,
+            /// A custom boss bar as a JSON object: `key`, `name` (JSON text), `value`, `max`,
+            /// `color` ([`bossbar_color`]), `style` ([`bossbar_style`]), `visible` and
+            /// `players`, the UUIDs it is shown to. [`status::NOT_FOUND`] for an unknown key.
+            /// From any thread. Since ABI 1.17.
+            pub bossbar_info: unsafe extern "C" fn(PluginId, Str, *mut StrBuf) -> Status,
         }
     }
 }

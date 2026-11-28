@@ -221,6 +221,13 @@ pub enum ScoreboardOp<'a> {
         /// The holder.
         holder: &'a str,
     },
+    /// The team names as a JSON array ([`ScoreReply::Json`]).
+    Teams,
+    /// A team's options and members as a JSON object ([`ScoreReply::Json`]).
+    TeamInfo {
+        /// The team.
+        team: &'a str,
+    },
 }
 
 /// The answer of a [`ScoreboardOp`].
@@ -232,6 +239,8 @@ pub enum ScoreReply {
     Score(i32),
     /// A team name.
     Team(String),
+    /// A JSON document.
+    Json(String),
 }
 
 /// A change of a boss bar; keys are full resource locations.
@@ -458,6 +467,10 @@ pub trait ServerAccess: Send + Sync {
     }
     /// Changes a custom boss bar.
     fn boss_bar(&self, _op: BossBarOp<'_>) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+    /// The custom boss bar keys as a JSON array (`None`), or one boss bar as a JSON object.
+    fn boss_bar_query(&self, _key: Option<&str>) -> Result<String, Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
     /// Tick statistics.
