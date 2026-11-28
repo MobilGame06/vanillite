@@ -613,6 +613,9 @@ impl ServerWorld {
             // The same random for the throws (`own_random`), as `GameWorld` seeds it.
             p.survival.own_random = p.survival.random.state();
         }
+        // `getChunkSource().move(player)` after the recorder's `snapTo`: the view and the
+        // tickets follow the player before the settle of the first tick.
+        self.server.move_player(WorldId(0), id);
         Ok(())
     }
 }

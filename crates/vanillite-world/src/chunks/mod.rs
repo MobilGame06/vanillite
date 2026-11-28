@@ -71,6 +71,10 @@ pub use levels::{
 
 use simulation::SimulationLevels;
 
+/// The source level of a player in the natural spawn counter: `FixedPlayerDistanceChunkTracker`
+/// keeps chunks up to 8 from a player, the simulation map keeps levels below 33.
+const SPAWN_COUNTER_SOURCE: u8 = 33 - 9;
+
 use crate::ticks::{LevelTicks, ScheduledTick, TickPriority};
 
 /// Most focus points a world orders its chunk work by ([`Chunks::set_focus`]).
@@ -681,6 +685,9 @@ pub struct Chunks {
     /// Simulation tickets and their levels.
     simulation: SimulationLevels,
     simulation_tickets: FxHashMap<TicketId, (ChunkPos, u8)>,
+    /// `DistanceManager.naturalSpawnChunkCounter`: the chunks near a player, as levels
+    /// shifted by [`SPAWN_COUNTER_SOURCE`] (same propagation and map, so the same order).
+    spawn_counter: SimulationLevels,
     /// Scheduled block ticks of the live chunks.
     block_ticks: LevelTicks,
     /// Scheduled fluid ticks of the live chunks.
@@ -822,6 +829,7 @@ impl Chunks {
             tick: 0,
             simulation: SimulationLevels::default(),
             simulation_tickets: FxHashMap::default(),
+            spawn_counter: SimulationLevels::default(),
             block_ticks: LevelTicks::default(),
             fluid_ticks: LevelTicks::default(),
             game_time: 0,
@@ -1047,6 +1055,24 @@ impl Chunks {
         if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
             holder.entities_loaded = loaded;
         }
+    }
+
+    /// `DistanceManager.addPlayer` for the natural spawn counter: a player's chunk (its
+    /// `lastSectionPos`) counts. The levels update when the counter is read.
+    pub fn add_spawn_player(&mut self, pos: ChunkPos) {
+        self.spawn_counter.add_ticket(pos, SPAWN_COUNTER_SOURCE);
+    }
+
+    /// `DistanceManager.removePlayer` for the natural spawn counter.
+    pub fn remove_spawn_player(&mut self, pos: ChunkPos) {
+        self.spawn_counter.remove_ticket(pos, SPAWN_COUNTER_SOURCE);
+    }
+
+    /// `DistanceManager.getSpawnCandidateChunks`: the chunks within 8 of a player's chunk, in
+    /// the order of Vanilla's map (`Util.shuffle` of the spawning chunks starts from it).
+    pub fn spawn_candidates(&mut self, out: &mut Vec<ChunkPos>) {
+        self.spawn_counter.run_updates();
+        out.extend(self.spawn_counter.iter().map(|(pos, _)| pos));
     }
 
     /// The chunks that get random ticks this tick (`forEachBlockTickingChunk`: entity ticking

@@ -2892,6 +2892,23 @@ impl Server {
         }
     }
 
+    /// [`ServerWorld::move_player`] (`ServerChunkCache.move`) in a world (sequential
+    /// dimensions only).
+    ///
+    /// # Panics
+    ///
+    /// If the dimensions tick in parallel or the world does not exist.
+    pub fn move_player(&mut self, world: WorldId, id: vanillite_world::entity::EntityId) {
+        let global = &self.global;
+        match &mut self.worlds {
+            Worlds::Sequential(worlds) => worlds[world.index()]
+                .as_mut()
+                .expect("world not loaded")
+                .move_player(global, id),
+            Worlds::Parallel(_) => panic!("the harness needs sequential dimensions"),
+        }
+    }
+
     /// A world for reading (sequential dimensions only).
     ///
     /// # Panics
