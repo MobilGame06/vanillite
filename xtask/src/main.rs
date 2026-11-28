@@ -130,8 +130,9 @@ pub const USAGE: &str = "usage:
   cargo xtask parity quick
       The quick tier of the parity scenarios (#257, part of scripts/quick-check.sh): the fast
       scenarios without the slow ones of crates/vanillite-test/scenarios/quick-skip.txt against
-      their goldens, serial and parallel, on all cores (about a minute). The full fast tier
-      runs on every land.
+      their goldens, serial and parallel, on all cores (about a minute), and the stream
+      identity check of 16 players on the real server (#284: every connection's packets with
+      parallel tick phases equal the serial ones). The full fast tier runs on every land.
   cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only] [<world>...]
       Complex real-world worlds and schematics (redstone, farms, machines; #244) against
       Vanilla: the corpus crates/vanillite-test/parity-worlds.toml is downloaded into
