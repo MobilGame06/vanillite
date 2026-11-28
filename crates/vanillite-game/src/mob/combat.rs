@@ -967,10 +967,10 @@ fn angers(
     target: EntityId,
     source: &DamageSource,
 ) -> bool {
-    let id = types.get(source.kind).id.as_str();
-    if id == "minecraft:mob_attack_no_aggro" {
+    if types.is(source.kind, crate::survival::damage::tag::NO_ANGER) {
         return false;
     }
+    let id = types.get(source.kind).id.as_str();
     !(id == "minecraft:wind_charge"
         && ents.store.get(target).is_some_and(|e| {
             crate::effect::entity_in_tag(e.kind(), "minecraft:no_anger_from_wind_charge")
@@ -1852,10 +1852,10 @@ fn enderman_potion_hurts(ents: &Entities, direct: Option<EntityId>) -> Option<bo
     if !crate::effect::thrown::is_thrown_potion(kind) {
         return None;
     }
-    let water = crate::effect::potion::water_id();
     let hurts = match ents.special(id) {
         Some(crate::mob::boss::special::SpecialData::ThrownPotion(p)) => {
-            crate::effect::potion::PotionContents::of_stack(&p.stack).potion == water
+            crate::effect::potion::PotionContents::of_stack(&p.stack)
+                .is_in("minecraft:hurts_water_sensitive_entities")
         }
         _ => false,
     };

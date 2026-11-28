@@ -186,11 +186,21 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
     Some(r)
 }
 
-/// `checkPolarBearSpawnRules`: the animal rules, or ice in the icy biomes.
+/// `checkPolarBearSpawnRules`: in `#polar_bears_spawn_on_alternate_blocks` biomes bright enough
+/// over `#polar_bears_spawnable_on_alternate`, elsewhere the animal rules.
 pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
-    super::animal_spawn_rules(level, pos, reason)
-        || (super::bright_enough(level, pos, reason)
-            && super::below_is(level, pos, &["minecraft:ice"]))
+    let alternate = crate::mob::spawn::biome_at(level, pos)
+        .is_some_and(|b| b.is("minecraft:polar_bears_spawn_on_alternate_blocks"));
+    if alternate {
+        super::bright_enough(level, pos, reason)
+            && super::below_is(
+                level,
+                pos,
+                &crate::block::place::tags::POLAR_BEARS_SPAWNABLE_ON_ALTERNATE,
+            )
+    } else {
+        super::animal_spawn_rules(level, pos, reason)
+    }
 }
 
 pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {

@@ -118,6 +118,10 @@ fn state_mut(m: &mut MobData) -> Option<&mut State> {
 /// Whether an entity type is in `#wither_friends` (`#undead`: `#skeletons`, `#zombies`, the
 /// wither and the phantom).
 pub fn is_wither_friend(kind: vanillite_data::entity::EntityTypeId) -> bool {
+    if let Some(b) = crate::entity_tags::has(kind, crate::entity_tags::bit::WITHER_FRIENDS) {
+        return b;
+    }
+    // Without data packs: Vanilla's tag.
     const FRIENDS: [&str; 17] = [
         "minecraft:skeleton",
         "minecraft:stray",
@@ -1405,8 +1409,10 @@ pub fn filter_hurt(
     amount: f32,
 ) -> Option<f32> {
     let _ = (level, cx);
-    // `#wither_immune_to`.
-    if source.kind == env.types.drown {
+    if env
+        .types
+        .is(source.kind, crate::survival::damage::tag::WITHER_IMMUNE_TO)
+    {
         return None;
     }
     if source

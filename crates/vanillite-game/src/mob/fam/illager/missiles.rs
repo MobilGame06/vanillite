@@ -317,8 +317,8 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
                         let below =
                             t.level
                                 .block(BlockPos::new(fire_pos.x, fire_pos.y - 1, fire_pos.z));
-                        let soul =
-                            below.block() == ids::SOUL_SAND || below.block() == ids::SOUL_SOIL;
+                        // `BaseFireBlock.getState`: `SoulFireBlock.canSurviveOnBlock`.
+                        let soul = crate::block::place::tags::SOUL_FIRE_BASE_BLOCKS.has(below);
                         let fire = if soul { ids::SOUL_FIRE } else { ids::FIRE };
                         t.cx.actions
                             .push(WorldAction::SetBlock(fire_pos, fire.default_state(), 3));

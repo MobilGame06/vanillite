@@ -248,7 +248,7 @@ fn game_data_of<'scope, 'env>(
             })
             .unwrap_or_default(),
     };
-    let registry_tags = packs
+    let registry_tags: HashMap<String, HashMap<String, Vec<u32>>> = packs
         .tagged_registries()
         .map(|registry| {
             let tags = packs
@@ -276,6 +276,11 @@ fn game_data_of<'scope, 'env>(
             })
             .unwrap_or_default()
     };
+    enchanting.set_providers(&json_entries("minecraft:enchantment_provider"), &|tag| {
+        packs
+            .tag_ids("minecraft:enchantment", tag)
+            .unwrap_or_default()
+    });
     let trades = vanillite_game::trading::data::TradeData::load(
         &json_entries("minecraft:villager_trade"),
         &json_entries("minecraft:trade_set"),
@@ -291,6 +296,17 @@ fn game_data_of<'scope, 'env>(
                 .and_then(|i| u32::try_from(i).ok())
         },
     );
+    let entity_tag_bits = vanillite_game::entity_tags::EntityTagBits::from_tags(
+        registry_tags.get("minecraft:entity_type"),
+    );
+    let place_tags = vanillite_game::block::place::tags::PlaceTags::from_tags(&block_tags);
+    let variants = vanillite_game::mob::variants::Variants::load(&json_entries, &|tag| {
+        packs
+            .tags("minecraft:worldgen/structure")
+            .and_then(|t| t.get(tag))
+            .cloned()
+            .unwrap_or_default()
+    });
     log::info!(
         "Loaded {} villager trades in {} trade sets",
         trades.trades.len(),
@@ -318,6 +334,9 @@ fn game_data_of<'scope, 'env>(
         painting_variants,
         compostables: vanillite_game::block::composter::load_providers(packs.roots()),
         jukebox_songs,
+        variants,
+        entity_tag_bits,
+        place_tags,
     }
 }
 

@@ -985,8 +985,12 @@ pub(crate) fn level_settings(
         dimension: info.dimension.clone(),
         infiniburn,
         fast_lava: attribute("minecraft:gameplay/fast_lava"),
+        piglins_zombify: attribute_value("minecraft:gameplay/piglins_zombify")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(packs.is_some() || info.dimension != "minecraft:the_nether"),
         water_evaporates: attribute("minecraft:gameplay/water_evaporates"),
         snow_golem_melts: attribute("minecraft:gameplay/snow_golem_melts"),
+        increased_fire_burnout: attribute("minecraft:gameplay/increased_fire_burnout"),
         has_sky_light: info.has_sky_light,
         // `BaseFireBlock.inPortalDimension`.
         portal_dimension: matches!(
@@ -1167,6 +1171,8 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<vanillite_game::mob::s
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(true),
             snow_golem_melts: attribute(&attrs, "minecraft:gameplay/snow_golem_melts")
+                .and_then(serde_json::Value::as_bool),
+            increased_fire_burnout: attribute(&attrs, "minecraft:gameplay/increased_fire_burnout")
                 .and_then(serde_json::Value::as_bool),
             climate: if warm.contains(&id) {
                 FarmClimate::Warm

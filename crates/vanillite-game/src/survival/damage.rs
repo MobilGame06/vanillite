@@ -72,9 +72,16 @@ pub mod tag {
     pub const CAN_BREAK_ARMOR_STAND: u32 = 1 << 22;
     pub const ALWAYS_KILLS_ARMOR_STANDS: u32 = 1 << 23;
     pub const SULFUR_CUBE_WITH_BLOCK_IMMUNE_TO: u32 = 1 << 24;
+    pub const BYPASSES_WOLF_ARMOR: u32 = 1 << 25;
+    pub const WITCH_RESISTANT_TO: u32 = 1 << 26;
+    pub const WITHER_IMMUNE_TO: u32 = 1 << 27;
+    pub const AVOIDS_GUARDIAN_THORNS: u32 = 1 << 28;
+    pub const ALWAYS_TRIGGERS_SILVERFISH: u32 = 1 << 29;
+    pub const BURN_FROM_STEPPING: u32 = 1 << 30;
+    pub const NO_ANGER: u32 = 1 << 31;
 
     /// Tag names and their bits.
-    pub const NAMES: [(&str, u32); 25] = [
+    pub const NAMES: [(&str, u32); 32] = [
         ("minecraft:is_fall", IS_FALL),
         ("minecraft:is_fire", IS_FIRE),
         ("minecraft:is_drowning", IS_DROWNING),
@@ -115,6 +122,16 @@ pub mod tag {
             "minecraft:sulfur_cube_with_block_immune_to",
             SULFUR_CUBE_WITH_BLOCK_IMMUNE_TO,
         ),
+        ("minecraft:bypasses_wolf_armor", BYPASSES_WOLF_ARMOR),
+        ("minecraft:witch_resistant_to", WITCH_RESISTANT_TO),
+        ("minecraft:wither_immune_to", WITHER_IMMUNE_TO),
+        ("minecraft:avoids_guardian_thorns", AVOIDS_GUARDIAN_THORNS),
+        (
+            "minecraft:always_triggers_silverfish",
+            ALWAYS_TRIGGERS_SILVERFISH,
+        ),
+        ("minecraft:burn_from_stepping", BURN_FROM_STEPPING),
+        ("minecraft:no_anger", NO_ANGER),
     ];
 }
 

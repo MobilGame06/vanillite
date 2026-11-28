@@ -883,9 +883,9 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
 
 // --- Sleeping -----------------------------------------------------------------------------
 
-/// `#villagers_can_sleep_on_bed` (the beds).
+/// `#villagers_can_sleep_on_bed`.
 pub fn is_villager_bed(state: BlockState) -> bool {
-    state.block().name().ends_with("_bed")
+    crate::block::place::tags::VILLAGERS_CAN_SLEEP_ON_BED.has(state)
 }
 
 /// `LivingEntity.startSleeping(bedPos)`.

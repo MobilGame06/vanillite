@@ -449,45 +449,10 @@ pub fn encode_long(w: &mut DataWriter<'_>, id: u8, v: i64, default: i64) {
     });
 }
 
-/// A random entry of a biome-dependent variant list (`VariantUtils.selectVariantToSpawn`,
-/// `PriorityProvider.pick`): `(index, condition)` pairs in registry order; the entries whose
-/// biome condition holds (priority 1) win over the default (priority 0), and one of the
-/// winners is drawn (`Util.getRandomSafe`, a draw even for a single one).
-pub fn pick_variant(
-    ctx: &SpawnContext<'_>,
-    random: &mut LegacyRandom,
-    entries: &[(i32, Option<&str>)],
-    default: i32,
-) -> i32 {
-    let mut matched: Vec<i32> = entries
-        .iter()
-        .filter(|(_, c)| c.is_some_and(|c| biome_matches(ctx, c)))
-        .map(|(i, _)| *i)
-        .collect();
-    if matched.is_empty() {
-        matched.push(default);
-    }
-    let n = i32::try_from(matched.len()).unwrap_or(i32::MAX);
-    let i = usize::try_from(random.next_int_bounded(n)).unwrap_or(0);
-    matched[i]
-}
-
-/// A biome condition: a biome id or `#tag`.
-pub fn biome_matches(ctx: &SpawnContext<'_>, cond: &str) -> bool {
-    let Some(b) = ctx.biome else {
-        return false;
-    };
-    if cond.starts_with('#') {
-        b.is(cond)
-    } else {
-        &*b.name == cond
-    }
-}
-
-/// `Animal.checkAnimalSpawnRules`: grass (`#animals_spawnable_on`) below and bright enough.
+/// `Animal.checkAnimalSpawnRules`: `#animals_spawnable_on` below and bright enough.
 pub fn animal_spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
-    let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    below.block() == vanillite_data::block::ids::GRASS_BLOCK && bright_enough(level, pos, reason)
+    below_is(level, pos, &crate::block::place::tags::ANIMALS_SPAWNABLE_ON)
+        && bright_enough(level, pos, reason)
 }
 
 /// `Animal.isBrightEnoughToSpawn` (spawners and chunk generation ignore light).
@@ -502,11 +467,9 @@ pub fn bright_enough(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool 
     sky.max(block) > 8
 }
 
-/// Whether the block below is in a block tag of `names` (the `*_spawnable_on` tags).
-pub fn below_is(level: &Level, pos: BlockPos, names: &[&str]) -> bool {
-    let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    let name = below.block().name();
-    names.contains(&name)
+/// Whether the block below is in a block tag (the `*_spawnable_on` tags).
+pub fn below_is(level: &Level, pos: BlockPos, tag: &crate::block::place::tags::Tag) -> bool {
+    tag.has(level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)))
 }
 
 impl FamilyHooks for Hooks {
@@ -1249,17 +1212,9 @@ fn should_panic(t: &Tick<'_, '_>, env_only: bool) -> bool {
         return false;
     };
     if env_only {
-        let id = &t.env.types.get(kind).id;
-        matches!(
-            id.as_str(),
-            "minecraft:cactus"
-                | "minecraft:freeze"
-                | "minecraft:hot_floor"
-                | "minecraft:sulfur_cube_hot"
-                | "minecraft:in_fire"
-                | "minecraft:lava"
-                | "minecraft:lightning_bolt"
-                | "minecraft:on_fire"
+        t.env.types.is(
+            kind,
+            crate::survival::damage::tag::PANIC_ENVIRONMENTAL_CAUSES,
         )
     } else {
         t.env

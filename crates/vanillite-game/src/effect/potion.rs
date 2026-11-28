@@ -257,6 +257,22 @@ impl PotionContents {
     pub fn is_water(&self) -> bool {
         self.potion == water_id() && self.custom_effects.is_empty()
     }
+
+    /// `is(TagKey<Potion>)`: a potion without custom effects in the potion tag `tag` of the
+    /// data packs; without data packs Vanilla's water tags (all but `tradeable` hold water).
+    pub fn is_in(&self, tag: &str) -> bool {
+        let Some(potion) = self.potion.filter(|_| self.custom_effects.is_empty()) else {
+            return false;
+        };
+        crate::player::play::with_game_data(|d| {
+            match d.and_then(|d| d.registry_tags.get("minecraft:potion")) {
+                Some(tags) => tags
+                    .get(tag)
+                    .is_some_and(|ids| ids.contains(&u32::from(potion))),
+                None => tag != "minecraft:tradeable" && Some(potion) == water_id(),
+            }
+        })
+    }
 }
 
 /// The registry id of `minecraft:water`.

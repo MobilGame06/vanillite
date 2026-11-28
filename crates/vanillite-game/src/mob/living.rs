@@ -191,10 +191,12 @@ fn base_tick(t: &mut Tick<'_, '_>) {
                 .is_bubble_column(t.level.block(BlockPos::containing(p.x, t.eye_y(), p.z)))
         };
         if eye_in_water && !bubble {
-            // `SulfurCube.canBreatheUnderwater`: also while holding a block.
+            // `SulfurCube.canBreatheUnderwater`: also while holding a block;
+            // `HappyGhast.canBreatheUnderwater`: babies always.
             let breathes = t.mob_ref().kind.breathes_underwater()
                 || (t.mob_ref().kind == super::Kind::SulfurCube
-                    && super::fam::undead::cubes::has_body_item(t.mob_ref()));
+                    && super::fam::undead::cubes::has_body_item(t.mob_ref()))
+                || (t.mob_ref().kind == super::Kind::HappyGhast && t.mob_ref().baby);
             if !breathes && !t.mob_ref().effects.has_water_breathing() {
                 // `decreaseAirSupply`: Respiration (`OXYGEN_BONUS`) may keep the air.
                 let m = t.mob();
@@ -1187,10 +1189,15 @@ pub fn base_travel(t: &mut Tick<'_, '_>, input: Vec3) {
 /// `floatInLiquidWhileRidden`: ridden horses and camels (`#can_float_while_ridden`) rise.
 fn float_in_liquid_while_ridden(t: &mut Tick<'_, '_>) {
     use super::Kind;
-    let floats = matches!(
-        t.mob_ref().kind,
+    let kind = t.mob_ref().kind;
+    let floats = crate::entity_tags::has(
+        kind.type_id(),
+        crate::entity_tags::bit::CAN_FLOAT_WHILE_RIDDEN,
+    )
+    .unwrap_or(matches!(
+        kind,
         Kind::Horse | Kind::ZombieHorse | Kind::Mule | Kind::Donkey | Kind::Camel | Kind::CamelHusk
-    );
+    ));
     if !floats || t.ents.riding.passengers_of(t.id).is_empty() {
         return;
     }
@@ -1603,10 +1610,14 @@ fn snow_collision(m: &super::MobData, aabb: Aabb) -> physics::SnowCollision {
     use super::Kind;
     if m.fall_distance > 2.5 {
         physics::SnowCollision::Falling
-    } else if matches!(
+    } else if crate::entity_tags::has(
+        m.kind.type_id(),
+        crate::entity_tags::bit::POWDER_SNOW_WALKABLE_MOBS,
+    )
+    .unwrap_or(matches!(
         m.kind,
         Kind::Rabbit | Kind::Endermite | Kind::Silverfish | Kind::Fox
-    ) || crate::item::item_id(m.equipment.get(crate::item::EquipmentSlot::Feet))
+    )) || crate::item::item_id(m.equipment.get(crate::item::EquipmentSlot::Feet))
         == vanillite_data::item::ids::LEATHER_BOOTS
     {
         physics::SnowCollision::Walker(aabb.min_y)
@@ -1754,7 +1765,18 @@ fn play_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
     use super::Kind;
     let m = t.mob_ref();
     let baby = m.baby;
+    // The `step_sound` of the mob's sound variant.
+    use super::variants::SoundVariant as V;
+    let variant = match m.kind {
+        Kind::Pig => Some((V::Pig, m.sound_variant)),
+        Kind::Chicken => Some((V::Chicken, m.sound_variant)),
+        Kind::Cow => Some((V::Cow, m.sound_variant)),
+        Kind::Wolf => Some((V::Wolf, super::fam::companion::st(m).sound_variant)),
+        _ => None,
+    };
+    let data = variant.and_then(|(v, i)| super::variants::sound(v, i, baby, "step"));
     let (sound, volume) = match m.kind {
+        _ if data.is_some() => (data.unwrap_or_default(), 0.15),
         Kind::Cod
         | Kind::Salmon
         | Kind::Pufferfish
@@ -2551,12 +2573,14 @@ pub const TICKS_TO_FREEZE: i32 = 140;
 /// `LivingEntity.canFreeze`: not a `#freeze_immune_entity_types` kind and no
 /// `#freeze_immune_wearables` (leather) armor.
 fn can_freeze(m: &super::MobData) -> bool {
+    use crate::entity_tags::{bit, has, item_in_tag};
     use crate::item::EquipmentSlot;
     use vanillite_data::item::ids;
-    if matches!(
+    let immune = has(m.kind.type_id(), bit::FREEZE_IMMUNE_ENTITY_TYPES).unwrap_or(matches!(
         m.kind,
         super::Kind::Stray | super::Kind::PolarBear | super::Kind::SnowGolem | super::Kind::Wither
-    ) || (m.kind == super::Kind::SulfurCube && super::fam::undead::cubes::has_body_item(m))
+    ));
+    if immune || (m.kind == super::Kind::SulfurCube && super::fam::undead::cubes::has_body_item(m))
     {
         return false;
     }
@@ -2575,7 +2599,11 @@ fn can_freeze(m: &super::MobData) -> bool {
         EquipmentSlot::Body,
     ]
     .into_iter()
-    .any(|slot| leather.contains(&crate::item::item_id(m.equipment.get(slot))))
+    .any(|slot| {
+        let id = crate::item::item_id(m.equipment.get(slot));
+        item_in_tag(id.0, "minecraft:freeze_immune_wearables")
+            .unwrap_or_else(|| leather.contains(&id))
+    })
 }
 
 /// `LivingEntity.aiStep`'s freezing after `applyEffectsFromBlocks`: thawing outside powder
@@ -2617,14 +2645,16 @@ fn tick_freezing(t: &mut Tick<'_, '_>) {
     }
     if t.mob_ref().tick_count % 40 == 0 && frozen >= TICKS_TO_FREEZE && can_freeze(t.mob_ref()) {
         // `freeze` damage, five times for `#freeze_hurts_extra_types`.
-        let amount = if matches!(
-            t.mob_ref().kind,
+        let kind = t.mob_ref().kind;
+        let extra = crate::entity_tags::has(
+            kind.type_id(),
+            crate::entity_tags::bit::FREEZE_HURTS_EXTRA_TYPES,
+        )
+        .unwrap_or(matches!(
+            kind,
             super::Kind::Strider | super::Kind::Blaze | super::Kind::MagmaCube
-        ) {
-            5.0
-        } else {
-            1.0
-        };
+        ));
+        let amount = if extra { 5.0 } else { 1.0 };
         let source = DamageSource::of(t.env.types.freeze);
         hurt_self(t, source, amount);
     }

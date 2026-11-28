@@ -728,9 +728,9 @@ pub fn leash_interact(
     Interaction::Pass
 }
 
-/// Whether a block holds leash knots (`#minecraft:leash_knots`: the fences).
+/// Whether a block holds leash knots (`#minecraft:fences`).
 pub fn is_knot_block(state: vanillite_data::block::BlockState) -> bool {
-    state.block().info().name.ends_with("_fence")
+    crate::block::place::tags::FENCES.has(state)
 }
 
 /// The knot on a fence, created when missing (`LeashFenceKnotEntity.getOrCreateKnot`).

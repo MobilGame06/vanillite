@@ -1099,8 +1099,7 @@ fn memory_poi(t: &Tick<'_, '_>, memory: M, ty: PoiType) -> bool {
 
 /// `#mob_interactable_doors`: wooden and copper doors.
 fn is_mob_door(state: BlockState) -> bool {
-    let n = state.block().name();
-    n.ends_with("_door") && n != "minecraft:iron_door"
+    crate::block::place::tags::MOB_INTERACTABLE_DOORS.has(state)
 }
 
 fn is_open(state: BlockState) -> bool {
@@ -1467,8 +1466,9 @@ fn nearest_hero(t: &Tick<'_, '_>) -> Option<EntityId> {
         .then_some(p)
 }
 
+/// `#villager_babies_can_jump_on_bed`.
 fn is_jumpable(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
-    v::is_villager_bed(t.level.block(pos))
+    crate::block::place::tags::VILLAGER_BABIES_CAN_JUMP_ON_BED.has(t.level.block(pos))
 }
 
 fn on_or_over_bed(t: &Tick<'_, '_>) -> bool {

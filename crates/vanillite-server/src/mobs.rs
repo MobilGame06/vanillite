@@ -1659,12 +1659,21 @@ pub(crate) fn overworld_clock_time(global: &Global) -> i64 {
         .map_or(0, |c| c.total_ticks)
 }
 
-/// `ServerLevel.getMoonBrightness`: the overworld follows the `minecraft:moon` timeline, the
-/// other dimensions keep the attribute's default (`MoonPhase.FULL_MOON`).
+/// The facts of a loaded world's dimension type (Vanilla's by key when it is not loaded).
+pub(crate) fn dimension_facts(global: &Global, dimension: &str) -> crate::level::DimensionFacts {
+    global
+        .dimensions
+        .world(dimension)
+        .and_then(|w| global.dimensions.facts(w))
+        .unwrap_or_else(|| crate::dimensions::facts_of(None, dimension))
+}
+
+/// `ServerLevel.getMoonBrightness`: dimensions with the `minecraft:moon` timeline follow it, the
+/// others keep the attribute's default (`MoonPhase.FULL_MOON`).
 pub(crate) fn moon_brightness(global: &Global, dimension: &str) -> f32 {
     /// `DimensionType.MOON_BRIGHTNESS_PER_PHASE`.
     const MOON_BRIGHTNESS: [f32; 8] = [1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75];
-    if dimension != "minecraft:overworld" {
+    if !dimension_facts(global, dimension).timelines.moon {
         return 1.0;
     }
     let moon = {
@@ -1681,8 +1690,8 @@ pub(crate) fn moon_brightness(global: &Global, dimension: &str) -> f32 {
     MOON_BRIGHTNESS.get(phase).copied().unwrap_or(1.0)
 }
 
-/// This tick's environment: sky darkness from the day time and the weather, whether monsters
-/// burn, and the dimension's monster light rules.
+/// This tick's environment from the dimension type: its light rules and attributes, and the
+/// day and moon timelines where it has them (sky darkness, monsters burning, weather).
 fn environment(
     global: &Global,
     dimension: &str,
@@ -1690,8 +1699,7 @@ fn environment(
     seed: i64,
     sea_level: Option<i32>,
 ) -> Environment {
-    let overworld = dimension == "minecraft:overworld";
-    let nether = dimension == "minecraft:the_nether";
+    let facts = dimension_facts(global, dimension);
     let day = {
         let clocks = global.level.clocks();
         clocks.timeline("minecraft:day").and_then(|t| {
@@ -1713,41 +1721,42 @@ fn environment(
         })
     }
     .unwrap_or(0);
-    if !overworld {
-        return Environment {
-            day_count,
-            surface_slime_chance: 0.0,
-            world_seed: seed,
-            sea_level: sea_level.unwrap_or(if nether { 32 } else { 0 }),
-            sky_darken: if nether { 0 } else { 11 },
+    let w = survival.weather;
+    let mut env = if facts.timelines.day {
+        Environment::with_day(facts.sky_light_level, day, w.rain(), w.thunder())
+    } else {
+        #[allow(clippy::cast_possible_truncation)]
+        let sky_darken = (15.0 - facts.sky_light_level) as i32;
+        Environment {
+            sky_darken,
             monsters_burn: false,
             thundering: false,
             raining: false,
-            has_sky_light: false,
-            monster_block_light_limit: if nether { 15 } else { 0 },
-            monster_light_test: if nether { (7, 7) } else { (0, 7) },
-            ambient_light: if nether { 0.1 } else { 0.0 },
-            has_ceiling: nether,
-            day_time: day,
-            bees_stay_in_hive: false,
-            creaking_active: false,
             turtle_egg_hatch_chance: 0.002,
-            cat_waking_up_gift_chance: 0.0,
-            sun_angle: 0.0,
-            eyeblossom_open: None,
-            nether_portal_spawns_piglins: false,
-        };
-    }
-    let w = survival.weather;
-    // The surface slime chance is half the moon's brightness.
-    Environment {
-        surface_slime_chance: moon_brightness(global, dimension) * 0.5,
-        world_seed: seed,
-        day_time: day,
-        day_count,
-        sea_level: sea_level.unwrap_or(63),
-        ..Environment::overworld(day, w.rain(), w.thunder())
-    }
+            ..Environment::default()
+        }
+    };
+    env.has_sky_light = facts.has_sky_light;
+    env.has_ceiling = facts.has_ceiling;
+    env.ambient_light = facts.ambient_light;
+    env.monster_block_light_limit = facts.monster_block_light_limit;
+    env.monster_light_test = facts.monster_light_test;
+    env.nether_portal_spawns_piglins = facts.nether_portal_spawns_piglins;
+    // The surface slime chance is half the moon's brightness (`minecraft:moon`).
+    env.surface_slime_chance = if facts.timelines.moon {
+        moon_brightness(global, dimension) * 0.5
+    } else {
+        0.0
+    };
+    env.world_seed = seed;
+    env.day_time = day;
+    env.day_count = day_count;
+    env.sea_level = sea_level.unwrap_or(match dimension {
+        "minecraft:the_nether" => 32,
+        "minecraft:the_end" => 0,
+        _ => 63,
+    });
+    env
 }
 
 /// Bukkit's `PlayerInteractEntityEvent` (with the hand and the packet's offset from the

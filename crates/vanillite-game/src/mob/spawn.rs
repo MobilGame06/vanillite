@@ -158,6 +158,8 @@ pub struct BiomeSpawns {
     pub patrol_spawn: bool,
     /// `minecraft:gameplay/snow_golem_melts` where the biome sets it (else the dimension's).
     pub snow_golem_melts: Option<bool>,
+    /// `minecraft:gameplay/increased_fire_burnout` where the biome sets it.
+    pub increased_fire_burnout: Option<bool>,
 }
 
 impl BiomeSpawns {
@@ -1809,17 +1811,11 @@ fn immune_to(type_id: EntityTypeId, state: BlockState) -> bool {
 
 /// `isValidEmptySpawnBlock` with an empty fluid state.
 fn valid_empty_spawn_block_ignoring_fluid(state: BlockState, type_id: EntityTypeId) -> bool {
-    let name = state.block().name();
-    if name.contains("rail") {
+    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(state) {
         return false;
     }
     let fire_immune = type_id.info().fire_immune;
-    let dangerous = (!fire_immune
-        && (state.block() == ids::FIRE
-            || state.block() == ids::SOUL_FIRE
-            || state.block() == ids::MAGMA_BLOCK
-            || state.block() == ids::LAVA_CAULDRON
-            || name.ends_with("campfire")))
+    let dangerous = (!fire_immune && crate::block::bed::is_burning(state))
         || state.block() == ids::WITHER_ROSE
         || state.block() == ids::SWEET_BERRY_BUSH
         || state.block() == ids::CACTUS
@@ -1988,18 +1984,12 @@ pub fn valid_empty_spawn_block(state: BlockState, type_id: EntityTypeId) -> bool
     if !state.fluid_state().is_empty() {
         return false;
     }
-    let name = state.block().name();
-    if name.contains("rail") {
+    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(state) {
         return false;
     }
     // `EntityType.isBlockDangerous`.
     let fire_immune = type_id.info().fire_immune;
-    let dangerous = (!fire_immune
-        && (state.block() == ids::FIRE
-            || state.block() == ids::SOUL_FIRE
-            || state.block() == ids::MAGMA_BLOCK
-            || state.block() == ids::LAVA_CAULDRON
-            || name.ends_with("campfire")))
+    let dangerous = (!fire_immune && crate::block::bed::is_burning(state))
         || state.block() == ids::WITHER_ROSE
         || state.block() == ids::SWEET_BERRY_BUSH
         || state.block() == ids::CACTUS
@@ -2558,8 +2548,8 @@ pub fn cat_spawner_tick(
     spawn_cat(level, table, env, difficulty, pos, true);
 }
 
-/// `CatSpawner.spawnCat(pos, level, makePersistent)`: black in swamp huts, else a random
-/// variant (all black only under a full moon).
+/// `CatSpawner.spawnCat(pos, level, makePersistent)`. Vanilla finalizes the cat before it is
+/// moved to `pos`, so the variant's spawn conditions see the origin.
 fn spawn_cat(
     level: &mut Level,
     table: Option<&SpawnTable>,
@@ -2570,23 +2560,18 @@ fn spawn_cat(
 ) {
     let seed = crate::mob::new_entity_seed();
     let mut cat = MobData::new(Kind::Cat, seed);
-    // The moon's brightness is at least 0.9 at full moon only (surface slime chance 0.5).
-    let full_moon = env.surface_slime_chance >= 0.45;
     let extra = with_level_random(level, |level, random| {
-        let extra = finalize(
+        finalize(
             level,
             table,
             env,
             &mut cat,
-            pos,
+            BlockPos::new(0, 0, 0),
             difficulty,
             0,
             SpawnReason::Natural,
             random,
-        );
-        // The variant's spawn conditions with the level random.
-        cat.variant = super::fam::companion::feline::pick_cat_variant(random, in_hut, full_moon);
-        extra
+        )
     });
     if in_hut {
         cat.persistent = true;
@@ -2713,9 +2698,10 @@ mod tests {
     /// next value after 60 rounds.
     /// (#217: `checkSpawnObstruction` tests entities that block building, pack members no
     /// longer spawn inside each other; #257: the player ticket makes one more chunk ring block
-    /// ticking and a spawn candidate.)
+    /// ticking and a spawn candidate; #316: without data packs the variant registries are
+    /// empty, so farm animals draw no variant.)
     const EXPECTED_WORLD_ROUND: (usize, u64, i32) =
-        (85, 15_489_036_134_221_526_530, -2_082_463_062);
+        (84, 15_143_517_207_900_639_328, -1_286_318_487);
 
     /// Packs wander up to 20 blocks from their start, across the 32-block tiles of this test:
     /// the mobs land in several tiles, only in ticking chunks, and the tiles together respect

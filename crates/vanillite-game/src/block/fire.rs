@@ -17,31 +17,38 @@ use vanillite_worldgen::behaviour::{PosExt, StateExt, fire_state_with_age, tags}
 use super::hook_events as he;
 use crate::level::{Level, update};
 
-/// Which `#infiniburn_*` tag a dimension's `infiniburn` names: blocks fire burns on forever.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The block tag a dimension's `infiniburn` names: blocks fire burns on forever. Vanilla's
+/// three tags read the shared block tags; any other tag is looked up in the data packs' tags.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Infiniburn {
     #[default]
     Overworld,
     Nether,
     End,
+    /// Another block tag (with namespace, without `#`).
+    Tag(Box<str>),
 }
 
 impl Infiniburn {
     /// The dimension type's `infiniburn` tag (`#minecraft:infiniburn_overworld`, ...).
     pub fn from_tag(tag: &str) -> Infiniburn {
         match tag.trim_start_matches('#') {
+            "minecraft:infiniburn_overworld" => Infiniburn::Overworld,
             "minecraft:infiniburn_nether" => Infiniburn::Nether,
             "minecraft:infiniburn_end" => Infiniburn::End,
-            _ => Infiniburn::Overworld,
+            other => Infiniburn::Tag(other.into()),
         }
     }
 
-    fn contains(self, state: BlockState) -> bool {
+    fn contains(&self, state: BlockState) -> bool {
         let blocks = &tags().blocks;
         match self {
             Infiniburn::Overworld => blocks.infiniburn_overworld.contains(state),
             Infiniburn::Nether => blocks.infiniburn_nether.contains(state),
             Infiniburn::End => blocks.infiniburn_end.contains(state),
+            Infiniburn::Tag(tag) => crate::player::play::with_game_data(|d| {
+                d.is_some_and(|d| d.block_in_tag(state.block().0, tag))
+            }),
         }
     }
 }
@@ -419,8 +426,11 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
             return;
         }
     }
-    // `EnvironmentAttributes.INCREASED_FIRE_BURNOUT`: no dimension of the Vanilla pack sets it.
-    let increased_burnout = false;
+    // `EnvironmentAttributes.INCREASED_FIRE_BURNOUT` at the fire: the biome's value, else the
+    // dimension's.
+    let increased_burnout = crate::mob::spawn::biome_at(level, pos)
+        .and_then(|b| b.increased_fire_burnout)
+        .unwrap_or(level.settings.increased_fire_burnout);
     let extra = if increased_burnout { -50 } else { 0 };
     check_burn_out(level, pos.relative(Direction::East), 300 + extra, age);
     check_burn_out(level, pos.relative(Direction::West), 300 + extra, age);

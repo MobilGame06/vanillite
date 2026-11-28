@@ -156,13 +156,9 @@ pub fn ai_step_start(t: &mut Tick<'_, '_>) {
 pub fn absorb(source: &DamageSource, types: &DamageTypes, damage: f32) -> f32 {
     // `source.getEntity() == this` (its own potions) is skipped where the potion splashes.
     let mut damage = damage;
-    let name = types.get(source.kind).id.as_str();
-    if matches!(
-        name,
-        "minecraft:magic"
-            | "minecraft:indirect_magic"
-            | "minecraft:sonic_boom"
-            | "minecraft:thorns"
+    if types.is(
+        source.kind,
+        crate::survival::damage::tag::WITCH_RESISTANT_TO,
     ) {
         damage *= 0.15;
     }

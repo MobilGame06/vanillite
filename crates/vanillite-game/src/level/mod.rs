@@ -135,6 +135,10 @@ pub struct LevelSettings {
     pub infiniburn: crate::block::fire::Infiniburn,
     /// The dimension's `fast_lava` attribute (the Nether).
     pub fast_lava: bool,
+    /// The dimension's `gameplay/piglins_zombify` attribute (not in the Nether).
+    pub piglins_zombify: bool,
+    /// The dimension's `gameplay/increased_fire_burnout` attribute (biomes may set it).
+    pub increased_fire_burnout: bool,
     /// `tntExplodes` game rule (`TNT_EXPLODES`).
     pub tnt_explodes: bool,
     /// `tnt_explosion_drop_decay` game rule.
@@ -207,6 +211,8 @@ impl Default for LevelSettings {
             moon_brightness: 1.0,
             infiniburn: crate::block::fire::Infiniburn::Overworld,
             fast_lava: false,
+            piglins_zombify: true,
+            increased_fire_burnout: false,
             tnt_explodes: true,
             tnt_explosion_drop_decay: false,
             spawning_monsters: true,

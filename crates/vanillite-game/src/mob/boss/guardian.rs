@@ -860,9 +860,7 @@ pub fn thorns_apply(
     source: &DamageSource,
     direct_is_living: bool,
 ) -> bool {
-    let avoids = source.kind == types.magic
-        || source.kind == types.thorns
-        || types.is(source.kind, tag::IS_EXPLOSION);
+    let avoids = types.is(source.kind, tag::AVOIDS_GUARDIAN_THORNS);
     !moving && !avoids && direct_is_living
 }
 
@@ -1063,9 +1061,13 @@ mod tests {
         DamageTypes::new(vec![
             ty("minecraft:generic", 0),
             ty("minecraft:player_attack", 0),
-            ty("minecraft:magic", 0),
-            ty("minecraft:thorns", 0),
-            ty("minecraft:explosion", tag::IS_EXPLOSION),
+            // `#avoids_guardian_thorns`: magic, thorns and `#is_explosion`.
+            ty("minecraft:magic", tag::AVOIDS_GUARDIAN_THORNS),
+            ty("minecraft:thorns", tag::AVOIDS_GUARDIAN_THORNS),
+            ty(
+                "minecraft:explosion",
+                tag::IS_EXPLOSION | tag::AVOIDS_GUARDIAN_THORNS,
+            ),
             ty("minecraft:arrow", tag::IS_PROJECTILE),
         ])
     }

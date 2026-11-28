@@ -904,10 +904,10 @@ fn find_arrow(ents: &Entities, player: EntityId) -> Option<usize> {
     let p = ents.player(player)?;
     let is_arrow = |s: &ItemStack| {
         !s.is_empty()
-            && matches!(
+            && crate::entity_tags::item_in_tag(s.item, "minecraft:arrows").unwrap_or(matches!(
                 item::item_id(s).name(),
                 "minecraft:arrow" | "minecraft:tipped_arrow" | "minecraft:spectral_arrow"
-            )
+            ))
     };
     if is_arrow(p.inventory.get(crate::inventory::OFFHAND)) {
         return Some(crate::inventory::OFFHAND);

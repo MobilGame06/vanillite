@@ -318,8 +318,11 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
         return Some(amount);
     };
     if m.kind == Kind::Silverfish
-        // `#always_triggers_silverfish` is magic.
-        && (source.cause.is_some() || source.kind == h.env.types.magic)
+        && (source.cause.is_some()
+            || h.env.types.is(
+                source.kind,
+                crate::survival::damage::tag::ALWAYS_TRIGGERS_SILVERFISH,
+            ))
     {
         let s = st_mut(m);
         if s.look_for_friends == 0 {

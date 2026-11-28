@@ -145,8 +145,11 @@ fn full_collision(state: BlockState) -> bool {
             .is_some_and(|b| *b == [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
 }
 
-/// `#minecraft:produces_corals_from_bonemeal`: the warm ocean.
+/// The biome is in `#minecraft:produces_corals_from_bonemeal` (the warm ocean without data packs).
 fn produces_corals(level: &Level, pos: BlockPos) -> bool {
+    if let Some(b) = crate::mob::spawn::biome_at(level, pos) {
+        return b.is("minecraft:produces_corals_from_bonemeal");
+    }
     let biome = level.biome(pos);
     level
         .chunks
