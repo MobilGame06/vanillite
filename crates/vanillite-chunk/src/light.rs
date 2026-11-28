@@ -224,6 +224,15 @@ impl ChunkLight {
         }
     }
 
+    /// Sets every level to 0; absent layers stay absent.
+    pub fn darken(&mut self) {
+        for layer in self.sky.iter_mut().chain(self.block.iter_mut()) {
+            if *layer != LightNibbles::Absent {
+                *layer = LightNibbles::Uniform(0);
+            }
+        }
+    }
+
     /// Block light layers, mutable.
     #[inline]
     pub fn block_mut(&mut self) -> &mut [LightNibbles] {

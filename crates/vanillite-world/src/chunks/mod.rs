@@ -436,7 +436,12 @@ enum Done {
         status: ChunkStatus,
         targets: Vec<ProtoChunk>,
         written: Vec<Arc<ProtoChunk>>,
+        /// The blocks of written chunks at `InitializeLight` or later whose change can change
+        /// light, found on the worker that wrote them.
+        relight: Vec<(ChunkPos, Vec<BlockPos>)>,
     },
+    /// A light step: the chunks with only the light it computed (no stored light), so light
+    /// that changed while it ran does not come back.
     Lit {
         targets: Vec<ProtoChunk>,
         neighbours: Vec<Arc<ProtoChunk>>,
@@ -669,8 +674,6 @@ pub struct Chunks {
     /// before left. Light updates do not count against the job budget of loading and
     /// generation.
     relighting: FxHashSet<ChunkPos>,
-    /// A light step waits for a pending light update ([`Chunks::relight_near`]).
-    light_waits: bool,
     /// Sections whose sky and block light changed, per full chunk.
     light_changes: FxHashMap<ChunkPos, LightChange>,
     block_changes: Vec<BlockPos>,
@@ -814,7 +817,6 @@ impl Chunks {
             unload_candidates: FxHashSet::default(),
             relight: FxHashMap::default(),
             relighting: FxHashSet::default(),
-            light_waits: false,
             light_changes: FxHashMap::default(),
             block_changes: Vec::new(),
             tick: 0,
@@ -854,9 +856,6 @@ impl Chunks {
         for _ in 0..1024 {
             let progress = self.drain_done() | self.dispatch();
             if !progress {
-                if std::mem::take(&mut self.light_waits) {
-                    self.start_relights();
-                }
                 break;
             }
         }
@@ -1370,11 +1369,6 @@ impl Chunks {
             if progress || !self.level_changes.is_empty() {
                 continue;
             }
-            // Light steps wait for the light updates of blocks features wrote: started here as
-            // in `tick` and `pump`, else a load waiting for them could never finish (#325).
-            if std::mem::take(&mut self.light_waits) {
-                self.start_relights();
-            }
             if self.in_flight == 0 && self.check.is_empty() && self.relighting.is_empty() {
                 break false;
             }
@@ -1436,14 +1430,6 @@ impl Chunks {
             self.apply_level_changes();
             progress |= self.dispatch();
             if !progress {
-                // Light steps wait for the light updates of blocks features wrote: they start
-                // now rather than at the end of the tick.
-                if std::mem::take(&mut self.light_waits) {
-                    self.start_relights();
-                    if !self.relighting.is_empty() {
-                        continue;
-                    }
-                }
                 break;
             }
         }
@@ -1768,6 +1754,7 @@ impl Chunks {
                 status,
                 targets,
                 written,
+                relight,
             } => {
                 self.in_flight -= 1;
                 for mut target in targets {
@@ -1783,13 +1770,16 @@ impl Chunks {
                 for mut chunk in written {
                     let pos = chunk.pos;
                     if chunk.status >= ChunkStatus::InitializeLight {
-                        self.relight_written(&mut chunk);
+                        self.keep_light(&mut chunk);
                     }
                     self.put_back(pos, chunk);
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                         holder.busy = false;
                     }
                     self.wake(pos);
+                }
+                for (pos, blocks) in relight {
+                    self.relight.entry(pos).or_default().extend(blocks);
                 }
             }
             Done::Lit {
@@ -1847,12 +1837,7 @@ impl Chunks {
                 light,
             } => {
                 self.relighting.clear();
-                let centres: Vec<ChunkPos> = changes.iter().map(|(pos, _)| *pos).collect();
                 self.apply_relit(changes, &read, light);
-                // Light steps around them waited for them.
-                for pos in centres {
-                    self.wake(pos);
-                }
                 self.start_relights();
             }
             Done::Encoded {
@@ -1966,63 +1951,20 @@ impl Chunks {
         }
     }
 
-    /// A chunk at `InitializeLight` or later that a neighbour's features wrote blocks into:
-    /// keeps the light merged into it meanwhile, and the blocks whose change can change light
-    /// get their light updated like any block change (`ProtoChunk.setBlockState`:
-    /// `updateSectionStatus`, `checkBlock`).
-    fn relight_written(&mut self, chunk: &mut Arc<ProtoChunk>) {
-        let pos = chunk.pos;
-        let Some(old) = self
+    /// A chunk at `InitializeLight` or later that a neighbour's features wrote blocks into
+    /// keeps the light merged into it meanwhile; the blocks whose change can change light
+    /// (found by the job, [`light_changes`]) get their light updated like any block change.
+    fn keep_light(&self, chunk: &mut Arc<ProtoChunk>) {
+        if let Some(old) = self
             .holders
-            .get(&pos)
-            .and_then(|holder| holder.chunk.clone())
-        else {
-            return;
-        };
-        if old.chunk.light() != chunk.chunk.light() {
-            *Arc::make_mut(chunk).chunk.light_mut() = old.chunk.light().clone();
-        }
-        let min_y = old.chunk.min_y();
-        let mut changed = Vec::new();
-        for (index, (before, after)) in old
-            .chunk
-            .sections()
-            .iter()
-            .zip(chunk.chunk.sections())
-            .enumerate()
+            .get(&chunk.pos)
+            .and_then(|holder| holder.chunk.as_ref())
         {
-            if Arc::ptr_eq(before, after) {
-                continue;
-            }
-            for y in 0..16 {
-                for z in 0..16 {
-                    for x in 0..16 {
-                        let (a, b) = (before.block(x, y, z), after.block(x, y, z));
-                        if a != b && self.slots.light.changes_light(a, b) {
-                            changed.push(BlockPos::new(
-                                pos.x * 16 + x as i32,
-                                min_y + index as i32 * 16 + y as i32,
-                                pos.z * 16 + z as i32,
-                            ));
-                        }
-                    }
-                }
-            }
+            Arc::make_mut(chunk)
+                .chunk
+                .light_mut()
+                .clone_from(old.chunk.light());
         }
-        if !changed.is_empty() {
-            self.relight.entry(pos).or_default().extend(changed);
-        }
-    }
-
-    /// A chunk within 2 of `pos` whose light update is pending or in flight: the light step of
-    /// `pos` writes the chunks within 1 of it and waits for it.
-    fn relight_near(&self, pos: ChunkPos) -> Option<ChunkPos> {
-        if self.relight.is_empty() && self.relighting.is_empty() {
-            return None;
-        }
-        (-2..=2)
-            .flat_map(|dz| (-2..=2).map(move |dx| ChunkPos::new(pos.x + dx, pos.z + dz)))
-            .find(|centre| self.relight.contains_key(centre) || self.relighting.contains(centre))
     }
 
     fn dispatch(&mut self) -> bool {
@@ -2135,12 +2077,6 @@ impl Chunks {
         let blocked = blocked.map(|(_, other)| other);
         if let Some(other) = blocked {
             return Check::Blocked(other);
-        }
-        if next == ChunkStatus::Light
-            && let Some(centre) = self.relight_near(pos)
-        {
-            self.light_waits = true;
-            return Check::Blocked(centre);
         }
         let write = next.write_radius() as i32;
         for dz in -write..=write {
@@ -2299,6 +2235,7 @@ impl Chunks {
                             status: next,
                             targets,
                             written: Vec::new(),
+                            relight: Vec::new(),
                         });
                     }),
                 );
@@ -2311,6 +2248,14 @@ impl Chunks {
                         ensure_fp_default();
                         let mut targets = vec![target];
                         let mut neighbours = neighbours;
+                        // Only the light the step computes goes back: the stored light starts
+                        // dark (its layers keep whether they exist).
+                        for chunk in targets
+                            .iter_mut()
+                            .chain(neighbours.iter_mut().map(Arc::make_mut))
+                        {
+                            chunk.chunk.light_mut().darken();
+                        }
                         light.light_chunks(&mut targets, &mut Neighbours::new(&mut neighbours));
                         tx.send(Done::Lit {
                             targets,
@@ -2321,6 +2266,7 @@ impl Chunks {
             }
             _ => {
                 let generator = Arc::clone(&self.slots.generator);
+                let light = Arc::clone(&self.slots.light);
                 let unneeded = Arc::new(AtomicBool::new(false));
                 if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                     holder.unneeded = Some(Arc::clone(&unneeded));
@@ -2338,11 +2284,28 @@ impl Chunks {
                         ensure_fp_default();
                         let mut targets = vec![target];
                         let mut neighbours = neighbours;
+                        // Written chunks whose light is initialised: their blocks before.
+                        let before: Vec<Arc<ProtoChunk>> = neighbours
+                            .iter()
+                            .filter(|n| {
+                                n.status >= ChunkStatus::InitializeLight && written.contains(&n.pos)
+                            })
+                            .cloned()
+                            .collect();
                         generator.generate(
                             next,
                             &mut targets,
                             &mut Neighbours::new(&mut neighbours),
                         );
+                        let relight = before
+                            .iter()
+                            .filter_map(|old| {
+                                let new = neighbours.iter().find(|n| n.pos == old.pos)?;
+                                let blocks = light_changes(&*light, old, new);
+                                (!blocks.is_empty()).then_some((old.pos, blocks))
+                            })
+                            .collect();
+                        drop(before);
                         let written = neighbours
                             .into_iter()
                             .filter(|n| written.contains(&n.pos))
@@ -2351,6 +2314,7 @@ impl Chunks {
                             status: next,
                             targets,
                             written,
+                            relight,
                         });
                     }),
                 );
@@ -3455,14 +3419,9 @@ impl Chunks {
                 .filter_map(|pos| Some((pos, self.holders.get(&pos)?)))
                 .filter(|(_, holder)| holder.chunk.is_some())
                 .collect();
-            // A job writes the chunks around it: wait. Light steps write the chunks within 1
-            // of them, the results of the ones in flight would bring old light back.
-            if (-2..=2).any(|dz| {
-                (-2..=2).any(|dx| {
-                    let pos = ChunkPos::new(center.x + dx, center.z + dz);
-                    self.holders.get(&pos).is_some_and(|holder| holder.busy)
-                })
-            }) {
+            // A job writes the chunks around it or reads their blocks for its light: wait.
+            // Light steps further away only add light their own blocks give (`Done::Lit`).
+            if around.iter().any(|(_, holder)| holder.busy) {
                 continue;
             }
             for (pos, holder) in around {
@@ -3500,6 +3459,37 @@ impl Chunks {
             }),
         );
     }
+}
+
+/// The blocks of `new` whose change from `old` (the chunk before a job wrote it) can change
+/// light (`ProtoChunk.setBlockState`: `updateSectionStatus`, `checkBlock`).
+fn light_changes(light: &dyn LightEngine, old: &ProtoChunk, new: &ProtoChunk) -> Vec<BlockPos> {
+    let (pos, min_y) = (old.pos, old.chunk.min_y());
+    let mut changed = Vec::new();
+    for (index, (before, after)) in old
+        .chunk
+        .sections()
+        .iter()
+        .zip(new.chunk.sections())
+        .enumerate()
+    {
+        if Arc::ptr_eq(before, after) {
+            continue;
+        }
+        let base_y = min_y + index as i32 * 16;
+        before
+            .blocks()
+            .for_each_difference(after.blocks(), |cell, a, b| {
+                if light.changes_light(a, b) {
+                    changed.push(BlockPos::new(
+                        pos.x * 16 + (cell & 15) as i32,
+                        base_y + (cell >> 8) as i32,
+                        pos.z * 16 + ((cell >> 4) & 15) as i32,
+                    ));
+                }
+            });
+    }
+    changed
 }
 
 /// The order of a chunk's next step (lower first): the level of the most urgent chunk that
