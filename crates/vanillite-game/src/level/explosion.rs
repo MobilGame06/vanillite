@@ -109,6 +109,8 @@ pub(super) struct Scratch {
     exposures: FxHashMap<[u64; 9], f32>,
     /// The game time of `exposures`.
     exposures_time: i64,
+    /// The buffers of the block rays' [`Cube`].
+    cube: CubeBuffers,
 }
 
 /// Exposures one tick keeps at most (about 1 MiB).
@@ -120,12 +122,14 @@ const MAX_CACHED_EXPOSURES: usize = 16_384;
 struct Shapes {
     min: BlockPos,
     side: i32,
-    /// Per block: [`Shapes::UNKNOWN`] or the state.
+    /// Per block: [`Shapes::UNKNOWN`], [`Shapes::EMPTY`] or the state.
     states: Vec<u16>,
 }
 
 impl Shapes {
     const UNKNOWN: u16 = u16::MAX;
+    /// A block without collision shape.
+    const EMPTY: u16 = u16::MAX - 1;
     /// Cubes up to this side are used; rays outside read the level.
     const MAX_SIDE: i32 = 48;
 
@@ -153,22 +157,41 @@ impl Shapes {
         }
     }
 
-    /// `level.block(pos)`.
-    #[inline]
-    fn block(&mut self, level: &Level, pos: BlockPos) -> BlockState {
-        let (x, y, z) = (pos.x - self.min.x, pos.y - self.min.y, pos.z - self.min.z);
-        let side = self.side;
-        if (x | y | z) < 0 || x >= side || y >= side || z >= side {
-            return level.block(pos);
+    /// [`shape_clips`] of the block at `pos`; blocks without a collision shape are marked
+    /// once and skipped.
+    #[inline(always)]
+    fn clips(&mut self, level: &Level, pos: BlockPos, from: Vec3, to: Vec3) -> bool {
+        #[allow(clippy::cast_sign_loss)]
+        let (x, y, z) = (
+            (pos.x - self.min.x) as u32,
+            (pos.y - self.min.y) as u32,
+            (pos.z - self.min.z) as u32,
+        );
+        #[allow(clippy::cast_sign_loss)]
+        let side = self.side as u32;
+        if x < side && y < side && z < side {
+            let cell = ((y * side + z) * side + x) as usize;
+            match self.states[cell] {
+                Self::EMPTY => return false,
+                Self::UNKNOWN => {}
+                state => return shape_clips(BlockState(state), pos, from, to),
+            }
+            return self.learn(level, cell, pos, from, to);
         }
-        let cell = ((y * side + z) * side + x) as usize;
-        let state = self.states[cell];
-        if state != Self::UNKNOWN {
-            return BlockState(state);
-        }
+        shape_clips(level.block(pos), pos, from, to)
+    }
+
+    /// [`Shapes::clips`] of a block not read yet.
+    #[cold]
+    #[inline(never)]
+    fn learn(&mut self, level: &Level, cell: usize, pos: BlockPos, from: Vec3, to: Vec3) -> bool {
         let state = level.block(pos);
+        if state.collision_shape().is_empty() {
+            self.states[cell] = Self::EMPTY;
+            return false;
+        }
         self.states[cell] = state.0;
-        state
+        shape_clips(state, pos, from, to)
     }
 }
 
@@ -521,14 +544,19 @@ impl Level {
         override_resistance: BlockResistance,
     ) -> Vec<BlockPos> {
         let mut positions = Vec::new();
-        match Cube::new(center, radius, override_resistance) {
-            Some(mut cube) => self.cube_rays(
-                &mut cube,
-                center,
-                radius,
-                override_resistance,
-                &mut positions,
-            ),
+        match Cube::geometry(center, radius, override_resistance) {
+            Some((min, side)) => {
+                let buffers = std::mem::take(&mut self.explosion_scratch.cube);
+                let mut cube = Cube::new(min, side, buffers);
+                self.cube_rays(
+                    &mut cube,
+                    center,
+                    radius,
+                    override_resistance,
+                    &mut positions,
+                );
+                self.explosion_scratch.cube = cube.finish();
+            }
             None => self.set_rays(center, radius, override_resistance, &mut positions),
         }
         java_hash_set_order(&mut positions);
@@ -545,81 +573,43 @@ impl Level {
         override_resistance: BlockResistance,
         positions: &mut Vec<BlockPos>,
     ) {
-        let (min, side) = (cube.min, cube.side);
-        let max = min.offset(side - 1, side - 1, side - 1);
-        // Rays only leave the world through the cube's sides.
-        let checked = !(self.in_height(min.y)
-            && self.in_height(max.y)
-            && in_world_bounds_horizontal(min)
-            && in_world_bounds_horizontal(max));
         let step = f64::from(0.3_f32);
-        // A step moves less than a block: the block follows the point by comparisons with
-        // its faces instead of three floors per step (the same blocks as
-        // `BlockPos.containing`).
-        let follow =
-            !checked && center.x.abs() < 1.0e9 && center.y.abs() < 1.0e9 && center.z.abs() < 1.0e9;
-        for &(xd, yd, zd) in ray_directions() {
-            let mut power = radius * (0.7 + self.random.next_float() * 0.6);
-            let (mut xp, mut yp, mut zp) = (center.x, center.y, center.z);
-            if follow {
-                let start = BlockPos::containing(xp, yp, zp);
-                let mut block = [
-                    Follow::new(start.x, min.x),
-                    Follow::new(start.y, min.y),
-                    Follow::new(start.z, min.z),
-                ];
+        if !(center.x.abs() < 1.0e9 && center.y.abs() < 1.0e9 && center.z.abs() < 1.0e9) {
+            let (min, side) = (cube.min, cube.side);
+            let max = min.offset(side - 1, side - 1, side - 1);
+            // Rays only leave the world through the cube's sides.
+            let checked = !(self.in_height(min.y)
+                && self.in_height(max.y)
+                && in_world_bounds_horizontal(min)
+                && in_world_bounds_horizontal(max));
+            for &(xd, yd, zd) in ray_directions() {
+                let mut power = radius * (0.7 + self.random.next_float() * 0.6);
+                let (mut xp, mut yp, mut zp) = (center.x, center.y, center.z);
                 while power > 0.0 {
-                    let [x, y, z] = &mut block;
-                    x.update(xp);
-                    y.update(yp);
-                    z.update(zp);
-                    let (lx, ly, lz) = (x.local, y.local, z.local);
-                    let pos = BlockPos::new(x.pos, y.pos, z.pos);
-                    let side = side as u32;
-                    if lx >= side || ly >= side || lz >= side {
-                        // Outside the cube (the cube holds every ray): as without one.
-                        if let (Some(loss), _) = self.ray_loss(pos, override_resistance) {
-                            power -= loss;
-                        }
-                        if power > 0.0 && cube.outside.insert(pos) {
-                            positions.push(pos);
-                        }
-                    } else {
-                        let cell = ((ly * side + lz) * side + lx) as usize;
-                        cube.ray_step(self, cell, pos, override_resistance, &mut power, positions);
+                    let pos = BlockPos::containing(xp, yp, zp);
+                    if checked && (!self.in_height(pos.y) || !in_world_bounds_horizontal(pos)) {
+                        break;
                     }
+                    cube.ray_step(self, pos, override_resistance, &mut power, positions);
                     xp += xd * step;
                     yp += yd * step;
                     zp += zd * step;
                     power -= 0.225_000_01;
                 }
-                continue;
             }
-            while power > 0.0 {
-                let pos = BlockPos::containing(xp, yp, zp);
-                if checked && (!self.in_height(pos.y) || !in_world_bounds_horizontal(pos)) {
-                    break;
-                }
-                let (x, y, z) = (pos.x - min.x, pos.y - min.y, pos.z - min.z);
-                if (x | y | z) < 0 || x >= side || y >= side || z >= side {
-                    // Outside the cube (the cube holds every ray): as without one.
-                    let (loss, _) = self.ray_loss(pos, override_resistance);
-                    if let Some(loss) = loss {
-                        power -= loss;
-                    }
-                    if power > 0.0 && cube.outside.insert(pos) {
-                        positions.push(pos);
-                    }
-                } else {
-                    let cell = ((y * side + z) * side + x) as usize;
-                    cube.ray_step(self, cell, pos, override_resistance, &mut power, positions);
-                }
-                xp += xd * step;
-                yp += yd * step;
-                zp += zd * step;
-                power -= 0.225_000_01;
-            }
+            return;
         }
+        // The fast path, for points small enough for `small_floor`. The rays read no random,
+        // so their powers are drawn first, in the same order.
+        let mut powers = std::mem::take(&mut cube.buffers.powers);
+        powers.clear();
+        powers.extend(
+            ray_directions()
+                .iter()
+                .map(|_| radius * (0.7 + self.random.next_float() * 0.6)),
+        );
+        cube.fast_rays(self, center, &powers, &override_resistance, positions);
+        cube.buffers.powers = powers;
     }
 
     /// The rays of [`Self::exploded_positions`] with a hash set of the reached blocks (large
@@ -1222,7 +1212,7 @@ impl Level {
         let mut by = floor(from_y);
         let mut bz = floor(from_z);
         let pos = BlockPos::new(bx, by, bz);
-        if shape_clips(shapes.block(self, pos), pos, from, to) {
+        if shapes.clips(self, pos, from, to) {
             return true;
         }
         let dx = to_x - from_x;
@@ -1263,7 +1253,7 @@ impl Level {
                 tz += tdz;
             }
             let pos = BlockPos::new(bx, by, bz);
-            if shape_clips(shapes.block(self, pos), pos, from, to) {
+            if shapes.clips(self, pos, from, to) {
                 return true;
             }
         }
@@ -1354,12 +1344,25 @@ fn ray_directions() -> &'static [(f64, f64, f64)] {
 struct Cube {
     min: BlockPos,
     side: i32,
-    /// A bit per block.
-    reached: Vec<u64>,
-    /// Per block: [`Cube::UNKNOWN`], `NaN` for no loss, else the loss.
-    losses: Vec<f32>,
+    /// `side³`.
+    cells: usize,
+    buffers: CubeBuffers,
     /// Reached positions outside the cube (cannot happen; kept for safety).
     outside: FxHashSet<BlockPos>,
+}
+
+/// The reused buffers of [`Cube`]: between explosions every loss is unknown and no block
+/// reached.
+#[derive(Debug, Default)]
+pub(super) struct CubeBuffers {
+    /// Per block: [`Cube::UNKNOWN`] or the loss (0 for none).
+    losses: Vec<f32>,
+    /// Per block: whether a ray reached it.
+    reached: Vec<bool>,
+    /// The blocks with a known loss.
+    known: Vec<u32>,
+    /// The rays' powers.
+    powers: Vec<f32>,
 }
 
 impl Cube {
@@ -1367,97 +1370,215 @@ impl Cube {
     const MAX_SIDE: i32 = 64;
     const UNKNOWN: f32 = f32::NEG_INFINITY;
 
-    /// A ray step in the block `cell` at `pos`: its loss, and the block when the ray still has
-    /// power.
-    #[inline(always)]
-    fn ray_step(
-        &mut self,
-        level: &Level,
-        cell: usize,
-        pos: BlockPos,
+    /// The cube's corner and side around `center`; `None` for radii too large for one and for
+    /// rail protection (a block's loss depends on the one above it there, and it hides blocks).
+    fn geometry(
+        center: Vec3,
+        radius: f32,
         override_resistance: BlockResistance,
-        power: &mut f32,
-        positions: &mut Vec<BlockPos>,
-    ) {
-        let mut loss = self.losses[cell];
-        if loss == Self::UNKNOWN {
-            loss = level
-                .ray_loss(pos, override_resistance)
-                .0
-                .unwrap_or(f32::NAN);
-            self.losses[cell] = loss;
-        }
-        if !loss.is_nan() {
-            *power -= loss;
-        }
-        if *power > 0.0 {
-            let (word, bit) = (cell >> 6, 1u64 << (cell & 63));
-            if self.reached[word] & bit == 0 {
-                self.reached[word] |= bit;
-                positions.push(pos);
-            }
-        }
-    }
-
-    /// The cube around `center`; `None` for radii too large for one and for rail protection
-    /// (a block's loss depends on the one above it there, and it hides blocks).
-    fn new(center: Vec3, radius: f32, override_resistance: BlockResistance) -> Option<Self> {
+    ) -> Option<(BlockPos, i32)> {
         if override_resistance == BlockResistance::TntMinecart {
             return None;
         }
         // The longest ray: power `radius * 1.3`, 0.225 per 0.3-block step, plus the block
         // around the start and rounding.
-        let reach = f64::from(radius) * 1.3 / 0.225 * 0.3 + 2.0;
+        let reach = f64::from(radius).max(0.0) * 1.3 / 0.225 * 0.3 + 2.0;
         if !(reach.is_finite() && reach * 2.0 + 1.0 <= f64::from(Self::MAX_SIDE)) {
             return None;
         }
         #[allow(clippy::cast_possible_truncation)]
         let reach = reach.ceil() as i32;
-        let side = reach * 2 + 1;
+        let min = BlockPos::containing(center.x, center.y, center.z).offset(-reach, -reach, -reach);
+        Some((min, reach * 2 + 1))
+    }
+
+    fn new(min: BlockPos, side: i32, mut buffers: CubeBuffers) -> Self {
+        #[allow(clippy::cast_sign_loss)]
         let cells = (side * side * side) as usize;
-        Some(Self {
-            min: BlockPos::containing(center.x, center.y, center.z).offset(-reach, -reach, -reach),
+        if buffers.losses.len() < cells {
+            buffers.losses.resize(cells, Self::UNKNOWN);
+        }
+        if buffers.reached.len() < cells {
+            buffers.reached.resize(cells, false);
+        }
+        Self {
+            min,
             side,
-            reached: vec![0; (cells >> 6) + 1],
-            losses: vec![Self::UNKNOWN; cells],
+            cells,
+            buffers,
             outside: FxHashSet::default(),
-        })
-    }
-}
-
-/// One coordinate of the block a ray is in, following the ray point (`Mth.floor` of a point
-/// that moves less than a block per step).
-struct Follow {
-    pos: i32,
-    /// `pos` relative to the cube (wrapped below it).
-    local: u32,
-    /// The block's faces.
-    low: f64,
-    high: f64,
-}
-
-impl Follow {
-    fn new(pos: i32, min: i32) -> Self {
-        Follow {
-            pos,
-            local: pos.wrapping_sub(min) as u32,
-            low: f64::from(pos),
-            high: f64::from(pos) + 1.0,
         }
     }
 
-    #[inline(always)]
-    fn update(&mut self, x: f64) {
-        if x >= self.high {
-            self.pos += 1;
-            self.local = self.local.wrapping_add(1);
-            (self.low, self.high) = (self.high, self.high + 1.0);
-        } else if x < self.low {
-            self.pos -= 1;
-            self.local = self.local.wrapping_sub(1);
-            (self.low, self.high) = (self.low - 1.0, self.low);
+    /// The buffers back, cleared.
+    fn finish(mut self) -> CubeBuffers {
+        let b = &mut self.buffers;
+        b.reached[..self.cells].fill(false);
+        for &cell in &b.known {
+            b.losses[cell as usize] = Self::UNKNOWN;
+        }
+        b.known.clear();
+        self.buffers
+    }
+
+    /// The cell of `pos`, `None` outside the cube.
+    #[inline]
+    fn cell(&self, pos: BlockPos) -> Option<usize> {
+        let (x, y, z) = (pos.x - self.min.x, pos.y - self.min.y, pos.z - self.min.z);
+        let side = self.side;
+        if (x | y | z) < 0 || x >= side || y >= side || z >= side {
+            return None;
+        }
+        #[allow(clippy::cast_sign_loss)]
+        Some(((y * side + z) * side + x) as usize)
+    }
+
+    /// The rays from `center` with `powers`, stepped (the fast path of [`Level::cube_rays`]).
+    /// Blocks outside the world lose everything ([`learn_loss`]).
+    fn fast_rays(
+        &mut self,
+        level: &Level,
+        center: Vec3,
+        powers: &[f32],
+        override_resistance: &BlockResistance,
+        positions: &mut Vec<BlockPos>,
+    ) {
+        let (min, side) = (self.min, self.side);
+        let b = &mut self.buffers;
+        let losses = &mut b.losses[..self.cells];
+        let reached = &mut b.reached[..losses.len()];
+        let known = &mut b.known;
+        // The step `xd * 0.3F` is the same product every step, so it is taken once.
+        let step = f64::from(0.3_f32);
+        for (&(xd, yd, zd), &power) in ray_directions().iter().zip(powers) {
+            let mut power = power;
+            let (dx, dy, dz) = (xd * step, yd * step, zd * step);
+            let (mut xp, mut yp, mut zp) = (center.x, center.y, center.z);
+            while power > 0.0 {
+                let (x, y, z) = (small_floor(xp), small_floor(yp), small_floor(zp));
+                // The cube holds every ray, so the local coordinates are inside it.
+                let cell = (x - min.x) + ((z - min.z) + (y - min.y) * side) * side;
+                #[allow(clippy::cast_sign_loss)]
+                let c = cell as usize;
+                let pos = BlockPos::new(x, y, z);
+                if let Some(&loss) = losses.get(c) {
+                    let loss = if loss == Self::UNKNOWN {
+                        let loss = learn_loss(level, pos, override_resistance);
+                        losses[c] = loss;
+                        #[allow(clippy::cast_possible_truncation)]
+                        known.push(c as u32);
+                        loss
+                    } else {
+                        loss
+                    };
+                    // Air loses nothing (`power - 0.0` is `power`); a block outside the world
+                    // takes all power, so the ray reaches nothing more and ends.
+                    power -= loss;
+                    if power > 0.0 && !reached[c] {
+                        reached[c] = true;
+                        positions.push(pos);
+                    }
+                } else {
+                    outside_step(
+                        level,
+                        pos,
+                        *override_resistance,
+                        &mut power,
+                        &mut self.outside,
+                        positions,
+                    );
+                }
+                xp += dx;
+                yp += dy;
+                zp += dz;
+                power -= 0.225_000_01;
+            }
         }
     }
+
+    /// A ray step in the block at `pos` (inside the cube or not): its loss, and the block when
+    /// the ray still has power.
+    fn ray_step(
+        &mut self,
+        level: &Level,
+        pos: BlockPos,
+        override_resistance: BlockResistance,
+        power: &mut f32,
+        positions: &mut Vec<BlockPos>,
+    ) {
+        let Some(cell) = self.cell(pos) else {
+            outside_step(
+                level,
+                pos,
+                override_resistance,
+                power,
+                &mut self.outside,
+                positions,
+            );
+            return;
+        };
+        let b = &mut self.buffers;
+        let mut loss = b.losses[cell];
+        if loss == Self::UNKNOWN {
+            loss = learn_loss(level, pos, &override_resistance);
+            b.losses[cell] = loss;
+            #[allow(clippy::cast_possible_truncation)]
+            b.known.push(cell as u32);
+        }
+        *power -= loss;
+        if *power > 0.0 && !b.reached[cell] {
+            b.reached[cell] = true;
+            positions.push(pos);
+        }
+    }
+}
+
+/// What a ray loses in the block at `pos` (0 for nothing): everything outside the world
+/// (`isInWorldBounds`), where Vanilla ends the ray before the block counts.
+#[cold]
+#[inline(never)]
+fn learn_loss(level: &Level, pos: BlockPos, override_resistance: &BlockResistance) -> f32 {
+    if level.in_height(pos.y) && in_world_bounds_horizontal(pos) {
+        level.ray_loss(pos, *override_resistance).0.unwrap_or(0.0)
+    } else {
+        f32::INFINITY
+    }
+}
+
+/// A ray step in a block outside the explosion's [`Cube`] (the cube holds every ray, so this
+/// cannot happen): as without a cube.
+#[cold]
+#[inline(never)]
+fn outside_step(
+    level: &Level,
+    pos: BlockPos,
+    override_resistance: BlockResistance,
+    power: &mut f32,
+    outside: &mut FxHashSet<BlockPos>,
+    positions: &mut Vec<BlockPos>,
+) {
+    if !(level.in_height(pos.y) && in_world_bounds_horizontal(pos)) {
+        // `isInWorldBounds` ends the ray.
+        *power = f32::NEG_INFINITY;
+        return;
+    }
+    if let (Some(loss), _) = level.ray_loss(pos, override_resistance) {
+        *power -= loss;
+    }
+    if *power > 0.0 && outside.insert(pos) {
+        positions.push(pos);
+    }
+}
+
+/// `Mth.floor(x)` for `|x| < 2^31`: the nearest integer from the mantissa of `x + 1.5 * 2^52`
+/// (round to nearest), one less if that is above `x`. Exact, with no saturating conversion.
+#[inline(always)]
+fn small_floor(x: f64) -> i32 {
+    const MAGIC: f64 = 6_755_399_441_055_744.0;
+    let r = x + MAGIC;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    let i = r.to_bits() as u32 as i32;
+    i - i32::from(r - MAGIC > x)
 }
 
 /// `Level.isInWorldBoundsHorizontal(pos)`.
@@ -1506,6 +1627,58 @@ fn java_hash_set_order(positions: &mut [BlockPos]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The cube's rays blow up the same blocks in the same order with the same random calls as the plain rays, also where rays leave
+    /// the world at the bottom and the top.
+    #[test]
+    fn cube_rays_match_plain_rays() {
+        let mut level = crate::level::tests::flat_level();
+        let blocks = [
+            ids::OBSIDIAN,
+            ids::STONE,
+            ids::WATER,
+            ids::OAK_PLANKS,
+            ids::TNT,
+        ];
+        for x in 0..16 {
+            for z in 0..16 {
+                let block = blocks[((x * 7 + z * 3) % 5) as usize];
+                let y = -60 + (x + z) % 4;
+                level.set_block(
+                    BlockPos::new(x, y, z),
+                    block.default_state(),
+                    update::CLIENTS,
+                );
+            }
+        }
+        // A hole through the bedrock: rays below the world.
+        for y in -64..-56 {
+            level.set_block(BlockPos::new(8, y, 8), BlockState::AIR, update::CLIENTS);
+        }
+        let bottom = Vec3::new(8.5, -63.2, 8.5);
+        let centres = [
+            bottom,
+            bottom,
+            bottom,
+            Vec3::new(5.3, -59.7, 5.9),
+            Vec3::new(8.1, 318.6, 8.9),
+            Vec3::new(8.1, 318.6, 8.9),
+            Vec3::new(8.1, 318.6, 8.9),
+            Vec3::new(3.75, -58.0, 12.25),
+        ];
+        for radius in [4.0, 6.0, 1.5] {
+            for centre in centres {
+                let random = level.random.clone();
+                let fast = level.exploded_positions(centre, radius, BlockResistance::Default);
+                let after = std::mem::replace(&mut level.random, random);
+                let mut plain = Vec::new();
+                level.set_rays(centre, radius, BlockResistance::Default, &mut plain);
+                java_hash_set_order(&mut plain);
+                assert_eq!(fast, plain, "centre {centre:?}, radius {radius}");
+                assert_eq!(level.random, after);
+            }
+        }
+    }
 
     #[test]
     fn hash_set_order_matches_java() {
