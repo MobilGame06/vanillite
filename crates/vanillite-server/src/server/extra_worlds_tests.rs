@@ -49,6 +49,26 @@ impl Server {
         }
     }
 
+    /// Ticks until the world `id` is loaded: a new world searches its spawn on its own
+    /// thread first.
+    fn step_until_loaded(&mut self, id: WorldId) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !self.global.dimensions.is_loaded(id) && Instant::now() < deadline {
+            self.step_once();
+        }
+        assert!(self.global.dimensions.is_loaded(id), "world {id:?} loads");
+    }
+
+    fn sync_loads_to_report(&self, id: WorldId) -> (u64, u64) {
+        match &self.worlds {
+            Worlds::Sequential(worlds) => worlds[id.index()]
+                .as_ref()
+                .expect("a loaded world")
+                .sync_loads_to_report(),
+            Worlds::Parallel(_) => unreachable!("sequential test server"),
+        }
+    }
+
     fn services(&self) -> crate::plugins::Services {
         crate::plugins::Services::new(&self.global, &self.compute, &self.config, &self.dir)
     }
@@ -117,7 +137,7 @@ fn extra_worlds_load_move_players_and_unload() {
         .unwrap();
     let arena = WorldId(u16::try_from(arena).unwrap());
     assert!(!dims.is_loaded(arena));
-    server.step_once();
+    server.step_until_loaded(arena);
     assert_eq!(dims.world("minecraft:arena"), Some(arena));
     assert_eq!(dims.extra_environment(arena), Some(Environment::Nether));
     let info = services.world_info(u32::from(arena.0)).unwrap();
@@ -203,6 +223,43 @@ fn folders_of_the_default_world_are_no_extra_worlds() {
         crate::worlds::dimension_key("Lobby_1").unwrap(),
         "minecraft:lobby_1"
     );
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// #344: a world created while the server runs searches its spawn on its own thread, not on
+/// the server thread, and the loads of a spawn search (before a world ticks, also the default
+/// world's at the first start) are not reported as loads that blocked a tick.
+#[test]
+fn new_worlds_prepare_off_the_server_thread() {
+    let (dir, mut server) = start("prepare", "");
+    let (loads, to_report) = server.sync_loads_to_report(WorldId(0));
+    assert!(loads > 0, "the first start searched the spawn");
+    assert_eq!(to_report, 0, "the spawn search blocked no tick");
+
+    // A void world finds no spawn column: its search loads all 121 chunks of the spiral.
+    let spec = crate::worlds::WorldSpec {
+        name: "Void".to_owned(),
+        environment: Environment::Normal,
+        generator: "void".to_owned(),
+        seed: Some(1),
+        generate_structures: true,
+    };
+    let void = server.open_world_in_background(&spec, true).unwrap();
+    assert!(!server.global.dimensions.is_loaded(void));
+    assert_eq!(server.preparing.get("minecraft:void"), Some(&void));
+    assert_eq!(
+        server.open_world_in_background(&spec, true).unwrap(),
+        void,
+        "a world being prepared is opened once"
+    );
+    server.step_until_loaded(void);
+    assert!(server.preparing.is_empty());
+    let (loads, to_report) = server.sync_loads_to_report(void);
+    assert_eq!(loads, 121, "the spawn search ran");
+    assert_eq!(to_report, 0, "the spawn search blocked no tick");
+    assert!(dir.join("Void/level.dat").exists());
+
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
