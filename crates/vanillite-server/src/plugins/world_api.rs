@@ -143,6 +143,30 @@ pub(super) fn player_get(w: &impl ReadWorld, player: u128, prop: u32) -> Result<
     })
 }
 
+/// A statistic of a player by its criteria name.
+pub(super) fn player_statistic(w: &impl ReadWorld, player: u128, name: &str) -> Result<i32> {
+    let stat = vanillite_game::stats::Stat::by_criteria_name(name).ok_or(status::NOT_FOUND)?;
+    let entities = w.entities()?;
+    let p = entities
+        .player(player_id(entities, player)?)
+        .ok_or(status::NOT_FOUND)?;
+    Ok(p.stats.get(stat))
+}
+
+/// Sets a statistic of a player; its scores follow at the end of the player's tick.
+pub(super) fn player_set_statistic(
+    w: &mut PluginWorld<'_>,
+    player: u128,
+    name: &str,
+    value: i32,
+) -> Result<()> {
+    let stat = vanillite_game::stats::Stat::by_criteria_name(name).ok_or(status::NOT_FOUND)?;
+    let id = player_id(w.0.entities(), player)?;
+    let p = w.0.entities_mut().player_mut(id).ok_or(status::NOT_FOUND)?;
+    p.stats.set_by_plugin(stat, value);
+    Ok(())
+}
+
 /// Sets a player property. Health 0 kills as `/kill` does (Vanilla's `setHealth(0)` would
 /// leave the player dying without `die`); the client learns health, food and experience
 /// with the player's next tick as in Vanilla.

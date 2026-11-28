@@ -164,6 +164,7 @@ fn peer(player: u128) -> Peer {
     Peer {
         connection: 7,
         player,
+        address: None,
     }
 }
 

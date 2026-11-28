@@ -222,6 +222,8 @@ pub enum ScoreChange {
     Add(i32),
     /// `ScoreAccess::reset`.
     Reset,
+    /// `score.set(value)` (CraftBukkit's `setStatistic`).
+    Set(i32),
 }
 
 /// A player's statistics (`ServerStatsCounter`).
@@ -256,6 +258,12 @@ impl StatsCounter {
             .min(i64::from(i32::MAX));
         self.set(stat, i32::try_from(value).unwrap_or(i32::MIN));
         self.scores.push((stat, ScoreChange::Add(count)));
+    }
+
+    /// A plugin's `setStatistic`: the value, and the scores of its criterion to it.
+    pub fn set_by_plugin(&mut self, stat: Stat, value: i32) {
+        self.set(stat, value);
+        self.scores.push((stat, ScoreChange::Set(value)));
     }
 
     /// `ServerPlayer.resetStat`.
@@ -295,8 +303,9 @@ impl StatsCounter {
                 let new = *value;
                 match change {
                     ScoreChange::Add(count) => *value = new.saturating_sub(i64::from(count)),
-                    // Before a reset the value is unknown; the earlier increases see 0.
-                    ScoreChange::Reset => *value = 0,
+                    // Before a reset or a set the value is unknown; the earlier increases
+                    // see 0.
+                    ScoreChange::Reset | ScoreChange::Set(_) => *value = 0,
                 }
                 (*value, new)
             })

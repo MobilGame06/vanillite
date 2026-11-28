@@ -249,6 +249,7 @@ impl Conn {
             peer: Peer {
                 connection,
                 player: 0,
+                address: Some(addr),
             },
             injected: None,
             details,
@@ -625,7 +626,8 @@ impl Conn {
                 }
                 let (profile, overridden) = self.login().await?;
                 self.peer.player = profile.id.0;
-                self.out.control(Out::Player(profile.id.0));
+                self.peer.address = Some(self.addr);
+                self.out.control(Out::Player(profile.id.0, self.addr));
                 let client_info = self.configure().await?;
                 let transferred = hs.intent == Intent::Transfer;
                 self.play(profile, client_info, overridden, transferred)

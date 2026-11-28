@@ -1,4 +1,4 @@
-abi 1.15
+abi 1.16
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -622,6 +622,12 @@ struct ParticleSpec size=88 align=8
   speed: f32 @72
   count: i32 @76
   force: u32 @80
+struct WeatherInfo size=20 align=4
+  size: u32 @0
+  weather: u32 @4
+  rain_time: i32 @8
+  thunder_time: i32 @12
+  clear_time: i32 @16
 struct PlayerInfo size=20 align=4
   size: u32 @0
   world: u32 @4
@@ -876,7 +882,7 @@ struct PacketOut size=24 align=8
   size: u32 @0
   state: *mutc_void @8
   set: PacketSetFn @16
-struct PacketEvent size=80 align=8
+struct PacketEvent size=96 align=8
   size: u32 @0
   direction: u32 @4
   state: u32 @8
@@ -888,7 +894,8 @@ struct PacketEvent size=80 align=8
   player: Uuid @40
   body: Bytes @56
   out: *constPacketOut @72
-struct HostApi size=1360 align=8
+  address: Str @80
+struct HostApi size=1384 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1061,3 +1068,6 @@ struct HostApi size=1360 align=8
   entity_ids_reserve: unsafeextern"C"fn(PluginId,u32,*muti32)->Status @1336
   data_packs: unsafeextern"C"fn(PluginId,*mutStrBuf,*constByteSink)->Status @1344
   register_generator: unsafeextern"C"fn(PluginId,Str,*constChunkGeneratorProvider)->Status @1352
+  world_weather: unsafeextern"C"fn(PluginId,u32,*mutWeatherInfo)->Status @1360
+  player_statistic: unsafeextern"C"fn(*mutContext,u32,Uuid,Str,*muti32)->Status @1368
+  player_set_statistic: unsafeextern"C"fn(*mutContext,u32,Uuid,Str,i32)->Status @1376

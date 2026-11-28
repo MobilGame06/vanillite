@@ -58,6 +58,8 @@ pub struct Peer {
     pub connection: u64,
     /// The player's UUID; 0 until the login is finished.
     pub player: u128,
+    /// The remote address; `None` for a virtual connection.
+    pub address: Option<std::net::SocketAddr>,
 }
 
 /// Runs the listeners. Called from network threads, for many connections at once.
@@ -410,6 +412,7 @@ mod tests {
         Peer {
             connection: 1,
             player,
+            address: None,
         }
     }
 

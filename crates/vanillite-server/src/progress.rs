@@ -550,6 +550,9 @@ pub(crate) fn apply_scores(global: &Global, scores: Vec<PlayerScores>) {
                     ScoreChange::Reset => {
                         board.reset_score(&holder, objective);
                     }
+                    ScoreChange::Set(n) => {
+                        board.set_score(&holder, objective, n, Some(&display));
+                    }
                 }
             }
         }

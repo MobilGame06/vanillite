@@ -774,6 +774,24 @@ impl ServerAccess for Services {
         server_api::set_world_time(&global, world, time)
     }
 
+    fn weather(&self, world: u32) -> Option<vanillite_plugin_host::Weather> {
+        let global = self.global.upgrade()?;
+        let id = crate::world::WorldId(u16::try_from(world).ok()?);
+        global.dimensions.name(id)?;
+        let data = global.level.weather().clone();
+        let weather = match (data.raining, data.thundering) {
+            (true, true) => vanillite_abi::weather::THUNDER,
+            (true, false) => vanillite_abi::weather::RAIN,
+            _ => vanillite_abi::weather::CLEAR,
+        };
+        Some(vanillite_plugin_host::Weather {
+            weather,
+            rain_time: data.rain_time,
+            thunder_time: data.thunder_time,
+            clear_time: data.clear_weather_time,
+        })
+    }
+
     fn set_weather(&self, _world: u32, weather: u32, duration: i32) -> Result<(), i32> {
         let global = self
             .global
@@ -1066,6 +1084,10 @@ impl WorldAccess for LevelView<'_> {
         world_api::player_get(self, player, prop)
     }
 
+    fn player_statistic(&self, player: u128, name: &str) -> Result<i32, i32> {
+        world_api::player_statistic(self, player, name)
+    }
+
     fn entity_location(&self, entity: u128) -> Result<Location, i32> {
         world_api::entity_location(self, entity)
     }
@@ -1252,6 +1274,14 @@ impl WorldAccess for PluginWorld<'_> {
 
     fn player_set(&mut self, player: u128, prop: u32, value: f64) -> Result<(), i32> {
         world_api::player_set(self, player, prop, value)
+    }
+
+    fn player_statistic(&self, player: u128, name: &str) -> Result<i32, i32> {
+        world_api::player_statistic(self, player, name)
+    }
+
+    fn player_set_statistic(&mut self, player: u128, name: &str, value: i32) -> Result<(), i32> {
+        world_api::player_set_statistic(self, player, name, value)
     }
 
     fn entity_location(&self, entity: u128) -> Result<Location, i32> {

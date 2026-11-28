@@ -301,6 +301,26 @@ thread_local! {
     static REPLACEMENT: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
 }
 
+/// The longest address text: an IPv6 address with a scope id and a port.
+const ADDRESS_MAX: usize = 64;
+
+/// `address` as `ip:port` in `buf`, without allocating; empty without one.
+fn address_text(address: Option<std::net::SocketAddr>, buf: &mut [u8; ADDRESS_MAX]) -> &str {
+    use std::io::Write;
+    let Some(address) = address else {
+        return "";
+    };
+    let mut cursor = std::io::Cursor::new(&mut buf[..]);
+    if write!(cursor, "{address}").is_err() {
+        return "";
+    }
+    let len = usize::try_from(cursor.position()).unwrap_or(0);
+    let buf: &[u8] = buf;
+    buf.get(..len)
+        .and_then(|b| std::str::from_utf8(b).ok())
+        .unwrap_or("")
+}
+
 /// [`abi::PacketOut::set`].
 unsafe extern "C" fn packet_set(_state: *mut c_void, body: abi::Bytes) -> Status {
     if body.ptr.is_null() || body.len == 0 || body.len > abi::packet_limits::MAX_BODY as usize {
@@ -327,6 +347,8 @@ impl Inner {
         };
         let broadcast = peer.is_none();
         let peer = peer.unwrap_or_default();
+        let mut text = [0u8; ADDRESS_MAX];
+        let address = address_text(peer.address, &mut text);
         let out = abi::PacketOut {
             size: abi::size_of::<abi::PacketOut>(),
             state: std::ptr::null_mut(),
@@ -370,6 +392,7 @@ impl Inner {
                     len: current.len(),
                 },
                 out: &out,
+                address: abi::Str::new(address),
             };
             REPLACEMENT.with(|slot| slot.borrow_mut().take());
             let mut ctx = CallCtx::new(None, &plugin);

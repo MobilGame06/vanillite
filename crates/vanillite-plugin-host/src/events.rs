@@ -277,11 +277,12 @@ impl PluginHost {
         slot.take()
     }
 
-    /// A player left; `message` is the leave message as JSON. Returns the message a plugin
-    /// put in its place.
+    /// A player left; `world` is its world before the player is saved and removed (as Paper
+    /// fires `PlayerQuitEvent`), `message` the leave message as JSON. Returns the message a
+    /// plugin put in its place.
     pub fn player_leave(
         &self,
-        world: u32,
+        world: &mut dyn WorldAccess,
         player: u128,
         name: &str,
         message: &str,
@@ -289,15 +290,16 @@ impl PluginHost {
         if !self.wants(abi::event::PLAYER_LEAVE) {
             return None;
         }
+        let id = world.id();
         let slot = TextSlot::new();
         fire!(
             self,
             abi::event::PLAYER_LEAVE,
-            None,
+            Some(world),
             PlayerEvent {
                 player: abi::Uuid::from_u128(player),
                 name: abi::Str::new(name),
-                world,
+                world: id,
                 message: abi::Str::new(message),
                 message_out: &slot.record,
             }

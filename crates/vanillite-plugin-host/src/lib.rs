@@ -480,6 +480,10 @@ pub trait ServerAccess: Send + Sync {
     fn set_world_time(&self, _world: u32, _time: i64) -> Result<(), Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
+    /// The weather of a world; `None` for an unknown world.
+    fn weather(&self, _world: u32) -> Option<Weather> {
+        None
+    }
     /// Sets the weather ([`vanillite_abi::weather`]) for a duration (-1: random).
     fn set_weather(&self, _world: u32, _weather: u32, _duration: i32) -> Result<(), Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
@@ -610,6 +614,21 @@ pub trait WorldAccess {
 
     /// Changes a property of a player of this world.
     fn player_set(&mut self, _player: u128, _prop: u32, _value: f64) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// A statistic of a player of this world by its criteria name.
+    fn player_statistic(&self, _player: u128, _name: &str) -> Result<i32, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Sets a statistic of a player of this world.
+    fn player_set_statistic(
+        &mut self,
+        _player: u128,
+        _name: &str,
+        _value: i32,
+    ) -> Result<(), Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 
@@ -1006,6 +1025,19 @@ pub struct Settings {
     pub data_version: i32,
     /// Provides Mojang's server jar (`vanilla_server_jar`); `None` when the server has none.
     pub server_jar: Option<ServerJar>,
+}
+
+/// A world's weather (`world_weather`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Weather {
+    /// One of [`vanillite_abi::weather`].
+    pub weather: u32,
+    /// `rainTime`.
+    pub rain_time: i32,
+    /// `thunderTime`.
+    pub thunder_time: i32,
+    /// `clearWeatherTime`.
+    pub clear_time: i32,
 }
 
 /// Returns the path of Mojang's server jar, downloading it first when needed.

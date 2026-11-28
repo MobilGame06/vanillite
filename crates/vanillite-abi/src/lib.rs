@@ -41,7 +41,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 15;
+pub const ABI_MINOR: u16 = 16;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -1808,6 +1808,20 @@ abi! {
             /// Non-zero to show them up to 512 blocks away (`force`), else 32.
             pub force: u32,
         }
+        /// A world's weather (`world_weather`), as `level.dat` keeps it: times in ticks, 0
+        /// when not set (Vanilla then rolls a new one). Since ABI 1.16.
+        pub struct WeatherInfo {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The weather now, one of [`weather`].
+            pub weather: u32,
+            /// Ticks until the rain starts or stops (`rainTime`).
+            pub rain_time: i32,
+            /// Ticks until the thunder starts or stops (`thunderTime`).
+            pub thunder_time: i32,
+            /// Ticks of clear weather left that `/weather clear` set (`clearWeatherTime`).
+            pub clear_time: i32,
+        }
         /// What `player_info` reports about an online player. Since ABI 1.5.
         pub struct PlayerInfo {
             /// Size of this record in bytes.
@@ -2402,6 +2416,11 @@ abi! {
             pub body: Bytes,
             /// Replaces the body. Monitors must not use it.
             pub out: *const PacketOut,
+            /// The connection's remote address (`ip:port`, an IPv6 address in brackets; of a
+            /// virtual connection the one its opener gave; behind a forwarding proxy the
+            /// player's forwarded address once the login is done); empty in a broadcast call.
+            /// Since ABI 1.16.
+            pub address: Str,
         }
         /// The host's functions for plugins.
         pub struct HostApi {
@@ -2990,6 +3009,21 @@ abi! {
             /// then does not start. `ERROR` when the name is taken. Since ABI 1.15.
             pub register_generator:
                 unsafe extern "C" fn(PluginId, Str, *const ChunkGeneratorProvider) -> Status,
+            /// The weather of a world (`size` set by the caller). The weather is the server's
+            /// (Vanilla keeps one for all dimensions), so every world reports the same. From
+            /// any thread; `NOT_FOUND` for an unknown world. Since ABI 1.16.
+            pub world_weather: unsafe extern "C" fn(PluginId, u32, *mut WeatherInfo) -> Status,
+            /// A statistic of a player of this world by its scoreboard criteria name (e.g.
+            /// `minecraft.custom:minecraft.play_time`, `minecraft.mined:minecraft.stone`);
+            /// 0 for one it never counted, `NOT_FOUND` for an unknown statistic or a player
+            /// who is not here. Since ABI 1.16.
+            pub player_statistic:
+                unsafe extern "C" fn(*mut Context, u32, Uuid, Str, *mut i32) -> Status,
+            /// Sets a statistic of a player of this world (0 or more), as Vanilla's
+            /// `setValue`: scoreboard objectives on it follow and the client learns it with
+            /// its next statistics request. Since ABI 1.16.
+            pub player_set_statistic:
+                unsafe extern "C" fn(*mut Context, u32, Uuid, Str, i32) -> Status,
         }
     }
 }
