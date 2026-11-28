@@ -1712,15 +1712,16 @@ fn decode<I: Input>(v: &I, depth: usize) -> Result<Component> {
     out.pop().ok_or(TextError::new("not a component"))
 }
 
-/// Decodes one component and pushes it to `out`. Recursion goes through this small frame only,
-/// so nesting up to [`MAX_DEPTH`] fits on a network thread's stack.
+/// Decodes one component and pushes it to `out`. Recursion goes through this small frame only
+/// (values are built and moved in the non-inlined helpers below, also in debug builds), so
+/// nesting up to [`MAX_DEPTH`] fits on a network thread's stack.
 fn decode_into<I: Input>(v: &I, depth: usize, out: &mut Vec<Component>) -> Result<()> {
     if depth > MAX_DEPTH {
         return Err(TextError::new("too deeply nested"));
     }
     let next = depth.saturating_add(1);
     if let Some(s) = v.as_str() {
-        out.push(Component::text(s));
+        push_text(out, s);
         return Ok(());
     }
     if let Some(items) = v.as_list() {
@@ -1729,16 +1730,12 @@ fn decode_into<I: Input>(v: &I, depth: usize, out: &mut Vec<Component>) -> Resul
         for item in &items {
             decode_into(item, next, &mut parts)?;
         }
-        let mut parts = parts.into_iter();
-        let mut first = parts.next().ok_or(TextError::new("empty component list"))?;
-        first.extra.extend(parts);
-        out.push(first);
-        return Ok(());
+        return push_list(out, parts);
     }
     if !v.is_map() {
         return Err(TextError::new("not a component"));
     }
-    let content = Box::new(decode_content(v, next)?);
+    let content = decode_content_boxed(v, next)?;
     let mut extra = Vec::new();
     if let Some(e) = v.field("extra") {
         let items = e.as_list().ok_or(TextError::new("extra is not a list"))?;
@@ -1750,16 +1747,54 @@ fn decode_into<I: Input>(v: &I, depth: usize, out: &mut Vec<Component>) -> Resul
             decode_into(item, next, &mut extra)?;
         }
     }
-    let mut style = Box::new(decode_style(v)?);
-    if let Some(e) = v.field("hover_event") {
-        style.hover_event = Some(decode_hover(&e, next)?);
-    }
+    let style = decode_full_style(v, next)?;
+    push_component(out, content, style, extra);
+    Ok(())
+}
+
+#[inline(never)]
+fn push_text(out: &mut Vec<Component>, s: &str) {
+    out.push(Component::text(s));
+}
+
+#[inline(never)]
+fn push_list(out: &mut Vec<Component>, parts: Vec<Component>) -> Result<()> {
+    let mut parts = parts.into_iter();
+    let mut first = parts.next().ok_or(TextError::new("empty component list"))?;
+    first.extra.extend(parts);
+    out.push(first);
+    Ok(())
+}
+
+// The boxes keep the content and style out of `decode_into`'s frame.
+#[allow(clippy::boxed_local)]
+#[inline(never)]
+fn push_component(
+    out: &mut Vec<Component>,
+    content: Box<Content>,
+    style: Box<Style>,
+    extra: Vec<Component>,
+) {
     out.push(Component {
         content: *content,
         style: *style,
         extra,
     });
-    Ok(())
+}
+
+#[inline(never)]
+fn decode_content_boxed<I: Input>(v: &I, depth: usize) -> Result<Box<Content>> {
+    decode_content(v, depth).map(Box::new)
+}
+
+/// The style with its hover event (which nests components).
+#[inline(never)]
+fn decode_full_style<I: Input>(v: &I, depth: usize) -> Result<Box<Style>> {
+    let mut style = Box::new(decode_style(v)?);
+    if let Some(e) = v.field("hover_event") {
+        style.hover_event = Some(decode_hover(&e, depth)?);
+    }
+    Ok(style)
 }
 
 /// Content types in `ComponentSerialization.bootstrap` order (the order of the fuzzy match).
@@ -1788,18 +1823,34 @@ fn decode_content<I: Input>(v: &I, depth: usize) -> Result<Content> {
         .ok_or(TextError::new("no content"))
 }
 
+/// Translatable content (the deepest nesting path) gets its own small frame.
 #[inline(never)]
 fn decode_content_of<I: Input>(v: &I, kind: &str, depth: usize) -> Result<Content> {
+    match kind {
+        "translatable" => decode_translatable(v, depth),
+        _ => decode_other_content(v, kind, depth),
+    }
+}
+
+#[inline(never)]
+fn decode_translatable<I: Input>(v: &I, depth: usize) -> Result<Content> {
+    let key = req_str(v, "translate")?;
+    // `lenientOptionalFieldOf`: invalid counts as absent.
+    let fallback = v
+        .field("fallback")
+        .and_then(|f| f.as_str().map(str::to_owned));
+    let args = decode_args(v, depth)?;
+    Ok(Content::Translatable {
+        key,
+        fallback,
+        args,
+    })
+}
+
+#[inline(never)]
+fn decode_other_content<I: Input>(v: &I, kind: &str, depth: usize) -> Result<Content> {
     Ok(match kind {
         "text" => Content::Text(req_str(v, "text")?),
-        "translatable" => Content::Translatable {
-            key: req_str(v, "translate")?,
-            // `lenientOptionalFieldOf`: invalid counts as absent.
-            fallback: v
-                .field("fallback")
-                .and_then(|f| f.as_str().map(str::to_owned)),
-            args: decode_args(v, depth)?,
-        },
         "keybind" => Content::Keybind(req_str(v, "keybind")?),
         "score" => {
             let s = v.field("score").ok_or(TextError::new("missing score"))?;
@@ -1897,19 +1948,34 @@ fn decode_args<I: Input>(v: &I, depth: usize) -> Result<Vec<Arg>> {
     let mut args = Vec::with_capacity(items.len());
     let mut parts = Vec::with_capacity(1);
     for item in &items {
-        if let Some(p) = item.as_primitive() {
-            args.push(p);
+        if push_primitive_arg(&mut args, item) {
             continue;
         }
         decode_into(item, depth, &mut parts)?;
-        if let Some(c) = parts.pop() {
-            args.push(match c.collapsed() {
-                Some(t) => Arg::String(t.to_owned()),
-                None => Arg::from(c),
-            });
-        }
+        push_component_arg(&mut args, &mut parts);
     }
     Ok(args)
+}
+
+#[inline(never)]
+fn push_primitive_arg<I: Input>(args: &mut Vec<Arg>, item: &I) -> bool {
+    match item.as_primitive() {
+        Some(p) => {
+            args.push(p);
+            true
+        }
+        None => false,
+    }
+}
+
+#[inline(never)]
+fn push_component_arg(args: &mut Vec<Arg>, parts: &mut Vec<Component>) {
+    if let Some(c) = parts.pop() {
+        args.push(match c.collapsed() {
+            Some(t) => Arg::String(t.to_owned()),
+            None => Arg::from(c),
+        });
+    }
 }
 
 /// `TextColor.parseColor`'s error.
@@ -1997,23 +2063,33 @@ fn decode_hover<I: Input>(v: &I, depth: usize) -> Result<Box<HoverEvent>> {
         "show_text" => {
             let value = v.field("value").ok_or(TextError::new("missing value"))?;
             decode_into(&value, depth, &mut parts)?;
-            let text = parts.pop().ok_or(TextError::new("missing value"))?;
-            Ok(Box::new(HoverEvent::ShowText(text)))
+            show_text(parts)
         }
         "show_entity" => {
-            let (id, uuid) = decode_entity_tooltip(v)?;
+            let tooltip = decode_entity_tooltip(v)?;
             if let Some(name) = v.field("name") {
                 decode_into(&name, depth, &mut parts)?;
             }
-            Ok(Box::new(HoverEvent::ShowEntity {
-                id,
-                uuid,
-                name: parts.pop(),
-            }))
+            Ok(show_entity(tooltip, parts))
         }
         "show_item" => decode_item_tooltip(v),
         _ => Err(TextError::new("unknown hover action")),
     }
+}
+
+#[inline(never)]
+fn show_text(mut parts: Vec<Component>) -> Result<Box<HoverEvent>> {
+    let text = parts.pop().ok_or(TextError::new("missing value"))?;
+    Ok(Box::new(HoverEvent::ShowText(text)))
+}
+
+#[inline(never)]
+fn show_entity((id, uuid): (String, u128), mut parts: Vec<Component>) -> Box<HoverEvent> {
+    Box::new(HoverEvent::ShowEntity {
+        id,
+        uuid,
+        name: parts.pop(),
+    })
 }
 
 #[inline(never)]

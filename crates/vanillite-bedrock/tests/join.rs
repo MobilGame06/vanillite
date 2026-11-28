@@ -21,6 +21,8 @@ use vanillite_protocol::sets::ClientboundPlay;
 use vanillite_server::{ServerBuilder, VanillaPack};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// The server's view distance (`server.properties`).
+const VIEW_DISTANCE: i32 = 2;
 
 fn java_until(
     client: &mut TestClient<TcpStream>,
@@ -97,6 +99,25 @@ fn joins_walks_and_meets_java_players(version: &'static Version) {
     java.configure().unwrap();
     java_until(&mut java, "login", |p| {
         matches!(p, ClientboundPlay::Login(_))
+    });
+    // Its view arrives before the Bedrock player joins: the tracker pairs an entity with a
+    // player only in chunks sent to it (`ChunkMap.isChunkTracked`), and this client never
+    // moves to be paired again later (`ChunkMap.move`).
+    let mut center = None;
+    let mut received = std::collections::HashSet::new();
+    java_until(&mut java, "view chunks", |p| {
+        match p {
+            ClientboundPlay::SetChunkCacheCenter(c) => center = Some((c.x, c.z)),
+            ClientboundPlay::LevelChunkWithLight(c) => {
+                received.insert((c.x, c.z));
+            }
+            _ => {}
+        }
+        center.is_some_and(|(x, z)| {
+            (-VIEW_DISTANCE..=VIEW_DISTANCE).all(|dz| {
+                (-VIEW_DISTANCE..=VIEW_DISTANCE).all(|dx| received.contains(&(x + dx, z + dz)))
+            })
+        })
     });
 
     let runtime = tokio::runtime::Builder::new_current_thread()
