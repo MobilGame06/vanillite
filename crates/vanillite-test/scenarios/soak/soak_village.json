@@ -3,6 +3,7 @@
   "rules": {"random_tick_speed": "3", "advance_time": "true", "spawn_mobs": "true"},
   "time": 1000,
   "difficulty": "normal",
+  "dimensions": true,
   "entity_seed": 166,
   "region": [[0, -62, 0], [31, -52, 31]],
   "ticks": 48000,

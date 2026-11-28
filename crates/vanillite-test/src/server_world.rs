@@ -470,6 +470,24 @@ impl ServerWorld {
         }
     }
 
+    /// The settle of `ScenarioRecorder` before every tick (#253, #302): the chunk system and
+    /// the entity manager run without a game tick until every world is idle, so chunks that
+    /// became visible since the last tick have their entities before the next one (Vanillite
+    /// would load them at the end of that tick).
+    fn settle_chunks(&mut self) {
+        let worlds: Vec<WorldId> = self.server.global().dimensions.worlds().collect();
+        for id in worlds {
+            let level = self.server.world(id).level_mut();
+            for _ in 0..SETTLE_LIMIT {
+                level.tick_chunk_runtime();
+                level.tick_entity_manager();
+                if level.chunks.is_idle() {
+                    break;
+                }
+            }
+        }
+    }
+
     fn level(&self) -> &Level {
         self.server.world_ref(self.selected).level()
     }
@@ -751,6 +769,7 @@ impl ScenarioWorld for ServerWorld {
     }
 
     fn step(&mut self) {
+        self.settle_chunks();
         self.server.step();
     }
 

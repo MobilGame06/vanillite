@@ -6,7 +6,7 @@
 //! stream their frames, and frames compare by [`Trace::checksum`].
 //!
 //! 1. Vanilla's run is recorded once per scenario and golden key (Minecraft version, jar,
-//!    harness version, scenario hash) into the bulk store `<bulk>/soak/`: `<name>-<sha>.sums`
+//!    harness version, scenario and recorder hash) into the bulk store `<bulk>/soak/`: `<name>-<sha>.sums`
 //!    holds the checksum of every frame (little-endian `u64`, frame 0 first), `<name>-<sha>/`
 //!    the full frame every [`SNAPSHOT`] ticks (one-frame traces, for looking at the state).
 //!    The recorder streams the frames (`ScenarioRecorder --stream`).
@@ -211,10 +211,32 @@ impl Report {
     }
 }
 
-/// The golden files of a scenario: checksums and snapshot directory.
+/// The Java sources of the scenario recorder: a change to any of them re-records Vanilla (the
+/// harness version is only bumped for changes to every golden, #302).
+const RECORDER_SOURCES: &[&str] = &[
+    include_str!(
+        "../../../tools/extractor/src/dev/vanillite/extractor/golden/ScenarioRecorder.java"
+    ),
+    include_str!(
+        "../../../tools/extractor/src/dev/vanillite/extractor/golden/ScenarioEntities.java"
+    ),
+    include_str!("../../../tools/extractor/src/dev/vanillite/extractor/golden/ParityServer.java"),
+    include_str!("../../../tools/extractor/src/dev/vanillite/extractor/golden/ParityHooks.java"),
+    include_str!("../../../tools/extractor/src/dev/vanillite/extractor/golden/ParityAgent.java"),
+    include_str!("../../../tools/extractor/src/dev/vanillite/extractor/golden/BlockTags.java"),
+];
+
+/// The golden files of a scenario: checksums and snapshot directory, keyed by the scenario and
+/// the recorder sources.
 fn golden_paths(scenario: &Scenario) -> (PathBuf, PathBuf) {
     let dir = golden::bulk_dir().join("soak");
-    let stem = format!("{}-{}", scenario.name, &scenario.sha1[..12]);
+    let recorder = golden::text_sha1(&RECORDER_SOURCES.concat());
+    let stem = format!(
+        "{}-{}-r{}",
+        scenario.name,
+        &scenario.sha1[..12],
+        &recorder[..12]
+    );
     (dir.join(format!("{stem}.sums")), dir.join(stem))
 }
 
