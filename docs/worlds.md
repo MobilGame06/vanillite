@@ -126,7 +126,10 @@ generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenera
 
 - `plugin:<name>[:<id>]` is a generator a native plugin registered (`Registrar::generator`);
   the id goes to the plugin. `bukkit:<Plugin>[:<id>]` asks a Bukkit plugin through the Bukkit
-  layer, as `Plugin:id` in `bukkit.yml`.
+  layer, as `Plugin:id` in `bukkit.yml`. Without a `generation.generator`, a world takes
+  `worlds.<name>.generator` of a `bukkit.yml` in the server folder (a server moved from Bukkit
+  or Paper; `<level-name>_nether` and `<level-name>_the_end` for the default world's Nether and
+  End).
 - A plugin generator that is missing, or that has no generator for the world, stops the world
   from starting: it is never generated with another generator.
 - `generation.engine` is how the built-in generator computes: `exact` (Vanilla's terrain bit

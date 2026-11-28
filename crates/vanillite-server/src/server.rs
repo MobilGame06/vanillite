@@ -769,10 +769,12 @@ impl ServerBuilder {
                 .next()
                 .ok_or_else(|| StartError::Io("world setup missing".to_owned()))?;
             let generation = config.world_rules(dimension).generation;
+            let bukkit = crate::generator_choice::bukkit_world_name(&level_name, dimension)
+                .and_then(|name| crate::generator_choice::bukkit_yml(&dir, &name));
             let (generator, store) = crate::generator_choice::resolve(
                 dimension,
                 global.level.generator(dimension),
-                crate::generator_choice::configured(&generation, None),
+                crate::generator_choice::configured(&generation, None, bukkit.as_deref()),
                 !spawn_known,
                 generation.switch,
             )
@@ -2451,7 +2453,11 @@ impl Server {
         let (generator, store) = crate::generator_choice::resolve(
             &name,
             level_data.as_ref().and_then(|l| l.generator(key)),
-            crate::generator_choice::configured(&generation, Some(generator)),
+            crate::generator_choice::configured(
+                &generation,
+                Some(generator),
+                crate::generator_choice::bukkit_yml(&self.dir, &name).as_deref(),
+            ),
             new_world,
             generation.switch,
         )
