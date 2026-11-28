@@ -113,8 +113,8 @@ pub(crate) struct WorldMobs {
     seed: i64,
     settings: MobSettings,
     limits: SpawnLimits,
-    /// Ticks between natural spawn rounds (`performance.spawning.spawn-interval`).
-    spawn_interval: i64,
+    /// Ticks between natural spawn rounds per category (`performance.spawning.*-interval`).
+    spawn_intervals: [u16; 7],
     /// Generated chunks waiting to become live, with the ticks they waited.
     generated: Vec<(ChunkPos, u32)>,
     scratch: Vec<ChunkPos>,
@@ -164,7 +164,7 @@ impl WorldMobs {
             seed,
             settings: settings(rules),
             limits: spawn_limits(rules),
-            spawn_interval: i64::from(rules.spawning.spawn_interval.max(1)),
+            spawn_intervals: spawn_intervals(rules),
             generated: Vec::new(),
             scratch: Vec::new(),
             ticks: 0,
@@ -413,7 +413,7 @@ impl WorldMobs {
     pub(crate) fn set_rules(&mut self, rules: &WorldRules) {
         self.settings = settings(rules);
         self.limits = spawn_limits(rules);
-        self.spawn_interval = i64::from(rules.spawning.spawn_interval.max(1));
+        self.spawn_intervals = spawn_intervals(rules);
     }
 
     /// The attacks, interactions, entity item uses and vehicle input of the players since the
@@ -554,10 +554,6 @@ impl WorldMobs {
             }
             self.generated = waiting;
         }
-        let persistent = level.game_time() % 400 == 0;
-        // `performance.spawning.spawn-interval`: natural spawn rounds only every n-th tick.
-        let natural =
-            self.spawn_interval == 1 || persistent || level.game_time() % self.spawn_interval == 0;
         let players: Vec<(EntityId, Vec3)> = level
             .entities
             .players
@@ -577,21 +573,13 @@ impl WorldMobs {
                 spawn_mobs: rules.bool(Rule::SPAWN_MOBS),
                 clock_time: overworld_clock_time(global),
             },
-            natural,
+            due: spawn::due_categories(self.spawn_intervals, level.game_time()),
         };
         match tiles {
             Some(run) => {
-                spawn::tick_tiled(
-                    level,
-                    &table,
-                    &mut self.spawner,
-                    &input,
-                    persistent,
-                    run,
-                    phases,
-                );
+                spawn::tick_tiled(level, &table, &mut self.spawner, &input, run, phases);
             }
-            None => spawn::tick(level, &table, &mut self.spawner, &input, persistent, phases),
+            None => spawn::tick(level, &table, &mut self.spawner, &input, phases),
         }
         // `tickChunks`: the custom spawners only run with `doMobSpawning`.
         if dimension == "minecraft:overworld" && rules.bool(Rule::SPAWN_MOBS) {
@@ -1626,6 +1614,20 @@ fn spawn_limits(rules: &WorldRules) -> SpawnLimits {
         caps: std::array::from_fn(|i| caps[i].map_or(vanilla.caps[i], i32::from)),
         despawn_distance: s.hard_despawn_range.map(i32::from),
     }
+}
+
+/// `performance.spawning.*-interval` in [`spawn::Category::ALL`] order.
+fn spawn_intervals(rules: &WorldRules) -> [u16; 7] {
+    let s = &rules.spawning;
+    [
+        s.monster_interval,
+        s.creature_interval,
+        s.ambient_interval,
+        s.axolotls_interval,
+        s.underground_water_creature_interval,
+        s.water_creature_interval,
+        s.water_ambient_interval,
+    ]
 }
 
 fn distance_sqr_to_box(b: &Aabb, p: Vec3) -> f64 {

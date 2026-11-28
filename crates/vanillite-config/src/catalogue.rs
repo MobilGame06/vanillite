@@ -427,9 +427,10 @@ rules! {
             view_distance: VanillaOr<u8> = "view-distance", Performance, range = [2, 32],
                 vanilla = VanillaOr::Vanilla;
             /// Simulation distance in chunks; "vanilla" uses `simulation-distance` of
-            /// server.properties.
+            /// server.properties. The performance profile sets 8: the 128-block sphere mob farms
+            /// are built for keeps ticking, a third fewer chunks tick per player.
             simulation_distance: VanillaOr<u8> = "simulation-distance", Performance,
-                range = [2, 32], vanilla = VanillaOr::Vanilla;
+                range = [2, 32], vanilla = VanillaOr::Vanilla, performance = VanillaOr::Value(8);
         }
         /// Entity tracking: how far away players see entities. Ranges are in blocks and still
         /// capped by the view distance. "vanilla" uses the entity type's own range scaled by
@@ -651,7 +652,8 @@ rules! {
             /// choose goals only in their full ticks (cheapest).
             inactive_mob_goal_selector_throttle: DisabledOr<u32> =
                 "inactive-mob-goal-selector-throttle", Performance, range = [1, 20],
-                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(10);
+                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(10),
+                performance = DisabledOr::Disabled;
         }
         /// Dynamic activation: active mobs farther from the nearest player than
         /// `start-distance` choose goals and run their brain only every
@@ -746,11 +748,32 @@ rules! {
         /// Natural mob spawning and despawning (`NaturalSpawner`). Values per category
         /// replace Vanilla's mob caps (per 17 × 17 chunks around players, also per player).
         spawning: SpawningRules = "performance.spawning" {
-            /// Ticks between natural spawn rounds of monsters, ambient and water mobs (animals
-            /// keep Vanilla's 400). Saves spawn attempts, which cost a lot with many players.
-            /// Deviation: caps refill more slowly after mobs die (mob farms produce less).
-            spawn_interval: u16 = "spawn-interval", Performance, range = [1, 400],
+            /// Ticks between natural spawn rounds of monsters (Vanilla 1). Saves spawn attempts,
+            /// which cost a lot with many players. Deviation: the cap refills more slowly after
+            /// monsters die (mob farms produce less).
+            monster_interval: u16 = "monster-interval", Performance, range = [1, 24000],
                 vanilla = 1, performance = 2;
+            /// Ticks between natural spawn rounds of animals (`creature`, Vanilla 400).
+            creature_interval: u16 = "creature-interval", Performance, range = [1, 24000],
+                vanilla = 400;
+            /// Ticks between natural spawn rounds of bats (`ambient`, Vanilla 1). Most attempts
+            /// fail (bats need dark caves), so they cost a lot; bats come back more slowly.
+            ambient_interval: u16 = "ambient-interval", Performance, range = [1, 24000],
+                vanilla = 1, performance = 20;
+            /// Ticks between natural spawn rounds of axolotls (Vanilla 1).
+            axolotls_interval: u16 = "axolotls-interval", Performance, range = [1, 24000],
+                vanilla = 1, performance = 20;
+            /// Ticks between natural spawn rounds of glow squids (`underground_water_creature`,
+            /// Vanilla 1).
+            underground_water_creature_interval: u16 = "underground-water-creature-interval",
+                Performance, range = [1, 24000], vanilla = 1, performance = 20;
+            /// Ticks between natural spawn rounds of squids and dolphins (`water_creature`,
+            /// Vanilla 1).
+            water_creature_interval: u16 = "water-creature-interval", Performance,
+                range = [1, 24000], vanilla = 1, performance = 10;
+            /// Ticks between natural spawn rounds of fish (`water_ambient`, Vanilla 1).
+            water_ambient_interval: u16 = "water-ambient-interval", Performance,
+                range = [1, 24000], vanilla = 1, performance = 10;
             /// Mob cap of monsters (Vanilla 70). Fewer mobs to tick; fewer monsters at night.
             monster_cap: VanillaOr<u16> = "monster-cap", Gameplay, range = [0, 1000],
                 vanilla = VanillaOr::Vanilla, performance = VanillaOr::Value(50);
@@ -911,5 +934,67 @@ mod tests {
             let rules = ServerRules::for_profile(profile);
             assert_eq!(rules.redstone.implementation, expected, "{profile}");
         }
+    }
+
+    /// `performance` builds on `paper`: a rule without a `performance` value takes the `paper`
+    /// value, then the `vanilla` one; its own values win.
+    #[test]
+    fn performance_falls_back_to_paper() {
+        let (vanilla, paper, performance) = (
+            WorldRules::for_profile(Profile::Vanilla),
+            WorldRules::for_profile(Profile::Paper),
+            WorldRules::for_profile(Profile::Performance),
+        );
+        // Only `paper` sets these.
+        assert!(vanilla.exploits.tnt_duplication);
+        assert!(!paper.exploits.tnt_duplication);
+        assert_eq!(performance.exploits, paper.exploits);
+        assert_eq!(performance.anti_xray.engine_mode, AntiXrayMode::Hide);
+        assert!(
+            ServerRules::for_profile(Profile::Performance)
+                .commands
+                .bukkit_commands
+        );
+        // Neither sets it: `vanilla`.
+        assert_eq!(
+            performance.spawning.creature_interval,
+            vanilla.spawning.creature_interval
+        );
+        // `performance` sets its own.
+        assert_eq!(paper.spawning.monster_cap, VanillaOr::Vanilla);
+        assert_eq!(performance.spawning.monster_cap, VanillaOr::Value(50));
+        assert!(!paper.region_threading.enabled && performance.region_threading.enabled);
+        // `crowd` builds on `performance`, so on `paper` as well.
+        let crowd = WorldRules::for_profile(Profile::Crowd);
+        assert_eq!(crowd.exploits, paper.exploits);
+        assert_eq!(crowd.spawning, performance.spawning);
+        assert_eq!(crowd.distances, performance.distances);
+    }
+
+    /// The spawn intervals and the simulation distance deviate only in `performance`.
+    #[test]
+    fn spawn_intervals_and_simulation_distance_by_profile() {
+        for profile in [Profile::Vanilla, Profile::Paper] {
+            let rules = WorldRules::for_profile(profile);
+            let s = &rules.spawning;
+            assert_eq!(
+                [
+                    s.monster_interval,
+                    s.creature_interval,
+                    s.ambient_interval,
+                    s.axolotls_interval,
+                    s.underground_water_creature_interval,
+                    s.water_creature_interval,
+                    s.water_ambient_interval,
+                ],
+                [1, 400, 1, 1, 1, 1, 1],
+                "{profile}"
+            );
+            assert_eq!(rules.distances.simulation_distance, VanillaOr::Vanilla);
+        }
+        let rules = WorldRules::for_profile(Profile::Performance);
+        assert_eq!(rules.spawning.ambient_interval, 20);
+        assert_eq!(rules.spawning.water_ambient_interval, 10);
+        assert_eq!(rules.distances.simulation_distance, VanillaOr::Value(8));
     }
 }

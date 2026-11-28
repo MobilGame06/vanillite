@@ -743,7 +743,7 @@
     },
     {
       "name": "Performance: Distances › Simulation Distance",
-      "description": "Simulation distance in chunks; \"vanilla\" uses `simulation-distance` of server.properties. Applies to every world. Range: 2 to 32. Also accepts vanilla. Empty: the profile's value (paper profile: vanilla). vanillite.toml: performance.distances.simulation-distance.",
+      "description": "Simulation distance in chunks; \"vanilla\" uses `simulation-distance` of server.properties. The performance profile sets 8: the 128-block sphere mob farms are built for keeps ticking, a third fewer chunks tick per player. Applies to every world. Range: 2 to 32. Also accepts vanilla. Empty: the profile's value (paper profile: vanilla). vanillite.toml: performance.distances.simulation-distance.",
       "env_variable": "VANILLITE_PERFORMANCE__DISTANCES__SIMULATION_DISTANCE",
       "default_value": "",
       "user_viewable": true,
@@ -1272,6 +1272,76 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Spawning › Monster Interval",
+      "description": "Ticks between natural spawn rounds of monsters (Vanilla 1). Saves spawn attempts, which cost a lot with many players. Deviation: the cap refills more slowly after monsters die (mob farms produce less). Applies to every world. Range: 1 to 24000. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.spawning.monster-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__SPAWNING__MONSTER_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,24000",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Spawning › Creature Interval",
+      "description": "Ticks between natural spawn rounds of animals (`creature`, Vanilla 400). Applies to every world. Range: 1 to 24000. Empty: the profile's value (paper profile: 400). vanillite.toml: performance.spawning.creature-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__SPAWNING__CREATURE_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,24000",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Spawning › Ambient Interval",
+      "description": "Ticks between natural spawn rounds of bats (`ambient`, Vanilla 1). Most attempts fail (bats need dark caves), so they cost a lot; bats come back more slowly. Applies to every world. Range: 1 to 24000. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.spawning.ambient-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__SPAWNING__AMBIENT_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,24000",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Spawning › Axolotls Interval",
+      "description": "Ticks between natural spawn rounds of axolotls (Vanilla 1). Applies to every world. Range: 1 to 24000. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.spawning.axolotls-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__SPAWNING__AXOLOTLS_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,24000",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Spawning › Underground Water Creature Interval",
+      "description": "Ticks between natural spawn rounds of glow squids (`underground_water_creature`, Vanilla 1). Applies to every world. Range: 1 to 24000. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.spawning.underground-water-creature-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__SPAWNING__UNDERGROUND_WATER_CREATURE_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,24000",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Spawning › Water Creature Interval",
+      "description": "Ticks between natural spawn rounds of squids and dolphins (`water_creature`, Vanilla 1). Applies to every world. Range: 1 to 24000. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.spawning.water-creature-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__SPAWNING__WATER_CREATURE_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,24000",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Spawning › Water Ambient Interval",
+      "description": "Ticks between natural spawn rounds of fish (`water_ambient`, Vanilla 1). Applies to every world. Range: 1 to 24000. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.spawning.water-ambient-interval.",
+      "env_variable": "VANILLITE_PERFORMANCE__SPAWNING__WATER_AMBIENT_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,24000",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Items › Idle Interval",
       "description": "Items lying still on the ground (not moving, not burning, not in a fluid) run their movement, fluid and fire checks only every this many ticks; in between they only age, so they despawn and can be picked up at Vanilla's times, and merging keeps Vanilla's rhythm. Deviation: an item falls up to this many ticks late when the block below it goes, and notices fire or lava that late. 1 = Vanilla. Applies to every world. Range: 1 to 20. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.items.idle-interval.",
       "env_variable": "VANILLITE_PERFORMANCE__ITEMS__IDLE_INTERVAL",
@@ -1279,16 +1349,6 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:1,20",
-      "field_type": "text"
-    },
-    {
-      "name": "Performance: Spawning › Spawn Interval",
-      "description": "Ticks between natural spawn rounds of monsters, ambient and water mobs (animals keep Vanilla's 400). Saves spawn attempts, which cost a lot with many players. Deviation: caps refill more slowly after mobs die (mob farms produce less). Applies to every world. Range: 1 to 400. Empty: the profile's value (paper profile: 1). vanillite.toml: performance.spawning.spawn-interval.",
-      "env_variable": "VANILLITE_PERFORMANCE__SPAWNING__SPAWN_INTERVAL",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:1,400",
       "field_type": "text"
     },
     {
