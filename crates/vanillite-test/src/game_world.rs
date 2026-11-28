@@ -341,8 +341,9 @@ pub struct GameWorld {
     /// The server's weather timers (`WeatherData`).
     weather: WeatherData,
     effects: Vec<Effect>,
-    /// Scenario names of entities.
-    names: Vec<(EntityId, String)>,
+    /// Scenario names of entities by UUID, like the recorder's `byUuid`: an entity unloaded
+    /// with its chunk and loaded again is a new entity with the same UUID (#302).
+    names: Vec<(u128, String)>,
     seed: i64,
     /// Frames observe the level random.
     level_rng: bool,
@@ -1383,15 +1384,23 @@ impl GameWorld {
         self.names
             .iter()
             .find(|(_, n)| n == name)
-            .map(|(id, _)| *id)
+            .and_then(|(uuid, _)| self.by_uuid(*uuid))
             .ok_or_else(|| format!("no scenario entity `{name}`"))
     }
 
     fn name_of(&self, id: EntityId) -> Option<&str> {
+        let uuid = self.level.entities.store.get(id)?.uuid();
         self.names
             .iter()
-            .find(|(i, _)| *i == id)
+            .find(|(u, _)| *u == uuid)
             .map(|(_, n)| n.as_str())
+    }
+
+    /// The loaded entity with UUID `uuid`.
+    fn by_uuid(&self, uuid: u128) -> Option<EntityId> {
+        let core = self.level.entities.store.columns();
+        let row = core.uuid.iter().position(|&u| u == uuid)?;
+        core.id.get(row).copied()
     }
 
     /// Adds a player of the scenario's entities (`index` is its position there).
@@ -1469,7 +1478,7 @@ impl GameWorld {
             self.level
                 .entities
                 .spawn_player(&self.network_ids, spec.uuid(index), pos, rot, data);
-        self.names.push((id, spec.name.clone()));
+        self.names.push((spec.uuid(index), spec.name.clone()));
         if spec.client {
             self.clients.push(Client {
                 id,
@@ -1491,7 +1500,14 @@ impl GameWorld {
             spec,
             index,
         )?;
-        self.names.push((id, spec.name.clone()));
+        let uuid = self
+            .level
+            .entities
+            .store
+            .get(id)
+            .ok_or("the spawned mob is gone")?
+            .uuid();
+        self.names.push((uuid, spec.name.clone()));
         Ok(())
     }
 
@@ -2464,8 +2480,11 @@ impl ScenarioWorld for GameWorld {
             }
         }
         self.level.set_entity_seed(entity_seed);
-        for (id, name) in &self.names {
-            if let Some(e) = self.level.entities.store.get(*id) {
+        for (uuid, name) in &self.names {
+            if let Some(e) = self
+                .by_uuid(*uuid)
+                .and_then(|id| self.level.entities.store.get(id))
+            {
                 self.network_names.push((name.clone(), e.network_id().0));
             }
         }
