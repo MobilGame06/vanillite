@@ -74,7 +74,7 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
     // `enchantSpawnedWeapon`, then the Piercing chance.
     equipment::enchant_spawned(m, EquipmentSlot::MainHand, 0.25, ctx.special_multiplier);
     if m.random.next_int_bounded(300) == 0 {
-        enchant_piercing(m);
+        enchant_piercing(m, ctx.special_multiplier);
     }
     for slot in [
         EquipmentSlot::Feet,
@@ -86,25 +86,21 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
     }
 }
 
-/// `VanillaEnchantmentProviders.PILLAGER_SPAWN_CROSSBOW`: Piercing I.
-fn enchant_piercing(m: &mut MobData) {
+/// `enchantItemFromProvider(mainHand, PILLAGER_SPAWN_CROSSBOW)` on a crossbow.
+fn enchant_piercing(m: &mut MobData, special_multiplier: f32) {
     let Some(data) = crate::player::play::game_data() else {
-        return;
-    };
-    let Some(&piercing) = data.enchantments.get("minecraft:piercing") else {
         return;
     };
     let mut s = m.equipment.get(EquipmentSlot::MainHand).clone();
     if crate::item::item_id(&s).name() != "minecraft:crossbow" {
         return;
     }
-    let id = vanillite_protocol::components::ids::ENCHANTMENTS;
-    let mut list = crate::enchant::read(s.component(id));
-    match list.iter_mut().find(|x| x.0 == piercing) {
-        Some(x) => x.1 = x.1.max(1),
-        None => list.push((piercing, 1)),
-    }
-    s.set_component(id, crate::enchant::write(&list));
+    data.enchanting.enchant_from_provider(
+        &mut s,
+        "minecraft:pillager_spawn_crossbow",
+        special_multiplier,
+        &mut m.random,
+    );
     m.equipment.set(EquipmentSlot::MainHand, s);
 }
 

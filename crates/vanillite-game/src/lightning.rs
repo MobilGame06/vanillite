@@ -24,9 +24,6 @@ const THUNDER_CHANCE: i32 = 100_000;
 /// `findLightningRod`: the search radius of the `lightning_rod` points of interest.
 const ROD_RADIUS: i32 = 128;
 
-/// `DimensionType.MOON_BRIGHTNESS_PER_PHASE`.
-const MOON_BRIGHTNESS: [f32; 8] = [1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75];
-
 /// The kind data of a `lightning_bolt` (`LightningBolt`).
 #[derive(Clone, Debug)]
 pub struct LightningData {
@@ -230,10 +227,7 @@ fn effective_difficulty(level: &Level, pos: BlockPos, clock_time: i64) -> f32 {
     let (inhabited, moon) = level
         .chunks
         .inhabited_time(pos.chunk())
-        .map_or((0, 0.0), |t| {
-            let phase = usize::try_from(clock_time.rem_euclid(8 * 24_000) / 24_000).unwrap_or(0);
-            (t, MOON_BRIGHTNESS.get(phase).copied().unwrap_or(1.0))
-        });
+        .map_or((0, 0.0), |t| (t, level.settings.moon_brightness));
     crate::level::difficulty::DifficultyInstance::new(
         level.settings.difficulty,
         clock_time,

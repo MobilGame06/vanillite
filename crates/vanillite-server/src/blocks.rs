@@ -276,6 +276,11 @@ fn game_data_of<'scope, 'env>(
             })
             .unwrap_or_default()
     };
+    enchanting.set_providers(&json_entries("minecraft:enchantment_provider"), &|tag| {
+        packs
+            .tag_ids("minecraft:enchantment", tag)
+            .unwrap_or_default()
+    });
     let trades = vanillite_game::trading::data::TradeData::load(
         &json_entries("minecraft:villager_trade"),
         &json_entries("minecraft:trade_set"),

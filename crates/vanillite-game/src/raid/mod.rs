@@ -1200,16 +1200,16 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32) {
         Kind::Pillager => {
             let enchant = m.random.next_float() <= raid.enchant_odds();
             if enchant {
-                let level = if wave > num_groups(Difficulty::Normal) {
-                    Some(2)
+                let provider = if wave > num_groups(Difficulty::Normal) {
+                    Some("minecraft:raid/pillager_post_wave_5")
                 } else if wave > num_groups(Difficulty::Easy) {
-                    Some(1)
+                    Some("minecraft:raid/pillager_post_wave_3")
                 } else {
                     None
                 };
-                if let Some(level) = level {
+                if let Some(provider) = provider {
                     let mut crossbow = crate::mob::equipment::stack("minecraft:crossbow");
-                    enchant_single(&mut crossbow, "minecraft:quick_charge", level);
+                    enchant_from(m, &mut crossbow, provider);
                     m.equipment.set(EquipmentSlot::MainHand, crossbow);
                 }
             }
@@ -1218,12 +1218,12 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32) {
             let mut axe = crate::mob::equipment::stack("minecraft:iron_axe");
             let enchant = m.random.next_float() <= raid.enchant_odds();
             if enchant {
-                let level = if wave > num_groups(Difficulty::Normal) {
-                    2
+                let provider = if wave > num_groups(Difficulty::Normal) {
+                    "minecraft:raid/vindicator_post_wave_5"
                 } else {
-                    1
+                    "minecraft:raid/vindicator"
                 };
-                enchant_single(&mut axe, "minecraft:sharpness", level);
+                enchant_from(m, &mut axe, provider);
             }
             m.equipment.set(EquipmentSlot::MainHand, axe);
         }
@@ -1231,24 +1231,14 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32) {
     }
 }
 
-/// `SingleEnchantment.enchant` (`raid/*` enchantment providers): `upgrade(enchantment, level)`.
-fn enchant_single(stack: &mut crate::item::ItemStack, name: &str, level: i32) {
+/// `EnchantmentHelper.enchantItemFromProvider(stack, provider, difficulty, mob random)` of the
+/// `raid/*` providers.
+fn enchant_from(m: &mut MobData, stack: &mut crate::item::ItemStack, provider: &str) {
     let Some(data) = crate::player::play::game_data() else {
         return;
     };
-    let Some(id) = (0..512u32).find(|&i| data.enchanting.get(i).is_some_and(|e| e.name == name))
-    else {
-        return;
-    };
-    let mut list = crate::item::enchantments(stack);
-    match list.iter_mut().find(|e| e.0 == id) {
-        Some(e) => e.1 = e.1.max(level),
-        None => list.push((id, level)),
-    }
-    stack.set_component(
-        vanillite_protocol::components::ids::ENCHANTMENTS,
-        crate::enchant::write(&list),
-    );
+    data.enchanting
+        .enchant_from_provider(stack, provider, 0.0, &mut m.random);
 }
 
 // --- Raiders -----------------------------------------------------------------------------
