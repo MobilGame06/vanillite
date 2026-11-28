@@ -42,23 +42,29 @@ static MIMALLOC_DEFAULTS: extern "C" fn() = {
     set
 };
 
-/// Returns freed memory of the allocator to the system. mimalloc reaches only the calling
-/// thread's heap: the server runs it on every thread ([`ServerBuilder::thread_memory_release`]).
+/// Returns freed memory of the allocators to the system. glibc's malloc serves the server
+/// itself without mimalloc, and C libraries and the Bukkit layer's Java runtime always: its
+/// freed memory otherwise stays in the arenas of the threads that used it (#331).
 fn release_memory() {
     #[cfg(any(target_env = "musl", feature = "mimalloc"))]
-    {
-        // Part of the mimalloc library the global allocator links.
-        unsafe extern "C" {
-            fn mi_collect(force: bool);
-        }
-        // SAFETY: `mi_collect` may be called from any thread at any time.
-        unsafe { mi_collect(true) };
-    }
-    #[cfg(all(target_os = "linux", target_env = "gnu", not(feature = "mimalloc")))]
+    release_thread_memory();
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // SAFETY: `malloc_trim` may be called from any thread at any time.
     unsafe {
         libc::malloc_trim(0);
     }
+}
+
+/// Returns what the calling thread's mimalloc heap keeps: mimalloc reaches only that heap, so
+/// the server runs it on every thread ([`ServerBuilder::thread_memory_release`]).
+#[cfg(any(target_env = "musl", feature = "mimalloc"))]
+fn release_thread_memory() {
+    // Part of the mimalloc library the global allocator links.
+    unsafe extern "C" {
+        fn mi_collect(force: bool);
+    }
+    // SAFETY: `mi_collect` may be called from any thread at any time.
+    unsafe { mi_collect(true) };
 }
 
 const USAGE: &str = "\
@@ -153,7 +159,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
                 builder.version(version());
                 builder.memory_release(release_memory);
                 #[cfg(any(target_env = "musl", feature = "mimalloc"))]
-                builder.thread_memory_release(release_memory);
+                builder.thread_memory_release(release_thread_memory);
                 match builder.start() {
                     Ok(server) => break server,
                     Err(e @ StartError::Eula(_)) => {
