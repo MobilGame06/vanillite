@@ -301,6 +301,9 @@ fn command_server() -> &'static vanillite_server::Global {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("scenario server directory");
         std::fs::write(dir.join("eula.txt"), "eula=true\n").expect("scenario server eula");
+        // Scenarios run the `vanilla` profile, not the default.
+        std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n")
+            .expect("scenario server profile");
         let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
             PathBuf::from,
@@ -313,6 +316,7 @@ fn command_server() -> &'static vanillite_server::Global {
             .vanilla_pack(vanillite_server::VanillaPack::Download)
             .network(false);
         let server = builder.start().expect("scenario server starts");
+        crate::assert_vanilla_profile(server.config().profile);
         let global = server.global().arc().expect("server global");
         // Kept for the whole test run: its global outlives every scenario.
         std::mem::forget(server);
@@ -1050,6 +1054,14 @@ impl GameWorld {
                 hurt.aim(ents);
                 let mut source = match (hurt.source, hurt.indirect) {
                     _ if hurt.bad_respawn_point => DamageSource::of(env.types.bad_respawn_point),
+                    // An enchantment's `explode` with a damage type: from the user or the centre.
+                    _ if hurt.damage.is_some() => {
+                        let (kind, by_user) = hurt.damage.unwrap_or((env.types.explosion, false));
+                        match hurt.source.filter(|_| by_user) {
+                            Some(user) => combat::entity_source(ents, kind, user, user),
+                            None => DamageSource::of(kind),
+                        }
+                    }
                     (Some(direct), Some(cause)) => {
                         combat::entity_source(ents, env.types.player_explosion, cause, direct)
                     }
