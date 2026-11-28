@@ -82,8 +82,10 @@ pub fn render() -> String {
             }
             Profile::Spigot => "Spigot's defaults, including Spigot's world folder layout.",
             Profile::Performance => {
-                "Vanillite's strongest optimisations that change Vanilla behaviour only a little \
-                 (activation range, merge radii, spawn and despawn tuning, overload protection)."
+                "`paper` plus Vanillite's strongest optimisations that change Vanilla behaviour \
+                 only a little (activation range, merge radii, spawn intervals and despawn \
+                 tuning, simulation distance 8, overload protection). Rules it does not set take \
+                 the `paper` value."
             }
             Profile::Crowd => {
                 "`performance` plus crowd mode (`performance.crowd`) for thousands of players in \

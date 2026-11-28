@@ -338,6 +338,17 @@ impl ServerBuilder {
                 config.profile.summary()
             );
         }
+        if let VanillaOr::Value(distance) = config
+            .world_rules("minecraft:overworld")
+            .distances
+            .simulation_distance
+        {
+            log::info!(
+                "Simulation distance {distance} (performance.distances.simulation-distance); \
+                 set it to \"vanilla\" to use simulation-distance={} of server.properties",
+                config.properties.simulation_distance
+            );
+        }
         if !crate::eula::check(&dir).map_err(|e| StartError::io(&dir, e))? {
             return Err(StartError::Eula(crate::eula::file(&dir)));
         }

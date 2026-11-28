@@ -65,7 +65,8 @@ impl Category {
         })
     }
 
-    fn index(self) -> usize {
+    /// The position in [`Category::ALL`].
+    pub fn index(self) -> usize {
         self as usize
     }
 
@@ -275,9 +276,17 @@ pub struct SpawnInput<'a> {
     /// The `spawn_mobs` rule and the clock for lightning (`tickThunder` runs in every spawning
     /// chunk, whether mobs spawn or not).
     pub thunder: crate::lightning::StrikeInput,
-    /// Whether this tick is a natural spawn round (`performance.spawning.spawn-interval`; always
-    /// in the vanilla profile). Off: only the shuffled chunks and their thunder.
-    pub natural: bool,
+    /// The categories whose natural spawn round is this tick, by [`Category::index`]
+    /// ([`due_categories`]). None: only the shuffled chunks and their thunder.
+    pub due: [bool; 7],
+}
+
+/// The categories whose natural spawn round is at `game_time`, given the ticks between rounds
+/// per category in [`Category::ALL`] order (`performance.spawning.*-interval`). Vanilla's
+/// intervals (1, and 400 for the persistent `creature`) give `spawnPersistent` and every other
+/// category each tick.
+pub fn due_categories(intervals: [u16; 7], game_time: i64) -> [bool; 7] {
+    intervals.map(|n| n <= 1 || game_time.rem_euclid(i64::from(n)) == 0)
 }
 
 /// Per-player mob counts (`LocalMobCapCalculator.MobCounts`), by [`NearbyPlayers`] slot.
@@ -741,14 +750,13 @@ pub fn tick(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    spawn_persistent: bool,
     phases: &Phases<'_>,
 ) {
     if input.players.is_empty() {
         return;
     }
     spawner.nearby.update(input.players);
-    tick_world(level, table, spawner, input, spawn_persistent, phases);
+    tick_world(level, table, spawner, input, phases);
 }
 
 /// [`tick`] after the players were taken over: the round on the world itself.
@@ -757,11 +765,10 @@ fn tick_world(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    spawn_persistent: bool,
     phases: &Phases<'_>,
 ) {
     spawner.close.clear();
-    if !input.thunder.spawn_mobs || !input.natural {
+    if !input.thunder.spawn_mobs || !input.due.contains(&true) {
         // No categories: only the shuffled chunks and their thunder.
         collect_spawning_chunks(level, spawner, phases);
         let chunks = std::mem::take(&mut spawner.chunks);
@@ -776,7 +783,7 @@ fn tick_world(
         return;
     }
     let mut state = create_state(level, table, spawner, input);
-    let categories = spawn_categories(&state, input, spawn_persistent);
+    let categories = spawn_categories(&state, input);
     collect_spawning_chunks(level, spawner, phases);
     let chunks = std::mem::take(&mut spawner.chunks);
     let flags = &spawner.flags;
@@ -923,16 +930,12 @@ fn create_state(
 }
 
 /// The categories that spawn this tick (`getFilteredSpawningCategories`).
-fn spawn_categories(
-    state: &SpawnState,
-    input: &SpawnInput<'_>,
-    spawn_persistent: bool,
-) -> Vec<Category> {
+fn spawn_categories(state: &SpawnState, input: &SpawnInput<'_>) -> Vec<Category> {
     Category::ALL
         .into_iter()
         .filter(|c| {
             (input.spawn_enemies || c.is_friendly())
-                && (spawn_persistent || !c.is_persistent())
+                && input.due[c.index()]
                 && state.can_spawn_global(*c, &input.limits)
         })
         .collect()
@@ -948,7 +951,6 @@ pub fn tick_tiled(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    spawn_persistent: bool,
     run: &TileRun<'_>,
     phases: &Phases<'_>,
 ) {
@@ -963,13 +965,13 @@ pub fn tick_tiled(
     if !run.applies(level, &chunks) {
         spawner.chunks = chunks;
         spawner.tiles.clear();
-        tick_world(level, table, spawner, input, spawn_persistent, phases);
+        tick_world(level, table, spawner, input, phases);
         return;
     }
     // Without categories only the chunks tick (their thunder).
-    let (state, categories) = if input.thunder.spawn_mobs && input.natural {
+    let (state, categories) = if input.thunder.spawn_mobs && input.due.contains(&true) {
         let state = create_state(level, table, spawner, input);
-        let categories = spawn_categories(&state, input, spawn_persistent);
+        let categories = spawn_categories(&state, input);
         (state, categories)
     } else {
         (SpawnState::default(), Vec::new())
@@ -2651,7 +2653,7 @@ mod tests {
                 spawn_mobs: true,
                 clock_time: 0,
             },
-            natural: true,
+            due: [true; 7],
         };
         crate::mob::set_entity_seed_stream(Some(7));
         for _ in 0..ticks {
@@ -2662,18 +2664,10 @@ mod tests {
                     &table,
                     &mut spawner,
                     &input,
-                    true,
                     run,
                     &Phases::INLINE,
                 ),
-                None => tick(
-                    &mut level,
-                    &table,
-                    &mut spawner,
-                    &input,
-                    true,
-                    &Phases::INLINE,
-                ),
+                None => tick(&mut level, &table, &mut spawner, &input, &Phases::INLINE),
             }
         }
         crate::mob::set_entity_seed_stream(None);

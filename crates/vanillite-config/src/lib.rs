@@ -247,10 +247,8 @@ impl Config {
         let mut server = ServerRules::for_profile(profile);
         let mut world_defaults = WorldRules::for_profile(profile);
         for (key, value) in flatten(&table) {
-            let known = server.set(&key, value).map_err(|e| format!("{key}: {e}"))?
-                | world_defaults
-                    .set(&key, value)
-                    .map_err(|e| format!("{key}: {e}"))?;
+            let known = set_rule(&mut server, &key, value).map_err(|e| format!("{key}: {e}"))?
+                | set_rule(&mut world_defaults, &key, value).map_err(|e| format!("{key}: {e}"))?;
             if !known {
                 log::warn!("{VANILLITE_FILE}: unknown key {key:?} is ignored");
             }
@@ -263,8 +261,7 @@ impl Config {
             };
             let mut rules = world_defaults.clone();
             for (key, value) in flatten(&section) {
-                let known = rules
-                    .set(&key, value)
+                let known = set_rule(&mut rules, &key, value)
                     .map_err(|e| format!("worlds.{dimension:?}.{key}: {e}"))?;
                 if !known {
                     let hint = if ServerRules::RULES.iter().any(|r| r.key == key) {
@@ -302,6 +299,34 @@ impl Config {
             .get(dimension)
             .unwrap_or(&self.world_defaults)
             .clone()
+    }
+}
+
+/// Keys that were replaced by several rules: the old key sets each of them.
+const REPLACED_KEYS: &[(&str, &[&str])] = &[(
+    // Split per mob category (#326); it covered monsters, ambient and water mobs.
+    "performance.spawning.spawn-interval",
+    &[
+        "performance.spawning.monster-interval",
+        "performance.spawning.ambient-interval",
+        "performance.spawning.axolotls-interval",
+        "performance.spawning.underground-water-creature-interval",
+        "performance.spawning.water-creature-interval",
+        "performance.spawning.water-ambient-interval",
+    ],
+)];
+
+/// Sets one key of `vanillite.toml` in `rules`; `Ok(false)` if the key is not one of them.
+fn set_rule<R: RuleSet>(rules: &mut R, key: &str, value: &toml::Value) -> Result<bool, String> {
+    match REPLACED_KEYS.iter().find(|(old, _)| *old == key) {
+        Some((_, keys)) => {
+            let mut known = false;
+            for new in *keys {
+                known |= rules.set(new, value)?;
+            }
+            Ok(known)
+        }
+        None => rules.set(key, value),
     }
 }
 
@@ -454,8 +479,9 @@ pub fn default_vanillite_toml() -> String {
         "# Vanillite configuration. Vanilla's options are in server.properties.\n\
          #\n\
          # A profile presets every rule: vanilla, technical, paper, spigot,\n\
-         # performance (Vanillite's optimizations that deviate a little from Vanilla) or\n\
-         # crowd (performance plus crowd mode, for thousands of players in one place).\n\
+         # performance (paper plus Vanillite's optimizations that deviate a little from\n\
+         # Vanilla) or crowd (performance plus crowd mode, for thousands of players in\n\
+         # one place).\n\
          # Uncomment a key to override the profile. Per-world overrides go into\n\
          # [worlds.\"minecraft:the_nether\"] sections with the same keys.\n\
          # Extra worlds besides level-name (own folder, seed and generator) go into\n\

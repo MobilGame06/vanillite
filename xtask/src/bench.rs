@@ -94,6 +94,7 @@ const WORLD_SERVERS: &[&str] = &["vanillite", "paper", "vanilla", "pumpkin"];
 const PLAYER_SERVERS: &[&str] = &[
     "vanillite",
     "vanillite-paper",
+    "vanillite-performance",
     "paper",
     "vanilla",
     "pumpkin",
@@ -374,6 +375,7 @@ const SCENARIOS: &[Scenario] = &[
 const SERVERS: &[(&str, &str)] = &[
     ("vanillite", "Vanillite"),
     ("vanillite-paper", "Vanillite (paper profile)"),
+    ("vanillite-performance", "Vanillite (performance profile)"),
     ("paper", "Paper"),
     ("vanilla", "Vanilla"),
     ("pumpkin", "Pumpkin"),
@@ -393,6 +395,7 @@ fn target_of(server: &str) -> Result<(Target, Option<&'static str>)> {
     Ok(match server {
         "vanillite" => (Target::Vanillite, None),
         "vanillite-paper" => (Target::Vanillite, Some("paper")),
+        "vanillite-performance" => (Target::Vanillite, Some("performance")),
         "paper" => (Target::Paper, None),
         "vanilla" => (Target::Vanilla, None),
         "pumpkin" => (Target::Pumpkin, None),
@@ -1232,7 +1235,7 @@ fn environment(ctx: &Ctx) -> Value {
         ),
         "settings": "seed -578941029922802438, normal world, peaceful, view distance 10, simulation distance 10, offline mode, pause-when-empty off, a new world per scenario",
         "servers": {
-            "vanillite": format!("Vanillite dev {}, release-fast build, rule profile vanilla (paper profile as extra rows)", ctx.versions.get("vanillite").map_or("", String::as_str)),
+            "vanillite": format!("Vanillite dev {}, release-fast build, rule profile vanilla (paper and performance profiles as extra rows)", ctx.versions.get("vanillite").map_or("", String::as_str)),
             "paper": format!("{} build 262, default configuration (Paper's own optimisations on), Java 25, -Xms1G -Xmx6G", ctx.versions.get("paper").map_or("Paper 26.3", String::as_str)),
             "vanilla": "Mojang's server.jar 26.3, Java 25, -Xms1G -Xmx6G",
             "pumpkin": pumpkin_version(ctx.root),
