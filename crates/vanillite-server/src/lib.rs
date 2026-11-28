@@ -21,6 +21,7 @@ pub mod compute;
 mod diagnostics;
 mod dimensions;
 pub mod eula;
+mod generator_choice;
 mod global;
 mod level;
 mod mobs;

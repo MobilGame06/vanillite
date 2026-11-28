@@ -1263,6 +1263,31 @@ impl<P: Plugin> Registrar<P> {
         self.record(s);
         self
     }
+
+    /// Registers a named world generator: worlds choose it with
+    /// `generator = "plugin:<name>[:<id>]"` (in `[extra-worlds.<name>]`, `[generation]` or
+    /// [`WorldCreator::generator`](crate::WorldCreator::generator)); the id arrives as
+    /// [`WorldInfo::generator_id`](crate::WorldInfo::generator_id). Replaces nothing and needs
+    /// no `provides` entry. A world whose generator the provider does not create (`None`) does
+    /// not start. `name`: letters, digits, `_`, `-` and `.`. Since ABI 1.15.
+    pub fn generator(&mut self, name: &str, provider: impl ChunkGeneratorProvider) -> &mut Self {
+        let provider: Box<Box<dyn ChunkGeneratorProvider>> = Box::new(Box::new(provider));
+        let table = abi::ChunkGeneratorProvider {
+            size: abi::size_of::<abi::ChunkGeneratorProvider>(),
+            data_version: 0,
+            user: Box::into_raw(provider).cast(),
+            create: generator::create,
+            generate: generator::generate,
+            destroy: generator::destroy,
+        };
+        // SAFETY: valid host function; the host copies the table, `user` lives for the life
+        // of the library.
+        let s = unsafe {
+            (self.host.api.register_generator)(self.host.id, abi::Str::new(name), &table)
+        };
+        self.record(s);
+        self
+    }
 }
 
 unsafe extern "C" fn on_event<P: Plugin>(

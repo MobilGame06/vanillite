@@ -1,10 +1,12 @@
-//! The `chunk-generator` slot filled by a plugin: an adapter that implements the slot's Rust
-//! trait over the provider's C table.
+//! Plugin generators: the `chunk-generator` slot filled by a plugin and the named generators
+//! worlds choose (`plugin:<name>[:<id>]`), adapters that implement the slot's Rust trait over
+//! the provider's C table.
 //!
 //! The provider fills the terrain step (Vanilla's noise step) of a batch of chunks in one call,
 //! as dense arrays of numeric block state ids; the adapter writes them into the chunks. The
-//! other steps are left to the server (light, finishing). A world for which the provider
-//! creates no generator keeps the built-in one.
+//! other steps are left to the server (light, finishing). A world for which the slot's
+//! provider creates no generator keeps the built-in one; a world whose named generator creates
+//! none does not start.
 
 use std::sync::{Arc, PoisonError};
 
@@ -64,41 +66,128 @@ impl PluginHost {
     }
 }
 
-impl PluginGeneratorProvider {
-    /// A provider failed: the world cannot continue without it, so the server saves and stops.
-    fn failed(&self, what: &str) {
-        let reason = format!(
-            "the chunk generator of plugin {} failed ({what})",
-            self.plugin.id()
-        );
-        log::error!("{reason}; stopping the server");
-        if let Some(server) = self.host.server() {
-            server.shutdown(&reason);
-        }
+/// A named generator of a plugin (`register_generator`), chosen per world with
+/// `generator = "plugin:<name>[:<id>]"`.
+pub struct NamedGenerator {
+    host: Arc<Inner>,
+    plugin: Arc<Plugin>,
+    table: abi::ChunkGeneratorProvider,
+}
+
+// SAFETY: as for `PluginGeneratorProvider`.
+unsafe impl Send for NamedGenerator {}
+// SAFETY: as above.
+unsafe impl Sync for NamedGenerator {}
+
+impl std::fmt::Debug for NamedGenerator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NamedGenerator")
+            .field("plugin", &self.plugin.id())
+            .finish_non_exhaustive()
     }
+}
+
+impl PluginHost {
+    /// The generator a plugin registered as `name`, if any.
+    pub fn named_generator(&self, name: &str) -> Option<NamedGenerator> {
+        let named = self
+            .inner
+            .named_generators
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (_, local, table) = named.iter().find(|(n, _, _)| n == name)?;
+        Some(NamedGenerator {
+            host: Arc::clone(&self.inner),
+            plugin: self.inner.plugin(*local)?,
+            table: *table,
+        })
+    }
+
+    /// The names of the registered generators, in registration order.
+    pub fn generator_names(&self) -> Vec<String> {
+        self.inner
+            .named_generators
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|(n, _, _)| n.clone())
+            .collect()
+    }
+}
+
+impl NamedGenerator {
+    /// The id of the plugin that registered it.
+    pub fn plugin(&self) -> &str {
+        self.plugin.id()
+    }
+
+    /// The generator of the world `name` with the id `id` (`plugin:<generator>:<id>`). An error
+    /// when the plugin fails or has no generator for the world: the world must not start then.
+    pub fn create(
+        &self,
+        world: &WorldInfo,
+        name: &str,
+        id: &str,
+    ) -> Result<Arc<dyn ChunkGenerator>, String> {
+        let instance = create_instance(&self.plugin, &self.table, world, name, id)?;
+        if instance.is_null() {
+            return Err(format!(
+                "plugin {} has no generator{} for {}",
+                self.plugin.id(),
+                if id.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {id:?}")
+                },
+                world.dimension
+            ));
+        }
+        log::info!("Plugin {} generates {}", self.plugin.id(), world.dimension);
+        Ok(Arc::new(PluginGenerator {
+            host: Arc::clone(&self.host),
+            plugin: Arc::clone(&self.plugin),
+            table: self.table,
+            instance: crate::SendPtr(instance),
+            world: world.clone(),
+        }))
+    }
+}
+
+/// Calls a provider's `create`: the instance, null when the provider has none for the world.
+fn create_instance(
+    plugin: &Plugin,
+    table: &abi::ChunkGeneratorProvider,
+    world: &WorldInfo,
+    name: &str,
+    id: &str,
+) -> Result<*mut std::ffi::c_void, String> {
+    let info = abi::WorldInfo {
+        size: abi::size_of::<abi::WorldInfo>(),
+        dimension: abi::Str::new(&world.dimension),
+        min_y: world.min_y,
+        height: world.height,
+        seed: world.seed,
+        name: abi::Str::new(name),
+        generator_id: abi::Str::new(id),
+    };
+    let mut instance = std::ptr::null_mut();
+    let s = plugin.call_provider(|| {
+        // SAFETY: the provider's function and user data live as long as its library; the
+        // record and output are valid for the call.
+        unsafe { (table.create)(table.user, &info, &mut instance) }
+    });
+    if s != status::OK {
+        return Err(format!(
+            "plugin {} could not create a generator (status {s})",
+            plugin.id()
+        ));
+    }
+    Ok(instance)
 }
 
 impl ChunkGeneratorProvider for PluginGeneratorProvider {
     fn create(&self, world: &WorldInfo) -> Result<Arc<dyn ChunkGenerator>, String> {
-        let info = abi::WorldInfo {
-            size: abi::size_of::<abi::WorldInfo>(),
-            dimension: abi::Str::new(&world.dimension),
-            min_y: world.min_y,
-            height: world.height,
-            seed: world.seed,
-        };
-        let mut instance = std::ptr::null_mut();
-        let s = self.plugin.call_provider(|| {
-            // SAFETY: the provider's function and user data live as long as its library; the
-            // record and output are valid for the call.
-            unsafe { (self.table.create)(self.table.user, &info, &mut instance) }
-        });
-        if s != status::OK {
-            return Err(format!(
-                "plugin {} could not create a generator (status {s})",
-                self.plugin.id()
-            ));
-        }
+        let instance = create_instance(&self.plugin, &self.table, world, "", "")?;
         if instance.is_null() {
             log::info!(
                 "Plugin {} keeps the built-in generator for {}",
@@ -109,34 +198,52 @@ impl ChunkGeneratorProvider for PluginGeneratorProvider {
         }
         log::info!("Plugin {} generates {}", self.plugin.id(), world.dimension);
         Ok(Arc::new(PluginGenerator {
-            provider: PluginGeneratorProvider {
-                host: Arc::clone(&self.host),
-                plugin: Arc::clone(&self.plugin),
-                table: self.table,
-                fallback: Box::new(NoFallback),
-            },
+            host: Arc::clone(&self.host),
+            plugin: Arc::clone(&self.plugin),
+            table: self.table,
             instance: crate::SendPtr(instance),
             world: world.clone(),
         }))
     }
 }
 
-/// Placeholder fallback of a created generator (it never creates anything).
-#[derive(Debug)]
-struct NoFallback;
+/// The generator of one world, created by a plugin.
+struct PluginGenerator {
+    host: Arc<Inner>,
+    plugin: Arc<Plugin>,
+    table: abi::ChunkGeneratorProvider,
+    instance: crate::SendPtr,
+    world: WorldInfo,
+}
 
-impl ChunkGeneratorProvider for NoFallback {
-    fn create(&self, _: &WorldInfo) -> Result<Arc<dyn ChunkGenerator>, String> {
-        Err("no fallback".into())
+// SAFETY: the table holds the plugin's functions and user data and the instance, which
+// providers declare thread-safe by contract.
+unsafe impl Send for PluginGenerator {}
+// SAFETY: as above.
+unsafe impl Sync for PluginGenerator {}
+
+impl std::fmt::Debug for PluginGenerator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PluginGenerator")
+            .field("plugin", &self.plugin.id())
+            .field("world", &self.world.dimension)
+            .finish_non_exhaustive()
     }
 }
 
-/// The generator of one world, created by a plugin.
-#[derive(Debug)]
-struct PluginGenerator {
-    provider: PluginGeneratorProvider,
-    instance: crate::SendPtr,
-    world: WorldInfo,
+impl PluginGenerator {
+    /// The generator failed: the world cannot continue without it, so the server saves and
+    /// stops.
+    fn failed(&self, what: &str) {
+        let reason = format!(
+            "the chunk generator of plugin {} failed ({what})",
+            self.plugin.id()
+        );
+        log::error!("{reason}; stopping the server");
+        if let Some(server) = self.host.server() {
+            server.shutdown(&reason);
+        }
+    }
 }
 
 impl ChunkGenerator for PluginGenerator {
@@ -161,8 +268,8 @@ impl ChunkGenerator for PluginGenerator {
                 len: b.len(),
             })
             .collect();
-        let table = &self.provider.table;
-        let s = self.provider.plugin.call_provider(|| {
+        let table = &self.table;
+        let s = self.plugin.call_provider(|| {
             // SAFETY: the instance comes from `create`; the records and arrays are valid for
             // the call.
             unsafe {
@@ -175,7 +282,7 @@ impl ChunkGenerator for PluginGenerator {
             }
         });
         if s != status::OK {
-            self.provider.failed(if s == status::PANICKED {
+            self.failed(if s == status::PANICKED {
                 "it panicked"
             } else {
                 "it returned an error"
@@ -203,8 +310,8 @@ impl ChunkGenerator for PluginGenerator {
 
 impl Drop for PluginGenerator {
     fn drop(&mut self) {
-        let table = &self.provider.table;
-        self.provider.plugin.call_provider(|| {
+        let table = &self.table;
+        self.plugin.call_provider(|| {
             // SAFETY: the instance comes from `create` and is destroyed once.
             unsafe { (table.destroy)(self.instance.0) };
             status::OK
@@ -275,6 +382,8 @@ impl PluginPopulator {
             min_y: world.min_y,
             height: world.height,
             seed: world.seed,
+            name: abi::Str::EMPTY,
+            generator_id: abi::Str::EMPTY,
         };
         let records: Vec<abi::GenChunk> = chunks
             .iter_mut()

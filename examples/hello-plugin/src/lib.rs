@@ -350,6 +350,9 @@ impl Plugin for Hello {
                 surface: i32::try_from(surface).unwrap_or(64),
             });
         }
+        // A named generator worlds choose with `generator = "plugin:hello[:<surface height>]"`;
+        // it replaces nothing.
+        registrar.generator("hello", NamedFlat);
         registrar.on_world_load(priority::MONITOR, |_, _, event| {
             vanillite_plugin::info!("World {} is loaded", event.key());
         });
@@ -601,14 +604,21 @@ impl ChunkGeneratorProvider for FlatProvider {
         if world.dimension != self.dimension {
             return None;
         }
-        let server = Server::get()?;
-        Some(Box::new(Flat {
-            bedrock: server.block_state_id("minecraft:bedrock")?,
-            stone: server.block_state_id("minecraft:stone")?,
-            dirt: server.block_state_id("minecraft:dirt")?,
-            grass: server.block_state_id("minecraft:grass_block[snowy=false]")?,
-            surface: self.surface,
-        }))
+        Flat::boxed(self.surface)
+    }
+}
+
+/// The named generator `hello`: flat stone and grass in any world, the surface at the height
+/// the world passes as id (`plugin:hello:70`), 64 without one.
+struct NamedFlat;
+
+impl ChunkGeneratorProvider for NamedFlat {
+    fn create(&self, world: &WorldInfo) -> Option<Box<dyn ChunkGenerator>> {
+        let surface = match world.generator_id.as_str() {
+            "" => 64,
+            id => id.parse().ok()?,
+        };
+        Flat::boxed(surface)
     }
 }
 
@@ -618,6 +628,19 @@ struct Flat {
     dirt: u32,
     grass: u32,
     surface: i32,
+}
+
+impl Flat {
+    fn boxed(surface: i32) -> Option<Box<dyn ChunkGenerator>> {
+        let server = Server::get()?;
+        Some(Box::new(Flat {
+            bedrock: server.block_state_id("minecraft:bedrock")?,
+            stone: server.block_state_id("minecraft:stone")?,
+            dirt: server.block_state_id("minecraft:dirt")?,
+            grass: server.block_state_id("minecraft:grass_block[snowy=false]")?,
+            surface,
+        }))
+    }
 }
 
 impl ChunkGenerator for Flat {

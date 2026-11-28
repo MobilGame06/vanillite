@@ -196,6 +196,7 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     vanilla_server_jar,
     entity_ids_reserve,
     data_packs,
+    register_generator,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world.
@@ -927,6 +928,75 @@ unsafe extern "C" fn provide_chunk_generator(
             return status::ERROR;
         }
         *slot = Some((plugin.local, *table));
+        status::OK
+    })
+}
+
+/// Whether `name` can name a generator: 1 to 64 letters, digits, `_`, `-` and `.`.
+pub(crate) fn valid_generator_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+unsafe extern "C" fn register_generator(
+    id: abi::PluginId,
+    name: abi::Str,
+    table: *const abi::ChunkGeneratorProvider,
+) -> Status {
+    with(id, |inner, plugin| {
+        // SAFETY: the plugin's string is valid for the call.
+        let Some(name) = (unsafe { str_checked(name) }) else {
+            return status::INVALID_ARGUMENT;
+        };
+        if inner.is_reloading(plugin) {
+            // Worlds created their generators at startup; the old build's provider stays.
+            log::warn!(
+                "[{}] a new generator {name} takes effect after a restart",
+                plugin.id()
+            );
+            return status::OK;
+        }
+        if !inner.may_register(plugin) {
+            return status::WRONG_PHASE;
+        }
+        // SAFETY: the plugin passes a valid table or null.
+        let Some(table) = (unsafe { table.as_ref() }) else {
+            return status::INVALID_ARGUMENT;
+        };
+        if (table.size as usize) < size_of::<abi::ChunkGeneratorProvider>()
+            || !valid_generator_name(name)
+        {
+            return status::INVALID_ARGUMENT;
+        }
+        if table.data_version != 0 && table.data_version != inner.settings.data_version {
+            log::error!(
+                "Plugin {}: its generator {name} is built for data version {}, this server has {}",
+                plugin.id(),
+                table.data_version,
+                inner.settings.data_version
+            );
+            return status::UNSUPPORTED;
+        }
+        let mut named = inner
+            .named_generators
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, other, _)) = named.iter().find(|(n, _, _)| n == name) {
+            let other = inner
+                .plugin(*other)
+                .map(|p| p.id().to_owned())
+                .unwrap_or_default();
+            log::error!(
+                "Generator {name} is already registered by plugin {other}; plugin {} cannot \
+                 register it too",
+                plugin.id()
+            );
+            return status::ERROR;
+        }
+        named.push((name.to_owned(), plugin.local, *table));
         status::OK
     })
 }

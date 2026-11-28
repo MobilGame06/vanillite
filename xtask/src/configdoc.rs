@@ -156,7 +156,7 @@ pub fn render() -> String {
          seed = \"\"\ngenerate-structures = true\n```\n\n\
          | Key | Default | Values | Description |\n|---|---|---|---|\n\
          | `environment` | `normal` | `normal`, `nether`, `the_end` | Its dimension type. |\n\
-         | `generator` | `normal` | `normal`, `flat`, `void`, `amplified`, `large_biomes`, a dimension key | The terrain of a new world; a dimension key takes that dimension's generator. |\n\
+         | `generator` | `normal` | `normal`, `flat`, `void`, `amplified`, `large_biomes`, a dimension key, `plugin:<name>[:<id>]`, `bukkit:<Plugin>[:<id>]` | The terrain of a new world; a dimension key takes that dimension's generator, a plugin generator is stored in the world like `generation.generator`. |\n\
          | `seed` | (empty) | text | The seed of a new world, like `level-seed`; empty for a random one. |\n\
          | `generate-structures` | `true` | `true`, `false` | Whether a new world gets structures. |\n",
     );

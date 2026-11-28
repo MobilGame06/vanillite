@@ -454,6 +454,44 @@ impl RuleValue for WorldFormat {
     }
 }
 
+/// How the built-in generator computes new chunks (`generation.engine`). Room for a faster
+/// engine that is not bit-exact; only Vanilla's exact one exists so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum GeneratorEngine {
+    /// Vanilla's terrain bit for bit.
+    #[default]
+    Exact,
+}
+
+impl GeneratorEngine {
+    /// Its name, as in the configuration and in `level.dat`.
+    pub fn name(self) -> &'static str {
+        match self {
+            GeneratorEngine::Exact => "exact",
+        }
+    }
+
+    /// The engine of a name; `None` for an unknown one.
+    pub fn parse(name: &str) -> Option<GeneratorEngine> {
+        name.trim()
+            .eq_ignore_ascii_case("exact")
+            .then_some(GeneratorEngine::Exact)
+    }
+}
+
+impl RuleValue for GeneratorEngine {
+    const SHAPE: ValueShape = ValueShape::one_of(&["exact"]);
+    fn from_toml(value: &toml::Value) -> Result<Self, String> {
+        value
+            .as_str()
+            .and_then(GeneratorEngine::parse)
+            .ok_or_else(|| format!("expected \"exact\", found {value}"))
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::String(self.name().to_owned())
+    }
+}
+
 /// A list of strings (block ids, …), written as a TOML array or as one comma-separated string
 /// (for environment variables and panels).
 impl RuleValue for Vec<String> {

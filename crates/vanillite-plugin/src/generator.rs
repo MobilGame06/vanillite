@@ -1,4 +1,9 @@
-//! Providers: replacing the `chunk-generator` slot.
+//! Providers: world generators, either named ([`Registrar::generator`], chosen per world with
+//! `generator = "plugin:<name>[:<id>]"`) or replacing the `chunk-generator` slot
+//! ([`Registrar::chunk_generator`]).
+//!
+//! [`Registrar::generator`]: crate::Registrar::generator
+//! [`Registrar::chunk_generator`]: crate::Registrar::chunk_generator
 //!
 //! A provider is called from many worker threads at once and works with numeric block state
 //! ids: resolve them once with [`Server::block_state_id`](crate::Server::block_state_id) when
@@ -23,6 +28,11 @@ pub struct WorldInfo {
     pub height: u32,
     /// World seed.
     pub seed: i64,
+    /// The world's name: an extra world's folder, `level-name` for the default world's
+    /// dimensions; empty in the `chunk-generator` slot.
+    pub name: String,
+    /// The id the world passes to a named generator (`plugin:<name>:<id>`); empty without one.
+    pub generator_id: String,
 }
 
 /// The blocks of one chunk being generated: a dense array, pre-filled with air.
@@ -108,7 +118,8 @@ pub trait ChunkGenerator: Send + Sync + 'static {
 
 /// Creates the generator of each world.
 pub trait ChunkGeneratorProvider: Send + Sync + 'static {
-    /// The generator of a world; `None` keeps the built-in generator for that world.
+    /// The generator of a world; `None` keeps the built-in generator for that world (a named
+    /// generator: the plugin has none for it, and the world does not start).
     fn create(&self, world: &WorldInfo) -> Option<Box<dyn ChunkGenerator>>;
 }
 
@@ -131,12 +142,24 @@ pub(crate) unsafe extern "C" fn create(
         // the call.
         let (provider, world) =
             unsafe { (&*user.cast::<Box<dyn ChunkGeneratorProvider>>(), &*world) };
+        // Fields since ABI 1.15 only when the host's record has them.
+        let since_1_15 = world.size >= abi::size_of::<abi::WorldInfo>();
+        let text = |s: abi::Str| {
+            if since_1_15 {
+                // SAFETY: the host's strings are valid for the call.
+                unsafe { str(s) }.to_owned()
+            } else {
+                String::new()
+            }
+        };
         let info = WorldInfo {
             // SAFETY: the host's strings are valid for the call.
             dimension: unsafe { str(world.dimension) }.to_owned(),
             min_y: world.min_y,
             height: world.height,
             seed: world.seed,
+            name: text(world.name),
+            generator_id: text(world.generator_id),
         };
         let created = provider
             .create(&info)

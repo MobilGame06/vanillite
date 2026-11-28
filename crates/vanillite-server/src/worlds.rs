@@ -61,8 +61,9 @@ pub(crate) struct WorldSpec {
     /// The folder and name.
     pub(crate) name: String,
     pub(crate) environment: Environment,
-    /// `normal`, `flat`, `void`, `amplified`, `large_biomes` or a dimension key whose
-    /// generator it takes.
+    /// `normal`, `flat`, `void`, `amplified`, `large_biomes`, a dimension key whose
+    /// generator it takes, or a named plugin generator (`plugin:<name>[:<id>]`,
+    /// `bukkit:<Plugin>[:<id>]`).
     pub(crate) generator: String,
     /// `None`: a random one.
     pub(crate) seed: Option<i64>,
@@ -98,7 +99,10 @@ impl WorldSpec {
             json.get("dimensions")?.get(kind)?.get("generator").cloned()
         };
         let generator = match self.generator.as_str() {
+            // A plugin generator: `world_gen_settings.dat` keeps Vanilla's terrain, so Vanilla
+            // and other servers open the world (Bukkit keeps its plugin generator in bukkit.yml).
             "normal" | "" => preset("minecraft:normal"),
+            g if vanillite_config::plugin_generator(g).is_some() => preset("minecraft:normal"),
             "amplified" => preset("minecraft:amplified"),
             "large_biomes" => preset("minecraft:large_biomes"),
             "flat" => {
@@ -149,6 +153,10 @@ pub(crate) struct WorldPlace<'a> {
     pub(crate) upgrades: Arc<Upgrades>,
     /// Its generator settings.
     pub(crate) world_gen: &'a WorldGen,
+    /// The world's name (`level-name`, an extra world's folder), for plugin generators.
+    pub(crate) name: &'a str,
+    /// The generator it is generated with ([`crate::generator_choice`]).
+    pub(crate) generator: vanillite_storage::level_dat::GeneratorRecord,
 }
 
 /// The slots and shared parts every world is built from, kept for worlds that load later.
@@ -232,10 +240,14 @@ impl WorldFactory {
                     info.dir.join("unreadable"),
                 )),
             },
-            generator: self
-                .generator
-                .create(&info)
-                .map_err(|e| StartError::Io(format!("chunk generator of {dimension}: {e}")))?,
+            generator: crate::generator_choice::create(
+                &global.plugins,
+                self.generator.as_ref(),
+                &info,
+                place.name,
+                &place.generator,
+            )
+            .map_err(|e| StartError::Io(format!("chunk generator of {dimension}: {e}")))?,
             light: self.light.create(&info),
             executor: Arc::clone(&self.executor),
         };

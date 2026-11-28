@@ -16,6 +16,23 @@ use crate::files;
 /// `version`: the NBT format of `level.dat` (Anvil).
 const ANVIL_VERSION: i32 = 19133;
 
+/// `Data.vanillite`: Vanillite's own fields (Vanilla ignores them).
+const VANILLITE: &str = "vanillite";
+/// `Data.vanillite.generators`: the generator choice of each dimension, by dimension key.
+const GENERATORS: &str = "generators";
+
+/// The generator a dimension was created with (`Data.vanillite.generators.<dimension>`): it
+/// wins over the configuration on later starts.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct GeneratorRecord {
+    /// `generator`: a named plugin generator (`plugin:<name>[:<id>]`,
+    /// `bukkit:<Plugin>[:<id>]`); empty for the server's own (built-in or the
+    /// `chunk-generator` slot).
+    pub generator: String,
+    /// `engine`: how the built-in noise generator computes (`exact`).
+    pub engine: String,
+}
+
 /// The world spawn (`LevelData.RespawnData`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spawn {
@@ -140,6 +157,47 @@ impl LevelData {
             "enabled_features",
             List(features.iter().map(|s| Tag::from(s.as_str())).collect()),
         );
+    }
+
+    /// The generator choice stored for `dimension`; `None` for a world created before it was
+    /// stored (by Vanilla, another server or an older Vanillite).
+    pub fn generator(&self, dimension: &str) -> Option<GeneratorRecord> {
+        let Some(Tag::Compound(own)) = self.other.get(VANILLITE) else {
+            return None;
+        };
+        let Some(Tag::Compound(generators)) = own.get(GENERATORS) else {
+            return None;
+        };
+        let Some(Tag::Compound(record)) = generators.get(dimension) else {
+            return None;
+        };
+        let text = |name| record.get(name).and_then(Tag::as_str).unwrap_or_default();
+        Some(GeneratorRecord {
+            generator: text("generator").to_owned(),
+            engine: text("engine").to_owned(),
+        })
+    }
+
+    /// Stores the generator choice of `dimension`, keeping every other field of
+    /// `Data.vanillite`.
+    pub fn set_generator(&mut self, dimension: &str, record: &GeneratorRecord) {
+        let mut own = match self.other.remove(VANILLITE) {
+            Some(Tag::Compound(own)) => own,
+            _ => Compound::new(),
+        };
+        let mut generators = match own.remove(GENERATORS) {
+            Some(Tag::Compound(generators)) => generators,
+            _ => Compound::new(),
+        };
+        let mut entry = match generators.remove(dimension) {
+            Some(Tag::Compound(entry)) => entry,
+            _ => Compound::new(),
+        };
+        entry.insert("generator", record.generator.as_str());
+        entry.insert("engine", record.engine.as_str());
+        generators.insert(dimension, entry);
+        own.insert(GENERATORS, generators);
+        self.other.insert(VANILLITE, own);
     }
 
     /// Records that `brand` saved the world (`setModdedInfo`).
@@ -410,6 +468,49 @@ mod tests {
             &LevelData::from_nbt(nbt.clone()).to_nbt(),
             &["LastPlayed"],
         );
+    }
+
+    #[test]
+    fn generator_choice_round_trips_and_keeps_other_fields() {
+        let mut level = LevelData::new("world");
+        assert_eq!(level.generator("minecraft:overworld"), None);
+        level.other.insert(
+            VANILLITE,
+            Compound::new().with("future", 7).with(
+                GENERATORS,
+                Compound::new().with(
+                    "minecraft:the_nether",
+                    Compound::new().with("generator", "").with("seam", 1),
+                ),
+            ),
+        );
+        let terra = GeneratorRecord {
+            generator: "plugin:terra:overworld".to_owned(),
+            engine: "exact".to_owned(),
+        };
+        level.set_generator("minecraft:overworld", &terra);
+        let again = LevelData::from_nbt(level.to_nbt());
+        assert_eq!(again.generator("minecraft:overworld"), Some(terra));
+        assert_eq!(
+            again.generator("minecraft:the_nether"),
+            Some(GeneratorRecord::default())
+        );
+        let Some(Tag::Compound(own)) = again.other.get(VANILLITE) else {
+            panic!("no vanillite compound");
+        };
+        assert_eq!(own.get("future"), Some(&Tag::Int(7)));
+        let mut changed = again.clone();
+        changed.set_generator("minecraft:the_nether", &GeneratorRecord::default());
+        let Some(Tag::Compound(own)) = changed.other.get(VANILLITE) else {
+            panic!("no vanillite compound");
+        };
+        let Some(Tag::Compound(generators)) = own.get(GENERATORS) else {
+            panic!("no generators");
+        };
+        let Some(Tag::Compound(nether)) = generators.get("minecraft:the_nether") else {
+            panic!("no nether");
+        };
+        assert_eq!(nether.get("seam"), Some(&Tag::Int(1)));
     }
 
     #[test]

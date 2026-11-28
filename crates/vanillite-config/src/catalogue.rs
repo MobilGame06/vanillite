@@ -5,8 +5,8 @@
 //! group key must be unique across both sets. Performance knobs live under `performance.*`.
 
 use crate::rule::{
-    AntiXrayMode, DisabledOr, PluginRuntime, RedstoneImplementation, StorageLayout, VanillaOr,
-    WorldFormat,
+    AntiXrayMode, DisabledOr, GeneratorEngine, PluginRuntime, RedstoneImplementation,
+    StorageLayout, VanillaOr, WorldFormat,
 };
 use crate::rules;
 
@@ -515,6 +515,27 @@ rules! {
             /// `allow-flight` is on. Not enforced yet: it needs block collision (milestone 3).
             flying_kick: bool = "flying-kick", Security, vanilla = true;
         }
+        /// World generation: the generator a world is created with. The choice is stored in
+        /// the world (`level.dat`) when it is created and wins on every later start, so a
+        /// changed value or profile never switches an existing world unless `switch` is on.
+        generation: GenerationRules = "generation" {
+            /// A named plugin generator for this world: `plugin:<name>[:<id>]` (registered by a
+            /// native plugin) or `bukkit:<Plugin>[:<id>]` (a Bukkit plugin's
+            /// `getDefaultWorldGenerator`, like `worlds.<name>.generator` of bukkit.yml); the
+            /// id is passed to the plugin. Empty: the server's generator (`level-type`, an
+            /// extra world's `generator`). A world whose plugin generator is missing does not
+            /// start; it is never generated with another generator.
+            generator: String = "generator", Setting, restart = true, vanilla = String::new();
+            /// How the built-in generator computes new chunks: "exact" is Vanilla's terrain
+            /// bit for bit (the only engine so far).
+            engine: GeneratorEngine = "engine", Performance, restart = true,
+                vanilla = GeneratorEngine::Exact;
+            /// Lets an existing world take a changed `generator` or `engine`: new chunks come
+            /// from the new one, and the terrain does not fit at the border to the chunks
+            /// generated before (steps, cut caves). Off keeps what the world was created with
+            /// and logs the difference.
+            switch: bool = "switch", Setting, restart = true, vanilla = false;
+        }
         /// Chunk loading, generation and unloading.
         chunks: ChunkRules = "performance.chunks" {
             /// Ticks a chunk stays loaded after no player or ticket needs it, so walking back
@@ -987,6 +1008,50 @@ mod tests {
             let rules = ServerRules::for_profile(profile);
             assert_eq!(rules.redstone.implementation, expected, "{profile}");
         }
+    }
+
+    /// Named plugin generators: parsed into the registered name and the id, and malformed
+    /// values refused when the configuration is read.
+    #[test]
+    fn plugin_generators_are_parsed_and_checked() {
+        use crate::{Config, EnvOverrides, ServerProperties, plugin_generator};
+        assert_eq!(
+            plugin_generator("plugin:terra:overworld"),
+            Some(Ok(("terra", "overworld")))
+        );
+        assert_eq!(plugin_generator("plugin:terra"), Some(Ok(("terra", ""))));
+        assert_eq!(
+            plugin_generator("bukkit:VoidGen:x"),
+            Some(Ok(("bukkit", "VoidGen:x")))
+        );
+        assert!(matches!(plugin_generator("plugin:"), Some(Err(_))));
+        assert!(matches!(plugin_generator("plugin:a/b"), Some(Err(_))));
+        assert!(matches!(plugin_generator("bukkit::x"), Some(Err(_))));
+        assert_eq!(plugin_generator("minecraft:overworld"), None);
+        let config = |text: &str| {
+            Config::from_parts(
+                ServerProperties::default(),
+                text.parse().unwrap(),
+                &EnvOverrides::from_vars([]),
+            )
+        };
+        let ok =
+            config("[worlds.\"minecraft:overworld\".generation]\ngenerator = \"plugin:terra\"\n")
+                .unwrap();
+        let rules = ok.world_rules("minecraft:overworld");
+        assert_eq!(rules.generation.generator, "plugin:terra");
+        assert_eq!(rules.generation.engine, GeneratorEngine::Exact);
+        assert!(
+            ok.world_rules("minecraft:the_nether")
+                .generation
+                .generator
+                .is_empty()
+        );
+        assert!(config("[generation]\ngenerator = \"flat\"\n").is_err());
+        assert!(config("[generation]\nengine = \"fast\"\n").is_err());
+        assert!(config("[extra-worlds.farm]\ngenerator = \"bukkit:\"\n").is_err());
+        let farm = config("[extra-worlds.farm]\ngenerator = \"bukkit:Iris:x\"\n").unwrap();
+        assert_eq!(farm.extra_worlds[0].generator, "bukkit:Iris:x");
     }
 
     /// `performance` builds on `paper`: a rule without a `performance` value takes the `paper`

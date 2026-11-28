@@ -41,7 +41,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 14;
+pub const ABI_MINOR: u16 = 15;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -159,7 +159,8 @@ abi! {
         /// A permission provider: writes one of [`permission`] to `out`.
         pub type PermissionFn =
             unsafe extern "C" fn(user: *mut c_void, player: Uuid, node: Str, out: *mut u32) -> Status;
-        /// Creates the generator of one world; a null instance keeps the built-in generator.
+        /// Creates the generator of one world; a null instance keeps the built-in generator (a
+        /// named generator: the world does not start).
         pub type GeneratorCreateFn = unsafe extern "C" fn(
             user: *mut c_void,
             world: *const WorldInfo,
@@ -2012,6 +2013,12 @@ abi! {
             pub height: u32,
             /// World seed.
             pub seed: i64,
+            /// The world's name: the folder of an extra world, `level-name` for the default
+            /// world's dimensions. Since ABI 1.15.
+            pub name: Str,
+            /// The id a world passes to a named generator (`plugin:<name>:<id>`, Bukkit's
+            /// `Plugin:id`); empty without one and in the `chunk-generator` slot. Since ABI 1.15.
+            pub generator_id: Str,
         }
         /// One chunk of a generator batch: a dense block array, pre-filled with air.
         pub struct GenChunk {
@@ -2102,8 +2109,10 @@ abi! {
             pub name: Str,
             /// One of [`environment`] (not `CUSTOM`).
             pub environment: u32,
-            /// `normal`, `flat`, `void`, `amplified`, `large_biomes` or the key of a
-            /// dimension whose generator it takes; empty for `normal`.
+            /// `normal`, `flat`, `void`, `amplified`, `large_biomes`, the key of a
+            /// dimension whose generator it takes, or a named plugin generator
+            /// (`plugin:<name>[:<id>]`, `bukkit:<Plugin>[:<id>]`; since ABI 1.15); empty for
+            /// `normal`.
             pub generator: Str,
             /// The seed with [`world_create_flag::SEED`].
             pub seed: i64,
@@ -2973,6 +2982,14 @@ abi! {
             /// (`vanilla`, a feature pack's name, `file/<name>` for a pack in that folder),
             /// as in `level.dat`. From any thread after `load`. Since ABI 1.14.
             pub data_packs: unsafe extern "C" fn(PluginId, *mut StrBuf, *const ByteSink) -> Status,
+            /// Registers a named world generator (`load` only): worlds choose it with
+            /// `generator = "plugin:<name>[:<id>]"` (`name` of letters, digits, `_`, `-`, `.`;
+            /// `bukkit` is the Bukkit layer's, chosen with `bukkit:<Plugin>[:<id>]`). Unlike
+            /// `provide_chunk_generator` it replaces nothing and needs no `provides` entry; a
+            /// null instance from `create` means the plugin has no generator for that world, which
+            /// then does not start. `ERROR` when the name is taken. Since ABI 1.15.
+            pub register_generator:
+                unsafe extern "C" fn(PluginId, Str, *const ChunkGeneratorProvider) -> Status,
         }
     }
 }

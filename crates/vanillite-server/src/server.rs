@@ -763,19 +763,40 @@ impl ServerBuilder {
             format: world_format,
         };
         let mut worlds = Vec::with_capacity(dimensions.len());
+        let mut generators_stored = false;
         for (id, dimension, kind) in dimensions.iter() {
             let players = world_players
                 .next()
                 .ok_or_else(|| StartError::Io("world setup missing".to_owned()))?;
+            let generation = config.world_rules(dimension).generation;
+            let (generator, store) = crate::generator_choice::resolve(
+                dimension,
+                global.level.generator(dimension),
+                crate::generator_choice::configured(&generation, None),
+                !spawn_known,
+                generation.switch,
+            )
+            .map_err(StartError::Io)?;
+            if store {
+                global.level.set_generator(dimension, &generator);
+                generators_stored = true;
+            }
             let place = crate::worlds::WorldPlace {
                 dir: layout.dimension_dir(&dir, &level_name, dimension),
                 seed,
                 format: world_format,
                 upgrades: Arc::clone(&upgrades),
                 world_gen: &world_gen,
+                name: &level_name,
+                generator,
             };
             worlds.push(factory.build(&global, &config, id, (dimension, kind), &place, players)?);
             phases.lap("build world");
+        }
+        // An existing world stores its choice at once; a new one with its first save, which
+        // also writes its spawn (`level.dat` without a spawn makes the next start search one).
+        if generators_stored && spawn_known {
+            global.level.save_level_dat();
         }
         if !spawn_known {
             initial_spawn(&mut worlds, &global, world_gen.flat_spawn_height());
@@ -2292,7 +2313,9 @@ impl Server {
         }
         let folder = self.dir.join(name);
         let packs = self.factory.packs.clone();
-        let (kind, world_gen, files) = match crate::worlds::saved_world(&folder, &key)? {
+        let saved = crate::worlds::saved_world(&folder, &key)?;
+        let new_world = saved.is_none();
+        let (kind, world_gen, files) = match saved {
             Some(saved) => (saved.kind, saved.world_gen, saved.files),
             None if !create => {
                 return Err(StartError::Io(format!("there is no world in {name}/")));
@@ -2332,7 +2355,14 @@ impl Server {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(key.clone(), world_gen.clone());
-        let built = self.build_extra(id, (&key, &kind), &folder, &files, &world_gen);
+        let built = self.build_extra(
+            id,
+            (&key, &kind),
+            &folder,
+            &files,
+            &world_gen,
+            (&spec.generator, new_world),
+        );
         let world = match built {
             Ok(world) => world,
             Err(e) => {
@@ -2367,7 +2397,8 @@ impl Server {
     }
 
     /// Builds the extra world `id` stored in `folder` (chunks in the folder of the dimension
-    /// `files`), with its spawn.
+    /// `files`), with its spawn and its generator choice (`generator` of its spec, whether it
+    /// is new).
     fn build_extra(
         &mut self,
         id: WorldId,
@@ -2375,6 +2406,7 @@ impl Server {
         folder: &Path,
         files: &str,
         world_gen: &crate::world_setup::WorldGen,
+        (generator, new_world): (&str, bool),
     ) -> Result<ServerWorld, StartError> {
         let name = folder
             .file_name()
@@ -2415,6 +2447,24 @@ impl Server {
         let mut level_data = vanillite_storage::level_dat::LevelData::read(folder)
             .map_err(|e| StartError::io(folder, e))?;
         let saved_spawn = level_data.as_ref().and_then(|l| l.spawn.clone());
+        let generation = self.config.world_rules(key).generation;
+        let (generator, store) = crate::generator_choice::resolve(
+            &name,
+            level_data.as_ref().and_then(|l| l.generator(key)),
+            crate::generator_choice::configured(&generation, Some(generator)),
+            new_world,
+            generation.switch,
+        )
+        .map_err(StartError::Io)?;
+        if store {
+            let data = level_data
+                .get_or_insert_with(|| vanillite_storage::level_dat::LevelData::new(&name));
+            data.set_generator(key, &generator);
+            // A new world is written with its spawn below.
+            if saved_spawn.is_some() {
+                data.write(folder).map_err(|e| StartError::io(folder, e))?;
+            }
+        }
         let spawn = saved_spawn
             .as_ref()
             .map_or((vanillite_base::Vec3::ZERO, 0.0), |s| {
@@ -2450,6 +2500,8 @@ impl Server {
             format,
             upgrades,
             world_gen,
+            name: &name,
+            generator,
         };
         let mut world =
             self.factory

@@ -50,8 +50,9 @@ pub struct WorldCreator {
     pub name: String,
     /// Its dimension type (not [`Environment::Custom`]).
     pub environment: Environment,
-    /// `normal`, `flat`, `void`, `amplified`, `large_biomes` or the key of a dimension whose
-    /// generator it takes.
+    /// `normal`, `flat`, `void`, `amplified`, `large_biomes`, the key of a dimension whose
+    /// generator it takes, or a named plugin generator (`plugin:<name>[:<id>]`,
+    /// `bukkit:<Plugin>[:<id>]`; since ABI 1.15).
     pub generator: String,
     /// `None`: a random seed.
     pub seed: Option<i64>,

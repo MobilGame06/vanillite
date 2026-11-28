@@ -36,8 +36,8 @@ use vanillite_abi::{self as abi, Status, status};
 
 pub use commands::{Arg, ArgValue, SUGGEST_PREFIX, Sender};
 pub use events::{GameEvent, InteractTarget, LoginOutcome, NewText, PlayerDeath, TextDecision};
-pub use generator::PluginGeneratorProvider;
 pub use generator::PluginPopulator;
+pub use generator::{NamedGenerator, PluginGeneratorProvider};
 pub use goals::PluginGoal;
 pub use loader::{Manifest, Threading};
 
@@ -1155,6 +1155,8 @@ pub(crate) struct Inner {
     /// Plugin message channels: (plugin, channel).
     pub(crate) channels: RwLock<Vec<(u32, String)>>,
     pub(crate) generator: Mutex<Option<(u32, abi::ChunkGeneratorProvider)>>,
+    /// Named generators (`register_generator`): name, plugin, provider.
+    pub(crate) named_generators: Mutex<Vec<(String, u32, abi::ChunkGeneratorProvider)>>,
     /// Chunk populators in registration order.
     pub(crate) populators: Mutex<Vec<(u32, abi::ChunkPopulatorProvider)>>,
     pub(crate) tasks: scheduler::Tasks,
@@ -1262,6 +1264,7 @@ impl PluginHost {
             hosted: RwLock::new(Vec::new()),
             channels: RwLock::new(Vec::new()),
             generator: Mutex::new(None),
+            named_generators: Mutex::new(Vec::new()),
             populators: Mutex::new(Vec::new()),
             tasks: scheduler::Tasks::default(),
             server: OnceLock::new(),

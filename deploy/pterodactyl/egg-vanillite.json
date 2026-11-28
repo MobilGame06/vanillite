@@ -2290,6 +2290,36 @@
       "user_editable": true,
       "rules": "nullable|string|in:default,true,false",
       "field_type": "text"
+    },
+    {
+      "name": "Generation: Generator",
+      "description": "A named plugin generator for this world: `plugin:<name>[:<id>]` (registered by a native plugin) or `bukkit:<Plugin>[:<id>]` (a Bukkit plugin's `getDefaultWorldGenerator`, like `worlds.<name>.generator` of bukkit.yml); the id is passed to the plugin. Empty: the server's generator (`level-type`, an extra world's `generator`). A world whose plugin generator is missing does not start; it is never generated with another generator. Applies to every world. Empty: the profile's value (paper profile: ). vanillite.toml: generation.generator.",
+      "env_variable": "VANILLITE_GENERATION__GENERATOR",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Generation: Engine",
+      "description": "How the built-in generator computes new chunks: \"exact\" is Vanilla's terrain bit for bit (the only engine so far). Applies to every world. default: the profile's value (paper profile: exact). vanillite.toml: generation.engine.",
+      "env_variable": "VANILLITE_GENERATION__ENGINE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,exact",
+      "field_type": "text"
+    },
+    {
+      "name": "Generation: Switch",
+      "description": "Lets an existing world take a changed `generator` or `engine`: new chunks come from the new one, and the terrain does not fit at the border to the chunks generated before (steps, cut caves). Off keeps what the world was created with and logs the difference. Applies to every world. default: the profile's value (paper profile: false). vanillite.toml: generation.switch.",
+      "env_variable": "VANILLITE_GENERATION__SWITCH",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
     }
   ]
 }

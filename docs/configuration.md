@@ -329,6 +329,14 @@ view-distance = 8
 | `wrong-movement-check` | security |  | `true` | `true` | `true` | `true` | `true` | `true` | Players whose movement does not match the server's collision result ("moved wrongly") or that move into a block are teleported back, like Vanilla's `handleMovePlayer`. Off accepts every move that passes the other checks. Environment: `VANILLITE_MOVEMENT__WRONG_MOVEMENT_CHECK`. |
 | `flying-kick` | security |  | `true` | `true` | `true` | `true` | `true` | `true` | Players floating in the air longer than Vanilla allows are kicked unless `allow-flight` is on. Not enforced yet: it needs block collision (milestone 3). Environment: `VANILLITE_MOVEMENT__FLYING_KICK`. |
 
+#### `[generation]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `generator` | setting | yes | `""` | `""` | `""` | `""` | `""` | `""` | A named plugin generator for this world: `plugin:<name>[:<id>]` (registered by a native plugin) or `bukkit:<Plugin>[:<id>]` (a Bukkit plugin's `getDefaultWorldGenerator`, like `worlds.<name>.generator` of bukkit.yml); the id is passed to the plugin. Empty: the server's generator (`level-type`, an extra world's `generator`). A world whose plugin generator is missing does not start; it is never generated with another generator. Environment: `VANILLITE_GENERATION__GENERATOR`. |
+| `engine` | performance | yes | `"exact"` | `"exact"` | `"exact"` | `"exact"` | `"exact"` | `"exact"` | How the built-in generator computes new chunks: "exact" is Vanilla's terrain bit for bit (the only engine so far). Values: `"exact"`. Environment: `VANILLITE_GENERATION__ENGINE`. |
+| `switch` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Lets an existing world take a changed `generator` or `engine`: new chunks come from the new one, and the terrain does not fit at the border to the chunks generated before (steps, cut caves). Off keeps what the world was created with and logs the difference. Environment: `VANILLITE_GENERATION__SWITCH`. |
+
 #### `[performance.chunks]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
@@ -496,6 +504,6 @@ generate-structures = true
 | Key | Default | Values | Description |
 |---|---|---|---|
 | `environment` | `normal` | `normal`, `nether`, `the_end` | Its dimension type. |
-| `generator` | `normal` | `normal`, `flat`, `void`, `amplified`, `large_biomes`, a dimension key | The terrain of a new world; a dimension key takes that dimension's generator. |
+| `generator` | `normal` | `normal`, `flat`, `void`, `amplified`, `large_biomes`, a dimension key, `plugin:<name>[:<id>]`, `bukkit:<Plugin>[:<id>]` | The terrain of a new world; a dimension key takes that dimension's generator, a plugin generator is stored in the world like `generation.generator`. |
 | `seed` | (empty) | text | The seed of a new world, like `level-seed`; empty for a random one. |
 | `generate-structures` | `true` | `true`, `false` | Whether a new world gets structures. |
