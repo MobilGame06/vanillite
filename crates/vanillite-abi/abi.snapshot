@@ -1,4 +1,4 @@
-abi 1.14
+abi 1.15
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -711,12 +711,14 @@ struct SuggestSink size=24 align=8
   size: u32 @0
   state: *mutc_void @8
   add: SuggestAddFn @16
-struct WorldInfo size=40 align=8
+struct WorldInfo size=72 align=8
   size: u32 @0
   dimension: Str @8
   min_y: i32 @24
   height: u32 @28
   seed: i64 @32
+  name: Str @40
+  generator_id: Str @56
 struct GenChunk size=24 align=8
   x: i32 @0
   z: i32 @4
@@ -886,7 +888,7 @@ struct PacketEvent size=80 align=8
   player: Uuid @40
   body: Bytes @56
   out: *constPacketOut @72
-struct HostApi size=1352 align=8
+struct HostApi size=1360 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1058,3 +1060,4 @@ struct HostApi size=1352 align=8
   vanilla_server_jar: unsafeextern"C"fn(PluginId,*mutStrBuf)->Status @1328
   entity_ids_reserve: unsafeextern"C"fn(PluginId,u32,*muti32)->Status @1336
   data_packs: unsafeextern"C"fn(PluginId,*mutStrBuf,*constByteSink)->Status @1344
+  register_generator: unsafeextern"C"fn(PluginId,Str,*constChunkGeneratorProvider)->Status @1352

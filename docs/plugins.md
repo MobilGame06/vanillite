@@ -118,7 +118,7 @@ library in `native/<target-triple>/` (one per platform, e.g.
 | Players | messages, action bar, titles, tab list, kick, permission checks, broadcast. |
 | Worlds | worlds and their names, single and bulk block reads and writes, player positions; extra worlds with their own folder (`create_world` with a `WorldCreator`, `load_world`, `unload_world`, `world_details`, `on_world_load`, `on_world_unload`, `on_world_overload` for the levels of the overload regulator) and players moved between worlds from any thread (`move_player`). |
 | Data | persistent entity and player data (`entity_data`, `set_entity_data`; saved with the entity), the plugin's `config.toml` (`Registrar::config` writes the defaults, `Server::config_string` and siblings read it), its data folder (`Server::data_dir`), and the server's rules (`Server::rule`). |
-| Providers | `Registrar::chunk_generator` replaces the world generator of chosen dimensions (declare `provides = ["chunk-generator"]`); `Registrar::permission_provider` answers permission checks. |
+| Providers | `Registrar::generator` registers a named world generator that worlds choose with `generator = "plugin:<name>[:<id>]"` (the id arrives as `WorldInfo::generator_id`; see [Worlds](worlds.md#world-generators)); `Registrar::chunk_generator` replaces the world generator of chosen dimensions (declare `provides = ["chunk-generator"]`); `Registrar::permission_provider` answers permission checks. |
 | Logging | `vanillite_plugin::info!`, `debug!` and siblings, prefixed with the plugin's id. |
 
 The API reference is the crate documentation: `cargo doc -p vanillite-plugin --open`.

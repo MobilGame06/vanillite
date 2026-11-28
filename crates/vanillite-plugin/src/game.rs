@@ -388,6 +388,8 @@ pub(crate) unsafe extern "C" fn populate(
             min_y: world.min_y,
             height: world.height,
             seed: world.seed,
+            name: String::new(),
+            generator_id: String::new(),
         };
         for i in 0..count {
             // SAFETY: the host passes `count` records `stride` bytes apart, each with its own

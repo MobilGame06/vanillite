@@ -18,7 +18,7 @@ use vanillite_game::survival::damage::{
 use vanillite_game::survival::rules::{Difficulty, GameRules};
 use vanillite_game::survival::weather::WeatherData;
 use vanillite_nbt::{Compound, Tag};
-use vanillite_storage::level_dat::{LevelData, Spawn};
+use vanillite_storage::level_dat::{GeneratorRecord, LevelData, Spawn};
 use vanillite_storage::saved_data::SavedDataStore;
 use vanillite_storage::writer::FileWriter;
 
@@ -333,6 +333,21 @@ impl LevelState {
             self.data.write(&id, data);
         }
         self.data.save();
+        self.save_level_dat();
+    }
+
+    /// The generator choice `level.dat` stores for `dimension`.
+    pub(crate) fn generator(&self, dimension: &str) -> Option<GeneratorRecord> {
+        lock(&self.level_data).generator(dimension)
+    }
+
+    /// Stores the generator choice of `dimension` in `level.dat` (written with the next save).
+    pub(crate) fn set_generator(&self, dimension: &str, record: &GeneratorRecord) {
+        lock(&self.level_data).set_generator(dimension, record);
+    }
+
+    /// Writes `level.dat` in the background.
+    pub(crate) fn save_level_dat(&self) {
         let level_data = {
             let mut level_data = lock(&self.level_data);
             level_data.game_time = self.game_time();

@@ -816,6 +816,34 @@ fn example_plugin_runs_through_the_abi() {
     // Other dimensions keep the built-in generator.
     assert!(provider.create(&world("minecraft:the_nether")).is_ok());
 
+    // ABI 1.15: the named generator `hello` generates any world that chooses it, with the
+    // world's id; one it has no generator for must not start.
+    assert_eq!(host.generator_names(), ["hello"]);
+    assert!(host.named_generator("terra").is_none());
+    let named = host
+        .named_generator("hello")
+        .expect("the example registers it");
+    assert_eq!(named.plugin(), "hello");
+    let farm = world("minecraft:farm");
+    let generator = named.create(&farm, "farm", "70").unwrap();
+    let mut chunk = generator.new_chunk(ChunkPos::new(-1, 4));
+    generator.generate(
+        ChunkStatus::Terrain,
+        std::slice::from_mut(&mut chunk),
+        &mut Neighbours::new(&mut []),
+    );
+    assert_eq!(
+        chunk.chunk.block(0, 70, 0),
+        Some(id("minecraft:grass_block"))
+    );
+    assert_eq!(chunk.chunk.block(0, 71, 0), Some(0));
+    assert!(named.create(&farm, "farm", "").is_ok());
+    let error = named
+        .create(&farm, "farm", "high")
+        .err()
+        .expect("no generator");
+    assert!(error.contains("no generator \"high\""), "{error}");
+
     // A development reload keeps the state (two greetings so far).
     host.reload("hello").expect("reload");
     assert_eq!(

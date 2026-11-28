@@ -22,8 +22,9 @@ pub use properties::{
     Difficulty, GameMode, PropertyInfo, PropertyKind, RegionFileCompression, ServerProperties,
 };
 pub use rule::{
-    AntiXrayMode, DisabledOr, Kind, PluginRuntime, Profile, RedstoneImplementation, RuleInfo,
-    RuleSet, RuleValue, StorageLayout, ValueShape, ValueType, VanillaOr, WorldFormat,
+    AntiXrayMode, DisabledOr, GeneratorEngine, Kind, PluginRuntime, Profile,
+    RedstoneImplementation, RuleInfo, RuleSet, RuleValue, StorageLayout, ValueShape, ValueType,
+    VanillaOr, WorldFormat,
 };
 pub use toml;
 
@@ -65,8 +66,9 @@ pub struct ExtraWorld {
     /// `environment`: `normal`, `nether` or `the_end` (its dimension type).
     pub environment: String,
     /// `generator`: `normal` (the environment's Vanilla terrain), `flat`, `void`,
-    /// `amplified`, `large_biomes`, or the key of a data pack dimension whose generator it
-    /// takes. Only used when the world is created.
+    /// `amplified`, `large_biomes`, the key of a data pack dimension whose generator it
+    /// takes, or a named plugin generator (`plugin:<name>[:<id>]`, `bukkit:<Plugin>[:<id>]`,
+    /// see [`plugin_generator`]). Only used when the world is created.
     pub generator: String,
     /// `seed`: a number or a text like `level-seed`; empty for a random one. Only used when
     /// the world is created.
@@ -122,6 +124,9 @@ impl ExtraWorld {
                             Self::GENERATORS.join(", ")
                         ));
                     }
+                    if let Some(Err(e)) = plugin_generator(&generator) {
+                        return Err(format!("extra-worlds.{name}.generator: {e}"));
+                    }
                     world.generator = generator;
                 }
                 "seed" => world.seed = text(key, value)?,
@@ -139,6 +144,37 @@ impl ExtraWorld {
         }
         Ok(world)
     }
+}
+
+/// The named plugin generator a `generator` value chooses: `plugin:<name>[:<id>]` gives
+/// `(name, id)`, `bukkit:<Plugin>[:<id>]` the Bukkit layer's generator `bukkit` with the id
+/// `<Plugin>[:<id>]`. `None` for any other value (a world type or a dimension key); an error
+/// for a malformed name.
+pub fn plugin_generator(value: &str) -> Option<Result<(&str, &str), String>> {
+    let valid = |name: &str| {
+        !name.is_empty()
+            && name.len() <= 64
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    };
+    if let Some(rest) = value.strip_prefix("plugin:") {
+        let (name, id) = rest.split_once(':').unwrap_or((rest, ""));
+        return Some(if valid(name) {
+            Ok((name, id))
+        } else {
+            Err(format!(
+                "{value:?}: expected plugin:<name>[:<id>] with a name of letters, digits, _, - and ."
+            ))
+        });
+    }
+    let rest = value.strip_prefix("bukkit:")?;
+    let plugin = rest.split_once(':').map_or(rest, |(p, _)| p);
+    Some(if plugin.is_empty() {
+        Err(format!("{value:?}: expected bukkit:<Plugin>[:<id>]"))
+    } else {
+        Ok(("bukkit", rest))
+    })
 }
 
 impl Config {
@@ -281,6 +317,27 @@ impl Config {
         env.apply(&mut world_defaults)?;
         for rules in worlds.values_mut() {
             env.apply(rules)?;
+        }
+        for (place, rules) in std::iter::once(("", &world_defaults))
+            .chain(worlds.iter().map(|(d, r)| (d.as_str(), r)))
+        {
+            let generator = &rules.generation.generator;
+            let prefix = if place.is_empty() {
+                String::new()
+            } else {
+                format!("worlds.{place:?}.")
+            };
+            match plugin_generator(generator) {
+                Some(Ok(_)) => {}
+                _ if generator.is_empty() => {}
+                Some(Err(e)) => return Err(format!("{prefix}generation.generator: {e}")),
+                None => {
+                    return Err(format!(
+                        "{prefix}generation.generator: {generator:?} is no plugin generator \
+                         (plugin:<name>[:<id>] or bukkit:<Plugin>[:<id>])"
+                    ));
+                }
+            }
         }
 
         Ok(Config {
@@ -487,7 +544,8 @@ pub fn default_vanillite_toml() -> String {
          # Extra worlds besides level-name (own folder, seed and generator) go into\n\
          # [extra-worlds.<name>] sections: environment = \"normal\" | \"nether\" |\n\
          # \"the_end\", generator = \"normal\" | \"flat\" | \"void\" | \"amplified\" |\n\
-         # \"large_biomes\" | a data pack dimension key, seed = \"\", generate-structures.\n\
+         # \"large_biomes\" | a data pack dimension key | \"plugin:<name>[:<id>]\" |\n\
+         # \"bukkit:<Plugin>[:<id>]\", seed = \"\", generate-structures.\n\
          # Environment variables VANILLITE_<KEY> override the file, e.g.\n\
          # VANILLITE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n\n",
     );
