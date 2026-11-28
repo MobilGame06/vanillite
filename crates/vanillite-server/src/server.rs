@@ -117,6 +117,9 @@ enum WorldMsg {
         deadline: u64,
     },
     Task(WorldTask),
+    /// Lends the world to the server thread for global plugin callbacks and waits until it is
+    /// given back ([`lent`]).
+    Lend(Sender<lent::LentWorld>),
     /// Saves (chunks only with `save`) and ends the thread.
     Stop {
         save: bool,
@@ -911,7 +914,10 @@ impl ServerBuilder {
                 log::error!("Cannot load the extra world {:?}: {e}", world.name);
             }
         }
-        server.global.plugins.enable_all();
+        let global = Arc::clone(&server.global);
+        global
+            .plugins
+            .enable_all(&mut lent::LentWorlds::new(&mut server));
         phases.lap("extra worlds, plugins");
         let bots = server.config.server.debug.test_bots;
         if bots > 0
@@ -1087,6 +1093,7 @@ fn world_loop(
                 let _ = server.send(ServerMsg::WorldTicked(world.id(), outbox));
             }
             WorldMsg::Task(task) => task(world),
+            WorldMsg::Lend(reply) => lent::lend(world, reply, || heartbeat.leave()),
             WorldMsg::Stop { save } => {
                 world.save(true, !save);
                 heartbeat.leave();
@@ -1498,7 +1505,11 @@ impl Server {
                 other => self.dispatch(other),
             }
         }
-        self.global.plugins.run_global_tasks(self.tick_count);
+        let global = Arc::clone(&self.global);
+        let tick = self.tick_count;
+        global
+            .plugins
+            .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
         self.add_late_plugin_commands();
     }
 
@@ -2295,10 +2306,34 @@ impl Server {
         spec: &crate::worlds::WorldSpec,
         create: bool,
     ) -> Result<WorldId, StartError> {
+        let key = crate::worlds::dimension_key(&spec.name).map_err(StartError::Io)?;
+        if let Some(id) = self.global.dimensions.world(&key)
+            && self.global.dimensions.is_loaded(id)
+        {
+            // Opened at once by a plugin in a global callback (`world_open`).
+            return Ok(id);
+        }
+        let id = self.open_world_unannounced(spec, create)?;
+        self.announce_world(id);
+        Ok(id)
+    }
+
+    /// [`Server::open_world`] without its [`vanillite_abi::event::WORLD_LOAD`] (a loaded world
+    /// is returned as it is).
+    pub(crate) fn open_world_unannounced(
+        &mut self,
+        spec: &crate::worlds::WorldSpec,
+        create: bool,
+    ) -> Result<WorldId, StartError> {
         let name = spec.name.as_str();
         let key = crate::worlds::dimension_key(name).map_err(StartError::Io)?;
         let level_name = &self.config.properties.level_name;
         let dims = &self.global.dimensions;
+        if let Some(id) = dims.world(&key)
+            && dims.is_loaded(id)
+        {
+            return Ok(id);
+        }
         let taken = dims
             .worlds()
             .filter(|&w| dims.folder(w).is_none())
@@ -2397,13 +2432,21 @@ impl Server {
         self.global.dimensions.set_loaded(id, true);
         self.extra_locks.insert(id, lock);
         log::info!("Loaded world {name} ({key})");
+        Ok(id)
+    }
+
+    /// Tells plugins that an extra world was loaded ([`vanillite_abi::event::WORLD_LOAD`]).
+    pub(crate) fn announce_world(&self, id: WorldId) {
+        let dims = &self.global.dimensions;
+        let (Some(key), Some(name)) = (dims.name(id), dims.folder(id)) else {
+            return;
+        };
         let mut ev = vanillite_game::hooks::Event {
-            key,
+            key: key.to_owned(),
             text: name.to_owned(),
             ..vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_LOAD)
         };
         crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
-        Ok(id)
     }
 
     /// Builds the extra world `id` stored in `place` (chunks in the folder of the dimension
@@ -3029,6 +3072,9 @@ impl Server {
         tx
     }
 }
+
+#[path = "server/lent.rs"]
+mod lent;
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]

@@ -568,6 +568,49 @@ pub struct Menu<'a> {
     pub items: &'a str,
 }
 
+/// Every loaded world, for callbacks of the global owner (`enable`, global tasks): the server
+/// thread between ticks, while no world ticks. Such a callback may read and change any world,
+/// as Bukkit's main thread can.
+pub trait GlobalWorlds {
+    /// Borrows every loaded world from its owner. The host calls it before the first callback
+    /// that may use them and outside of every plugin call, so an owner that is in a plugin call
+    /// finishes it first. The server gets the worlds back when it drops this value.
+    fn lend(&mut self);
+
+    /// Runs `f` with a loaded world (after [`GlobalWorlds::lend`]);
+    /// [`vanillite_abi::status::NOT_FOUND`] when there is none with that index.
+    fn with_world(
+        &mut self,
+        world: u32,
+        f: &mut dyn FnMut(&mut dyn WorldAccess) -> Status,
+    ) -> Status;
+
+    /// Opens an extra world now, created from `creator` when its folder holds none and
+    /// `create`, and lends it as well; its world index (`world_open`). Its
+    /// [`vanillite_abi::event::WORLD_LOAD`] follows in the next global phase.
+    fn open_world(&mut self, creator: &WorldCreator<'_>, create: bool) -> Result<u32, Status>;
+}
+
+/// No worlds: a host without a game (tests, tools).
+#[derive(Debug, Default)]
+pub struct NoWorlds;
+
+impl GlobalWorlds for NoWorlds {
+    fn lend(&mut self) {}
+
+    fn with_world(
+        &mut self,
+        _world: u32,
+        _f: &mut dyn FnMut(&mut dyn WorldAccess) -> Status,
+    ) -> Status {
+        vanillite_abi::status::NOT_FOUND
+    }
+
+    fn open_world(&mut self, _creator: &WorldCreator<'_>, _create: bool) -> Result<u32, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+}
+
 /// One world, borrowed by its owner for the duration of a plugin call.
 pub trait WorldAccess {
     /// The world's index.
@@ -652,6 +695,21 @@ pub trait WorldAccess {
 
     /// The type of an entity of this world, e.g. `minecraft:zombie`.
     fn entity_type(&self, _entity: u128) -> Result<String, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Loads (or generates) a chunk now (`chunk_load`).
+    fn load_chunk(&mut self, _x: i32, _z: i32) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// The world's spawn (`world_spawn`).
+    fn spawn(&self) -> Result<Location, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Sets the world's spawn (`world_set_spawn`).
+    fn set_spawn(&mut self, _pos: [f64; 3], _yaw: f32, _pitch: f32) -> Result<(), Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 
@@ -1521,7 +1579,7 @@ impl PluginHost {
     }
 
     /// Ends the registration phase and enables every plugin in load order.
-    pub fn enable_all(&self) {
+    pub fn enable_all(&self, worlds: &mut dyn GlobalWorlds) {
         self.inner.phase.store(RUNNING, Ordering::Release);
         let plugins = self
             .inner
@@ -1529,8 +1587,11 @@ impl PluginHost {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        if !plugins.is_empty() {
+            worlds.lend();
+        }
         for plugin in plugins {
-            let mut ctx = api::CallCtx::new(None, &plugin);
+            let mut ctx = api::CallCtx::global(worlds, &plugin);
             let result = plugin.call("enable", || {
                 // SAFETY: validated entry; the context lives for the call.
                 unsafe { (plugin.info.enable)(ctx.as_raw()) }
@@ -1706,9 +1767,9 @@ impl PluginHost {
     }
 
     /// Runs the tasks due on the global owner (call once per tick in the global pre-phase).
-    pub fn run_global_tasks(&self, tick: u64) {
+    pub fn run_global_tasks(&self, tick: u64, worlds: &mut dyn GlobalWorlds) {
         self.inner.tick.store(tick, Ordering::Release);
-        self.inner.tasks.run_global(&self.inner, tick);
+        self.inner.tasks.run_global(&self.inner, tick, worlds);
     }
 
     /// Runs the tasks due on a world (call once per world tick, with the world borrowed).

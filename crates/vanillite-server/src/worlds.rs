@@ -73,6 +73,30 @@ pub(crate) struct WorldSpec {
 }
 
 impl WorldSpec {
+    /// A world a plugin creates (`world_create`, `world_open`).
+    pub(crate) fn from_creator(
+        world: &vanillite_plugin_host::WorldCreator<'_>,
+    ) -> Result<Self, vanillite_abi::Status> {
+        let environment = match world.environment {
+            vanillite_abi::environment::NORMAL => Environment::Normal,
+            vanillite_abi::environment::NETHER => Environment::Nether,
+            vanillite_abi::environment::THE_END => Environment::TheEnd,
+            _ => return Err(vanillite_abi::status::INVALID_ARGUMENT),
+        };
+        let generator = if world.generator.is_empty() {
+            "normal"
+        } else {
+            world.generator
+        };
+        Ok(WorldSpec {
+            name: world.name.to_owned(),
+            environment,
+            generator: generator.to_owned(),
+            seed: world.seed,
+            generate_structures: world.structures,
+        })
+    }
+
     /// A world of `[extra-worlds.<name>]`.
     pub(crate) fn from_config(world: &vanillite_config::ExtraWorld) -> Result<Self, String> {
         Ok(WorldSpec {

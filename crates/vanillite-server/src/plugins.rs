@@ -225,25 +225,7 @@ impl Services {
 
 impl ServerAccess for Services {
     fn create_world(&self, world: &vanillite_plugin_host::WorldCreator<'_>) -> Result<u32, Status> {
-        let environment = match world.environment {
-            vanillite_abi::environment::NORMAL => crate::dimensions::Environment::Normal,
-            vanillite_abi::environment::NETHER => crate::dimensions::Environment::Nether,
-            vanillite_abi::environment::THE_END => crate::dimensions::Environment::TheEnd,
-            _ => return Err(status::INVALID_ARGUMENT),
-        };
-        let generator = if world.generator.is_empty() {
-            "normal"
-        } else {
-            world.generator
-        };
-        let spec = crate::worlds::WorldSpec {
-            name: world.name.to_owned(),
-            environment,
-            generator: generator.to_owned(),
-            seed: world.seed,
-            generate_structures: world.structures,
-        };
-        self.open_world(spec, true)
+        self.open_world(crate::worlds::WorldSpec::from_creator(world)?, true)
     }
 
     fn load_world(&self, name: &str) -> Result<u32, Status> {
@@ -1302,6 +1284,26 @@ impl WorldAccess for PluginWorld<'_> {
 
     fn teleport(&mut self, entity: u128, to: Location) -> Result<(), i32> {
         world_api::teleport(self, entity, to)
+    }
+
+    fn load_chunk(&mut self, x: i32, z: i32) -> Result<(), i32> {
+        let limit = 30_000_000 >> 4;
+        if x.abs() > limit || z.abs() > limit {
+            return Err(status::INVALID_ARGUMENT);
+        }
+        self.0
+            .level_mut()
+            .load_chunk(vanillite_base::ChunkPos::new(x, z));
+        Ok(())
+    }
+
+    fn spawn(&self) -> Result<Location, i32> {
+        Ok(world_api::spawn(self))
+    }
+
+    fn set_spawn(&mut self, pos: [f64; 3], yaw: f32, pitch: f32) -> Result<(), i32> {
+        world_api::set_spawn(self, pos, yaw, pitch);
+        Ok(())
     }
 
     fn set_velocity(&mut self, entity: u128, velocity: [f64; 3]) -> Result<(), i32> {

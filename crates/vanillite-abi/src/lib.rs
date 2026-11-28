@@ -31,6 +31,8 @@
 //! from any thread after `load`. Functions whose first parameter is a `*mut` [`Context`] touch
 //! state of one owner (a world) and are only valid during the callback that received the
 //! context; they fail with [`status::WRONG_OWNER`] when the context does not own the data.
+//! Since ABI 1.18 a context of the global owner (`enable`, global tasks) owns every loaded
+//! world: no world ticks while it runs.
 
 #![no_std]
 
@@ -41,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 17;
+pub const ABI_MINOR: u16 = 18;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -1109,6 +1111,9 @@ abi! {
             SEED = 1,
             /// No structures are generated.
             NO_STRUCTURES = 2,
+            /// Only load a world its folder holds; [`status::NOT_FOUND`] when it holds none
+            /// (`world_open`). Since ABI 1.18.
+            EXISTING = 4,
         }
         /// Flags of [`WorldDetails`]. Since ABI 1.8.
         pub mod world_flag: u32 {
@@ -3125,6 +3130,25 @@ abi! {
             /// `players`, the UUIDs it is shown to. [`status::NOT_FOUND`] for an unknown key.
             /// From any thread. Since ABI 1.17.
             pub bossbar_info: unsafe extern "C" fn(PluginId, Str, *mut StrBuf) -> Status,
+            /// `world_create` (with [`world_create_flag::EXISTING`]: `world_load`) that, in a
+            /// context of the global owner, opens the world before it returns: the context can
+            /// use it at once (Bukkit's `createWorld`). Its [`event::WORLD_LOAD`] follows in the
+            /// next global phase. In other contexts the world loads in the next global phase,
+            /// as with `world_create`. Since ABI 1.18.
+            pub world_open:
+                unsafe extern "C" fn(*mut Context, *const WorldCreate, *mut u32) -> Status,
+            /// A world's spawn: where players without a respawn point appear in it (for the
+            /// default world's dimensions the server's spawn). Since ABI 1.18.
+            pub world_spawn: unsafe extern "C" fn(*mut Context, u32, *mut Location) -> Status,
+            /// Sets a world's spawn (`location.world` is ignored): for an extra world its own,
+            /// for a dimension of the default world the server's, as `/setworldspawn` there.
+            /// Since ABI 1.18.
+            pub world_set_spawn:
+                unsafe extern "C" fn(*mut Context, u32, *const Location) -> Status,
+            /// Loads a chunk of the owned world now, generating it when it never was, as
+            /// Bukkit's synchronous chunk access: the owner waits. It stays loaded only as long
+            /// as the world keeps it (a ticket keeps it longer). Since ABI 1.18.
+            pub chunk_load: unsafe extern "C" fn(*mut Context, u32, i32, i32) -> Status,
         }
     }
 }
