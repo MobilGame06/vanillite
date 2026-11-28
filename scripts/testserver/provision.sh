@@ -3078,12 +3078,13 @@ Wants=network-online.target
 Type=oneshot
 ExecStart=/usr/local/bin/vanillite-autodeploy run
 TimeoutStartSec=1h
-# The build must not slow down the running servers, nor take their memory.
+# The build must not slow down the running servers, nor take all their memory; since the
+# density kernels of #291 its peak is above 3.4 GiB.
 Nice=10
 CPUWeight=20
 IOWeight=20
-MemoryHigh=3G
-MemoryMax=3500M
+MemoryHigh=4800M
+MemoryMax=5500M
 EOF
 write_if_changed /etc/systemd/system/vanillite-autodeploy.timer <<'EOF'
 [Unit]
