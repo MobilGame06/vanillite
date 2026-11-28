@@ -472,13 +472,21 @@ fn main() -> std::process::ExitCode {
     let recorders = Recorders::new(args.jobs);
     // One line per replayed session: name and result.
     let mut sessions: Vec<(String, String)> = Vec::new();
+    // Recordings go in groups of as many as there are recorders: a session's scenario (its world
+    // snapshot) and both traces are large, and all of a night's recordings at once ran out of
+    // memory (#347).
+    let mut next_session = 0;
+    let mut replays_done = false;
     loop {
         let mut batch = Vec::new();
         if !args.replay.is_empty() || !args.sessions.is_empty() {
-            if ran > 0 {
+            if replays_done && next_session >= args.sessions.len() {
                 break;
             }
-            for dir in &args.sessions {
+            let group = args.jobs.max(1);
+            let dirs = args.sessions.iter().skip(next_session).take(group);
+            next_session += group;
+            for dir in dirs {
                 let stem = dir
                     .file_name()
                     .and_then(|s| s.to_str())
@@ -523,7 +531,7 @@ fn main() -> std::process::ExitCode {
                     batch.push((name, json, 0));
                 }
             }
-            for p in &args.replay {
+            for p in args.replay.iter().filter(|_| !replays_done) {
                 let Ok(text) = std::fs::read_to_string(p) else {
                     eprintln!("parity-fuzz: cannot read {}", p.display());
                     continue;
@@ -534,6 +542,10 @@ fn main() -> std::process::ExitCode {
                 };
                 let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("replay");
                 batch.push((stem.to_owned(), json, 0));
+            }
+            replays_done = true;
+            if batch.is_empty() {
+                continue;
             }
         } else {
             let left = args
