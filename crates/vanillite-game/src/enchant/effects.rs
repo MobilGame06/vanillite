@@ -955,6 +955,15 @@ pub struct PostAttack {
     pub requirements: Option<Requirement>,
 }
 
+/// One `minecraft:equipment_drops` entry (`TargetedConditionalEffect.equipmentDropsCodec`:
+/// `enchanted` is the attacker or the victim, the affected party is always the victim).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EquipmentDrop {
+    pub enchanted: Party,
+    pub effect: ValueEffect,
+    pub requirements: Option<Requirement>,
+}
+
 /// One `minecraft:attributes` entry.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttributeEffect {
@@ -1027,6 +1036,8 @@ pub struct Enchantment {
     pub block_experience: Vec<Conditional<ValueEffect>>,
     /// `minecraft:mob_experience` (no Vanilla enchantment has it; data packs can add it).
     pub mob_experience: Vec<Conditional<ValueEffect>>,
+    /// `minecraft:equipment_drops` (Looting).
+    pub equipment_drops: Vec<EquipmentDrop>,
     /// `minecraft:prevent_armor_change` (Curse of Binding).
     pub prevent_armor_change: bool,
     /// `minecraft:prevent_equipment_drop` (Curse of Vanishing).
@@ -1104,6 +1115,19 @@ impl Enchantment {
                 })
             })
             .collect();
+        let equipment_drops = get("minecraft:equipment_drops")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| {
+                Some(EquipmentDrop {
+                    enchanted: Party::parse(e.get("enchanted"))
+                        .filter(|p| *p != Party::DamagingEntity)?,
+                    effect: ValueEffect::parse(e.get("effect")?)?,
+                    requirements: e.get("requirements").map(Requirement::parse),
+                })
+            })
+            .collect();
         let attributes = get("minecraft:attributes")
             .and_then(Value::as_array)
             .into_iter()
@@ -1170,6 +1194,7 @@ impl Enchantment {
             }),
             block_experience: values("minecraft:block_experience"),
             mob_experience: values("minecraft:mob_experience"),
+            equipment_drops,
             prevent_armor_change: get("minecraft:prevent_armor_change").is_some(),
             prevent_equipment_drop: get("minecraft:prevent_equipment_drop").is_some(),
             tick: conditionals(get("minecraft:tick"), |e| Some(EntityEffect::parse(e))),
@@ -1479,6 +1504,45 @@ impl Enchantments {
         #[allow(clippy::cast_possible_truncation)]
         let v = value as i32;
         v
+    }
+
+    /// Whether any enchantment has an `equipment_drops` effect.
+    pub fn has_equipment_drops(&self) -> bool {
+        self.list.iter().any(|e| !e.equipment_drops.is_empty())
+    }
+
+    /// `EnchantmentHelper.processEquipmentDropChance` as `Mob.dropCustomDeathLoot` calls it:
+    /// the living killer's equipment (in the slots its enchantments work in) changes the drop
+    /// chance of one slot. Vanilla passes the killer as the entity, so `cx` is the damage
+    /// context with the killer as `this`, `random` the killer's random, and the effects run
+    /// twice: first those with `enchanted` `victim`, then those with `enchanted` `attacker`.
+    pub fn equipment_drop_chance(
+        &self,
+        equipment: &[(EquipmentSlot, &ItemStack)],
+        cx: &EnchantContext<'_>,
+        random: &mut dyn FloatRandom,
+        chance: f32,
+    ) -> f32 {
+        let mut value = chance;
+        for enchanted in [Party::Victim, Party::Attacker] {
+            for &(slot, stack) in equipment {
+                for (e, level) in self.of(stack) {
+                    if !e.works_in(slot) {
+                        continue;
+                    }
+                    for d in &e.equipment_drops {
+                        if d.enchanted == enchanted
+                            && d.requirements
+                                .as_ref()
+                                .is_none_or(|r| r.test(cx, level, random))
+                        {
+                            value = d.effect.process(level, random, value);
+                        }
+                    }
+                }
+            }
+        }
+        value
     }
 
     /// `EnchantmentHelper.processProjectileSpread`: at least 0.

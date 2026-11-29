@@ -123,6 +123,26 @@ fn game_data_of<'scope, 'env>(
         info.tags.insert(registry.to_owned(), tags);
     }
     vanillite_protocol::item::install_registries(info);
+    let block_transformers = {
+        let providers = packs.registry("minecraft:worldgen/block_state_provider");
+        let resolve = |id: &str| -> Option<serde_json::Value> {
+            let id = if id.contains(':') {
+                id.to_owned()
+            } else {
+                format!("minecraft:{id}")
+            };
+            let e = providers?.entries().iter().find(|e| e.id == id)?;
+            serde_json::from_str(e.json.get()).ok()
+        };
+        vanillite_game::block::transformer::BlockTransformers::parse(
+            packs
+                .registry("minecraft:block_transformer")
+                .into_iter()
+                .flat_map(|r| r.entries())
+                .filter_map(|e| Some((e.id.as_str(), serde_json::from_str(e.json.get()).ok()?))),
+            &resolve,
+        )
+    };
     let trial_spawner_configs = packs
         .registry("minecraft:trial_spawner")
         .map(|r| {
@@ -344,6 +364,7 @@ fn game_data_of<'scope, 'env>(
         enchantments,
         item_tags,
         trial_spawner_configs,
+        block_transformers,
         entity_tags,
         enchants,
         enderman_holdable: tag_ids("minecraft:block", "minecraft:enderman_holdable"),

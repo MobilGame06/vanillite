@@ -53,6 +53,8 @@ pub struct GameData {
     pub enchanting: crate::enchant::Enchanting,
     /// The `minecraft:trial_spawner` registry.
     pub trial_spawner_configs: crate::block::trial_spawner::TrialConfigs,
+    /// The `minecraft:block_transformer` registry.
+    pub block_transformers: crate::block::transformer::BlockTransformers,
     /// The `minecraft:banner_pattern` registry.
     pub banner_patterns: crate::menu::BannerPatterns,
     /// The tags of the registries: registry → tag id (without `#`) → entry ids in tag order.

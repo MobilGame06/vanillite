@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:rule_based",
+  "rules": [
+    {
+      "if_true": {"type": "minecraft:matching_blocks", "blocks": "minecraft:stone"},
+      "then": {"id": "minecraft:cobblestone"}
+    }
+  ]
+}

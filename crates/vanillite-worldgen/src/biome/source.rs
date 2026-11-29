@@ -36,6 +36,15 @@ impl<F: FnMut(i32, i32, i32) -> BiomeId> BiomeResolver for F {
     }
 }
 
+/// `CheckerboardColumnBiomeSource.getNoiseBiome`'s index:
+/// `floorMod((quartX >> bitShift) + (quartZ >> bitShift), size)` (`len` > 0).
+fn checkerboard_index(quart_x: i32, quart_z: i32, shift: u32, len: usize) -> usize {
+    // Java `int >> shift` masks the shift to 5 bits.
+    let column = (quart_x >> (shift & 31)).wrapping_add(quart_z >> (shift & 31));
+    let len = i32::try_from(len).unwrap_or(i32::MAX);
+    usize::try_from(column.rem_euclid(len)).unwrap_or(0)
+}
+
 /// The five biomes of `TheEndBiomeSource`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EndBiomes {
@@ -55,6 +64,9 @@ pub enum BiomeSource {
     MultiNoise(ParameterList<BiomeId>),
     /// `minecraft:the_end`: the central island and the erosion-based outer islands.
     TheEnd(EndBiomes),
+    /// `minecraft:checkerboard` (`CheckerboardColumnBiomeSource`): columns of `1 << shift`
+    /// quarts cycling through the biomes.
+    Checkerboard { biomes: Vec<BiomeId>, shift: u32 },
 }
 
 impl BiomeSource {
@@ -107,6 +119,44 @@ impl BiomeSource {
                     Ok(Self::MultiNoise(ParameterList::new(values)?))
                 }
             }
+            "checkerboard" => {
+                let names = match json.get("biomes") {
+                    Some(Value::String(s)) if s.starts_with('#') => {
+                        let tag = crate::blocks::qualify(&s[1..]);
+                        packs
+                            .tags("minecraft:worldgen/biome")
+                            .and_then(|t| t.get(&tag))
+                            .cloned()
+                            .ok_or_else(|| Error::new(format!("unknown biome tag #{tag}")))?
+                    }
+                    Some(Value::String(s)) => vec![s.clone()],
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .map(|v| {
+                            v.as_str()
+                                .map(str::to_owned)
+                                .ok_or_else(|| Error::new("checkerboard: invalid biome"))
+                        })
+                        .collect::<Result<_, _>>()?,
+                    _ => return Err(Error::new("checkerboard biome source: biomes missing")),
+                };
+                let biomes = names
+                    .iter()
+                    .map(|n| biomes.require(n))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if biomes.is_empty() {
+                    return Err(Error::new("checkerboard biome source: no biomes"));
+                }
+                let scale = json.get("scale").map_or(Some(2), Value::as_u64);
+                let scale = scale
+                    .filter(|s| *s <= 62)
+                    .ok_or_else(|| Error::new("checkerboard biome source: scale not in 0..=62"))?;
+                Ok(Self::Checkerboard {
+                    biomes,
+                    #[allow(clippy::cast_possible_truncation)]
+                    shift: scale as u32 + 2,
+                })
+            }
             other => Err(Error::new(format!("unsupported biome source {other}"))),
         }
     }
@@ -127,6 +177,7 @@ impl BiomeSource {
             Self::Fixed(b) => vec![*b],
             Self::MultiNoise(list) => list.values().iter().map(|v| v.1).collect(),
             Self::TheEnd(e) => vec![e.end, e.highlands, e.midlands, e.islands, e.barrens],
+            Self::Checkerboard { biomes, .. } => biomes.clone(),
         };
         let mut out = Vec::new();
         for b in all {
@@ -248,6 +299,9 @@ impl BiomeSource {
         let (quart_x, quart_y, quart_z) = quart;
         match self {
             Self::Fixed(biome) => *biome,
+            Self::Checkerboard { biomes, shift } => {
+                biomes[checkerboard_index(quart_x, quart_z, *shift, biomes.len())]
+            }
             Self::MultiNoise(list) => {
                 let target = sampler.sample(program, ctx, quart_x, quart_y, quart_z);
                 *list.find_value(&target, cache)
@@ -465,5 +519,24 @@ mod tests {
         for &(x, y, z) in &calls {
             assert_eq!(chunk.noise_biome(x, y, z), biome_of(x, y, z));
         }
+    }
+}
+
+#[cfg(test)]
+mod checkerboard_tests {
+    use super::checkerboard_index;
+
+    #[test]
+    fn checkerboard_columns() {
+        // scale 2: columns of 16 quarts (64 blocks).
+        assert_eq!(checkerboard_index(0, 0, 4, 3), 0);
+        assert_eq!(checkerboard_index(15, 15, 4, 3), 0);
+        assert_eq!(checkerboard_index(16, 0, 4, 3), 1);
+        assert_eq!(checkerboard_index(16, 16, 4, 3), 2);
+        assert_eq!(checkerboard_index(32, 16, 4, 3), 0);
+        // Negative columns wrap like `Math.floorMod`.
+        assert_eq!(checkerboard_index(-1, 0, 4, 3), 2);
+        // Scale 62: the shift is masked to 0 like Java's `>>`.
+        assert_eq!(checkerboard_index(1, 1, 64, 5), 2);
     }
 }

@@ -1226,8 +1226,6 @@ fn shoot_bow(
     let creative = ents
         .player(player)
         .is_some_and(|p| p.game_mode == GameMode::Creative);
-    let infinity = crate::player::play::game_data()
-        .is_some_and(|d| d.enchantment_level(&stack, "minecraft:infinity") > 0);
     let arrow_slot = find_arrow(ents, player);
     if arrow_slot.is_none() && !creative {
         return;
@@ -1243,8 +1241,17 @@ fn shoot_bow(
                 1,
             )
         });
-    // Infinity (`ammo_use`) only saves plain arrows.
-    let infinity = infinity && item::item_id(&ammo).name() == "minecraft:arrow";
+    // `ProjectileWeaponItem.useAmmo`: the `ammo_use` effects (Infinity on plain arrows) of
+    // the bow; creative players use none.
+    let ammo_count = if creative {
+        0
+    } else {
+        crate::player::play::game_data()
+            .map_or(1, |d| d.enchants.ammo_use(&stack, &ammo, env.random, 1))
+    };
+    if ammo_count > ammo.count {
+        return;
+    }
     let Some(e) = ents.store.get(player) else {
         return;
     };
@@ -1266,7 +1273,7 @@ fn shoot_bow(
         f64::from(cos(rot.y_rot * rad) * cos(rot.x_rot * rad)),
     );
     // Arrows that cost nothing can only be picked up in creative mode.
-    let free = creative || infinity;
+    let free = ammo_count == 0;
     let pickup = if free { 2 } else { 1 };
     crate::mob::projectile::shoot_arrow(
         ents,
@@ -1313,7 +1320,7 @@ fn shoot_bow(
         && let Some(p) = ents.player_mut(player)
         && let Some(s) = p.inventory.get_mut(i)
     {
-        s.shrink(1);
+        s.shrink(ammo_count);
     }
 }
 
