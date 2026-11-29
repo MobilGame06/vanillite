@@ -4,7 +4,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use vanillite_protocol::sets::ServerboundPlay;
+use soulshale_protocol::sets::ServerboundPlay;
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(packet) = ServerboundPlay::decode(data) {

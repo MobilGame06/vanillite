@@ -1,12 +1,12 @@
 # Server, configuration and tick loop
 
-Crates: `vanillite-server`, `vanillite-config`, binary `vanillite`.
+Crates: `soulshale-server`, `soulshale-config`, binary `soulshale`.
 
-## Configuration (`vanillite-config`)
+## Configuration (`soulshale-config`)
 
 - `server.properties` holds Vanilla's keys with Vanilla's meaning and defaults. Like Vanilla,
   the file is written back on start with every known key; unknown keys are kept.
-- `vanillite.toml` holds everything Vanillite-specific: `profile`, rule overrides and
+- `soulshale.toml` holds everything Soulshale-specific: `profile`, rule overrides and
   per-world sections `[worlds."minecraft:the_nether"]`. It is created on first start with every
   rule commented out, documented, with its range.
 - Every deviation from Vanilla and every setting is one declaration in the `rules!` catalogue
@@ -15,12 +15,12 @@ Crates: `vanillite-server`, `vanillite-config`, binary `vanillite`.
   `performance`; missing profiles take the `vanilla` value). The macro generates the typed structs, TOML access by
   dotted key and the `RuleInfo` table used for docs and validation.
 - Two rule sets: `ServerRules` (server scope) and `WorldRules` (overridable per world). Both
-  read from the top level of `vanillite.toml`; group keys must be unique across both.
+  read from the top level of `soulshale.toml`; group keys must be unique across both.
 - Performance knobs live under `performance.*` (`performance.threads`, `performance.tick`,
   `performance.autosave`, `performance.distances`, …). New systems add their knobs there.
 - Layers, lowest first: profile → global keys → world section → environment variables
-  `VANILLITE_<KEY>` (dots become `__`, dashes `_`; `VANILLITE_PROFILE` selects the profile).
-- Rules without `restart = true` are hot-reloadable: `vanillite reload config` builds a new
+  `SOULSHALE_<KEY>` (dots become `__`, dashes `_`; `SOULSHALE_PROFILE` selects the profile).
+- Rules without `restart = true` are hot-reloadable: `soulshale reload config` builds a new
   `Config` and swaps the world rules between ticks. Changed `restart` rules log a warning.
 - `Kind::Setting` was added to the kinds of the architecture draft for operational settings
   that do not change game behaviour (thread counts, watchdog).
@@ -41,7 +41,7 @@ Crates: `vanillite-server`, `vanillite-config`, binary `vanillite`.
 plugin). It is filled at most once; a second fill is a startup error naming both. At the end
 of startup the server takes the filled implementation or installs the built-in one. Slot
 contracts live in the crate that owns them (`Scheduler` here; world-scoped slots in
-`vanillite_chunk::slots`); `ServerBuilder` gets one field and one method per slot.
+`soulshale_chunk::slots`); `ServerBuilder` gets one field and one method per slot.
 
 ## Threads and the tick loop
 

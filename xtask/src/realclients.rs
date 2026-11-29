@@ -1,5 +1,5 @@
 //! `cargo xtask multiversion real-clients`: real Minecraft Java clients of the supported older
-//! versions (and the current one as the baseline) against a local Vanillite (#462).
+//! versions (and the current one as the baseline) against a local Soulshale (#462).
 //!
 //! Every client is Mojang's own, downloaded from Mojang's version manifest into the cache
 //! (`<cache>/clients/`: jars, libraries, the asset index and the assets the client needs to
@@ -20,7 +20,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use vanillite_datagen::{cache, vanilla};
+use soulshale_datagen::{cache, vanilla};
 
 use crate::Result;
 
@@ -170,9 +170,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
                 "--profile",
                 &o.profile,
                 "-p",
-                "vanillite",
+                "soulshale",
             ]))?;
-            crate::target_dir(root).join(&o.profile).join("vanillite")
+            crate::target_dir(root).join(&o.profile).join("soulshale")
         }
     };
     let binary =
@@ -403,9 +403,9 @@ impl Server {
         let err = out.try_clone().map_err(|e| e.to_string())?;
         let child = Command::new(binary)
             .current_dir(dir)
-            .env("VANILLITE_PLUGINS__BUKKIT__AUTO_SETUP", "false")
+            .env("SOULSHALE_PLUGINS__BUKKIT__AUTO_SETUP", "false")
             // Packets the multi-version layer drops are logged at debug level.
-            .env("VANILLITE_LOG", "debug")
+            .env("SOULSHALE_LOG", "debug")
             .stdin(Stdio::null())
             .stdout(out)
             .stderr(err)

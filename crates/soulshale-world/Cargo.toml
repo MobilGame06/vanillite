@@ -1,0 +1,30 @@
+[package]
+name = "soulshale-world"
+description = "World runtime infrastructure: chunk map, tickets, chunk scheduler, block access and updates, scheduled ticks and the entity store. No gameplay."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+soulshale-base.workspace = true
+soulshale-data.workspace = true
+rustc-hash.workspace = true
+log.workspace = true
+soulshale-chunk.workspace = true
+soulshale-datapack.workspace = true
+soulshale-config.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+microbench.workspace = true
+
+[[bench]]
+name = "tickets"
+harness = false

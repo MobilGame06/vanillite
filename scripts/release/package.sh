@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # Packs a release archive: the server binary, LICENSE, NOTICE, THIRD-PARTY-LICENSES (the file
-# VANILLITE_THIRD_PARTY_LICENSES names, which the build embedded too) and README.txt in a folder
+# SOULSHALE_THIRD_PARTY_LICENSES names, which the build embedded too) and README.txt in a folder
 # named like the archive. Windows gets a .zip, the others a .tar.gz. The bare server binary also goes
 # into <out dir>, named like the archive (<stem>.exe on Windows, <stem> elsewhere); it carries the
-# licence files itself (vanillite --license, written into the server folder on the first start).
+# licence files itself (soulshale --license, written into the server folder on the first start).
 #
 #   scripts/release/package.sh <binary> <os> <arch> <out dir> [<extra binary>...]
 #
-# Extra binaries keep their file names (Linux x86_64: vanillite-x86-64-v3, which the server
-# starts in its place on CPUs with AVX2; Linux: vanillite-gnu, which it starts when plugins/
+# Extra binaries keep their file names (Linux x86_64: soulshale-x86-64-v3, which the server
+# starts in its place on CPUs with AVX2; Linux: soulshale-gnu, which it starts when plugins/
 # holds plugins).
-# The archive is <out dir>/vanillite-<version>-mc<minecraft>-<os>-<arch>.<zip|tar.gz>.
+# The archive is <out dir>/soulshale-<version>-mc<minecraft>-<os>-<arch>.<zip|tar.gz>.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 binary="$1" os="$2" arch="$3" out="$4"
 shift 4
 
-third_party="${VANILLITE_THIRD_PARTY_LICENSES:?set VANILLITE_THIRD_PARTY_LICENSES (scripts/release/third-party-licenses.py)}"
+third_party="${SOULSHALE_THIRD_PARTY_LICENSES:?set SOULSHALE_THIRD_PARTY_LICENSES (scripts/release/third-party-licenses.py)}"
 eval "$("$root/scripts/release/meta.sh")"
 stem="${name}-${os}-${arch}"
 stage="$(mktemp -d)"
@@ -24,8 +24,8 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$stem" "$out"
 out="$(cd "$out" && pwd)"
 
-exe=vanillite
-[[ "$os" == windows ]] && exe=vanillite.exe
+exe=soulshale
+[[ "$os" == windows ]] && exe=soulshale.exe
 cp "$binary" "$stage/$stem/$exe"
 chmod 755 "$stage/$stem/$exe"
 for extra in "$@"; do
@@ -33,8 +33,8 @@ for extra in "$@"; do
 done
 cp "$root/LICENSE" "$root/NOTICE" "$stage/$stem/"
 cp "$third_party" "$stage/$stem/THIRD-PARTY-LICENSES"
-start='./vanillite'
-[[ "$os" == windows ]] && start='vanillite.exe'
+start='./soulshale'
+[[ "$os" == windows ]] && start='soulshale.exe'
 sed -e "s/@VERSION@/$version/g" -e "s/@MC@/$mc/g" -e "s|@START@|$start|g" \
     "$root/scripts/release/README.txt" > "$stage/$stem/README.txt"
 # Keep only the notes for this operating system.

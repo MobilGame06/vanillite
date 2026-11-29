@@ -2,7 +2,7 @@
 # nightly toolchain and libFuzzer. Run with `cargo +nightly fuzz run <target>` from the repository
 # root; see `docs/development.md`.
 [package]
-name = "vanillite-fuzz"
+name = "soulshale-fuzz"
 version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
@@ -13,8 +13,8 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-vanillite-nbt = { path = "../crates/vanillite-nbt" }
-vanillite-protocol = { path = "../crates/vanillite-protocol" }
+soulshale-nbt = { path = "../crates/soulshale-nbt" }
+soulshale-protocol = { path = "../crates/soulshale-protocol" }
 
 # Its own workspace, so the main workspace never builds it.
 [workspace]

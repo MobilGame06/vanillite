@@ -1,0 +1,24 @@
+[package]
+name = "soulshale-plugin"
+description = "Plugin SDK: a safe Rust API over the Soulshale plugin C ABI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# By default no dependencies besides the ABI: plugins build fast and do not share crates with
+# the server.
+[dependencies]
+soulshale-abi.workspace = true
+soulshale-protocol = { workspace = true, optional = true }
+
+[features]
+# Typed packets for packet listeners: the packet types and codecs of `soulshale-protocol`,
+# built into the plugin (and tied to that Minecraft version).
+packets = ["dep:soulshale-protocol"]
+
+[lints]
+workspace = true

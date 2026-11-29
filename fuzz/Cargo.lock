@@ -306,7 +306,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
-name = "vanillite-base"
+name = "soulshale-base"
 version = "0.1.0"
 dependencies = [
  "bumpalo",
@@ -315,23 +315,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "vanillite-data"
+name = "soulshale-data"
 version = "0.1.0"
 dependencies = [
- "vanillite-base",
+ "soulshale-base",
 ]
 
 [[package]]
-name = "vanillite-fuzz"
+name = "soulshale-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
- "vanillite-nbt",
- "vanillite-protocol",
+ "soulshale-nbt",
+ "soulshale-protocol",
 ]
 
 [[package]]
-name = "vanillite-macros"
+name = "soulshale-macros"
 version = "0.1.0"
 dependencies = [
  "proc-macro2",
@@ -340,22 +340,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "vanillite-nbt"
+name = "soulshale-nbt"
 version = "0.1.0"
 dependencies = [
- "vanillite-base",
+ "soulshale-base",
 ]
 
 [[package]]
-name = "vanillite-protocol"
+name = "soulshale-protocol"
 version = "0.1.0"
 dependencies = [
  "aes",
  "libdeflater",
  "serde_json",
- "vanillite-data",
- "vanillite-macros",
- "vanillite-nbt",
+ "soulshale-data",
+ "soulshale-macros",
+ "soulshale-nbt",
 ]
 
 [[package]]

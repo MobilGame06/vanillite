@@ -1,6 +1,6 @@
 # Architecture overview
 
-Vanillite is one Cargo workspace. Crates live in `crates/`, developer tools in `tools/` and
+Soulshale is one Cargo workspace. Crates live in `crates/`, developer tools in `tools/` and
 `xtask/`, the example plugin in `examples/`. This page is the map; the pages next to it go into
 detail:
 
@@ -13,71 +13,71 @@ detail:
 
 ```mermaid
 flowchart BT
-    base[vanillite-base] --> data[vanillite-data]
-    base --> nbt[vanillite-nbt]
-    data --> protocol[vanillite-protocol]
+    base[soulshale-base] --> data[soulshale-data]
+    base --> nbt[soulshale-nbt]
+    data --> protocol[soulshale-protocol]
     nbt --> protocol
-    data --> chunk[vanillite-chunk]
-    data --> datapack[vanillite-datapack]
-    chunk --> world[vanillite-world]
+    data --> chunk[soulshale-chunk]
+    data --> datapack[soulshale-datapack]
+    chunk --> world[soulshale-world]
     datapack --> world
-    chunk --> worldgen[vanillite-worldgen]
-    chunk --> light[vanillite-light]
-    chunk --> storage[vanillite-storage]
-    world --> game[vanillite-game]
+    chunk --> worldgen[soulshale-worldgen]
+    chunk --> light[soulshale-light]
+    chunk --> storage[soulshale-storage]
+    world --> game[soulshale-game]
     worldgen --> game
-    protocol --> command[vanillite-command]
+    protocol --> command[soulshale-command]
     command --> game
-    protocol --> multiversion[vanillite-multiversion]
-    multiversion --> net[vanillite-net]
-    net --> bedrock[vanillite-bedrock]
-    abi[vanillite-abi] --> host[vanillite-plugin-host]
-    abi --> sdk[vanillite-plugin]
-    game --> server[vanillite-server]
+    protocol --> multiversion[soulshale-multiversion]
+    multiversion --> net[soulshale-net]
+    net --> bedrock[soulshale-bedrock]
+    abi[soulshale-abi] --> host[soulshale-plugin-host]
+    abi --> sdk[soulshale-plugin]
+    game --> server[soulshale-server]
     net --> server
     light --> server
     storage --> server
     bedrock --> server
     host --> server
-    config[vanillite-config] --> server
-    server --> bin[vanillite]
-    bedrock --> proxy[vanillite-proxy]
+    config[soulshale-config] --> server
+    server --> bin[soulshale]
+    bedrock --> proxy[soulshale-proxy]
 ```
 
 | Crate | Role |
 |---|---|
-| `vanillite-base` | Java-exact maths and random generators, positions, bounding boxes, slot maps, bit sets, the per-tick arena. |
-| `vanillite-data` | Tables generated at build time from Mojang's data (`vanillite-datagen`: extracted from the server jar pinned in `data/vanilla/version.toml` into a per-machine cache): block states and their facts, shapes, registries, protocol ids, entity and item facts. |
-| `vanillite-nbt` | NBT and SNBT with a budgeted streaming reader and writer. |
-| `vanillite-macros` | `#[derive(Packet)]`, the rule catalogue and behaviour tables. |
-| `vanillite-protocol` | The Java protocol without I/O: primitives, framing, packets, text components. |
-| `vanillite-config` | `server.properties`, `vanillite.toml`, profiles and the rule catalogue. |
-| `vanillite-chunk` | The in-memory chunk: paletted sections, light, heightmaps, chunk packet encoding; the storage slot contract. |
-| `vanillite-datapack` | Data packs: dynamic registries, tags, recipes, loot tables, advancements, world generation settings. |
-| `vanillite-world` | World runtime without gameplay: chunk map, tickets, chunk scheduler, block access and updates, scheduled ticks, entity store. |
-| `vanillite-worldgen` | Vanilla world generation: noise, biomes, surface rules, carvers, features, structures. |
-| `vanillite-light` | The light engine. |
-| `vanillite-command` | Brigadier-compatible command tree, argument parsers and suggestions. |
-| `vanillite-game` | Gameplay: the level tick, block behaviours, entities and mob AI, physics, items, inventories, players and commands. |
-| `vanillite-storage` | Persistence: the own world format and Anvil, entities, POI, player data, `level.dat`, layouts, conversion, backups. |
-| `vanillite-net` | The network pipeline: listener, I/O threads, connection states, authentication, compression, encryption, rate limits. |
-| `vanillite-multiversion` | Translation of older clients' packets to the server's version and back. |
-| `vanillite-bedrock` | The Bedrock frontend: RakNet, Xbox Live login and Bedrock ↔ Java translation over virtual connections. |
-| `vanillite-abi`, `vanillite-plugin-host`, `vanillite-plugin` | The plugin C ABI, its host in the server, and the Rust SDK. |
-| `vanillite-server` | Startup, slot wiring, tick loop, world threads, worker pool, autosave, shutdown, watchdog. |
-| `vanillite` | The binary: a thin command line over `vanillite-server`. |
-| `vanillite-proxy` | The Velocity-compatible proxy. |
-| `vanillite-test` | Test harness: headless worlds, parity scenarios against Vanilla, goldens. |
+| `soulshale-base` | Java-exact maths and random generators, positions, bounding boxes, slot maps, bit sets, the per-tick arena. |
+| `soulshale-data` | Tables generated at build time from Mojang's data (`soulshale-datagen`: extracted from the server jar pinned in `data/vanilla/version.toml` into a per-machine cache): block states and their facts, shapes, registries, protocol ids, entity and item facts. |
+| `soulshale-nbt` | NBT and SNBT with a budgeted streaming reader and writer. |
+| `soulshale-macros` | `#[derive(Packet)]`, the rule catalogue and behaviour tables. |
+| `soulshale-protocol` | The Java protocol without I/O: primitives, framing, packets, text components. |
+| `soulshale-config` | `server.properties`, `soulshale.toml`, profiles and the rule catalogue. |
+| `soulshale-chunk` | The in-memory chunk: paletted sections, light, heightmaps, chunk packet encoding; the storage slot contract. |
+| `soulshale-datapack` | Data packs: dynamic registries, tags, recipes, loot tables, advancements, world generation settings. |
+| `soulshale-world` | World runtime without gameplay: chunk map, tickets, chunk scheduler, block access and updates, scheduled ticks, entity store. |
+| `soulshale-worldgen` | Vanilla world generation: noise, biomes, surface rules, carvers, features, structures. |
+| `soulshale-light` | The light engine. |
+| `soulshale-command` | Brigadier-compatible command tree, argument parsers and suggestions. |
+| `soulshale-game` | Gameplay: the level tick, block behaviours, entities and mob AI, physics, items, inventories, players and commands. |
+| `soulshale-storage` | Persistence: the own world format and Anvil, entities, POI, player data, `level.dat`, layouts, conversion, backups. |
+| `soulshale-net` | The network pipeline: listener, I/O threads, connection states, authentication, compression, encryption, rate limits. |
+| `soulshale-multiversion` | Translation of older clients' packets to the server's version and back. |
+| `soulshale-bedrock` | The Bedrock frontend: RakNet, Xbox Live login and Bedrock ↔ Java translation over virtual connections. |
+| `soulshale-abi`, `soulshale-plugin-host`, `soulshale-plugin` | The plugin C ABI, its host in the server, and the Rust SDK. |
+| `soulshale-server` | Startup, slot wiring, tick loop, world threads, worker pool, autosave, shutdown, watchdog. |
+| `soulshale` | The binary: a thin command line over `soulshale-server`. |
+| `soulshale-proxy` | The Velocity-compatible proxy. |
+| `soulshale-test` | Test harness: headless worlds, parity scenarios against Vanilla, goldens. |
 
 ## Principles
 
 - **Vanilla parity in game, freedom inside.** Everything a player can observe follows Vanilla:
   the same random calls in the same order, the same tick order. How the server gets there
   (data layout, threads, storage) is free. Parity is enforced by tests that run the same
-  scenario in Mojang's server and in Vanillite and compare every tick
+  scenario in Mojang's server and in Soulshale and compare every tick
   ([development guide](../development.md#parity-tests)).
 - **Deviations are rules.** Every behaviour that differs from Vanilla, and every setting, is one
-  declaration in the rule catalogue of `vanillite-config`, with a value per profile. The
+  declaration in the rule catalogue of `soulshale-config`, with a value per profile. The
   `vanilla` profile deviates only to close security holes.
 - **Replaceable systems (slots).** The scheduler, chunk storage, chunk generator, light engine
   and entity tracker are slots: traits with one built-in implementation that a plugin or an
@@ -115,7 +115,7 @@ flowchart LR
 
 ## A chunk's way to the player
 
-1. A player's view creates chunk tickets; the chunk scheduler (`vanillite-world`) asks the
+1. A player's view creates chunk tickets; the chunk scheduler (`soulshale-world`) asks the
    storage slot for the chunk and generates it with the generator slot when it does not exist.
 2. Generation and light run on the worker pool; the finished chunk joins its world.
 3. The chunk packet is encoded once and sent to every player who sees the chunk; clients of

@@ -1,15 +1,15 @@
-Third-party software in the Vanillite Docker image
+Third-party software in the Soulshale Docker image
 ==================================================
 
 Besides the server binaries (their third-party licences: THIRD-PARTY-LICENSES in this folder,
-also printed by `vanillite license --third-party`), the image holds these programs and
+also printed by `soulshale license --third-party`), the image holds these programs and
 libraries, unchanged:
 
 - BusyBox (/bin/busybox, for the entrypoint script), from the official busybox:stable-musl
   image. Licensed under the GNU General Public License, version 2. Source code:
   https://busybox.net/downloads/ (the version is shown by `busybox --help`).
 
-- The GNU C Library (glibc: ld-linux, libc, libm, libdl, libpthread, librt), for vanillite-gnu
+- The GNU C Library (glibc: ld-linux, libc, libm, libdl, libpthread, librt), for soulshale-gnu
   and a Java runtime of the Bukkit layer, from Debian 12 (bookworm), package libc6. Licensed
   under the GNU Lesser General Public License, version 2.1 or later; see debian/libc6/copyright.
   Source code: https://sources.debian.org/src/glibc/ (Debian 12 version).

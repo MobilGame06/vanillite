@@ -1,0 +1,27 @@
+[package]
+name = "soulshale-chunk"
+description = "In-memory chunk format: paletted containers, sections, light, heightmaps and chunk packet encoding."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+soulshale-base.workspace = true
+soulshale-data.workspace = true
+lz4_flex.workspace = true
+zstd.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+microbench.workspace = true
+
+[[bench]]
+name = "chunk"
+harness = false

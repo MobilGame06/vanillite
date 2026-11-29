@@ -1,0 +1,31 @@
+[package]
+name = "soulshale-plugin-host"
+description = "Native plugin host: loading and validation, event bus, handle tables, lifecycle, crash attribution and slot provider adapters."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+soulshale-abi.workspace = true
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-command.workspace = true
+soulshale-data.workspace = true
+soulshale-nbt.workspace = true
+soulshale-protocol.workspace = true
+libloading.workspace = true
+log.workspace = true
+sha2.workspace = true
+toml.workspace = true
+zip.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true

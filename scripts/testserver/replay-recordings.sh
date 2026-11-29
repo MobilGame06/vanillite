@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Replays the session recordings of the Vanillite test servers on vanillite-test (#152: 30001,
+# Replays the session recordings of the Soulshale test servers on soulshale-test (#152: 30001,
 # #375: the public server 30100) that no earlier run replayed, against Vanilla (step
 # session-replay of nightly.sh, #257, and the continuous replay worker, #392).
 # Usage: replay-recordings.sh <state dir> <out dir>
-# Takes them from the ssh host vanillite-recordings (read-only, one folder per server port,
+# Takes them from the ssh host soulshale-recordings (read-only, one folder per server port,
 # scripts/testserver/provision-test2.sh) one at a time, picked by meta.json (#374): first every
-# session marked with `/vanillite session mark` (oldest first), then the others by activity
+# session marked with `/soulshale session mark` (oldest first), then the others by activity
 # score, highest first; a finished session below MIN_ACTIVITY is skipped (near idle; the disk
 # guard prunes it after a day), one without a score (recorded before #374) counts as 0 but is
 # not skipped. Copies one into <state dir>/new/<port>-<name> (a session that is still running
@@ -42,10 +42,10 @@ summary=$out/session-replay/summary.md
 rm -f "$summary.parts" "$summary.verdicts"
 
 list() { # <path>: the names in it
-    rsync --list-only "vanillite-recordings:./${1:-}" | awk '{print $NF}'
+    rsync --list-only "soulshale-recordings:./${1:-}" | awk '{print $NF}'
 }
 ports=$(list | grep -E '^30[0-9]{3}$' | sort) \
-    || { echo "cannot list the recordings of vanillite-test" >&2; exit 1; }
+    || { echo "cannot list the recordings of soulshale-test" >&2; exit 1; }
 recordings=$(for port in $ports; do
     { list "$port/" || echo "cannot list the recordings of $port" >&2; } \
         | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}$' | sed "s|^|$port/|"
@@ -55,7 +55,7 @@ rm -rf "${state:?}/meta"
 for port in $ports; do
     mkdir -p "$state/meta/$port"
     rsync -a --include='/*/' --include='/*/meta.json' --exclude='*' \
-        "vanillite-recordings:./$port/" "$state/meta/$port/" \
+        "soulshale-recordings:./$port/" "$state/meta/$port/" \
         || echo "cannot copy the meta.json files of $port" >&2
 done
 # Marked recordings (oldest first), then the others by score (highest first); near idle ones
@@ -99,7 +99,7 @@ for recording in "${picked[@]}"; do
     fi
     name=${recording/\//-}
     local_dir=$state/new/$name
-    rsync -a "vanillite-recordings:./$recording/" "$local_dir/" \
+    rsync -a "soulshale-recordings:./$recording/" "$local_dir/" \
         || { echo "cannot copy $recording" >&2; continue; }
     # A running session writes its packets at least every 10 s.
     if [ -n "$(find "$local_dir/packets.jsonl" -mmin -10)" ]; then
@@ -137,7 +137,7 @@ done
         echo "No new recordings."
     else
         echo "$done recording(s) replayed in $((SECONDS / 60)) min ($replayed_marked marked with" \
-            "\`/vanillite session mark\`, the others by activity score), $left left for the next run."
+            "\`/soulshale session mark\`, the others by activity score), $left left for the next run."
     fi
     if [ "${#skipped[@]}" -gt 0 ]; then
         echo
@@ -153,8 +153,8 @@ done
 rm -f "$summary.parts" "$summary.verdicts"
 rm -rf "${state:?}/new"
 if [ "$done" -gt 0 ]; then
-    # The replay viewer on vanillite-test shows the results (#386); best effort.
-    rsync "$summary" "vanillite-verdicts:./$(date -u +%Y%m%d-%H%M%S)-$$.md" \
+    # The replay viewer on soulshale-test shows the results (#386); best effort.
+    rsync "$summary" "soulshale-verdicts:./$(date -u +%Y%m%d-%H%M%S)-$$.md" \
         || echo "cannot send the summary to the replay viewer" >&2
 fi
 exit "$status"

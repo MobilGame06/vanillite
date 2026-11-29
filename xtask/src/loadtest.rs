@@ -1,17 +1,17 @@
 //! `cargo xtask loadtest`: scaling benchmark with `tools/loadbot`.
 //!
-//! The server under test runs alone on the benchmark server vanillite-bench (#186;
-//! `vanillite@30901`, or the Paper reference `paper-loadtest` on 30900), only during the run.
+//! The server under test runs alone on the benchmark server soulshale-bench (#186;
+//! `soulshale@30901`, or the Paper reference `paper-loadtest` on 30900), only during the run.
 //! The bots run there too, on the CPUs the server's hardware profile leaves free
-//! (`vanillite-bench bots`), so the network between here and there plays no part. Per step of
+//! (`soulshale-bench bots`), so the network between here and there plays no part. Per step of
 //! the player ramp the run records server MSPT, RSS, CPU and network throughput (from
-//! `vanillite-loadtest-monitor` on the test server) and the bots' join latency, round trip and
+//! `soulshale-loadtest-monitor` on the test server) and the bots' join latency, round trip and
 //! traffic, and how fast chunks reach the bots and the disk is read. Every step can move the
 //! bots differently (random walk or straight flight, see `tools/loadbot`). Output: one JSON file per server, a Markdown table and an SVG chart. Results are
 //! kept on the test server; the regression gate compares with the median of the last 5 runs
 //! on the same hardware and limits.
 //!
-//! Every server under test runs under a fixed hardware profile (`vanillite-bench limit`: pinned
+//! Every server under test runs under a fixed hardware profile (`soulshale-bench limit`: pinned
 //! CPUs, CPU quota and memory limit), and every result records the test server's hardware
 //! (`hardware`) and the host load during the run (`load`), so numbers stay comparable when the
 //! machine changes and runs on an overloaded host are marked unreliable.
@@ -26,19 +26,19 @@ use serde_json::{Value, json};
 
 use crate::Result;
 
-/// SSH host of the benchmark server; override with `VANILLITE_BENCH_HOST`.
-const BENCH_HOST: &str = "vanillite-bench";
-const RESULTS: &str = "/opt/vanillite/bench/results";
-/// Where `vanillite@30901` saves its players (`--fresh-players`).
-const PLAYERS: &str = "/opt/vanillite/30901/world/players";
-/// Where `vanillite@30901` loads plugins from.
-const PLUGINS: &str = "/opt/vanillite/30901/plugins";
+/// SSH host of the benchmark server; override with `SOULSHALE_BENCH_HOST`.
+const BENCH_HOST: &str = "soulshale-bench";
+const RESULTS: &str = "/opt/soulshale/bench/results";
+/// Where `soulshale@30901` saves its players (`--fresh-players`).
+const PLAYERS: &str = "/opt/soulshale/30901/world/players";
+/// Where `soulshale@30901` loads plugins from.
+const PLUGINS: &str = "/opt/soulshale/30901/plugins";
 const DEFAULT_STEPS: &[u64] = &[50, 100, 250, 500, 1000, 2000, 5000];
 /// The gate fails when a step is this much worse than the median of the history.
 const GATE_TOLERANCE: f64 = 1.10;
 const GATE_HISTORY: usize = 5;
 /// The hardware profile of every benchmark instance unless a scenario asks for another one:
-/// 4 pinned CPUs with a quota of 400 % and 8 GiB memory, no swap (`vanillite-bench limit`).
+/// 4 pinned CPUs with a quota of 400 % and 8 GiB memory, no swap (`soulshale-bench limit`).
 pub(crate) const LIMITS: &str = "4c8g";
 /// A run is unreliable when the host's load per CPU was above this during it.
 const OVERLOAD_PER_CPU: f64 = 1.0;
@@ -48,38 +48,38 @@ const MAX_STEAL_PERCENT: f64 = 5.0;
 /// A server (or proxy) under test on the test server; the references take turns on 30900.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {
-    Vanillite,
+    Soulshale,
     Paper,
     Vanilla,
     Pumpkin,
-    /// Proxies in front of `vanillite@30901`.
+    /// Proxies in front of `soulshale@30901`.
     Velocity,
-    VanilliteProxy,
+    SoulshaleProxy,
 }
 
 impl Target {
-    /// The name in results and for `vanillite-bench` on the test server.
+    /// The name in results and for `soulshale-bench` on the test server.
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::Vanillite => "vanillite",
+            Self::Soulshale => "soulshale",
             Self::Paper => "paper",
             Self::Vanilla => "vanilla",
             Self::Pumpkin => "pumpkin",
             Self::Velocity => "velocity",
-            Self::VanilliteProxy => "vanillite-proxy",
+            Self::SoulshaleProxy => "soulshale-proxy",
         }
     }
 
     pub(crate) fn port(self) -> u16 {
         match self {
-            Self::Vanillite => 30901,
+            Self::Soulshale => 30901,
             _ => 30900,
         }
     }
 
     pub(crate) fn unit(self) -> String {
         match self {
-            Self::Vanillite => format!("vanillite@{}.service", self.port()),
+            Self::Soulshale => format!("soulshale@{}.service", self.port()),
             t => format!("{}-loadtest.service", t.name()),
         }
     }
@@ -100,18 +100,18 @@ pub(crate) struct Options {
     pub(crate) chat_interval: f64,
     pub(crate) view_distance: u8,
     pub(crate) profile: &'static str,
-    /// Hardware profile of the server under test (`vanillite-bench limit`).
+    /// Hardware profile of the server under test (`soulshale-bench limit`).
     pub(crate) limits: String,
     pub(crate) deploy: bool,
     pub(crate) gate: bool,
-    /// Rules of `vanillite.toml` set for this run (`key=value`), as environment variables of
-    /// the Vanillite instance.
+    /// Rules of `soulshale.toml` set for this run (`key=value`), as environment variables of
+    /// the Soulshale instance.
     pub(crate) rules: Vec<(String, String)>,
-    /// Deploy this server binary instead of building `vanillite`.
+    /// Deploy this server binary instead of building `soulshale`.
     pub(crate) binary: Option<PathBuf>,
-    /// Plugins installed on `vanillite@30901` for the run.
+    /// Plugins installed on `soulshale@30901` for the run.
     pub(crate) plugins: Vec<PluginSpec>,
-    /// Delete the saved players of `vanillite@30901` first, so the bots start at the spawn.
+    /// Delete the saved players of `soulshale@30901` first, so the bots start at the spawn.
     pub(crate) fresh_players: bool,
 }
 
@@ -134,7 +134,7 @@ struct StagedPlugin {
 
 fn parse(args: &[&str]) -> Result<Options> {
     let mut o = Options {
-        targets: vec![Target::Vanillite, Target::Paper],
+        targets: vec![Target::Soulshale, Target::Paper],
         steps: DEFAULT_STEPS.to_vec(),
         movements: Vec::new(),
         rates: Vec::new(),
@@ -161,9 +161,9 @@ fn parse(args: &[&str]) -> Result<Options> {
         match *arg {
             "--server" => {
                 o.targets = match value()? {
-                    "vanillite" => vec![Target::Vanillite],
+                    "soulshale" => vec![Target::Soulshale],
                     "paper" => vec![Target::Paper],
-                    "both" => vec![Target::Vanillite, Target::Paper],
+                    "both" => vec![Target::Soulshale, Target::Paper],
                     v => return Err(format!("--server: unknown server {v:?}")),
                 }
             }
@@ -245,8 +245,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let host = bench_host();
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let mut build = vec!["build", "--locked", "--profile", o.profile, "-p", "loadbot"];
-    if o.deploy && o.binary.is_none() && o.targets.contains(&Target::Vanillite) {
-        build.extend(["-p", "vanillite"]);
+    if o.deploy && o.binary.is_none() && o.targets.contains(&Target::Soulshale) {
+        build.extend(["-p", "soulshale"]);
     }
     let packages = o
         .plugins
@@ -291,14 +291,14 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             target.name(),
             target.port()
         );
-        let with_plugins = target == Target::Vanillite && !plugins.is_empty();
+        let with_plugins = target == Target::Soulshale && !plugins.is_empty();
         let before = load_sample(&host);
         let limits = bench_json(&host, &["limit", target.name(), &o.limits]);
         let result = limits
             .as_ref()
             .map_err(Clone::clone)
             .and_then(|_| {
-                if target == Target::Vanillite && o.fresh_players {
+                if target == Target::Soulshale && o.fresh_players {
                     ssh(
                         &host,
                         &format!("systemctl stop {} && rm -rf {PLAYERS}", target.unit()),
@@ -323,7 +323,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             });
         // The instance is offline mode: never leave it running.
         let stop = match target {
-            Target::Vanillite => format!("systemctl disable --now {}", target.unit()),
+            Target::Soulshale => format!("systemctl disable --now {}", target.unit()),
             _ => format!("systemctl stop {}", target.unit()),
         };
         if let Err(e) = ssh(&host, &stop) {
@@ -338,7 +338,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
                 eprintln!("warning: cannot remove the plugins from {PLUGINS}: {e}");
             }
         }
-        if target == Target::Vanillite
+        if target == Target::Soulshale
             && !o.rules.is_empty()
             && let Err(e) = set_rules(&host, &[])
         {
@@ -357,7 +357,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             "commit": commit,
             "dirty": dirty,
             "date": stamp,
-            "profile": if target == Target::Vanillite { o.profile } else { "paper" },
+            "profile": if target == Target::Soulshale { o.profile } else { "paper" },
             "settings": {
                 "hold_s": o.hold.as_secs_f64(),
                 "join_rate": o.join_rate,
@@ -383,11 +383,11 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         if with_plugins {
             run["settings"]["plugins"] = plugins.iter().map(|p| p.info.clone()).collect();
         }
-        if let (Target::Vanillite, Some(binary)) = (target, &o.binary) {
+        if let (Target::Soulshale, Some(binary)) = (target, &o.binary) {
             run["settings"]["binary"] = json!(binary.display().to_string());
         }
         // Runs with rules set are experiments: they neither gate nor become a baseline.
-        let with_rules = target == Target::Vanillite && !o.rules.is_empty();
+        let with_rules = target == Target::Soulshale && !o.rules.is_empty();
         if with_rules {
             run["settings"]["rules"] = json!(
                 o.rules
@@ -451,7 +451,7 @@ pub(crate) enum Sample {
     /// RSS KiB, CPU ticks, net rx bytes, net tx bytes, then from `/proc/<pid>/io` read
     /// syscalls, bytes read from storage and bytes written to storage (0 from older monitors).
     Stats(f64, [u64; 7]),
-    /// A tick in nanoseconds (Vanillite).
+    /// A tick in nanoseconds (Soulshale).
     Tick(f64, u64),
     /// `/tick query` P50, P95, P99 and mean in milliseconds (Paper, Vanilla and Pumpkin,
     /// 100-tick windows).
@@ -577,7 +577,7 @@ fn set_key(config: &str, line: &str) -> String {
     text
 }
 
-/// Puts the plugin folders into the plugins directory of `vanillite@30901` (replacing folders
+/// Puts the plugin folders into the plugins directory of `soulshale@30901` (replacing folders
 /// of the same name); the run removes them again when it stops the instance.
 fn install_plugins(host: &str, plugins: &[StagedPlugin]) -> Result<()> {
     for plugin in plugins {
@@ -595,9 +595,9 @@ fn install_plugins(host: &str, plugins: &[StagedPlugin]) -> Result<()> {
                 .args([
                     host,
                     &format!(
-                        "install -d -o vanillite -g vanillite {PLUGINS} && cd {PLUGINS} \
+                        "install -d -o soulshale -g soulshale {PLUGINS} && cd {PLUGINS} \
                          && rm -rf -- '{0}' && tar -xf - --no-same-owner \
-                         && chown -R vanillite:vanillite '{0}'",
+                         && chown -R soulshale:soulshale '{0}'",
                         plugin.name
                     ),
                 ])
@@ -608,9 +608,9 @@ fn install_plugins(host: &str, plugins: &[StagedPlugin]) -> Result<()> {
 }
 
 /// The systemd drop-in with the rules of this run (`--rule`), gone again after the run.
-const RULES_DROPIN: &str = "/run/systemd/system/vanillite@30901.service.d/loadtest-rules.conf";
+const RULES_DROPIN: &str = "/run/systemd/system/soulshale@30901.service.d/loadtest-rules.conf";
 
-/// Writes the run's rules as `VANILLITE_<KEY>` variables of the Vanillite instance (dots
+/// Writes the run's rules as `SOULSHALE_<KEY>` variables of the Soulshale instance (dots
 /// become `__`, dashes `_`), or removes the drop-in of an earlier run.
 fn set_rules(host: &str, rules: &[(String, String)]) -> Result<()> {
     let mut script = format!("rm -f {RULES_DROPIN}");
@@ -619,7 +619,7 @@ fn set_rules(host: &str, rules: &[(String, String)]) -> Result<()> {
         script = format!("install -d {dir} && printf '[Service]\\n");
         for (key, value) in rules {
             let name = key.to_uppercase().replace('.', "__").replace('-', "_");
-            script.push_str(&format!("Environment=VANILLITE_{name}={value}\\n"));
+            script.push_str(&format!("Environment=SOULSHALE_{name}={value}\\n"));
         }
         script.push_str(&format!("' > {RULES_DROPIN}"));
     }
@@ -627,7 +627,7 @@ fn set_rules(host: &str, rules: &[(String, String)]) -> Result<()> {
 }
 
 fn deploy_or_restart(target: Target, o: &Options, host: &str, bin_dir: &Path) -> Result<()> {
-    if target == Target::Vanillite {
+    if target == Target::Soulshale {
         // The rule profile is explicit (#319: the binary's default is paper); a
         // `--rule profile=<name>` comes later and wins.
         let mut rules = vec![("profile".to_owned(), "vanilla".to_owned())];
@@ -635,16 +635,16 @@ fn deploy_or_restart(target: Target, o: &Options, host: &str, bin_dir: &Path) ->
         set_rules(host, &rules)?;
     }
     match target {
-        Target::Vanillite if o.deploy => {
+        Target::Soulshale if o.deploy => {
             let binary = o
                 .binary
                 .clone()
-                .unwrap_or_else(|| bin_dir.join("vanillite"));
+                .unwrap_or_else(|| bin_dir.join("soulshale"));
             let file =
                 std::fs::File::open(&binary).map_err(|e| format!("{}: {e}", binary.display()))?;
             crate::devenv::run(
                 Command::new("ssh")
-                    .args([host, "vanillite-deploy", &target.port().to_string()])
+                    .args([host, "soulshale-deploy", &target.port().to_string()])
                     .stdin(Stdio::from(file)),
             )?;
         }
@@ -660,11 +660,11 @@ pub(crate) struct Lock(Child);
 impl Lock {
     /// Waits for the lock; `owner` is shown to runs that wait for it.
     pub(crate) fn take(host: &str, owner: &str) -> Result<Self> {
-        Self::take_with(host, "vanillite-bench lock", owner)
+        Self::take_with(host, "soulshale-bench lock", owner)
     }
 
     /// Waits for a lock of the same protocol taken by the remote command `lock` (for example
-    /// `vanillite-lock` on vanillite-test2).
+    /// `soulshale-lock` on soulshale-test2).
     pub(crate) fn take_with(host: &str, lock: &str, owner: &str) -> Result<Self> {
         let mut child = Command::new("ssh")
             .args([host, &format!("{lock} '{}'", owner.replace('\'', ""))])
@@ -714,7 +714,7 @@ impl Session {
             ..Collected::default()
         }));
         let mut monitor = Command::new("ssh")
-            .args([host, "vanillite-loadtest-monitor", &target.unit()])
+            .args([host, "soulshale-loadtest-monitor", &target.unit()])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
@@ -723,10 +723,10 @@ impl Session {
         let d = Arc::clone(&data);
         std::thread::spawn(move || read_monitor(monitor_out, start, &d));
 
-        // `vanillite-bench bots` runs the installed loadbot against 127.0.0.1 on the CPUs the
+        // `soulshale-bench bots` runs the installed loadbot against 127.0.0.1 on the CPUs the
         // server does not use; stdin and stdout go through SSH.
         let mut bot = Command::new("ssh")
-            .args([host, "vanillite-bench", "bots"])
+            .args([host, "soulshale-bench", "bots"])
             .args([
                 "--port",
                 &target.port().to_string(),
@@ -947,7 +947,7 @@ fn aggregate(
     let rss_kib = stats.iter().map(|s| s.1[0]).max().unwrap_or(0);
 
     let mspt = match target {
-        Target::Vanillite => {
+        Target::Soulshale => {
             let mut ticks: Vec<f64> = d
                 .server
                 .iter()
@@ -1326,7 +1326,7 @@ fn markdown(runs: &[Value]) -> String {
 /// Small multiples over the player count (log scale): MSPT p95, RSS and outgoing traffic,
 /// one line per server.
 fn svg(runs: &[Value]) -> String {
-    const SERIES: [(&str, &str); 2] = [("vanillite", "#2a78d6"), ("paper", "#eb6834")];
+    const SERIES: [(&str, &str); 2] = [("soulshale", "#2a78d6"), ("paper", "#eb6834")];
     const PANELS: [(&str, [&str; 2], &str); 3] = [
         ("MSPT p95 (ms)", ["mspt", "p95"], "ms"),
         ("RSS (MiB)", ["server", "rss_mib"], "MiB"),
@@ -1362,7 +1362,7 @@ fn svg(runs: &[Value]) -> String {
          viewBox=\"0 0 {width} {height}\" font-family=\"system-ui, sans-serif\" font-size=\"12\">\n\
          <rect width=\"100%\" height=\"100%\" fill=\"#fcfcfb\"/>\n\
          <text x=\"{left}\" y=\"22\" font-size=\"15\" font-weight=\"600\" fill=\"#0b0b0b\">\
-         Vanillite load test: server cost by player count</text>\n"
+         Soulshale load test: server cost by player count</text>\n"
     );
     // Legend.
     let mut lx = left;
@@ -1496,17 +1496,17 @@ fn wait_for_port(host: &str, port: u16, timeout: Duration) -> Result<()> {
     .map_err(|_| format!("{host}:{port} did not open within {secs} s"))
 }
 
-/// SSH host of the benchmark server: `VANILLITE_BENCH_HOST`, else vanillite-bench.
+/// SSH host of the benchmark server: `SOULSHALE_BENCH_HOST`, else soulshale-bench.
 pub(crate) fn bench_host() -> String {
-    std::env::var("VANILLITE_BENCH_HOST").unwrap_or_else(|_| BENCH_HOST.to_owned())
+    std::env::var("SOULSHALE_BENCH_HOST").unwrap_or_else(|_| BENCH_HOST.to_owned())
 }
 
-/// Installs a binary from here as /opt/vanillite/bench/bin/<name> on the benchmark server.
+/// Installs a binary from here as /opt/soulshale/bench/bin/<name> on the benchmark server.
 pub(crate) fn install(host: &str, name: &str, file: &Path) -> Result<()> {
     let f = std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
     crate::devenv::run(
         Command::new("ssh")
-            .args([host, "vanillite-bench", "install", name])
+            .args([host, "soulshale-bench", "install", name])
             .stdin(Stdio::from(f)),
     )
 }
@@ -1523,27 +1523,27 @@ fn finish(child: &mut Child, grace: Duration) {
     let _ = child.wait();
 }
 
-/// `vanillite-bench <args>` on the test server; its output.
+/// `soulshale-bench <args>` on the test server; its output.
 pub(crate) fn bench_cmd(host: &str, args: &[&str]) -> Result<String> {
     let quoted: Vec<String> = args.iter().map(|a| sh_quote(a)).collect();
     command_output(
-        Command::new("ssh").args([host, &format!("vanillite-bench {}", quoted.join(" "))]),
+        Command::new("ssh").args([host, &format!("soulshale-bench {}", quoted.join(" "))]),
     )
 }
 
-/// `vanillite-bench <args>` on the test server; the last line of its output as JSON.
+/// `soulshale-bench <args>` on the test server; the last line of its output as JSON.
 pub(crate) fn bench_json(host: &str, args: &[&str]) -> Result<Value> {
     let out = bench_cmd(host, args)?;
     let line = out.lines().last().unwrap_or_default();
     serde_json::from_str(line)
-        .map_err(|e| format!("vanillite-bench {}: {e}: {out}", args.join(" ")))
+        .map_err(|e| format!("soulshale-bench {}: {e}: {out}", args.join(" ")))
 }
 
 fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// The benchmark server's hardware (`vanillite-bench hw`), the CPUs the bots run on, and the
+/// The benchmark server's hardware (`soulshale-bench hw`), the CPUs the bots run on, and the
 /// `baseline`: what must stay the same for results to be compared.
 pub(crate) fn hardware(host: &str) -> Result<Value> {
     let mut hw = bench_json(host, &["hw"])?;

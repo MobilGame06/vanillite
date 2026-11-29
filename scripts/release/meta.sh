@@ -54,6 +54,6 @@ fi
 echo "version=$version"
 echo "mc=$mc"
 echo "tag=$tag"
-echo "name=vanillite-${version}-mc${mc}"
+echo "name=soulshale-${version}-mc${mc}"
 echo "prerelease=$prerelease"
 echo "docker_tags=$docker_tags"

@@ -1,17 +1,17 @@
-//! `cargo xtask bench`: the benchmark suite. Every scenario runs against Vanillite and the
+//! `cargo xtask bench`: the benchmark suite. Every scenario runs against Soulshale and the
 //! reference servers (Paper, Vanilla, Pumpkin; Velocity for the proxy) on the benchmark server
-//! vanillite-bench (#186; `VANILLITE_BENCH_HOST` overrides it) with
-//! the same settings (`vanillite-bench props`: seed, normal world, peaceful, view and
+//! soulshale-bench (#186; `SOULSHALE_BENCH_HOST` overrides it) with
+//! the same settings (`soulshale-bench props`: seed, normal world, peaceful, view and
 //! simulation distance 10, offline mode) and a fresh world per scenario. The load bots
 //! (`tools/loadbot`) run on the benchmark server too, as in `cargo xtask loadtest`.
 //!
 //! Results: `target/bench/<time>/results.json` (full), raw per-server files under
-//! /opt/vanillite/bench/suite/<time>/ on the test server, and with `--publish` the summaries in
+//! /opt/soulshale/bench/suite/<time>/ on the test server, and with `--publish` the summaries in
 //! `benchmarks/results/latest.json` and `history.json` plus the generated
 //! `benchmarks/README.md` that the documentation reads. `bench nightly` runs the whole suite
 //! for a new dev commit in a worktree and pushes the results on a branch.
 //!
-//! Every server runs under the same fixed hardware profile (`vanillite-bench limit`, 4c8g; the
+//! Every server runs under the same fixed hardware profile (`soulshale-bench limit`, 4c8g; the
 //! weak scenario 1c1g), and every run records the test server's hardware and per server the
 //! host load. A hardware change starts a new baseline: runs are only compared within one, and
 //! runs on an overloaded host are marked unreliable.
@@ -30,7 +30,7 @@ use crate::loadtest::{
 };
 
 const RESULTS: &str = "benchmarks/results";
-const REMOTE_RESULTS: &str = "/opt/vanillite/bench/suite";
+const REMOTE_RESULTS: &str = "/opt/soulshale/bench/suite";
 /// History entries kept in `history.json` (one per run).
 const HISTORY_MAX: usize = 120;
 /// Corner of the build area of the command-built scenarios (x, y, z): high above the terrain.
@@ -70,7 +70,7 @@ enum Kind {
     Pregen,
     /// `save-all flush` after bots flew through new terrain.
     Save,
-    /// Small container (a hardware profile of `vanillite-bench limit`); idle RSS, then one bot
+    /// Small container (a hardware profile of `soulshale-bench limit`); idle RSS, then one bot
     /// through the steps with the movement checks on.
     Weak {
         limits: &'static str,
@@ -90,11 +90,11 @@ struct Scenario {
     kind: Kind,
 }
 
-const WORLD_SERVERS: &[&str] = &["vanillite", "paper", "vanilla", "pumpkin"];
+const WORLD_SERVERS: &[&str] = &["soulshale", "paper", "vanilla", "pumpkin"];
 const PLAYER_SERVERS: &[&str] = &[
-    "vanillite",
-    "vanillite-paper",
-    "vanillite-performance",
+    "soulshale",
+    "soulshale-paper",
+    "soulshale-performance",
     "paper",
     "vanilla",
     "pumpkin",
@@ -248,20 +248,20 @@ const SCENARIOS: &[Scenario] = &[
         title: "World save",
         what: "20 bots fly at boat speed (72.7 blocks/s) through new terrain for 60 s, then \
                `save-all flush` until the server reports that everything is on disk.",
-        servers: &["vanillite", "paper", "vanilla"],
+        servers: &["soulshale", "paper", "vanilla"],
         headline: ("save-all flush", "s", Better::Lower),
         kind: Kind::Save,
     },
     Scenario {
         name: "pregen",
         title: "World pre-generation",
-        what: "Generate the 101 × 101 chunks (10 201) around 0, 0 on 4 cores (Vanillite also on \
+        what: "Generate the 101 × 101 chunks (10 201) around 0, 0 on 4 cores (Soulshale also on \
                1 and 2 threads), median of 3 runs. \
-               Vanillite: the chunk pipeline benchmark (`chunk_bench`: generation, light, \
+               Soulshale: the chunk pipeline benchmark (`chunk_bench`: generation, light, \
                storage, then loading the same chunks from disk). Paper: the Chunky plugin \
                (radius 800, square) in the running server. Pumpkin has no pre-generation \
                command (its chunk generation under load: Flying players).",
-        servers: &["vanillite", "paper", "pumpkin"],
+        servers: &["soulshale", "paper", "pumpkin"],
         headline: ("chunks generated per second", "chunks/s", Better::Higher),
         kind: Kind::Pregen,
     },
@@ -272,7 +272,7 @@ const SCENARIOS: &[Scenario] = &[
                1 GiB, like a small Pterodactyl server: idle RSS, then one player walks \
                (sprint speed) and flies (10 blocks/s) straight through new terrain with the \
                movement checks on. Rubber-banding: server teleports of the bot.",
-        servers: &["vanillite", "pumpkin"],
+        servers: &["soulshale", "pumpkin"],
         headline: ("MSPT max with one moving player", "ms", Better::Lower),
         kind: Kind::Weak {
             limits: "1c1g",
@@ -284,9 +284,9 @@ const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "proxy",
         title: "Proxy relay",
-        what: "Players join through a proxy on 30900 into Vanillite on 30901 (modern \
+        what: "Players join through a proxy on 30900 into Soulshale on 30901 (modern \
                forwarding) and walk randomly: cost of the proxy process.",
-        servers: &["vanillite-proxy", "velocity"],
+        servers: &["soulshale-proxy", "velocity"],
         headline: ("proxy CPU at 500 players", "%", Better::Lower),
         kind: Kind::Players {
             steps: &[(100, "random", None), (500, "random", None)],
@@ -381,13 +381,13 @@ const SCENARIOS: &[Scenario] = &[
 
 /// Column order and display names of the servers.
 const SERVERS: &[(&str, &str)] = &[
-    ("vanillite", "Vanillite"),
-    ("vanillite-paper", "Vanillite (paper profile)"),
-    ("vanillite-performance", "Vanillite (performance profile)"),
+    ("soulshale", "Soulshale"),
+    ("soulshale-paper", "Soulshale (paper profile)"),
+    ("soulshale-performance", "Soulshale (performance profile)"),
     ("paper", "Paper"),
     ("vanilla", "Vanilla"),
     ("pumpkin", "Pumpkin"),
-    ("vanillite-proxy", "vanillite-proxy"),
+    ("soulshale-proxy", "soulshale-proxy"),
     ("velocity", "Velocity"),
 ];
 
@@ -398,18 +398,18 @@ fn display(server: &str) -> &str {
         .map_or(server, |(_, name)| name)
 }
 
-/// The test server target and the Vanillite rule profile of a server id.
+/// The test server target and the Soulshale rule profile of a server id.
 fn target_of(server: &str) -> Result<(Target, Option<&'static str>)> {
     Ok(match server {
         // Explicit (#319): the binary's default profile is paper.
-        "vanillite" => (Target::Vanillite, Some("vanilla")),
-        "vanillite-paper" => (Target::Vanillite, Some("paper")),
-        "vanillite-performance" => (Target::Vanillite, Some("performance")),
+        "soulshale" => (Target::Soulshale, Some("vanilla")),
+        "soulshale-paper" => (Target::Soulshale, Some("paper")),
+        "soulshale-performance" => (Target::Soulshale, Some("performance")),
         "paper" => (Target::Paper, None),
         "vanilla" => (Target::Vanilla, None),
         "pumpkin" => (Target::Pumpkin, None),
         "velocity" => (Target::Velocity, None),
-        "vanillite-proxy" => (Target::VanilliteProxy, None),
+        "soulshale-proxy" => (Target::SoulshaleProxy, None),
         s => return Err(format!("unknown server {s:?}")),
     })
 }
@@ -422,7 +422,7 @@ struct Ctx<'a> {
     versions: BTreeMap<String, String>,
     /// The test server's hardware (`loadtest::hardware`).
     hardware: Value,
-    /// The hardware profile of the current server run (`vanillite-bench limit`).
+    /// The hardware profile of the current server run (`soulshale-bench limit`).
     limits: Value,
     /// The hardware profile of the scenarios (`--limits`, default [`loadtest::LIMITS`]).
     profile: String,
@@ -647,8 +647,8 @@ fn measure_once(ctx: &mut Ctx, scenario: &Scenario, server: &str) -> Value {
     // Never leave a benchmark instance running.
     if let Ok((target, _)) = target_of(server) {
         let _ = bench_cmd(&ctx.host, &["stop", target.name()]);
-        if matches!(target, Target::Velocity | Target::VanilliteProxy) {
-            let _ = bench_cmd(&ctx.host, &["stop", "vanillite"]);
+        if matches!(target, Target::Velocity | Target::SoulshaleProxy) {
+            let _ = bench_cmd(&ctx.host, &["stop", "soulshale"]);
         }
     }
     result
@@ -763,7 +763,7 @@ fn prepare(ctx: &Ctx, scenarios: &[&Scenario], deploy: bool) -> Result<()> {
         "loadbot",
     ];
     if deploy {
-        build.extend(["-p", "vanillite", "-p", "vanillite-proxy"]);
+        build.extend(["-p", "soulshale", "-p", "soulshale-proxy"]);
     }
     crate::devenv::run(Command::new(&cargo).current_dir(ctx.root).args(&build))?;
     install(&ctx.host, "loadbot", &ctx.bin_dir.join("loadbot"))?;
@@ -774,7 +774,7 @@ fn prepare(ctx: &Ctx, scenarios: &[&Scenario], deploy: bool) -> Result<()> {
             "--profile",
             "release-fast",
             "-p",
-            "vanillite-server",
+            "soulshale-server",
             "--example",
             "chunk_bench",
         ]))?;
@@ -789,17 +789,17 @@ fn prepare(ctx: &Ctx, scenarios: &[&Scenario], deploy: bool) -> Result<()> {
     }
     install(
         &ctx.host,
-        "vanillite-proxy",
-        &ctx.bin_dir.join("vanillite-proxy"),
+        "soulshale-proxy",
+        &ctx.bin_dir.join("soulshale-proxy"),
     )?;
-    let binary = ctx.bin_dir.join("vanillite");
+    let binary = ctx.bin_dir.join("soulshale");
     let file = std::fs::File::open(&binary).map_err(|e| format!("{}: {e}", binary.display()))?;
     crate::devenv::run(
         Command::new("ssh")
-            .args([&ctx.host, "vanillite-deploy", "30901"])
+            .args([&ctx.host, "soulshale-deploy", "30901"])
             .stdin(Stdio::from(file)),
     )?;
-    bench_cmd(&ctx.host, &["stop", "vanillite"]).map(drop)
+    bench_cmd(&ctx.host, &["stop", "soulshale"]).map(drop)
 }
 
 fn run_one(ctx: &mut Ctx, scenario: &Scenario, server: &str) -> Result<Value> {
@@ -887,18 +887,18 @@ fn reset(ctx: &mut Ctx, name: &str, limits: &str) -> Result<()> {
 }
 
 /// Fresh world, then start; records the version. With a proxy target the backend is
-/// Vanillite on 30901.
+/// Soulshale on 30901.
 fn fresh_start(
     ctx: &mut Ctx,
     server: &str,
     target: Target,
     profile: Option<&str>,
 ) -> Result<Value> {
-    let proxy = matches!(target, Target::Velocity | Target::VanilliteProxy);
+    let proxy = matches!(target, Target::Velocity | Target::SoulshaleProxy);
     if proxy {
         let limits = ctx.profile.clone();
-        reset(ctx, "vanillite", &limits)?;
-        bench_json(&ctx.host, &["start", "vanillite", "vanilla"])?;
+        reset(ctx, "soulshale", &limits)?;
+        bench_json(&ctx.host, &["start", "soulshale", "vanilla"])?;
     }
     let limits = ctx.profile.clone();
     reset(ctx, target.name(), &limits)?;
@@ -973,7 +973,7 @@ fn players(
     if steps
         .iter()
         .any(|s| s.1.starts_with("straight") || s.1.starts_with("spread"))
-        && !matches!(target, Target::Velocity | Target::VanilliteProxy)
+        && !matches!(target, Target::Velocity | Target::SoulshaleProxy)
     {
         // Fast flight is not a cheat here: no server teleports the bots back. A server
         // without the rule flies them anyway or rejects; the teleports column shows it.
@@ -1150,7 +1150,7 @@ fn save(ctx: &mut Ctx, server: &str, target: Target) -> Result<Value> {
     let flown = flown?;
     let regex = match target {
         Target::Paper | Target::Vanilla => "-",
-        // Vanillite logs the translation key of console messages.
+        // Soulshale logs the translation key of console messages.
         _ => "Saved the game|commands.save.success",
     };
     let saved = bench_json(
@@ -1176,8 +1176,8 @@ fn pregen(ctx: &mut Ctx, target: Target) -> Result<Value> {
     const REPS: usize = 3;
     let chunks = f64::from((2 * RADIUS + 1).pow(2));
     match target {
-        Target::Vanillite => {
-            // `vanillite-bench pregen` runs chunk_bench under this profile.
+        Target::Soulshale => {
+            // `soulshale-bench pregen` runs chunk_bench under this profile.
             ctx.limits = bench_json(&ctx.host, &["profile", &ctx.profile])?;
             let mut scaling = Map::new();
             let mut lines: Vec<Value> = Vec::new();
@@ -1369,14 +1369,14 @@ fn environment(ctx: &Ctx) -> Value {
         ),
         "settings": "seed -578941029922802438, normal world, peaceful, view distance 10, simulation distance 10, offline mode, pause-when-empty off, a new world per scenario",
         "servers": {
-            "vanillite": format!("Vanillite dev {}, release-fast build, rule profile vanilla (paper and performance profiles as extra rows)", ctx.versions.get("vanillite").map_or("", String::as_str)),
+            "soulshale": format!("Soulshale dev {}, release-fast build, rule profile vanilla (paper and performance profiles as extra rows)", ctx.versions.get("soulshale").map_or("", String::as_str)),
             "paper": format!("{} build 262, default configuration (Paper's own optimisations on), Java 25, -Xms1G -Xmx6G", ctx.versions.get("paper").map_or("Paper 26.3", String::as_str)),
             "vanilla": "Mojang's server.jar 26.3, Java 25, -Xms1G -Xmx6G",
             "pumpkin": pumpkin_version(ctx.root),
             "velocity": "Velocity 4.3.1 build 45, Java 25, -Xms512M -Xmx2G, modern forwarding",
-            "vanillite-proxy": "vanillite-proxy from the same commit, modern forwarding",
+            "soulshale-proxy": "soulshale-proxy from the same commit, modern forwarding",
         },
-        "mspt": "Vanillite: every tick (tick log). Paper, Vanilla and Pumpkin: `/tick query` every 5 s (P50/P95/P99/mean of the last 100 ticks), averaged over the window; max is the highest P99 window.",
+        "mspt": "Soulshale: every tick (tick log). Paper, Vanilla and Pumpkin: `/tick query` every 5 s (P50/P95/P99/mean of the last 100 ticks), averaged over the window; max is the highest P99 window.",
         "noise": NOISE,
     })
 }
@@ -1404,7 +1404,7 @@ fn pumpkin_version(root: &Path) -> String {
 /// Sends console commands; returns `{sent, failed, errors}`.
 fn commands(host: &str, target: Target, lines: &[String]) -> Result<Value> {
     let mut child = Command::new("ssh")
-        .args([host, "vanillite-bench", "cmds", target.name()])
+        .args([host, "soulshale-bench", "cmds", target.name()])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -1767,7 +1767,7 @@ fn light(x: i32, y: i32, z: i32, i: usize) -> Vec<String> {
 // --- Publishing: latest.json, history.json and README.md ---
 
 /// `cargo xtask bench publish <time|latest|results.json>`: publishes a finished suite run: a
-/// local results.json, or the run directory /opt/vanillite/bench/suite/<time>/ on the test
+/// local results.json, or the run directory /opt/soulshale/bench/suite/<time>/ on the test
 /// server (`latest`: the newest one). Runs from before `run.json` was stored there are put
 /// together from the raw per-server files; their commit stays unknown.
 fn publish(root: &Path, source: &str) -> Result<()> {
@@ -2129,7 +2129,7 @@ fn current_baseline(history: &[Value]) -> &[Value] {
 
 /// A change of one metric of one server against the runs before that measured it.
 struct Change {
-    /// A Vanillite server (else a reference server).
+    /// A Soulshale server (else a reference server).
     ours: bool,
     regression: bool,
     text: String,
@@ -2205,7 +2205,7 @@ fn changes(latest: &Value, history: &[Value]) -> Vec<Change> {
                             .as_str()
                             .unwrap_or("no result");
                         out.push(Change {
-                            ours: server.starts_with("vanillite"),
+                            ours: server.starts_with("soulshale"),
                             regression: true,
                             text: format!(
                                 "{}, {title}: {label} was {} {unit}, now none ({status})",
@@ -2243,7 +2243,7 @@ fn changes(latest: &Value, history: &[Value]) -> Vec<Change> {
                     Better::Higher => delta < 0.0,
                 };
                 out.push(Change {
-                    ours: server.starts_with("vanillite"),
+                    ours: server.starts_with("soulshale"),
                     regression: worse,
                     text: format!(
                         "{}, {title}: {label} {} → {} {unit} ({:+.0} %, noise threshold ±{:.0} %){}",
@@ -2309,7 +2309,7 @@ fn markdown(latest: &Value, history: &[Value]) -> String {
     let env = &latest["environment"];
     let mut s = String::new();
     s.push_str(&format!(
-        "# Benchmarks: Vanillite vs Paper, Vanilla and Pumpkin\n\n\
+        "# Benchmarks: Soulshale vs Paper, Vanilla and Pumpkin\n\n\
          <!-- Generated by `cargo xtask bench` from results/latest.json. Do not edit. -->\n\n\
          Measured automatically every night on the newest dev commit with new code (last run \
          {}, dev `{}`). Machine-readable: [`results/latest.json`](results/latest.json) (the \
@@ -2346,7 +2346,7 @@ fn markdown(latest: &Value, history: &[Value]) -> String {
             .iter()
             .filter(|c| c.ours && c.regression == regression)
             .collect();
-        s.push_str(&format!("**{head} of Vanillite:**"));
+        s.push_str(&format!("**{head} of Soulshale:**"));
         if items.is_empty() {
             s.push_str(" none.\n\n");
         } else {
@@ -2404,7 +2404,7 @@ fn markdown(latest: &Value, history: &[Value]) -> String {
          - **What each server can do:** n/a¹ = the server cannot run this scenario (the \
          command or feature is missing; the note says which). error² = the run broke (see the \
          note). failed³ = the server did not reach the load (players dropped, crashed or \
-         stopped answering); the ramp stops there. Vanillite is under development: missing \
+         stopped answering); the ramp stops there. Soulshale is under development: missing \
          commands or features show up here as n/a until they land.\n\n",
         env["mspt"].as_str().unwrap_or("?"),
         env["noise"].as_str().unwrap_or(NOISE),
@@ -2824,7 +2824,7 @@ fn bar_chart(sc: &Value) -> String {
     )
 }
 
-/// The summary number of Vanillite and Paper over the last 30 runs of the current baseline.
+/// The summary number of Soulshale and Paper over the last 30 runs of the current baseline.
 fn history_chart(name: &str, sc: &Value, history: &[Value]) -> String {
     let runs: Vec<&Value> = history
         .iter()
@@ -2836,7 +2836,7 @@ fn history_chart(name: &str, sc: &Value, history: &[Value]) -> String {
     }
     let mut lines = Vec::new();
     let mut names = Vec::new();
-    for id in ["vanillite", "paper"] {
+    for id in ["soulshale", "paper"] {
         let values: Vec<Option<f64>> = runs
             .iter()
             .map(|h| h["headline"][name][id].as_f64())
@@ -3007,7 +3007,7 @@ fn nightly(root: &Path, args: &[&str]) -> Result<()> {
         "results committed on branch {branch}{}",
         if push { " (pushed)" } else { "" }
     );
-    // Its results stay on the test server (/opt/vanillite/bench/results); a regression of the
+    // Its results stay on the test server (/opt/soulshale/bench/results); a regression of the
     // gate fails the nightly run after the suite results are committed.
     xtask(&["loadtest", "--steps", "1000,2000,5000"])
 }

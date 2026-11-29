@@ -29,14 +29,14 @@
     "bots": "tools/loadbot on the same machine over 127.0.0.1, on 2 CPUs (4,5) the server's profile leaves free (offline mode, no encryption)",
     "settings": "seed -578941029922802438, normal world, peaceful, view distance 10, simulation distance 10, offline mode, pause-when-empty off, a new world per scenario",
     "servers": {
-      "vanillite": "Vanillite dev 26.3, release-fast build, rule profile vanilla (paper profile as extra rows)",
+      "soulshale": "Soulshale dev 26.3, release-fast build, rule profile vanilla (paper profile as extra rows)",
       "paper": "Paper 26.3 build 262, default configuration (Paper's own optimisations on), Java 25, -Xms1G -Xmx6G",
       "vanilla": "Mojang's server.jar 26.3, Java 25, -Xms1G -Xmx6G",
       "pumpkin": "Pumpkin 0.2.2+26.3-26.60 release binary (commit eda69440e6369c5f8a05c3f69fc809c40dab93a6), defaults; not like-for-like: its world generation, mob AI and game mechanics are not Vanilla's, and commands it lacks are n/a",
       "velocity": "Velocity 4.3.1 build 45, Java 25, -Xms512M -Xmx2G, modern forwarding",
-      "vanillite-proxy": "vanillite-proxy from the same commit, modern forwarding"
+      "soulshale-proxy": "soulshale-proxy from the same commit, modern forwarding"
     },
-    "mspt": "Vanillite: every tick (tick log). Paper, Vanilla and Pumpkin: `/tick query` every 5 s (P50/P95/P99/mean of the last 100 ticks), averaged over the window; max is the highest P99 window.",
+    "mspt": "Soulshale: every tick (tick log). Paper, Vanilla and Pumpkin: `/tick query` every 5 s (P50/P95/P99/mean of the last 100 ticks), averaged over the window; max is the highest P99 window.",
     "noise": "±10 %"
   },
   "scenarios": {
@@ -247,7 +247,7 @@
           },
           "headline": null
         },
-        "vanillite-paper": {
+        "soulshale-paper": {
           "max_players_under_50ms": 100,
           "steps": [
             {
@@ -426,7 +426,7 @@
           },
           "headline": 100
         },
-        "vanillite": {
+        "soulshale": {
           "max_players_under_50ms": 100,
           "steps": [
             {
@@ -693,7 +693,7 @@
           },
           "headline": null
         },
-        "vanillite": {
+        "soulshale": {
           "commands": 4005,
           "mspt": {
             "source": "tick log",
@@ -866,7 +866,7 @@
           },
           "headline": null
         },
-        "vanillite": {
+        "soulshale": {
           "max_players_under_50ms": 50,
           "steps": [
             {
@@ -1028,7 +1028,7 @@
           },
           "headline": null
         },
-        "vanillite": {
+        "soulshale": {
           "commands": 466,
           "mspt": {
             "source": "tick log",
@@ -1076,7 +1076,7 @@
       "results": {
         "paper": {
           "status": "error",
-          "note": "\"ssh\" \"local\" \"vanillite-bench 'idle' 'paper' '30'\" failed: paper-loadtest.service is not running",
+          "note": "\"ssh\" \"local\" \"soulshale-bench 'idle' 'paper' '30'\" failed: paper-loadtest.service is not running",
           "limits": {
             "profile": "1c1g",
             "cpus": 1,
@@ -1123,7 +1123,7 @@
         },
         "vanilla": {
           "status": "error",
-          "note": "\"ssh\" \"local\" \"vanillite-bench 'idle' 'vanilla' '30'\" failed: vanilla-loadtest.service is not running",
+          "note": "\"ssh\" \"local\" \"soulshale-bench 'idle' 'vanilla' '30'\" failed: vanilla-loadtest.service is not running",
           "limits": {
             "profile": "1c1g",
             "cpus": 1,
@@ -1142,7 +1142,7 @@
           },
           "headline": null
         },
-        "vanillite": {
+        "soulshale": {
           "version": "26.3",
           "protocol": 777,
           "cold_start_s": 4.891,

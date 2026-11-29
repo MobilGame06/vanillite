@@ -1,0 +1,36 @@
+[package]
+name = "soulshale-game"
+description = "Gameplay: the Vanilla level tick, block behaviours, entities, physics, items, inventories, players and commands."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+soulshale-abi.workspace = true
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-config.workspace = true
+soulshale-data.workspace = true
+soulshale-world.workspace = true
+soulshale-worldgen.workspace = true
+soulshale-command.workspace = true
+soulshale-protocol.workspace = true
+soulshale-nbt.workspace = true
+log.workspace = true
+rsa.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
+soulshale-datapack.workspace = true
+
+[dev-dependencies]
+getrandom.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

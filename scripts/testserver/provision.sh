@@ -1,72 +1,72 @@
 #!/usr/bin/env bash
-# Provisions the Vanillite test server (Ubuntu). Idempotent: safe to run again at any time.
+# Provisions the Soulshale test server (Ubuntu). Idempotent: safe to run again at any time.
 # Run with `cargo xtask testserver provision` (pipes this script to `ssh <host> bash -s`).
 #
 # - Paper reference server on port 30000 (/opt/paper, paper.service, user minecraft).
-# - Vanillite test servers on ports 30001-30999 (/opt/vanillite/<port>, vanillite@<port>.service,
-#   user vanillite), deployed with `cargo xtask deploy` through /usr/local/bin/vanillite-deploy.
+# - Soulshale test servers on ports 30001-30999 (/opt/soulshale/<port>, soulshale@<port>.service,
+#   user soulshale), deployed with `cargo xtask deploy` through /usr/local/bin/soulshale-deploy.
 # - Benchmark instances (`cargo xtask loadtest` and `cargo xtask bench`), running only during a
-#   run, all offline mode with the settings of `vanillite-bench props`: Vanillite on 30901 and,
+#   run, all offline mode with the settings of `soulshale-bench props`: Soulshale on 30901 and,
 #   taking turns on 30900, Paper (/opt/paper-loadtest), Vanilla (/opt/vanilla-loadtest),
 #   Pumpkin (/opt/pumpkin-loadtest) and the proxies Velocity (/opt/velocity-loadtest) and
-#   vanillite-proxy (/opt/vanillite/bench/proxy) in front of 30901. Controlled with
-#   /usr/local/bin/vanillite-bench; every run pins them to a fixed hardware profile
-#   (`vanillite-bench limit`: 4c8g or 1c1g) so results stay comparable when this machine changes.
+#   soulshale-proxy (/opt/soulshale/bench/proxy) in front of 30901. Controlled with
+#   /usr/local/bin/soulshale-bench; every run pins them to a fixed hardware profile
+#   (`soulshale-bench limit`: 4c8g or 1c1g) so results stay comparable when this machine changes.
 # - Docker engine for `cargo xtask docker` (image builds over SSH).
-# - vanillite-proxy on 30010 (/opt/vanillite-proxy, vanillite-proxy.service, deployed with
-#   `ssh <host> vanillite-proxy-deploy < target/release-fast/vanillite-proxy`) in front of
-#   Vanillite 30001, 30002 and 30040 (`/server plugins`) and a Paper with modern forwarding on
-#   30011 (/opt/paper-proxy). Console: `vanillite-console proxy <command>`; a changed proxy.toml
+# - soulshale-proxy on 30010 (/opt/soulshale-proxy, soulshale-proxy.service, deployed with
+#   `ssh <host> soulshale-proxy-deploy < target/release-fast/soulshale-proxy`) in front of
+#   Soulshale 30001, 30002 and 30040 (`/server plugins`) and a Paper with modern forwarding on
+#   30011 (/opt/paper-proxy). Console: `soulshale-console proxy <command>`; a changed proxy.toml
 #   is applied with `proxy reload`, never by a restart while players are online.
-# - Bedrock players on UDP 30019: the Bedrock frontend of Vanillite 30001 (`[bedrock]` set by the
-#   drop-in vanillite@30001.service.d/bedrock.conf), and on UDP 30020 the Bedrock frontend of
-#   the proxy (`[bedrock]` in /opt/vanillite-proxy/proxy.toml).
-# - vanillite-autodeploy (timer, every 30 minutes): builds the newest green dev commit in
-#   /opt/vanillite-build and deploys it to 30001, 30002, 30030, 30040, 30100 and the proxy on
-#   30010, with a chat announcement and rollback; log in /var/log/vanillite-autodeploy.log.
-#   Skips a round while a benchmark holds the lock of `vanillite-bench lock`. Manual deploys of a
+# - Bedrock players on UDP 30019: the Bedrock frontend of Soulshale 30001 (`[bedrock]` set by the
+#   drop-in soulshale@30001.service.d/bedrock.conf), and on UDP 30020 the Bedrock frontend of
+#   the proxy (`[bedrock]` in /opt/soulshale-proxy/proxy.toml).
+# - soulshale-autodeploy (timer, every 30 minutes): builds the newest green dev commit in
+#   /opt/soulshale-build and deploys it to 30001, 30002, 30030, 30040, 30100 and the proxy on
+#   30010, with a chat announcement and rollback; log in /var/log/soulshale-autodeploy.log.
+#   Skips a round while a benchmark holds the lock of `soulshale-bench lock`. Manual deploys of a
 #   branch go to 30003-30099.
-# - Vanillite 30030: chunk generation test server (own world, flight allowed, all server-side
+# - Soulshale 30030: chunk generation test server (own world, flight allowed, all server-side
 #   movement checks off so fast flying is never teleported back; drop-in chunk-test.conf).
-# - Vanillite 30040: plugin test server (#192; own world, profile paper, drop-in plugins.conf) with
+# - Soulshale 30040: plugin test server (#192; own world, profile paper, drop-in plugins.conf) with
 #   the native example plugins and the Bukkit/Paper layer of the private repository
-#   vanillite-bukkit (JVM, HelloBukkit, VBench), both rebuilt by vanillite-autodeploy. Plugins are
-#   added and removed with `vanillite-plugin 30040 add|remove|list`. No other instance has the layer.
-# - Vanillite 30100: public test server for friends (#375; own world, survival, difficulty normal,
+#   soulshale-bukkit (JVM, HelloBukkit, VBench), both rebuilt by soulshale-autodeploy. Plugins are
+#   added and removed with `soulshale-plugin 30040 add|remove|list`. No other instance has the layer.
+# - Soulshale 30100: public test server for friends (#375; own world, survival, difficulty normal,
 #   no whitelist, profile vanilla, session recording; drop-in public.conf with tighter memory and
 #   CPU limits, no forced creative mode; daily world reset at 05:00 Europe/Berlin).
-# - Vanillite 30101: replay viewer (#386; whitelisted test accounts only, OP 4): loads the recorded
-#   sessions of 30100 and 30001 from the library /var/lib/vanillite-replays (vanillite-replays-sync,
-#   every 15 min) into a world of its own and plays them (`/vanillite replay`).
-# - Join info on 30001, 30002, 30030, 30040, 30100 and 30101 (vanillite-join-notice@<port>): links,
+# - Soulshale 30101: replay viewer (#386; whitelisted test accounts only, OP 4): loads the recorded
+#   sessions of 30100 and 30001 from the library /var/lib/soulshale-replays (soulshale-replays-sync,
+#   every 15 min) into a world of its own and plays them (`/soulshale replay`).
+# - Join info on 30001, 30002, 30030, 30040, 30100 and 30101 (soulshale-join-notice@<port>): links,
 #   version and dev commit, profile, hardware share, distances, daily reset, recording notice and
 #   how to report bugs, in chat for every player who joins.
-# - Session recording on Vanillite 30001 and 30100 (drop-ins session-recording.conf and
-#   public.conf, #152): every player session goes to /opt/vanillite/<port>/recordings/<start>/ for
-#   `cargo xtask parity replay <port>:latest`; vanillite-disk-guard keeps them 7 days (near-empty
+# - Session recording on Soulshale 30001 and 30100 (drop-ins session-recording.conf and
+#   public.conf, #152): every player session goes to /opt/soulshale/<port>/recordings/<start>/ for
+#   `cargo xtask parity replay <port>:latest`; soulshale-disk-guard keeps them 7 days (near-empty
 #   ones 1 day), at most 40 per server, fewer when the disk fills up, and never a marked one.
-#   vanillite-test2 replays them at night (/srv/vanillite-recordings).
-# - vanillite-disk-guard (timer, #384, all roles): retention and threshold cleanup of disposable
+#   soulshale-test2 replays them at night (/srv/soulshale-recordings).
+# - soulshale-disk-guard (timer, #384, all roles): retention and threshold cleanup of disposable
 #   data (scripts/testserver/disk-guard.sh), journald capped at 500 MB.
-# - vanillite-incidents (service): saves every crash and suspicious disconnect of the Vanillite
-#   instances and the proxy as a bundle in /var/lib/vanillite-incidents (`vanillite-incidents
+# - soulshale-incidents (service): saves every crash and suspicious disconnect of the Soulshale
+#   instances and the proxy as a bundle in /var/lib/soulshale-incidents (`soulshale-incidents
 #   list|show`, `cargo xtask testserver incidents`).
 # Only ports 30000-30999 are reachable by players.
 #
-# Role bench (VANILLITE_TESTSERVER_ROLE=bench, `cargo xtask testserver --host vanillite-bench
+# Role bench (SOULSHALE_TESTSERVER_ROLE=bench, `cargo xtask testserver --host soulshale-bench
 # provision`, #186): the dedicated benchmark server with a public address. Only the parts the
-# benchmarks need (packages, users, RCON helper, Vanillite units and deploy, the benchmark
+# benchmarks need (packages, users, RCON helper, Soulshale units and deploy, the benchmark
 # instances, the monitor and the forwarding secret), plus hardening: a firewall that allows only
 # SSH and TCP/UDP 30000-30999, SSH with keys only, unattended security upgrades, no other
-# services. Nothing runs there outside a benchmark. vanillite-bench-auto (timer, #232) runs the
+# services. Nothing runs there outside a benchmark. soulshale-bench-auto (timer, #232) runs the
 # benchmark series of the newest green dev by itself at night (22:00-06:59 Europe/Berlin, #312)
 # whenever the bench is free (see below).
-# The same role also provisions the benchmark mini-PC vanillite-minipc (#437, an LXC container
+# The same role also provisions the benchmark mini-PC soulshale-minipc (#437, an LXC container
 # without a public address, reached by a reverse SSH tunnel): in a container the firewall is
-# left to the host. VANILLITE_BENCH_AUTO=off (set by xtask per host) installs vanillite-bench-auto
+# left to the host. SOULSHALE_BENCH_AUTO=off (set by xtask per host) installs soulshale-bench-auto
 # but keeps its timer off: the nightly series runs on one benchmark machine only.
 set -euo pipefail
-role=${VANILLITE_TESTSERVER_ROLE:-test}
+role=${SOULSHALE_TESTSERVER_ROLE:-test}
 case $role in
     test | bench) ;;
     *) echo "unknown role $role (test, bench)" >&2; exit 2 ;;
@@ -117,7 +117,7 @@ if [ "$role" = bench ]; then
         apt-get install -y -q "${missing[@]}"
     fi
     # The first value sshd reads wins: this file sorts before the cloud image's settings.
-    write_if_changed /etc/ssh/sshd_config.d/00-vanillite-hardening.conf <<'EOF'
+    write_if_changed /etc/ssh/sshd_config.d/00-soulshale-hardening.conf <<'EOF'
 # Installed by scripts/testserver/provision.sh (role bench): keys only.
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -146,7 +146,7 @@ EOF
     # Package updates at a fixed time of day, never during the nightly benchmark (02:00 UTC).
     for timer in apt-daily apt-daily-upgrade; do
         install -d "/etc/systemd/system/$timer.timer.d"
-        write_if_changed "/etc/systemd/system/$timer.timer.d/vanillite.conf" <<EOF
+        write_if_changed "/etc/systemd/system/$timer.timer.d/soulshale.conf" <<EOF
 [Timer]
 OnCalendar=
 OnCalendar=*-*-* $([ "$timer" = apt-daily ] && echo 10:00 || echo 10:30)
@@ -182,11 +182,11 @@ fi
 
 echo "== users"
 id minecraft > /dev/null 2>&1 || useradd --system --home-dir /opt/paper --create-home --shell /usr/sbin/nologin minecraft
-id vanillite > /dev/null 2>&1 || useradd --system --home-dir /opt/vanillite --create-home --shell /usr/sbin/nologin vanillite
-install -d -o vanillite -g vanillite /opt/vanillite
+id soulshale > /dev/null 2>&1 || useradd --system --home-dir /opt/soulshale --create-home --shell /usr/sbin/nologin soulshale
+install -d -o soulshale -g soulshale /opt/soulshale
 
 # Players who are whitelisted and OP level 4 on every test server. Paper's whitelist.json and
-# ops.json are the source; vanillite-deploy copies both into every Vanillite instance.
+# ops.json are the source; soulshale-deploy copies both into every Soulshale instance.
 # "creative": always in creative mode on every test server (see testserver-creative below).
 players='[
   {"uuid": "d97211d5-1155-4faa-95db-7ddec775418c", "name": "de_hannes"},
@@ -195,9 +195,9 @@ players='[
   {"uuid": "57c2aa2f-d04a-4e8f-9e49-9e85adb3cef3", "name": "MobilGame06"},
   {"uuid": "00000000-0000-0000-0009-01f0d0488531", "name": ".Hannes7589"}
 ]'
-install -d /etc/vanillite-test
+install -d /etc/soulshale-test
 echo "$players" | jq '[.[] | select(.creative) | {uuid, name}]' \
-    | write_if_changed /etc/vanillite-test/creative-players.json
+    | write_if_changed /etc/soulshale-test/creative-players.json
 
 echo "== rcon (paper-rcon [--port <port>] <command>, password in /root/.paper-rcon)"
 if [ ! -s /root/.paper-rcon ]; then
@@ -270,25 +270,25 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 
-echo "== vanillite (test servers, ports 30001-30999)"
-write_if_changed /etc/systemd/system/vanillite@.service <<'EOF'
+echo "== soulshale (test servers, ports 30001-30999)"
+write_if_changed /etc/systemd/system/soulshale@.service <<'EOF'
 [Unit]
-Description=Vanillite test server on port %i
-After=network-online.target vanillite-console@%i.socket
+Description=Soulshale test server on port %i
+After=network-online.target soulshale-console@%i.socket
 Wants=network-online.target
-Requires=vanillite-console@%i.socket
+Requires=soulshale-console@%i.socket
 
 [Service]
-User=vanillite
-Group=vanillite
-WorkingDirectory=/opt/vanillite/%i
-ExecStartPre=-/usr/local/bin/testserver-creative vanillite /opt/vanillite/%i
-ExecStart=/opt/vanillite/%i/vanillite
+User=soulshale
+Group=soulshale
+WorkingDirectory=/opt/soulshale/%i
+ExecStartPre=-/usr/local/bin/testserver-creative soulshale /opt/soulshale/%i
+ExecStart=/opt/soulshale/%i/soulshale
 # The rule profile is explicit, not the binary's default (paper, #319); an instance's drop-in
 # overrides it (30040: paper; the bench start: its profile argument).
-Environment=VANILLITE_PROFILE=vanilla
-# Console commands: `vanillite-console <port> <command>` writes into this FIFO.
-Sockets=vanillite-console@%i.socket
+Environment=SOULSHALE_PROFILE=vanilla
+# Console commands: `soulshale-console <port> <command>` writes into this FIFO.
+Sockets=soulshale-console@%i.socket
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -303,34 +303,34 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/vanillite/%i
+ReadWritePaths=/opt/soulshale/%i
 
 [Install]
 WantedBy=multi-user.target
 EOF
 
 # The console of an instance (its stdin) is a FIFO that systemd keeps open, so it never ends.
-write_if_changed /etc/systemd/system/vanillite-console@.socket <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-console@.socket <<'EOF'
 [Unit]
-Description=Console FIFO of Vanillite instance %i
+Description=Console FIFO of Soulshale instance %i
 [Socket]
-ListenFIFO=/run/vanillite-console/%i
+ListenFIFO=/run/soulshale-console/%i
 SocketMode=0600
 RemoveOnStop=true
-Service=vanillite@%i.service
+Service=soulshale@%i.service
 EOF
-write_if_changed /usr/local/bin/vanillite-console 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-console 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-console <port> <command...>
-# Runs a console command on a running Vanillite instance (e.g. `vanillite-console 30001 say hi`);
-# `proxy` as port: on vanillite-proxy (e.g. `vanillite-console proxy proxy reload`).
+# Usage: soulshale-console <port> <command...>
+# Runs a console command on a running Soulshale instance (e.g. `soulshale-console 30001 say hi`);
+# `proxy` as port: on soulshale-proxy (e.g. `soulshale-console proxy proxy reload`).
 # Installed by scripts/testserver/provision.sh.
 set -euo pipefail
-port=${1:?usage: vanillite-console <port> <command...>}
+port=${1:?usage: soulshale-console <port> <command...>}
 shift
-fifo=/run/vanillite-console/$port
-unit=vanillite@$port
-[ "$port" = proxy ] && unit=vanillite-proxy
+fifo=/run/soulshale-console/$port
+unit=soulshale@$port
+[ "$port" = proxy ] && unit=soulshale-proxy
 # No FIFO: an instance started before it existed. Never create a plain file in its place: the
 # socket could then not start, nor the instance with it.
 if ! systemctl is-active --quiet "$unit" || [ ! -p "$fifo" ]; then
@@ -340,18 +340,18 @@ fi
 printf '%s\n' "$*" > "$fifo"
 EOF
 
-echo "== creative players (/etc/vanillite-test/creative-players.json)"
+echo "== creative players (/etc/soulshale-test/creative-players.json)"
 write_if_changed /usr/local/bin/testserver-creative 755 <<'EOF'
 #!/usr/bin/env python3
-"""Keeps the players in /etc/vanillite-test/creative-players.json in creative mode.
+"""Keeps the players in /etc/soulshale-test/creative-players.json in creative mode.
 
 Usage: testserver-creative paper [<rcon port>] (Paper timer: gamemode creative for online ones)
-       testserver-creative vanillite <dir>    (Vanillite: player data, before the instance starts
+       testserver-creative soulshale <dir>    (Soulshale: player data, before the instance starts
                                               and whenever the server writes player data)
 Installed by scripts/testserver/provision.sh."""
 import gzip, json, os, re, struct, subprocess, sys
 
-players = json.load(open("/etc/vanillite-test/creative-players.json"))
+players = json.load(open("/etc/soulshale-test/creative-players.json"))
 
 def paper(port):
     rcon = ["paper-rcon"] + (["--port", port] if port else [])
@@ -423,7 +423,7 @@ def write_file(path, root):
         f.write(gzip.compress(b"\x0a\x00\x00" + write_tag(10, root)))
     os.replace(tmp, path)
 
-def vanillite(dir):
+def soulshale(dir):
     props = open(os.path.join(dir, "server.properties")).read() if os.path.exists(
         os.path.join(dir, "server.properties")) else ""
     m = re.search(r"^level-name=(.*)$", props, re.M)
@@ -454,8 +454,8 @@ def vanillite(dir):
 
 if sys.argv[1:2] == ["paper"] and len(sys.argv) <= 3:
     paper(sys.argv[2] if len(sys.argv) == 3 else None)
-elif sys.argv[1:2] == ["vanillite"] and len(sys.argv) == 3:
-    vanillite(sys.argv[2])
+elif sys.argv[1:2] == ["soulshale"] and len(sys.argv) == 3:
+    soulshale(sys.argv[2])
 else:
     sys.exit(__doc__)
 EOF
@@ -477,56 +477,56 @@ AccuracySec=1
 [Install]
 WantedBy=timers.target
 EOF
-# Vanillite overwrites a player's data when they leave: put creative back right after each write.
-write_if_changed /etc/systemd/system/vanillite-creative@.path <<'EOF'
+# Soulshale overwrites a player's data when they leave: put creative back right after each write.
+write_if_changed /etc/systemd/system/soulshale-creative@.path <<'EOF'
 [Unit]
-Description=Watch the player data of Vanillite instance %i for creative test players
+Description=Watch the player data of Soulshale instance %i for creative test players
 [Path]
-PathChanged=/opt/vanillite/%i/world/players/data
+PathChanged=/opt/soulshale/%i/world/players/data
 [Install]
 WantedBy=multi-user.target
 EOF
-write_if_changed /etc/systemd/system/vanillite-creative@.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-creative@.service <<'EOF'
 [Unit]
-Description=Keep the creative test players in creative mode on Vanillite instance %i
+Description=Keep the creative test players in creative mode on Soulshale instance %i
 [Service]
 Type=oneshot
-User=vanillite
-Group=vanillite
-ExecStart=/usr/local/bin/testserver-creative vanillite /opt/vanillite/%i
+User=soulshale
+Group=soulshale
+ExecStart=/usr/local/bin/testserver-creative soulshale /opt/soulshale/%i
 EOF
 
-write_if_changed /usr/local/bin/vanillite-deploy 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-deploy 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-deploy <port> < vanillite-binary
-# Installs the binary from stdin as /opt/vanillite/<port>/vanillite, writes the Vanilla keys
+# Usage: soulshale-deploy <port> < soulshale-binary
+# Installs the binary from stdin as /opt/soulshale/<port>/soulshale, writes the Vanilla keys
 # this test setup needs into server.properties, copies Paper's whitelist and ops and (re)starts
-# vanillite@<port>.service. Port 30901 is the load test instance: offline mode without
+# soulshale@<port>.service. Port 30901 is the load test instance: offline mode without
 # whitelist, started but not enabled (`cargo xtask loadtest` stops it after the run).
-# 30001, 30002, 30030, 30040 and 30100 belong to vanillite-autodeploy (newest green dev), which
-# sets VANILLITE_DEPLOY_AUTO=1 and the MOTD in VANILLITE_DEPLOY_MOTD. 30100 is public: no
+# 30001, 30002, 30030, 30040 and 30100 belong to soulshale-autodeploy (newest green dev), which
+# sets SOULSHALE_DEPLOY_AUTO=1 and the MOTD in SOULSHALE_DEPLOY_MOTD. 30100 is public: no
 # whitelist and no forced creative mode.
 # Installed by scripts/testserver/provision.sh.
 set -euo pipefail
-port=${1:?usage: vanillite-deploy <port> < binary}
+port=${1:?usage: soulshale-deploy <port> < binary}
 if ! [[ "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 30001 ] || [ "$port" -gt 30999 ]; then
     echo "port must be 30001-30999 (30000 is Paper)" >&2
     exit 2
 fi
-if [[ " 30001 30002 30030 30040 30100 30101 " == *" $port "* ]] && [ "${VANILLITE_DEPLOY_AUTO:-}" != 1 ]; then
-    echo "30001, 30002, 30030, 30040, 30100 and 30101 run the newest green dev (vanillite-autodeploy): land on dev instead," >&2
+if [[ " 30001 30002 30030 30040 30100 30101 " == *" $port "* ]] && [ "${SOULSHALE_DEPLOY_AUTO:-}" != 1 ]; then
+    echo "30001, 30002, 30030, 30040, 30100 and 30101 run the newest green dev (soulshale-autodeploy): land on dev instead," >&2
     echo "or test a branch on a port in 30003-30099 and stop it afterwards" >&2
     exit 2
 fi
-dir=/opt/vanillite/$port
-install -d -o vanillite -g vanillite "$dir"
-tmp=$(mktemp -p "$dir" .vanillite.XXXXXX)
+dir=/opt/soulshale/$port
+install -d -o soulshale -g soulshale "$dir"
+tmp=$(mktemp -p "$dir" .soulshale.XXXXXX)
 cat > "$tmp"
 [ -s "$tmp" ] || { rm -f "$tmp"; echo "no binary on stdin" >&2; exit 2; }
 chmod 755 "$tmp"
-chown vanillite:vanillite "$tmp"
-systemctl stop "vanillite@$port" 2> /dev/null || true
-mv -f "$tmp" "$dir/vanillite"
+chown soulshale:soulshale "$tmp"
+systemctl stop "soulshale@$port" 2> /dev/null || true
+mv -f "$tmp" "$dir/soulshale"
 
 props=$dir/server.properties
 touch "$props"
@@ -540,7 +540,7 @@ set_prop() {
 set_prop server-port "$port"
 if [ "$port" = 30901 ]; then
     # The shared benchmark settings (seed, offline mode, distances), like the references.
-    vanillite-bench props vanillite
+    soulshale-bench props soulshale
     rm -f "$dir/tick.log"
 elif [ "$port" = 30100 ]; then
     # The public test server: everyone may join.
@@ -551,8 +551,8 @@ else
     set_prop online-mode true
     set_prop white-list true
 fi
-if [ -n "${VANILLITE_DEPLOY_MOTD:-}" ]; then
-    set_prop motd "$VANILLITE_DEPLOY_MOTD"
+if [ -n "${SOULSHALE_DEPLOY_MOTD:-}" ]; then
+    set_prop motd "$SOULSHALE_DEPLOY_MOTD"
 fi
 # The Minecraft EULA is accepted for this test server.
 echo "eula=true" > "$dir/eula.txt"
@@ -561,28 +561,28 @@ for f in whitelist.json ops.json; do
         cp "/opt/paper/$f" "$dir/$f"
     fi
 done
-chown vanillite:vanillite "$props" "$dir/eula.txt" "$dir"/*.json 2> /dev/null || true
+chown soulshale:soulshale "$props" "$dir/eula.txt" "$dir"/*.json 2> /dev/null || true
 
 if [ "$port" = 30901 ]; then
-    systemctl restart "vanillite@$port"
+    systemctl restart "soulshale@$port"
     exit 0
 fi
 if [ "$port" = 30100 ] || [ "$port" = 30101 ]; then
-    systemctl enable --quiet "vanillite@$port"
+    systemctl enable --quiet "soulshale@$port"
 else
-    systemctl enable --quiet "vanillite@$port" "vanillite-creative@$port.path"
-    systemctl start "vanillite-creative@$port.path"
+    systemctl enable --quiet "soulshale@$port" "soulshale-creative@$port.path"
+    systemctl start "soulshale-creative@$port.path"
 fi
-systemctl restart "vanillite@$port"
+systemctl restart "soulshale@$port"
 sleep 1
-systemctl --no-pager --lines=10 status "vanillite@$port" || true
+systemctl --no-pager --lines=10 status "soulshale@$port" || true
 EOF
 
 echo "== benchmark instances (xtask loadtest and bench; running only during a run)"
-# Vanillite on 30901; the references take turns on 30900: Paper (paper-loadtest), Vanilla
+# Soulshale on 30901; the references take turns on 30900: Paper (paper-loadtest), Vanilla
 # (vanilla-loadtest), Pumpkin (pumpkin-loadtest), and as proxies in front of 30901 Velocity
-# (velocity-loadtest) and vanillite-proxy (vanillite-proxy-loadtest). All share the settings of
-# `vanillite-bench props` (same seed, world type, difficulty and distances).
+# (velocity-loadtest) and soulshale-proxy (soulshale-proxy-loadtest). All share the settings of
+# `soulshale-bench props` (same seed, world type, difficulty and distances).
 VANILLA_VERSION=26.3
 VANILLA_SHA1=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
 # Release tag and its commit; `cargo xtask bench` reads both into the published results.
@@ -604,17 +604,17 @@ fetch() {
     mv "$target.part" "$target"
 }
 
-install -d /etc/systemd/system/vanillite@30901.service.d
-write_if_changed /etc/systemd/system/vanillite@30901.service.d/loadtest.conf <<'EOF'
+install -d /etc/systemd/system/soulshale@30901.service.d
+write_if_changed /etc/systemd/system/soulshale@30901.service.d/loadtest.conf <<'EOF'
 [Service]
 # Tick durations for `cargo xtask loadtest`; the same memory limit as the Paper instance's heap.
-Environment=VANILLITE_TICK_LOG=tick.log
+Environment=SOULSHALE_TICK_LOG=tick.log
 # Accepts the benchmark proxies (modern forwarding) and still direct connections.
-EnvironmentFile=/etc/vanillite-test/proxy-backend.env
+EnvironmentFile=/etc/soulshale-test/proxy-backend.env
 MemoryMax=6G
 Restart=no
 EOF
-install -d -o vanillite -g vanillite /opt/vanillite/bench /opt/vanillite/bench/bin /opt/vanillite/bench/results
+install -d -o soulshale -g soulshale /opt/soulshale/bench /opt/soulshale/bench/bin /opt/soulshale/bench/results
 
 install -d -o minecraft -g minecraft /opt/paper-loadtest /opt/paper-loadtest/plugins
 ln -sfn "$jar" /opt/paper-loadtest/paper.jar
@@ -628,7 +628,7 @@ fi
 if grep -q '^level-type=minecraft\\\?:flat' /opt/paper-loadtest/server.properties 2> /dev/null; then
     rm -rf /opt/paper-loadtest/world*
 fi
-fetch "/opt/vanillite/bench/$CHUNKY_JAR" "$CHUNKY_URL" sha512 "$CHUNKY_SHA512"
+fetch "/opt/soulshale/bench/$CHUNKY_JAR" "$CHUNKY_URL" sha512 "$CHUNKY_SHA512"
 write_if_changed /etc/systemd/system/paper-loadtest.service <<'EOF'
 [Unit]
 Description=Paper benchmark reference (offline mode, port 30900, only during xtask loadtest/bench)
@@ -739,7 +739,7 @@ write_if_changed /etc/systemd/system/pumpkin-loadtest-console.socket <<'EOF'
 [Unit]
 Description=Console FIFO of the Pumpkin benchmark reference
 [Socket]
-ListenFIFO=/run/vanillite-console/pumpkin
+ListenFIFO=/run/soulshale-console/pumpkin
 SocketUser=minecraft
 SocketMode=0600
 RemoveOnStop=true
@@ -766,14 +766,14 @@ install -d -o minecraft -g minecraft /opt/velocity-loadtest /opt/velocity-loadte
 fetch "/opt/velocity-loadtest/$VELOCITY_JAR" \
     "https://fill-data.papermc.io/v1/objects/$VELOCITY_SHA256/$VELOCITY_JAR" sha256 "$VELOCITY_SHA256"
 ln -sfn "$VELOCITY_JAR" /opt/velocity-loadtest/velocity.jar
-install -d /etc/vanillite-test
-if [ ! -s /etc/vanillite-test/forwarding.secret ]; then
-    (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '/+=' > /etc/vanillite-test/forwarding.secret)
+install -d /etc/soulshale-test
+if [ ! -s /etc/soulshale-test/forwarding.secret ]; then
+    (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '/+=' > /etc/soulshale-test/forwarding.secret)
 fi
-install -m 600 /etc/vanillite-test/forwarding.secret /opt/velocity-loadtest/forwarding.secret
+install -m 600 /etc/soulshale-test/forwarding.secret /opt/velocity-loadtest/forwarding.secret
 printf 'enabled=false\n' > /opt/velocity-loadtest/plugins/bStats/config.txt
 write_if_changed /opt/velocity-loadtest/velocity.toml <<'EOF'
-# Velocity in front of the Vanillite benchmark instance 30901 (xtask bench proxy).
+# Velocity in front of the Soulshale benchmark instance 30901 (xtask bench proxy).
 # Installed by scripts/testserver/provision.sh.
 config-version = "2.9"
 bind = "0.0.0.0:30900"
@@ -790,8 +790,8 @@ sample-players-in-ping = false
 enable-player-address-logging = false
 
 [servers]
-vanillite = "127.0.0.1:30901"
-try = ["vanillite"]
+soulshale = "127.0.0.1:30901"
+try = ["soulshale"]
 
 [forced-hosts]
 
@@ -831,21 +831,21 @@ LimitNOFILE=65536
 SuccessExitStatus=143
 EOF
 
-install -d -o vanillite -g vanillite /opt/vanillite/bench/proxy
-install -m 600 -o vanillite -g vanillite /etc/vanillite-test/forwarding.secret \
-    /opt/vanillite/bench/proxy/forwarding.secret
-write_if_changed /opt/vanillite/bench/proxy/proxy.toml <<'EOF'
-# vanillite-proxy in front of the Vanillite benchmark instance 30901 (xtask bench proxy).
+install -d -o soulshale -g soulshale /opt/soulshale/bench/proxy
+install -m 600 -o soulshale -g soulshale /etc/soulshale-test/forwarding.secret \
+    /opt/soulshale/bench/proxy/forwarding.secret
+write_if_changed /opt/soulshale/bench/proxy/proxy.toml <<'EOF'
+# soulshale-proxy in front of the Soulshale benchmark instance 30901 (xtask bench proxy).
 # Installed by scripts/testserver/provision.sh.
 bind = "0.0.0.0:30900"
 online-mode = false
-motd = "vanillite-proxy benchmark"
+motd = "soulshale-proxy benchmark"
 max-players = 10000
 forwarding-secret-file = "forwarding.secret"
-try = ["vanillite"]
+try = ["soulshale"]
 
 [servers]
-vanillite = "127.0.0.1:30901"
+soulshale = "127.0.0.1:30901"
 
 [limits]
 max-connections = 12000
@@ -853,24 +853,24 @@ max-connections = 12000
 max-pending-per-ip = 1000
 login-interval-ms = 0
 EOF
-write_if_changed /etc/systemd/system/vanillite-proxy-loadtest.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-proxy-loadtest.service <<'EOF'
 [Unit]
-Description=vanillite-proxy benchmark in front of 30901 (port 30900, only during xtask bench)
+Description=soulshale-proxy benchmark in front of 30901 (port 30900, only during xtask bench)
 After=network-online.target
 [Service]
-User=vanillite
-Group=vanillite
-WorkingDirectory=/opt/vanillite/bench/proxy
-ExecStart=/opt/vanillite/bench/bin/vanillite-proxy
+User=soulshale
+Group=soulshale
+WorkingDirectory=/opt/soulshale/bench/proxy
+ExecStart=/opt/soulshale/bench/bin/soulshale-proxy
 LimitNOFILE=65536
 MemoryMax=2G
 EOF
 
-write_if_changed /usr/local/bin/vanillite-bench 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-bench <command> [<target>] ...   (driven by `cargo xtask bench`)
-# Targets: vanillite (vanillite@30901), paper, vanilla, pumpkin (30900), velocity and
-# vanillite-proxy (30900, in front of 30901).
+# Usage: soulshale-bench <command> [<target>] ...   (driven by `cargo xtask bench`)
+# Targets: soulshale (soulshale@30901), paper, vanilla, pumpkin (30900), velocity and
+# soulshale-proxy (30900, in front of 30901).
 #   props <target>                 write the shared benchmark settings into server.properties
 #   reset <target>                 stop it, delete its world (fresh world with the shared seed) and
 #                                  drop its hardware limits
@@ -887,7 +887,7 @@ write_if_changed /usr/local/bin/vanillite-bench 755 <<'EOF'
 #   load                           prints the host load averages, this machine's CPU pressure
 #                                  counter (/proc/pressure/cpu) and the CPU time stolen by the
 #                                  hypervisor (/proc/stat) as JSON
-#   start <target> [<profile>]     start it (Vanillite: rule profile, default vanilla) and wait
+#   start <target> [<profile>]     start it (Soulshale: rule profile, default vanilla) and wait
 #                                  for a status ping;
 #                                  prints {"ready_s", "version", "protocol"}
 #   stop <target>                  clean stop (saves); prints {"stop_s"}
@@ -900,11 +900,11 @@ write_if_changed /usr/local/bin/vanillite-bench 755 <<'EOF'
 #   chunks <target>                prints {"chunks"}: chunks in the overworld region files
 #   idle <target> <seconds>        prints {"rss_mib", "rss_max_mib", "cpu_percent"} over the time
 #   chunky on|off                  add or remove the Chunky plugin of paper-loadtest
-#   install <name>                 binary from stdin into /opt/vanillite/bench/bin/<name>
+#   install <name>                 binary from stdin into /opt/soulshale/bench/bin/<name>
 #   bots <loadbot args...>         runs bin/loadbot against 127.0.0.1 (stdin/stdout passed through)
 #                                  on the physical cores the 4c8g profile leaves free (all CPUs when none
 #                                  are), so the bots never take CPU time from the server
-#   lock <owner>                   waits for the benchmark lock (/run/vanillite-bench.lock), prints
+#   lock <owner>                   waits for the benchmark lock (/run/soulshale-bench.lock), prints
 #                                  "busy <owner>" while another run holds it, then "locked", and
 #                                  holds it until stdin closes (xtask bench and loadtest take it)
 #   pregen <radius> <threads> <repetitions>
@@ -914,25 +914,25 @@ write_if_changed /usr/local/bin/vanillite-bench 755 <<'EOF'
 # Installed by scripts/testserver/provision.sh.
 set -euo pipefail
 seed=-578941029922802438
-cmd=${1:?usage: vanillite-bench <command> [<target>] ...}
+cmd=${1:?usage: soulshale-bench <command> [<target>] ...}
 shift
 target=${1:-}
 
 unit_of() {
     case $1 in
-        vanillite) echo vanillite@30901.service ;;
-        paper | vanilla | pumpkin | velocity | vanillite-proxy) echo "$1-loadtest.service" ;;
+        soulshale) echo soulshale@30901.service ;;
+        paper | vanilla | pumpkin | velocity | soulshale-proxy) echo "$1-loadtest.service" ;;
         *) echo "unknown target $1" >&2; exit 2 ;;
     esac
 }
 dir_of() {
     case $1 in
-        vanillite) echo /opt/vanillite/30901 ;;
-        vanillite-proxy) echo /opt/vanillite/bench/proxy ;;
+        soulshale) echo /opt/soulshale/30901 ;;
+        soulshale-proxy) echo /opt/soulshale/bench/proxy ;;
         *) echo "/opt/$1-loadtest" ;;
     esac
 }
-port_of() { [ "$1" = vanillite ] && echo 30901 || echo 30900; }
+port_of() { [ "$1" = soulshale ] && echo 30901 || echo 30900; }
 rcon_of() {
     case $1 in
         paper) echo 25576 ;;
@@ -1050,7 +1050,7 @@ print(json.dumps({"sent": sent, "failed": len(errors), "errors": errors[:5]}))
 # physical core in the cpuset) a server gets one thread of each of the first n physical cores and
 # the siblings stay idle, the bots get every thread of the cores after the first four (the 4c8g
 # profile; all CPUs when there are none); so server and bots never share a physical core.
-# Without SMT (one CPU per core, vanillite-bench): the first n CPUs, the bots those after the
+# Without SMT (one CPU per core, soulshale-bench): the first n CPUs, the bots those after the
 # first four.
 cpu_layout() {
     python3 -c '
@@ -1099,9 +1099,9 @@ bot_cpus() { cpu_layout bots; }
 case $cmd in
     props)
         case $target in
-            vanillite | paper | vanilla)
+            soulshale | paper | vanilla)
                 props "$(dir_of "$target")/server.properties" "$(port_of "$target")" "$(rcon_of "$target")"
-                chown "$( [ "$target" = vanillite ] && echo vanillite || echo minecraft)": \
+                chown "$( [ "$target" = soulshale ] && echo soulshale || echo minecraft)": \
                     "$(dir_of "$target")/server.properties" "$(dir_of "$target")/eula.txt"
                 ;;
             *) ;; # Pumpkin and the proxies have their own configuration files.
@@ -1111,7 +1111,7 @@ case $cmd in
         # The references take turns on 30900: one left running would answer the status ping of
         # the next one, which then cannot bind the port.
         if [ "$(port_of "$target")" = 30900 ]; then
-            for other in paper vanilla pumpkin velocity vanillite-proxy; do
+            for other in paper vanilla pumpkin velocity soulshale-proxy; do
                 stop_unit "$(unit_of "$other")"
             done
         fi
@@ -1125,13 +1125,13 @@ case $cmd in
         ;;
     start)
         unit=$(unit_of "$target")
-        dropin=/run/systemd/system/vanillite@30901.service.d/bench-profile.conf
-        if [ "$target" = vanillite ]; then
+        dropin=/run/systemd/system/soulshale@30901.service.d/bench-profile.conf
+        if [ "$target" = soulshale ]; then
             # Always explicit (#319): without a profile argument the run uses vanilla.
             install -d "$(dirname "$dropin")"
-            printf '[Service]\nEnvironment=VANILLITE_PROFILE=%s\n' "${2:-vanilla}" > "$dropin"
+            printf '[Service]\nEnvironment=SOULSHALE_PROFILE=%s\n' "${2:-vanilla}" > "$dropin"
             systemctl daemon-reload
-            rm -f /opt/vanillite/30901/tick.log
+            rm -f /opt/soulshale/30901/tick.log
         fi
         t0=$(now)
         systemctl start "$unit"
@@ -1246,8 +1246,8 @@ print(json.dumps({
     cmds)
         fifo=
         case $target in
-            vanillite) fifo=/run/vanillite-console/30901 ;;
-            pumpkin) fifo=/run/vanillite-console/pumpkin ;;
+            soulshale) fifo=/run/soulshale-console/30901 ;;
+            pumpkin) fifo=/run/soulshale-console/pumpkin ;;
         esac
         send_cmds "$(unit_of "$target")" "$(rcon_of "$target")" "$fifo"
         ;;
@@ -1268,7 +1268,7 @@ print(json.dumps({
             fi
         else
             [ "$regex" != - ] || { echo "$target has no RCON: give a log regex" >&2; exit 2; }
-            fifo=/run/vanillite-console/$([ "$target" = vanillite ] && echo 30901 || echo "$target")
+            fifo=/run/soulshale-console/$([ "$target" = soulshale ] && echo 30901 || echo "$target")
             [ -p "$fifo" ] || { echo "$target has no console" >&2; exit 3; }
             t0=$(now)
             echo "$*" > "$fifo"
@@ -1312,7 +1312,7 @@ print(json.dumps({
         ;;
     chunks)
         # Chunks stored in the overworld region files: Anvil header entries in use, or entries
-        # with data in the newer index copy of Vanillite's own format (.vwr, see vwr.rs).
+        # with data in the newer index copy of Soulshale's own format (.vwr, see vwr.rs).
         python3 -c '
 import glob, json, struct, sys
 n = 0
@@ -1330,54 +1330,54 @@ print(json.dumps({"chunks": n}))
 ' "$(dir_of "$target")"
         ;;
     lock)
-        exec 9>> /run/vanillite-bench.lock
+        exec 9>> /run/soulshale-bench.lock
         if ! flock -n 9; then
-            echo "busy $(cat /run/vanillite-bench.owner 2> /dev/null)"
+            echo "busy $(cat /run/soulshale-bench.owner 2> /dev/null)"
             flock 9
         fi
-        echo "${target:-unknown} since $(date -u '+%Y-%m-%d %H:%M UTC')" > /run/vanillite-bench.owner
+        echo "${target:-unknown} since $(date -u '+%Y-%m-%d %H:%M UTC')" > /run/soulshale-bench.owner
         echo locked
         # The lock (fd 9) lives as long as this process: until the caller closes stdin.
         cat > /dev/null
         ;;
     chunky)
         case $target in
-            on) ln -sfn /opt/vanillite/bench/Chunky-Paper-*.jar /opt/paper-loadtest/plugins/Chunky.jar ;;
+            on) ln -sfn /opt/soulshale/bench/Chunky-Paper-*.jar /opt/paper-loadtest/plugins/Chunky.jar ;;
             off) rm -f /opt/paper-loadtest/plugins/Chunky.jar ;;
-            *) echo "usage: vanillite-bench chunky on|off" >&2; exit 2 ;;
+            *) echo "usage: soulshale-bench chunky on|off" >&2; exit 2 ;;
         esac
         ;;
     install)
         case $target in
-            vanillite-proxy | chunk_bench | loadbot) ;;
-            *) echo "usage: vanillite-bench install vanillite-proxy|chunk_bench|loadbot < binary" >&2; exit 2 ;;
+            soulshale-proxy | chunk_bench | loadbot) ;;
+            *) echo "usage: soulshale-bench install soulshale-proxy|chunk_bench|loadbot < binary" >&2; exit 2 ;;
         esac
-        tmp=$(mktemp -p /opt/vanillite/bench/bin)
+        tmp=$(mktemp -p /opt/soulshale/bench/bin)
         cat > "$tmp"
         [ -s "$tmp" ] || { rm -f "$tmp"; echo "no binary on stdin" >&2; exit 2; }
         chmod 755 "$tmp"
-        chown vanillite:vanillite "$tmp"
-        mv -f "$tmp" "/opt/vanillite/bench/bin/$target"
+        chown soulshale:soulshale "$tmp"
+        mv -f "$tmp" "/opt/soulshale/bench/bin/$target"
         ;;
     bots)
         # stdin and stdout stay the caller's (--pipe): loadbot ends when stdin closes.
-        exec systemd-run --quiet --wait --pipe --collect --uid=vanillite --gid=vanillite \
+        exec systemd-run --quiet --wait --pipe --collect --uid=soulshale --gid=soulshale \
             -p AllowedCPUs="$(bot_cpus)" -p LimitNOFILE=1048576 -p MemoryMax=3G -p MemorySwapMax=0 \
-            /opt/vanillite/bench/bin/loadbot --host 127.0.0.1 "$@"
+            /opt/soulshale/bench/bin/loadbot --host 127.0.0.1 "$@"
         ;;
     pregen)
         radius=${1:?radius}
         threads=${2:?threads}
         reps=${3:-1}
-        work=/opt/vanillite/bench/pregen
-        install -d -o vanillite -g vanillite "$work"
+        work=/opt/soulshale/bench/pregen
+        install -d -o soulshale -g soulshale "$work"
         # The same hardware profile as the servers (4c8g).
         hw_profile 4c8g
         for _ in $(seq "$reps"); do
-            systemd-run --quiet --wait --pipe --collect --uid=vanillite --gid=vanillite \
+            systemd-run --quiet --wait --pipe --collect --uid=soulshale --gid=soulshale \
                 -p AllowedCPUs="$cpus" -p CPUQuota="$quota%" -p MemoryMax="${mib}M" \
-                -p MemorySwapMax=0 -E VANILLITE_CACHE=/opt/vanillite/30901/cache \
-                /opt/vanillite/bench/bin/chunk_bench --radius "$radius" --threads "$threads" \
+                -p MemorySwapMax=0 -E SOULSHALE_CACHE=/opt/soulshale/30901/cache \
+                /opt/soulshale/bench/bin/chunk_bench --radius "$radius" --threads "$threads" \
                 --pump --load --dir "$work/world" 2> /dev/null
         done
         rm -rf "$work/world"
@@ -1388,28 +1388,28 @@ print(json.dumps({"chunks": n}))
         ;;
 esac
 EOF
-"/usr/local/bin/vanillite-bench" props paper
-"/usr/local/bin/vanillite-bench" props vanilla
+"/usr/local/bin/soulshale-bench" props paper
+"/usr/local/bin/soulshale-bench" props vanilla
 
-write_if_changed /usr/local/bin/vanillite-loadtest-monitor 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-loadtest-monitor 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-loadtest-monitor <unit>
+# Usage: soulshale-loadtest-monitor <unit>
 # Streams load test metrics of a systemd unit to stdout until the connection closes:
 #   H <clock ticks per second>
 #   S <rss KiB> <cpu ticks> <net rx bytes> <net tx bytes> <read syscalls> <storage read bytes>
 #     <storage write bytes>                                  every second
-#   T <tick nanoseconds>                                     every tick (vanillite@<port>)
+#   T <tick nanoseconds>                                     every tick (soulshale@<port>)
 #   Q <output of /tick query>                                every 5 s (paper/vanilla/pumpkin-loadtest)
 # Installed by scripts/testserver/provision.sh.
 set -u
-unit=${1:?usage: vanillite-loadtest-monitor <unit>}
+unit=${1:?usage: soulshale-loadtest-monitor <unit>}
 trap 'kill $(jobs -p) 2> /dev/null' EXIT
 echo "H $(getconf CLK_TCK)"
 case $unit in
-    vanillite@*)
-        port=${unit#vanillite@}
+    soulshale@*)
+        port=${unit#soulshale@}
         port=${port%.service}
-        tail -n 0 -F "/opt/vanillite/$port/tick.log" 2> /dev/null | sed -u 's/^/T /' &
+        tail -n 0 -F "/opt/soulshale/$port/tick.log" 2> /dev/null | sed -u 's/^/T /' &
         ;;
     paper-loadtest* | vanilla-loadtest*)
         rcon=25576
@@ -1428,7 +1428,7 @@ case $unit in
                 esac
             done &
         while sleep 5; do
-            [ -p /run/vanillite-console/pumpkin ] && echo "tick query" > /run/vanillite-console/pumpkin
+            [ -p /run/soulshale-console/pumpkin ] && echo "tick query" > /run/soulshale-console/pumpkin
         done &
         ;;
 esac
@@ -1445,29 +1445,29 @@ while sleep 1; do
 done
 EOF
 
-if [ ! -s /etc/vanillite-test/forwarding.secret ]; then
-    (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '/+=' > /etc/vanillite-test/forwarding.secret)
+if [ ! -s /etc/soulshale-test/forwarding.secret ]; then
+    (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '/+=' > /etc/soulshale-test/forwarding.secret)
 fi
-secret=$(cat /etc/vanillite-test/forwarding.secret)
-# Vanillite 30001, 30002, 30040 and 30901 accept proxied players and still direct connections.
-printf 'VANILLITE_PROXY__VELOCITY_SECRET=%s\nVANILLITE_PROXY__ALLOW_DIRECT_CONNECTIONS=true\n' \
-    "$secret" | write_if_changed /etc/vanillite-test/proxy-backend.env 600
+secret=$(cat /etc/soulshale-test/forwarding.secret)
+# Soulshale 30001, 30002, 30040 and 30901 accept proxied players and still direct connections.
+printf 'SOULSHALE_PROXY__VELOCITY_SECRET=%s\nSOULSHALE_PROXY__ALLOW_DIRECT_CONNECTIONS=true\n' \
+    "$secret" | write_if_changed /etc/soulshale-test/proxy-backend.env 600
 
-echo "== disk guard (vanillite-disk-guard, #384)"
+echo "== disk guard (soulshale-disk-guard, #384)"
 # Keeps the disk from filling up without deleting what a test needs: retention per kind of data,
 # a cleanup from 80 % disk use (more from 90 %) and a list of what is never deleted, all in
 # scripts/testserver/disk-guard.sh, which `cargo xtask testserver provision` passes as
-# $VANILLITE_DISK_GUARD_SCRIPT. Runs every 15 minutes; every deletion goes to
-# /var/log/vanillite-disk-guard.log; `vanillite-disk-guard status` shows disk use and the last
-# deletions, `vanillite-disk-guard keep <path>` protects a path for good.
-if [ -n "${VANILLITE_DISK_GUARD_SCRIPT:-}" ]; then
-    printf '%s\n' "$VANILLITE_DISK_GUARD_SCRIPT" | write_if_changed /usr/local/bin/vanillite-disk-guard 755
+# $SOULSHALE_DISK_GUARD_SCRIPT. Runs every 15 minutes; every deletion goes to
+# /var/log/soulshale-disk-guard.log; `soulshale-disk-guard status` shows disk use and the last
+# deletions, `soulshale-disk-guard keep <path>` protects a path for good.
+if [ -n "${SOULSHALE_DISK_GUARD_SCRIPT:-}" ]; then
+    printf '%s\n' "$SOULSHALE_DISK_GUARD_SCRIPT" | write_if_changed /usr/local/bin/soulshale-disk-guard 755
 else
-    echo "no VANILLITE_DISK_GUARD_SCRIPT (run cargo xtask testserver provision): vanillite-disk-guard unchanged"
+    echo "no SOULSHALE_DISK_GUARD_SCRIPT (run cargo xtask testserver provision): soulshale-disk-guard unchanged"
 fi
-echo "$role" | write_if_changed /etc/vanillite-disk-guard.role
-install -d /var/lib/vanillite-disk-guard /etc/systemd/journald.conf.d
-journald_changed=$(write_if_changed /etc/systemd/journald.conf.d/vanillite.conf <<'EOF'
+echo "$role" | write_if_changed /etc/soulshale-disk-guard.role
+install -d /var/lib/soulshale-disk-guard /etc/systemd/journald.conf.d
+journald_changed=$(write_if_changed /etc/systemd/journald.conf.d/soulshale.conf <<'EOF'
 [Journal]
 SystemMaxUse=500M
 SystemKeepFree=4G
@@ -1477,8 +1477,8 @@ if [ -n "$journald_changed" ]; then
     echo "$journald_changed"
     systemctl restart systemd-journald
 fi
-write_if_changed /etc/logrotate.d/vanillite-disk-guard <<'EOF'
-/var/log/vanillite-disk-guard.log {
+write_if_changed /etc/logrotate.d/soulshale-disk-guard <<'EOF'
+/var/log/soulshale-disk-guard.log {
     monthly
     rotate 12
     compress
@@ -1486,19 +1486,19 @@ write_if_changed /etc/logrotate.d/vanillite-disk-guard <<'EOF'
     notifempty
 }
 EOF
-write_if_changed /etc/systemd/system/vanillite-disk-guard.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-disk-guard.service <<'EOF'
 [Unit]
-Description=Keep the disk of the Vanillite test server from filling up (vanillite-disk-guard)
+Description=Keep the disk of the Soulshale test server from filling up (soulshale-disk-guard)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/vanillite-disk-guard run
+ExecStart=/usr/local/bin/soulshale-disk-guard run
 Nice=19
 IOSchedulingClass=idle
 EOF
-write_if_changed /etc/systemd/system/vanillite-disk-guard.timer <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-disk-guard.timer <<'EOF'
 [Unit]
-Description=Keep the disk of the Vanillite test server from filling up, every 15 minutes
+Description=Keep the disk of the Soulshale test server from filling up, every 15 minutes
 
 [Timer]
 OnBootSec=5min
@@ -1508,26 +1508,26 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
-# Replaced by vanillite-disk-guard: the former recordings prune (timer and instance start).
-if [ -e /etc/systemd/system/vanillite-recordings-prune.timer ]; then
-    systemctl disable --quiet --now vanillite-recordings-prune.timer || true
-    rm -f /etc/systemd/system/vanillite-recordings-prune.timer \
-        /etc/systemd/system/vanillite-recordings-prune.service /usr/local/bin/vanillite-recordings-prune
+# Replaced by soulshale-disk-guard: the former recordings prune (timer and instance start).
+if [ -e /etc/systemd/system/soulshale-recordings-prune.timer ]; then
+    systemctl disable --quiet --now soulshale-recordings-prune.timer || true
+    rm -f /etc/systemd/system/soulshale-recordings-prune.timer \
+        /etc/systemd/system/soulshale-recordings-prune.service /usr/local/bin/soulshale-recordings-prune
 fi
 systemctl daemon-reload
-if [ -x /usr/local/bin/vanillite-disk-guard ]; then
-    systemctl enable --quiet --now vanillite-disk-guard.timer
+if [ -x /usr/local/bin/soulshale-disk-guard ]; then
+    systemctl enable --quiet --now soulshale-disk-guard.timer
 fi
 
 if [ "$role" = bench ]; then
-echo "== autonomous benchmark series (vanillite-bench-auto, #232)"
+echo "== autonomous benchmark series (soulshale-bench-auto, #232)"
 # Runs the benchmark series of the newest green dev by itself, without anyone driving it from
-# outside: `cargo xtask bench` runs here against this machine (VANILLITE_BENCH_HOST=local, see
-# the ssh shim). Builds with rustup in /opt/vanillite-bench-auto; reads the public repository and
+# outside: `cargo xtask bench` runs here against this machine (SOULSHALE_BENCH_HOST=local, see
+# the ssh shim). Builds with rustup in /opt/soulshale-bench-auto; reads the public repository and
 # the GitHub API without credentials.
-auto=/opt/vanillite-bench-auto
-install -d "$auto" "$auto/home" "$auto/shim" /var/lib/vanillite-bench-auto
-install -d -o vanillite -g vanillite /opt/vanillite/bench/auto /opt/vanillite/bench/auto/runs
+auto=/opt/soulshale-bench-auto
+install -d "$auto" "$auto/home" "$auto/shim" /var/lib/soulshale-bench-auto
+install -d -o soulshale -g soulshale /opt/soulshale/bench/auto /opt/soulshale/bench/auto/runs
 if [ ! -x "$auto/cargo/bin/rustup" ]; then
     curl -fsSL https://sh.rustup.rs | env HOME="$auto/home" RUSTUP_HOME="$auto/rustup" \
         CARGO_HOME="$auto/cargo" sh -s -- -y --quiet --no-modify-path --profile minimal \
@@ -1536,43 +1536,43 @@ fi
 write_if_changed "$auto/shim/ssh" 755 <<'EOF'
 #!/bin/sh
 # `ssh local <command>`, as `cargo xtask bench` and `loadtest` call it, runs the command here
-# (vanillite-bench-auto, #232); every other host goes to the real ssh.
+# (soulshale-bench-auto, #232); every other host goes to the real ssh.
 if [ "${1:-}" = local ]; then
     shift
     exec bash -c "$*"
 fi
 exec /usr/bin/ssh "$@"
 EOF
-write_if_changed /usr/local/bin/vanillite-bench-auto 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-bench-auto 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-bench-auto [status | run [--force] | tick]
+# Usage: soulshale-bench-auto [status | run [--force] | tick]
 # The benchmark series of the newest green dev (#232), without agents:
-# - tick (vanillite-bench-auto.timer, every 10 minutes): resumes the unfinished run, or starts a
+# - tick (soulshale-bench-auto.timer, every 10 minutes): resumes the unfinished run, or starts a
 #   new one when the newest dev commit whose CI passed has code that has not been benchmarked yet
 #   or the last finished run is older than 24 h. A run builds that commit (release-fast, nice,
-#   idle IO) in /opt/vanillite-bench-auto/src and then works through its steps: every scenario
+#   idle IO) in /opt/soulshale-bench-auto/src and then works through its steps: every scenario
 #   of `cargo xtask bench list` on every server one by one, then startup, dense, flight, farm
 #   and redstone again under the 1c1g profile (#222), then `cargo xtask loadtest --steps
 #   1000,2000,5000`. Scenarios that scatter on this VM (spread, weak) run 3 times each, the
-#   median counts (`bench --repeat`, #436). Everything holds the shared benchmark lock (`vanillite-bench lock`): a
+#   median counts (`bench --repeat`, #436). Everything holds the shared benchmark lock (`soulshale-bench lock`): a
 #   build or step starts only when the lock is free and nobody waits for it, a build stops as
 #   soon as someone waits, and after a step the run yields to a waiting run and resumes later.
 # - run [--force]: starts a tick now (--force: a new run even when this code was benchmarked).
 # - status: the green dev commit, the last finished run, the current one and the lock.
-# Results: /opt/vanillite/bench/auto/runs/<time>-<code commit>/ (results.json: the whole run as
+# Results: /opt/soulshale/bench/auto/runs/<time>-<code commit>/ (results.json: the whole run as
 # `cargo xtask bench` writes it; README.md, latest.json, history.json: rendered by `cargo xtask
-# bench publish` with the history of the runs here, kept in /opt/vanillite/bench/auto/benchmarks;
+# bench publish` with the history of the runs here, kept in /opt/soulshale/bench/auto/benchmarks;
 # steps/ and logs/: raw, kept for the newest 30 runs; the 1c1g runs as results-1c1g.json,
 # README-1c1g.md, latest-1c1g.json, history-1c1g.json with the history in benchmarks-1c1g), `latest` points to the newest finished run.
-# Log: journalctl -u vanillite-bench-auto. Installed by scripts/testserver/provision.sh (role bench).
+# Log: journalctl -u soulshale-bench-auto. Installed by scripts/testserver/provision.sh (role bench).
 set -uo pipefail
-repo=https://github.com/hthoene/vanillite.git
-api=https://api.github.com/repos/hthoene/vanillite
-home=/opt/vanillite-bench-auto
+repo=https://github.com/hthoene/soulshale.git
+api=https://api.github.com/repos/hthoene/soulshale
+home=/opt/soulshale-bench-auto
 src=$home/src
-state=/var/lib/vanillite-bench-auto
-out=/opt/vanillite/bench/auto
-lockfile=/run/vanillite-bench.lock
+state=/var/lib/soulshale-bench-auto
+out=/opt/soulshale/bench/auto
+lockfile=/run/soulshale-bench.lock
 max_age=$((24 * 3600))
 keep_raw=30
 keep_days=365
@@ -1590,9 +1590,9 @@ repeat_runs=3
 
 export HOME=$home/home RUSTUP_HOME=$home/rustup CARGO_HOME=$home/cargo
 export PATH=$home/shim:$home/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-export VANILLITE_BENCH_HOST=local CARGO_TERM_COLOR=never
+export SOULSHALE_BENCH_HOST=local CARGO_TERM_COLOR=never
 
-owner() { cat /run/vanillite-bench.owner 2> /dev/null; }
+owner() { cat /run/soulshale-bench.owner 2> /dev/null; }
 # The lock is free (taken and released at once).
 bench_free() { (flock -n 8) 8>> "$lockfile"; }
 # Somebody waits for the lock (a blocked flock on its inode).
@@ -1626,19 +1626,19 @@ case "${1:-status}" in
         fi
         [ -s "$state/failed-code" ] && echo "unbuildable: $(cut -c1-12 "$state/failed-code") (skipped until dev moves on)"
         if bench_free; then echo "bench lock:  free"; else echo "bench lock:  held by $(owner)"; fi
-        echo "service:     $(systemctl is-active vanillite-bench-auto.service), next tick $(systemctl show -P NextElapseUSecRealtime vanillite-bench-auto.timer)"
-        journalctl -q -u vanillite-bench-auto -n "${2:-15}" -o short-iso --no-pager
+        echo "service:     $(systemctl is-active soulshale-bench-auto.service), next tick $(systemctl show -P NextElapseUSecRealtime soulshale-bench-auto.timer)"
+        journalctl -q -u soulshale-bench-auto -n "${2:-15}" -o short-iso --no-pager
         exit 0
         ;;
     run)
         [ "${2:-}" = --force ] && touch "$state/force"
-        systemctl start --no-block vanillite-bench-auto.service
-        echo "started: vanillite-bench-auto status, journalctl -fu vanillite-bench-auto"
+        systemctl start --no-block soulshale-bench-auto.service
+        echo "started: soulshale-bench-auto status, journalctl -fu soulshale-bench-auto"
         exit 0
         ;;
     tick) ;;
     *)
-        echo "usage: vanillite-bench-auto [status | run [--force] | tick]" >&2
+        echo "usage: soulshale-bench-auto [status | run [--force] | tick]" >&2
         exit 2
         ;;
 esac
@@ -1690,8 +1690,8 @@ stamp=${id%%-*}
 build() {
     exec 8>> "$lockfile"
     flock -n 8 || { exec 8>&-; return 2; }
-    echo "vanillite-bench-auto: building ${code:0:12} (stops when you wait) since $(date -u '+%Y-%m-%d %H:%M UTC')" \
-        > /run/vanillite-bench.owner
+    echo "soulshale-bench-auto: building ${code:0:12} (stops when you wait) since $(date -u '+%Y-%m-%d %H:%M UTC')" \
+        > /run/soulshale-bench.owner
     if [ "$(du -sk "$src/target" 2> /dev/null | cut -f1)" -gt "$target_max_kib" ] 2> /dev/null; then
         rm -rf "$src/target"
     fi
@@ -1700,10 +1700,10 @@ build() {
         git checkout --quiet --force --detach "$2"
         rustup toolchain install --profile minimal > /dev/null
         cargo build --locked -q -p xtask
-        cargo build --locked --profile release-fast -p loadbot -p vanillite -p vanillite-proxy
-        cargo build --locked --profile release-fast -p vanillite-server --example chunk_bench
+        cargo build --locked --profile release-fast -p loadbot -p soulshale -p soulshale-proxy
+        cargo build --locked --profile release-fast -p soulshale-server --example chunk_bench
         # What `cargo xtask loadtest` builds (other features than with the proxy).
-        cargo build --locked --profile release-fast -p loadbot -p vanillite
+        cargo build --locked --profile release-fast -p loadbot -p soulshale
     ' build "$src" "$sha" > "$dir/logs/build.log" 2>&1 &
     local pid=$! rc
     while kill -0 "$pid" 2> /dev/null; do
@@ -1814,7 +1814,7 @@ if compgen -G "$dir/steps/*.json" > /dev/null; then
             "$out/benchmarks-$weak_limits" "-$weak_limits"
     fi
     ln -sfn "runs/$id" "$out/latest.tmp" && mv -T "$out/latest.tmp" "$out/latest"
-    chown -R vanillite:vanillite "$dir"
+    chown -R soulshale:soulshale "$dir"
     echo "finished ${id}: $(grep -c . "$dir/done.txt") steps, $(awk -F'\t' '$2 != 0' "$dir/done.txt" | wc -l) failed; results in $dir"
 else
     echo "finished ${id} without results: every step failed, see $dir/logs"
@@ -1827,23 +1827,23 @@ rm -f "$state/current"
 ls -1d "$out"/runs/*/ 2> /dev/null | sort -r | tail -n +$((keep_raw + 1)) \
     | while read -r d; do rm -rf "$d/steps" "$d/steps-$weak_limits" "$d/logs"; done
 find "$out/runs" -mindepth 1 -maxdepth 1 -type d -mtime +"$keep_days" -exec rm -rf {} +
-find /opt/vanillite/bench/suite -mindepth 1 -maxdepth 1 -type d -mtime +"$suite_days" -exec rm -rf {} +
+find /opt/soulshale/bench/suite -mindepth 1 -maxdepth 1 -type d -mtime +"$suite_days" -exec rm -rf {} +
 exit 0
 EOF
-write_if_changed /etc/systemd/system/vanillite-bench-auto.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-bench-auto.service <<'EOF'
 [Unit]
-Description=Benchmark series of the newest green dev when the bench is free (vanillite-bench-auto)
+Description=Benchmark series of the newest green dev when the bench is free (soulshale-bench-auto)
 After=network-online.target
 Wants=network-online.target
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/vanillite-bench-auto tick
+ExecStart=/usr/local/bin/soulshale-bench-auto tick
 # A whole series takes hours; the timer starts no second one while this runs.
 TimeoutStartSec=infinity
 EOF
-write_if_changed /etc/systemd/system/vanillite-bench-auto.timer <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-bench-auto.timer <<'EOF'
 [Unit]
-Description=Resume or start the benchmark series every 10 minutes (vanillite-bench-auto)
+Description=Resume or start the benchmark series every 10 minutes (soulshale-bench-auto)
 [Timer]
 OnBootSec=5min
 OnCalendar=*:0/10
@@ -1851,8 +1851,8 @@ AccuracySec=10s
 [Install]
 WantedBy=timers.target
 EOF
-install -d /etc/systemd/system/vanillite-bench-auto.timer.d
-write_if_changed /etc/systemd/system/vanillite-bench-auto.timer.d/night-only.conf <<'EOF'
+install -d /etc/systemd/system/soulshale-bench-auto.timer.d
+write_if_changed /etc/systemd/system/soulshale-bench-auto.timer.d/night-only.conf <<'EOF'
 # User 28.11: full benchmark suite only at night (22:00-06:59 Europe/Berlin); daytime is for short developer runs.
 [Timer]
 OnBootSec=
@@ -1860,32 +1860,32 @@ OnCalendar=
 OnCalendar=*-*-* 22..23,00..06:00/10:00 Europe/Berlin
 EOF
     systemctl daemon-reload
-    if [ "${VANILLITE_BENCH_AUTO:-on}" = off ]; then
+    if [ "${SOULSHALE_BENCH_AUTO:-on}" = off ]; then
         # Stops only the timer: a series already running finishes its current tick.
-        systemctl disable --quiet --now vanillite-bench-auto.timer
-        echo "vanillite-bench-auto.timer off (the nightly series runs on another benchmark machine)"
+        systemctl disable --quiet --now soulshale-bench-auto.timer
+        echo "soulshale-bench-auto.timer off (the nightly series runs on another benchmark machine)"
     else
-        systemctl enable --quiet --now vanillite-bench-auto.timer
+        systemctl enable --quiet --now soulshale-bench-auto.timer
     fi
     echo "== done (role bench)"
     exit 0
 fi
 
-echo "== proxy (vanillite-proxy on 30010; Paper with modern forwarding on 30011)"
+echo "== proxy (soulshale-proxy on 30010; Paper with modern forwarding on 30011)"
 for port in 30001 30002 30040; do
-    install -d "/etc/systemd/system/vanillite@$port.service.d"
-    write_if_changed "/etc/systemd/system/vanillite@$port.service.d/proxy.conf" <<'EOF'
+    install -d "/etc/systemd/system/soulshale@$port.service.d"
+    write_if_changed "/etc/systemd/system/soulshale@$port.service.d/proxy.conf" <<'EOF'
 [Service]
-EnvironmentFile=/etc/vanillite-test/proxy-backend.env
+EnvironmentFile=/etc/soulshale-test/proxy-backend.env
 EOF
 done
 
-echo "== Bedrock (UDP 30019 in front of Vanillite 30001)"
-install -d /etc/systemd/system/vanillite@30001.service.d
-write_if_changed /etc/systemd/system/vanillite@30001.service.d/bedrock.conf <<'EOF'
+echo "== Bedrock (UDP 30019 in front of Soulshale 30001)"
+install -d /etc/systemd/system/soulshale@30001.service.d
+write_if_changed /etc/systemd/system/soulshale@30001.service.d/bedrock.conf <<'EOF'
 [Service]
-Environment=VANILLITE_BEDROCK__ENABLED=true
-Environment=VANILLITE_BEDROCK__PORT=30019
+Environment=SOULSHALE_BEDROCK__ENABLED=true
+Environment=SOULSHALE_BEDROCK__PORT=30019
 EOF
 
 # Paper behind the proxy: offline mode in server.properties, identities from the proxy.
@@ -1905,7 +1905,7 @@ set_prop server-port 30011
 set_prop online-mode false
 set_prop white-list true
 set_prop enforce-whitelist true
-set_prop motd "Vanillite test: Paper behind the proxy"
+set_prop motd "Soulshale test: Paper behind the proxy"
 set_prop enable-rcon true
 set_prop rcon.port 25577
 set_prop rcon.password "$rcon_password"
@@ -1916,7 +1916,7 @@ sed -i "/^  velocity:/,/^  [a-z]/{s/^    enabled: .*/    enabled: true/;s/^    o
 chown -R minecraft:minecraft /opt/paper-proxy
 write_if_changed /etc/systemd/system/paper-proxy.service <<'EOF'
 [Unit]
-Description=Paper behind vanillite-proxy (modern forwarding, port 30011)
+Description=Paper behind soulshale-proxy (modern forwarding, port 30011)
 After=network-online.target
 [Service]
 User=minecraft
@@ -1928,20 +1928,20 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 
-install -d -o vanillite -g vanillite /opt/vanillite-proxy
-install -m 600 -o vanillite -g vanillite /etc/vanillite-test/forwarding.secret \
-    /opt/vanillite-proxy/forwarding.secret
-proxy_config_changed=$(write_if_changed /opt/vanillite-proxy/proxy.toml <<'EOF'
-# vanillite-proxy on the test server. Installed by scripts/testserver/provision.sh.
+install -d -o soulshale -g soulshale /opt/soulshale-proxy
+install -m 600 -o soulshale -g soulshale /etc/soulshale-test/forwarding.secret \
+    /opt/soulshale-proxy/forwarding.secret
+proxy_config_changed=$(write_if_changed /opt/soulshale-proxy/proxy.toml <<'EOF'
+# soulshale-proxy on the test server. Installed by scripts/testserver/provision.sh.
 bind = "0.0.0.0:30010"
 online-mode = true
-motd = "Vanillite test: proxy (/server to switch)"
+motd = "Soulshale test: proxy (/server to switch)"
 max-players = 100
 forwarding-secret-file = "forwarding.secret"
-try = ["vanillite", "import", "paper"]
+try = ["soulshale", "import", "paper"]
 
 [servers]
-vanillite = "127.0.0.1:30001"
+soulshale = "127.0.0.1:30001"
 import = "127.0.0.1:30002"
 paper = "127.0.0.1:30011"
 # Plugin test server: not in `try`, players switch with /server plugins.
@@ -1958,29 +1958,29 @@ bind = "0.0.0.0:30020"
 EOF
 )
 [ -z "$proxy_config_changed" ] || echo "$proxy_config_changed"
-# The proxy's console (stdin) is a FIFO like the instances': `vanillite-console proxy <command>`.
-proxy_socket_changed=$(write_if_changed /etc/systemd/system/vanillite-proxy-console.socket <<'EOF'
+# The proxy's console (stdin) is a FIFO like the instances': `soulshale-console proxy <command>`.
+proxy_socket_changed=$(write_if_changed /etc/systemd/system/soulshale-proxy-console.socket <<'EOF'
 [Unit]
-Description=Console FIFO of vanillite-proxy
+Description=Console FIFO of soulshale-proxy
 [Socket]
-ListenFIFO=/run/vanillite-console/proxy
+ListenFIFO=/run/soulshale-console/proxy
 SocketMode=0600
 RemoveOnStop=true
-Service=vanillite-proxy.service
+Service=soulshale-proxy.service
 EOF
 )
-proxy_service_changed=$(write_if_changed /etc/systemd/system/vanillite-proxy.service <<'EOF'
+proxy_service_changed=$(write_if_changed /etc/systemd/system/soulshale-proxy.service <<'EOF'
 [Unit]
-Description=vanillite-proxy on port 30010
-After=network-online.target vanillite-proxy-console.socket
+Description=soulshale-proxy on port 30010
+After=network-online.target soulshale-proxy-console.socket
 Wants=network-online.target
-Requires=vanillite-proxy-console.socket
+Requires=soulshale-proxy-console.socket
 [Service]
-User=vanillite
-Group=vanillite
-WorkingDirectory=/opt/vanillite-proxy
-ExecStart=/opt/vanillite-proxy/vanillite-proxy
-Sockets=vanillite-proxy-console.socket
+User=soulshale
+Group=soulshale
+WorkingDirectory=/opt/soulshale-proxy
+ExecStart=/opt/soulshale-proxy/soulshale-proxy
+Sockets=soulshale-proxy-console.socket
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -1993,7 +1993,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/vanillite-proxy
+ReadWritePaths=/opt/soulshale-proxy
 [Install]
 WantedBy=multi-user.target
 EOF
@@ -2001,50 +2001,50 @@ EOF
 proxy_unit_changed=$proxy_socket_changed$proxy_service_changed
 [ -z "$proxy_socket_changed" ] || echo "$proxy_socket_changed"
 [ -z "$proxy_service_changed" ] || echo "$proxy_service_changed"
-write_if_changed /usr/local/bin/vanillite-proxy-deploy 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-proxy-deploy 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-proxy-deploy < vanillite-proxy-binary
-# Installs the binary as /opt/vanillite-proxy/vanillite-proxy and (re)starts the proxy.
-# Only vanillite-autodeploy (VANILLITE_DEPLOY_AUTO=1) deploys here: the proxy follows dev.
+# Usage: soulshale-proxy-deploy < soulshale-proxy-binary
+# Installs the binary as /opt/soulshale-proxy/soulshale-proxy and (re)starts the proxy.
+# Only soulshale-autodeploy (SOULSHALE_DEPLOY_AUTO=1) deploys here: the proxy follows dev.
 # Installed by scripts/testserver/provision.sh.
 set -euo pipefail
-if [ "${VANILLITE_DEPLOY_AUTO:-}" != 1 ]; then
-    echo "the proxy runs the newest green dev (vanillite-autodeploy): land on dev instead" >&2
+if [ "${SOULSHALE_DEPLOY_AUTO:-}" != 1 ]; then
+    echo "the proxy runs the newest green dev (soulshale-autodeploy): land on dev instead" >&2
     exit 2
 fi
-dir=/opt/vanillite-proxy
+dir=/opt/soulshale-proxy
 tmp=$(mktemp -p "$dir" .proxy.XXXXXX)
 cat > "$tmp"
 [ -s "$tmp" ] || { rm -f "$tmp"; echo "no binary on stdin" >&2; exit 2; }
 chmod 755 "$tmp"
-chown vanillite:vanillite "$tmp"
-mv -f "$tmp" "$dir/vanillite-proxy"
-systemctl enable --quiet vanillite-proxy.service
-systemctl restart vanillite-proxy.service
+chown soulshale:soulshale "$tmp"
+mv -f "$tmp" "$dir/soulshale-proxy"
+systemctl enable --quiet soulshale-proxy.service
+systemctl restart soulshale-proxy.service
 sleep 1
-systemctl --no-pager --lines=10 status vanillite-proxy.service || true
+systemctl --no-pager --lines=10 status soulshale-proxy.service || true
 EOF
 
-echo "== session recording (Vanillite 30001 and 30100, #152)"
+echo "== session recording (Soulshale 30001 and 30100, #152)"
 # Every session of the players on 30001 and 30100 is recorded (world snapshot + packets) for
-# replays against Vanilla (`cargo xtask parity replay 30001:latest`). vanillite-disk-guard prunes
+# replays against Vanilla (`cargo xtask parity replay 30001:latest`). soulshale-disk-guard prunes
 # old sessions.
 recording_ports=(30001 30100)
-# vanillite-test2 copies the recordings for its nightly replay (#257) with its own key, which
-# may only read them (rrsync -ro): /srv/vanillite-recordings/<port> is a read-only bind mount of
+# soulshale-test2 copies the recordings for its nightly replay (#257) with its own key, which
+# may only read them (rrsync -ro): /srv/soulshale-recordings/<port> is a read-only bind mount of
 # the recordings of each recorded instance (rrsync refuses links out of its folder).
 # `cargo xtask testserver provision` passes the key.
-install -d -m 755 /srv/vanillite-recordings
+install -d -m 755 /srv/soulshale-recordings
 for port in "${recording_ports[@]}"; do
-    install -d -o vanillite -g vanillite "/opt/vanillite/$port" "/opt/vanillite/$port/recordings"
-    [ -L "/srv/vanillite-recordings/$port" ] && rm "/srv/vanillite-recordings/$port"
-    mount_unit=$(systemd-escape -p --suffix=mount "/srv/vanillite-recordings/$port")
+    install -d -o soulshale -g soulshale "/opt/soulshale/$port" "/opt/soulshale/$port/recordings"
+    [ -L "/srv/soulshale-recordings/$port" ] && rm "/srv/soulshale-recordings/$port"
+    mount_unit=$(systemd-escape -p --suffix=mount "/srv/soulshale-recordings/$port")
     write_if_changed "/etc/systemd/system/$mount_unit" <<EOF
 [Unit]
-Description=Session recordings of Vanillite $port for the nightly replay (read-only)
+Description=Session recordings of Soulshale $port for the nightly replay (read-only)
 [Mount]
-What=/opt/vanillite/$port/recordings
-Where=/srv/vanillite-recordings/$port
+What=/opt/soulshale/$port/recordings
+Where=/srv/soulshale-recordings/$port
 Type=none
 Options=bind,ro
 [Install]
@@ -2053,53 +2053,53 @@ EOF
     systemctl daemon-reload
     systemctl enable --quiet --now "$mount_unit"
 done
-if [ -n "${VANILLITE_RECORDINGS_READER:-}" ]; then
-    reader="restrict,command=\"/usr/bin/rrsync -ro /srv/vanillite-recordings\" $VANILLITE_RECORDINGS_READER"
+if [ -n "${SOULSHALE_RECORDINGS_READER:-}" ]; then
+    reader="restrict,command=\"/usr/bin/rrsync -ro /srv/soulshale-recordings\" $SOULSHALE_RECORDINGS_READER"
     install -d -m 700 /root/.ssh
     touch /root/.ssh/authorized_keys
     if ! grep -qxF "$reader" /root/.ssh/authorized_keys; then
-        sed -i '/ vanillite-test2-recordings$/d' /root/.ssh/authorized_keys
+        sed -i '/ soulshale-test2-recordings$/d' /root/.ssh/authorized_keys
         echo "$reader" >> /root/.ssh/authorized_keys
         echo "updated /root/.ssh/authorized_keys (recordings reader)"
     fi
 fi
-install -d /etc/systemd/system/vanillite@30001.service.d
-write_if_changed /etc/systemd/system/vanillite@30001.service.d/session-recording.conf <<'EOF'
+install -d /etc/systemd/system/soulshale@30001.service.d
+write_if_changed /etc/systemd/system/soulshale@30001.service.d/session-recording.conf <<'EOF'
 [Service]
-Environment=VANILLITE_DEBUG__SESSION_RECORDING=true
+Environment=SOULSHALE_DEBUG__SESSION_RECORDING=true
 EOF
 systemctl daemon-reload
 
-echo "== chunk generation test server (Vanillite 30030: flight, no movement checks)"
+echo "== chunk generation test server (Soulshale 30030: flight, no movement checks)"
 # Players fly fast through new terrain to test chunk generation and loading: the server never
 # teleports them back ("moved too quickly") and never kicks them for flying.
-install -d /etc/systemd/system/vanillite@30030.service.d
-write_if_changed /etc/systemd/system/vanillite@30030.service.d/chunk-test.conf <<'EOF'
+install -d /etc/systemd/system/soulshale@30030.service.d
+write_if_changed /etc/systemd/system/soulshale@30030.service.d/chunk-test.conf <<'EOF'
 [Service]
-Environment=VANILLITE_MOVEMENT__TOO_FAST_CHECK=false
-Environment=VANILLITE_MOVEMENT__ELYTRA_TOO_FAST_CHECK=false
-Environment=VANILLITE_MOVEMENT__WRONG_MOVEMENT_CHECK=false
-Environment=VANILLITE_MOVEMENT__FLYING_KICK=false
+Environment=SOULSHALE_MOVEMENT__TOO_FAST_CHECK=false
+Environment=SOULSHALE_MOVEMENT__ELYTRA_TOO_FAST_CHECK=false
+Environment=SOULSHALE_MOVEMENT__WRONG_MOVEMENT_CHECK=false
+Environment=SOULSHALE_MOVEMENT__FLYING_KICK=false
 EOF
-install -d -o vanillite -g vanillite /opt/vanillite/30030
-props30030=/opt/vanillite/30030/server.properties
-[ -f "$props30030" ] || install -o vanillite -g vanillite -m 644 /dev/null "$props30030"
+install -d -o soulshale -g soulshale /opt/soulshale/30030
+props30030=/opt/soulshale/30030/server.properties
+[ -f "$props30030" ] || install -o soulshale -g soulshale -m 644 /dev/null "$props30030"
 for kv in allow-flight=true view-distance=16 simulation-distance=10 spawn-protection=0; do
     grep -q "^${kv%%=*}=" "$props30030" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30030" \
         || echo "$kv" >> "$props30030"
 done
 
-echo "== public test server (Vanillite 30100: friends, session recording, #375)"
+echo "== public test server (Soulshale 30100: friends, session recording, #375)"
 # Public: no whitelist, survival, difficulty normal, a world of its own (random seed, Anvil), profile
 # vanilla so its recorded sessions replay against Vanilla. The test accounts keep OP 4 (ops.json
 # from Paper) but are not forced into creative mode here. Tighter limits than the other
 # instances, so a crowd of players cannot starve them (4 cores, 10 GiB on this machine).
-install -d /etc/systemd/system/vanillite@30100.service.d
-write_if_changed /etc/systemd/system/vanillite@30100.service.d/public.conf <<'EOF'
+install -d /etc/systemd/system/soulshale@30100.service.d
+write_if_changed /etc/systemd/system/soulshale@30100.service.d/public.conf <<'EOF'
 [Service]
-Environment=VANILLITE_DEBUG__SESSION_RECORDING=true
+Environment=SOULSHALE_DEBUG__SESSION_RECORDING=true
 # Session recordings need the world in Vanilla's region files.
-Environment=VANILLITE_STORAGE__WORLD_FORMAT=anvil
+Environment=SOULSHALE_STORAGE__WORLD_FORMAT=anvil
 # Replaces the unit's ExecStartPre (testserver-creative): nobody is forced into creative here.
 ExecStartPre=
 MemoryMax=1536M
@@ -2108,116 +2108,116 @@ CPUQuota=150%
 CPUWeight=50
 IOWeight=50
 EOF
-install -d -o vanillite -g vanillite /opt/vanillite/30100
-props30100=/opt/vanillite/30100/server.properties
-[ -f "$props30100" ] || install -o vanillite -g vanillite -m 644 /dev/null "$props30100"
+install -d -o soulshale -g soulshale /opt/soulshale/30100
+props30100=/opt/soulshale/30100/server.properties
+[ -f "$props30100" ] || install -o soulshale -g soulshale -m 644 /dev/null "$props30100"
 for kv in white-list=false enforce-whitelist=false gamemode=survival force-gamemode=false \
     difficulty=normal view-distance=10 simulation-distance=10; do
     grep -q "^${kv%%=*}=" "$props30100" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30100" \
         || echo "$kv" >> "$props30100"
 done
 # Two lines with legacy colour codes, escaped for server.properties (\u00A7 = section sign):
-# "✦ Vanillite ✦ Vanilla Minecraft, written in Rust" (gold, the name bold yellow) and
+# "✦ Soulshale ✦ Vanilla Minecraft, written in Rust" (gold, the name bold yellow) and
 # "Public test · sessions recorded anonymously" (grey and aqua). Both fit the server list.
-motd30100='\u00A76\u2726 \u00A7e\u00A7lVanillite\u00A76 \u2726 Vanilla Minecraft, written in Rust\n\u00A77Public test \u00A78\u00B7 \u00A7bsessions recorded anonymously'
+motd30100='\u00A76\u2726 \u00A7e\u00A7lSoulshale\u00A76 \u2726 Vanilla Minecraft, written in Rust\n\u00A77Public test \u00A78\u00B7 \u00A7bsessions recorded anonymously'
 if ! grep -qxF "motd=$motd30100" "$props30100"; then
     sed -i '/^motd=/d' "$props30100"
     printf 'motd=%s\n' "$motd30100" >> "$props30100"
 fi
 # Configuration and data cache like 30001, without its test bot.
-if [ ! -f /opt/vanillite/30100/vanillite.toml ] && [ -f /opt/vanillite/30001/vanillite.toml ]; then
-    grep -v '^test-bots' /opt/vanillite/30001/vanillite.toml > /opt/vanillite/30100/vanillite.toml
-    chown vanillite:vanillite /opt/vanillite/30100/vanillite.toml
+if [ ! -f /opt/soulshale/30100/soulshale.toml ] && [ -f /opt/soulshale/30001/soulshale.toml ]; then
+    grep -v '^test-bots' /opt/soulshale/30001/soulshale.toml > /opt/soulshale/30100/soulshale.toml
+    chown soulshale:soulshale /opt/soulshale/30100/soulshale.toml
 fi
-if [ ! -d /opt/vanillite/30100/cache ] && [ -d /opt/vanillite/30001/cache ]; then
-    cp -a /opt/vanillite/30001/cache /opt/vanillite/30100/cache
+if [ ! -d /opt/soulshale/30100/cache ] && [ -d /opt/soulshale/30001/cache ]; then
+    cp -a /opt/soulshale/30001/cache /opt/soulshale/30100/cache
 fi
-# Every player who joins gets a short info in chat (vanillite-join-notice@<port>, see below).
-rm -rf /etc/vanillite-test/join-notice
+# Every player who joins gets a short info in chat (soulshale-join-notice@<port>, see below).
+rm -rf /etc/soulshale-test/join-notice
 
-echo "== terrain self-check (Vanillite 30001, 30002, 30030 and 30100, #367)"
+echo "== terrain self-check (Soulshale 30001, 30002, 30030 and 30100, #367)"
 # Every 32nd generated chunk is built a second time on its own and compared; a difference logs
 # "Terrain self-check: chunk X, Z differs in N blocks". Costs about 1/32 of the terrain stage, only
-# while chunks are generated. `vanillite-autodeploy status` counts the lines of the last 24 h.
+# while chunks are generated. `soulshale-autodeploy status` counts the lines of the last 24 h.
 # Takes effect with the next restart (the next deploy).
 for port in 30001 30002 30030 30100; do
-    install -d "/etc/systemd/system/vanillite@$port.service.d"
-    write_if_changed "/etc/systemd/system/vanillite@$port.service.d/verify-terrain.conf" <<'EOF'
+    install -d "/etc/systemd/system/soulshale@$port.service.d"
+    write_if_changed "/etc/systemd/system/soulshale@$port.service.d/verify-terrain.conf" <<'EOF'
 [Service]
-Environment=VANILLITE_VERIFY_TERRAIN=32
+Environment=SOULSHALE_VERIFY_TERRAIN=32
 EOF
 done
 systemctl daemon-reload
 
-echo "== replay viewer (Vanillite 30101: watch recorded sessions, #386)"
+echo "== replay viewer (Soulshale 30101: watch recorded sessions, #386)"
 # Whitelisted test accounts (OP 4) watch the recorded sessions of 30100 and 30001 as spectators:
-# `/vanillite replay load <n>` copies a recording's world snapshot into the world `replay` and
+# `/soulshale replay load <n>` copies a recording's world snapshot into the world `replay` and
 # plays it tick by tick (profile vanilla) with the recorded players as p0, p1, ...
-# vanillite-replays-sync (every 15 min) copies new finished recordings into the library
-# /var/lib/vanillite-replays/<port>-<start>/ (never touching the originals) with info.json (players,
-# length, packets, replay verdict of vanillite-test2's nightly, marked) and index.tsv; it deletes
-# the oldest unprotected copies over VANILLITE_REPLAYS_MAX_GIB (20) or from 80 % disk use (keeping
+# soulshale-replays-sync (every 15 min) copies new finished recordings into the library
+# /var/lib/soulshale-replays/<port>-<start>/ (never touching the originals) with info.json (players,
+# length, packets, replay verdict of soulshale-test2's nightly, marked) and index.tsv; it deletes
+# the oldest unprotected copies over SOULSHALE_REPLAYS_MAX_GIB (20) or from 80 % disk use (keeping
 # the newest 10); copies with a divergence or a mark (the disk guard's markers, #384) stay.
 # Deletions go to the disk guard's log.
-install -d -m 755 /var/lib/vanillite-replays /var/lib/vanillite-replays/verdicts
-install -d /etc/systemd/system/vanillite@30101.service.d
-write_if_changed /etc/systemd/system/vanillite@30101.service.d/replay.conf <<'EOF'
+install -d -m 755 /var/lib/soulshale-replays /var/lib/soulshale-replays/verdicts
+install -d /etc/systemd/system/soulshale@30101.service.d
+write_if_changed /etc/systemd/system/soulshale@30101.service.d/replay.conf <<'EOF'
 [Service]
-Environment=VANILLITE_DEBUG__REPLAY_LIBRARY=/var/lib/vanillite-replays
+Environment=SOULSHALE_DEBUG__REPLAY_LIBRARY=/var/lib/soulshale-replays
 # Recordings are Anvil snapshots: the replay world stays in Vanilla's region files.
-Environment=VANILLITE_STORAGE__WORLD_FORMAT=anvil
+Environment=SOULSHALE_STORAGE__WORLD_FORMAT=anvil
 # Replaces the unit's ExecStartPre (testserver-creative): viewers are spectators.
 ExecStartPre=
 EOF
-install -d -o vanillite -g vanillite /opt/vanillite/30101
-props30101=/opt/vanillite/30101/server.properties
-[ -f "$props30101" ] || install -o vanillite -g vanillite -m 644 /dev/null "$props30101"
+install -d -o soulshale -g soulshale /opt/soulshale/30101
+props30101=/opt/soulshale/30101/server.properties
+[ -f "$props30101" ] || install -o soulshale -g soulshale -m 644 /dev/null "$props30101"
 for kv in white-list=true enforce-whitelist=true gamemode=spectator force-gamemode=false \
     difficulty=normal level-type=minecraft:flat generate-structures=false spawn-protection=0 \
-    view-distance=10 simulation-distance=10 'motd=Vanillite replay viewer'; do
+    view-distance=10 simulation-distance=10 'motd=Soulshale replay viewer'; do
     grep -q "^${kv%%=*}=" "$props30101" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30101" \
         || echo "$kv" >> "$props30101"
 done
-if [ ! -f /opt/vanillite/30101/vanillite.toml ] && [ -f /opt/vanillite/30001/vanillite.toml ]; then
-    grep -v '^test-bots' /opt/vanillite/30001/vanillite.toml > /opt/vanillite/30101/vanillite.toml
-    chown vanillite:vanillite /opt/vanillite/30101/vanillite.toml
+if [ ! -f /opt/soulshale/30101/soulshale.toml ] && [ -f /opt/soulshale/30001/soulshale.toml ]; then
+    grep -v '^test-bots' /opt/soulshale/30001/soulshale.toml > /opt/soulshale/30101/soulshale.toml
+    chown soulshale:soulshale /opt/soulshale/30101/soulshale.toml
 fi
-if [ ! -d /opt/vanillite/30101/cache ] && [ -d /opt/vanillite/30001/cache ]; then
-    cp -a /opt/vanillite/30001/cache /opt/vanillite/30101/cache
+if [ ! -d /opt/soulshale/30101/cache ] && [ -d /opt/soulshale/30001/cache ]; then
+    cp -a /opt/soulshale/30001/cache /opt/soulshale/30101/cache
 fi
-# vanillite-test2 writes the summaries of its session replays into verdicts/ with its own key,
+# soulshale-test2 writes the summaries of its session replays into verdicts/ with its own key,
 # which may only write there (rrsync -wo); `cargo xtask testserver provision` passes the key.
-if [ -n "${VANILLITE_VERDICTS_WRITER:-}" ]; then
-    writer="restrict,command=\"/usr/bin/rrsync -wo /var/lib/vanillite-replays/verdicts\" $VANILLITE_VERDICTS_WRITER"
+if [ -n "${SOULSHALE_VERDICTS_WRITER:-}" ]; then
+    writer="restrict,command=\"/usr/bin/rrsync -wo /var/lib/soulshale-replays/verdicts\" $SOULSHALE_VERDICTS_WRITER"
     install -d -m 700 /root/.ssh
     touch /root/.ssh/authorized_keys
     if ! grep -qxF "$writer" /root/.ssh/authorized_keys; then
-        sed -i '/ vanillite-test2-verdicts$/d' /root/.ssh/authorized_keys
+        sed -i '/ soulshale-test2-verdicts$/d' /root/.ssh/authorized_keys
         echo "$writer" >> /root/.ssh/authorized_keys
         echo "updated /root/.ssh/authorized_keys (replay verdicts writer)"
     fi
 fi
-write_if_changed /usr/local/bin/vanillite-replays-sync 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-replays-sync 755 <<'EOF'
 #!/usr/bin/env python3
-"""Usage: vanillite-replays-sync [--dry-run] (vanillite-replays-sync.timer, every 15 min)
+"""Usage: soulshale-replays-sync [--dry-run] (soulshale-replays-sync.timer, every 15 min)
 
-Copies the finished session recordings of Vanillite 30100 and 30001 into the library of the
-replay viewer 30101 (/var/lib/vanillite-replays/<port>-<start>/), never changing the originals;
+Copies the finished session recordings of Soulshale 30100 and 30001 into the library of the
+replay viewer 30101 (/var/lib/soulshale-replays/<port>-<start>/), never changing the originals;
 a recording written to in the last 10 minutes still runs, one without world/ is still converted.
 Writes info.json per copy (source, start, players, ticks, packets, size, verdict and
 divergence_tick from the nightly replay summaries in verdicts/, marked) and index.tsv.
-Retention: the oldest copies go while the library is over VANILLITE_REPLAYS_MAX_GIB (20) or the
+Retention: the oldest copies go while the library is over SOULSHALE_REPLAYS_MAX_GIB (20) or the
 disk is 80 % full, always keeping the newest 10; a copy with a divergence or a mark (keep, KEEP,
 marked*, mark.json, "marked": true in meta.json, at the copy or the original) is never deleted.
 Installed by scripts/testserver/provision.sh."""
 import json, os, re, shutil, sys, time
 
-LIB = "/var/lib/vanillite-replays"
-SOURCES = {"30100": "/opt/vanillite/30100/recordings", "30001": "/opt/vanillite/30001/recordings"}
+LIB = "/var/lib/soulshale-replays"
+SOURCES = {"30100": "/opt/soulshale/30100/recordings", "30001": "/opt/soulshale/30001/recordings"}
 NAME = re.compile(r"^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$")
-MAX = float(os.environ.get("VANILLITE_REPLAYS_MAX_GIB", "20")) * 2**30
+MAX = float(os.environ.get("SOULSHALE_REPLAYS_MAX_GIB", "20")) * 2**30
 DISK, KEEP_NEWEST = 80, 10
-GUARD_LOG = "/var/log/vanillite-disk-guard.log"
+GUARD_LOG = "/var/log/soulshale-disk-guard.log"
 dry = "--dry-run" in sys.argv
 
 
@@ -2355,16 +2355,16 @@ def main():
 
 main()
 EOF
-write_if_changed /etc/systemd/system/vanillite-replays-sync.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-replays-sync.service <<'EOF'
 [Unit]
-Description=Copy new session recordings into the replay viewer's library (Vanillite 30101)
+Description=Copy new session recordings into the replay viewer's library (Soulshale 30101)
 [Service]
 Type=oneshot
 Nice=10
 IOSchedulingClass=idle
-ExecStart=/usr/local/bin/vanillite-replays-sync
+ExecStart=/usr/local/bin/soulshale-replays-sync
 EOF
-write_if_changed /etc/systemd/system/vanillite-replays-sync.timer <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-replays-sync.timer <<'EOF'
 [Unit]
 Description=Copy new session recordings into the replay viewer's library every 15 minutes
 [Timer]
@@ -2374,27 +2374,27 @@ OnUnitActiveSec=15min
 WantedBy=timers.target
 EOF
 systemctl daemon-reload
-systemctl enable --quiet --now vanillite-replays-sync.timer
+systemctl enable --quiet --now soulshale-replays-sync.timer
 
-echo "== daily world reset of the public server (Vanillite 30100, 05:00 Europe/Berlin)"
+echo "== daily world reset of the public server (Soulshale 30100, 05:00 Europe/Berlin)"
 # Warns in chat 10 min, 1 min and 10 s ahead, stops the server, archives the world as tar.zst in
-# /var/lib/vanillite-world-archive/<port>/ (newest 7 kept, resets.log: time, old and new seed)
+# /var/lib/soulshale-world-archive/<port>/ (newest 7 kept, resets.log: time, old and new seed)
 # and starts it with a new random seed. Everything outside the world folder stays: recordings/
 # (and with it the nightly replay's copy source), ops, whitelist, icon, configuration.
-write_if_changed /usr/local/bin/vanillite-world-reset 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-world-reset 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-world-reset <port> [--now]
-# Resets the world of Vanillite instance <port>: chat warnings 10 min, 1 min and 10 s ahead
+# Usage: soulshale-world-reset <port> [--now]
+# Resets the world of Soulshale instance <port>: chat warnings 10 min, 1 min and 10 s ahead
 # (left out with --now), clean stop, the world folders archived to
-# /var/lib/vanillite-world-archive/<port>/<time>.tar.zst (newest 7 kept), start with a new random
-# seed (level-seed empty), a line in resets.log there. Waits for a running vanillite-autodeploy.
+# /var/lib/soulshale-world-archive/<port>/<time>.tar.zst (newest 7 kept), start with a new random
+# seed (level-seed empty), a line in resets.log there. Waits for a running soulshale-autodeploy.
 # Installed by scripts/testserver/provision.sh.
 set -uo pipefail
-port=${1:?usage: vanillite-world-reset <port> [--now]}
-dir=/opt/vanillite/$port
-archive=/var/lib/vanillite-world-archive/$port
+port=${1:?usage: soulshale-world-reset <port> [--now]}
+dir=/opt/soulshale/$port
+archive=/var/lib/soulshale-world-archive/$port
 install -d -m 750 "$archive"
-say() { vanillite-console "$port" "say $*" > /dev/null 2>&1 || true; }
+say() { soulshale-console "$port" "say $*" > /dev/null 2>&1 || true; }
 if [ "${2:-}" != --now ]; then
     say "Daily world reset in 10 minutes: the world starts fresh with a new seed."
     sleep 540
@@ -2403,13 +2403,13 @@ if [ "${2:-}" != --now ]; then
     say "Daily world reset in 10 seconds."
     sleep 10
 fi
-# Never while vanillite-autodeploy builds or restarts the instances (its lock).
-exec 9> /var/lib/vanillite-autodeploy/lock
-flock -w 1800 9 || { echo "vanillite-autodeploy holds its lock for 30 minutes, no reset" >&2; exit 1; }
+# Never while soulshale-autodeploy builds or restarts the instances (its lock).
+exec 9> /var/lib/soulshale-autodeploy/lock
+flock -w 1800 9 || { echo "soulshale-autodeploy holds its lock for 30 minutes, no reset" >&2; exit 1; }
 level=$(sed -n 's/^level-name=//p' "$dir/server.properties")
 level=${level:-world}
 old_seed=$(cat "$archive/seed" 2> /dev/null || echo unknown)
-systemctl stop "vanillite@$port"
+systemctl stop "soulshale@$port"
 stamp=$(date -u '+%F_%H-%M')
 worlds=()
 for w in "$level" "${level}_nether" "${level}_the_end"; do
@@ -2418,7 +2418,7 @@ done
 if [ ${#worlds[@]} -gt 0 ]; then
     if ! tar -C "$dir" -I 'zstd -T2 -10' -cf "$archive/$stamp.tar.zst.part" "${worlds[@]}"; then
         rm -f "$archive/$stamp.tar.zst.part"
-        systemctl start "vanillite@$port"
+        systemctl start "soulshale@$port"
         echo "$(date -u '+%F %T UTC') FAILED: cannot archive the world, nothing reset" >> "$archive/resets.log"
         exit 1
     fi
@@ -2427,10 +2427,10 @@ if [ ${#worlds[@]} -gt 0 ]; then
 fi
 sed -i 's/^level-seed=.*/level-seed=/' "$dir/server.properties"
 since=$(date '+%F %T')
-systemctl start "vanillite@$port"
+systemctl start "soulshale@$port"
 new_seed=unknown
 for _ in $(seq 120); do
-    seed=$(journalctl -q -u "vanillite@$port" --since "$since" -o cat \
+    seed=$(journalctl -q -u "soulshale@$port" --since "$since" -o cat \
         | sed -n 's/.*New world: .*seed \(-\{0,1\}[0-9]*\).*/\1/p' | tail -n 1)
     [ -n "$seed" ] && { new_seed=$seed; break; }
     sleep 1
@@ -2439,19 +2439,19 @@ echo "$new_seed" > "$archive/seed"
 echo "$(date -u '+%F %T UTC') old-seed=$old_seed new-seed=$new_seed archive=$stamp.tar.zst" >> "$archive/resets.log"
 ls -1t "$archive"/*.tar.zst 2> /dev/null | tail -n +8 | xargs -r rm -f
 EOF
-write_if_changed /etc/systemd/system/vanillite-world-reset@.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-world-reset@.service <<'EOF'
 [Unit]
-Description=Daily world reset of Vanillite instance %i
+Description=Daily world reset of Soulshale instance %i
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/vanillite-world-reset %i
+ExecStart=/usr/local/bin/soulshale-world-reset %i
 TimeoutStartSec=1h
 Nice=10
 IOWeight=20
 EOF
-write_if_changed /etc/systemd/system/vanillite-world-reset@.timer <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-world-reset@.timer <<'EOF'
 [Unit]
-Description=Daily world reset of Vanillite instance %i at 05:00 Europe/Berlin
+Description=Daily world reset of Soulshale instance %i at 05:00 Europe/Berlin
 [Timer]
 # The reset itself is 10 minutes later, after the chat warnings.
 OnCalendar=*-*-* 04:50:00 Europe/Berlin
@@ -2460,26 +2460,26 @@ AccuracySec=1s
 WantedBy=timers.target
 EOF
 systemctl daemon-reload
-systemctl enable --quiet --now vanillite-world-reset@30100.timer
+systemctl enable --quiet --now soulshale-world-reset@30100.timer
 
-echo "== join info (vanillite-join-notice@<port>: info in chat for every player who joins)"
-# Vanillite has no join message setting yet: a watcher follows the instance's journal and sends
+echo "== join info (soulshale-join-notice@<port>: info in chat for every player who joins)"
+# Soulshale has no join message setting yet: a watcher follows the instance's journal and sends
 # the info with tellraw through the console: a framed header, aligned rows (version and dev
 # commit, update time, profile and distances, the instance's hardware share), notices (daily
 # reset, recording with details on hover, how to report bugs) and the links as clickable words.
 # All read when the player joins, so it is never stale; every line fits the chat width.
-write_if_changed /usr/local/bin/vanillite-join-notice 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-join-notice 755 <<'EOF'
 #!/usr/bin/env python3
-"""Usage: vanillite-join-notice <port> (vanillite-join-notice@<port>.service)
+"""Usage: soulshale-join-notice <port> (soulshale-join-notice@<port>.service)
 
-Sends a short welcome (tellraw) to every player who logs in to Vanillite instance <port>:
+Sends a short welcome (tellraw) to every player who logs in to Soulshale instance <port>:
 a framed header, label/value rows (version, update, profile, hardware), notices and the links.
 Every line fits the default chat width (320 px; measured with the glyph widths below).
 Installed by scripts/testserver/provision.sh."""
 import json, os, re, subprocess, sys, threading, time
 
 port = sys.argv[1] if len(sys.argv) > 1 else "30001"
-unit = f"vanillite@{port}.service"
+unit = f"soulshale@{port}.service"
 LOGIN = re.compile(r"\]: ([.A-Za-z0-9_]{1,17})\[[^\]]*\] logged in with entity id ")
 WIDTH = 300  # px; the chat is 320 px wide at the default settings, the rest is slack
 # Advance in px of the default font (glyph + 1 px); 6 for everything else in ASCII. Symbols
@@ -2525,7 +2525,7 @@ def show(prop):
 def props():
     out = {}
     try:
-        for line in open(f"/opt/vanillite/{port}/server.properties"):
+        for line in open(f"/opt/soulshale/{port}/server.properties"):
             k, _, v = line.strip().partition("=")
             out[k] = v
     except OSError:
@@ -2547,15 +2547,15 @@ def ago(seconds):
 def message():
     log = subprocess.run(["journalctl", "-q", "-u", unit, "-n", "3000", "-o", "cat"],
                          capture_output=True, text=True).stdout
-    m = re.findall(r"Starting Vanillite (\S+) \(Minecraft [^,]+, (\w+)\)", log)
+    m = re.findall(r"Starting Soulshale (\S+) \(Minecraft [^,]+, (\w+)\)", log)
     version, sha = m[-1] if m else ("?", "?")
     try:
-        mtime = os.path.getmtime(f"/opt/vanillite/{port}/vanillite")
+        mtime = os.path.getmtime(f"/opt/soulshale/{port}/soulshale")
         updated = time.strftime("%-d %b %H:%M UTC", time.gmtime(mtime)) + " · " + ago(time.time() - mtime)
     except OSError:
         updated = "?"
     env = show("Environment")
-    profile = (re.findall(r"VANILLITE_PROFILE=(\S+)", env) or ["paper"])[-1]
+    profile = (re.findall(r"SOULSHALE_PROFILE=(\S+)", env) or ["paper"])[-1]
     cpu = "CPU"
     for line in open("/proc/cpuinfo"):
         if line.startswith("model name"):
@@ -2570,7 +2570,7 @@ def message():
     p = props()
     dot = " · "
     public = port == "30100"
-    viewer = "VANILLITE_DEBUG__REPLAY_LIBRARY=" in env
+    viewer = "SOULSHALE_DEBUG__REPLAY_LIBRARY=" in env
 
     rows = [("Version", f"{version}{dot}dev {sha}"),
             ("Updated", updated),
@@ -2579,7 +2579,7 @@ def message():
     indent = 12
     label_w = max(px(label) for label, _ in rows) + 12
     lines = [[t("")],
-             rule([t("✦ Vanillite ✦", "gold", bold=True), t(" "),
+             rule([t("✦ Soulshale ✦", "gold", bold=True), t(" "),
                    t("Public test server" if public else "Replay viewer" if viewer else "Test server", "gray")])]
     for label, value in rows:
         while px(value) > WIDTH - indent - label_w and len(value) > 4:
@@ -2587,16 +2587,16 @@ def message():
         lines.append(gap(indent) + [t(label, "gold")] + gap(label_w - px(label)) + [t(value, "white")])
     lines.append([t("")])
     notices = []
-    if subprocess.run(["systemctl", "is-enabled", "--quiet", f"vanillite-world-reset@{port}.timer"]).returncode == 0:
+    if subprocess.run(["systemctl", "is-enabled", "--quiet", f"soulshale-world-reset@{port}.timer"]).returncode == 0:
         notices.append([t("⟳ ", "gold"), t("World resets daily at 05:00 (Berlin)", "gray")])
-    if "VANILLITE_DEBUG__SESSION_RECORDING=true" in env:
+    if "SOULSHALE_DEBUG__SESSION_RECORDING=true" in env:
         hover = t("Your gameplay is recorded to replay it against Vanilla\nand find differences. "
                   "No chat, names, UUIDs or\naddresses are stored.", "gray")
         notices.append([t("● ", "red"), t("Sessions recorded anonymously", "gray", underlined=False,
                                                hover_event={"action": "show_text", "value": hover})])
     if viewer:
         def cmd(usage, what):
-            c = "/vanillite replay " + usage.split(" ")[0]
+            c = "/soulshale replay " + usage.split(" ")[0]
             return [t("▶ ", "gold"), t(usage, "yellow", click_event={"action": "suggest_command", "command": c}),
                     t(" " + what, "gray")]
         notices += [[t("▶ ", "gold"), t("Watch recorded sessions as a spectator:", "gray")],
@@ -2605,7 +2605,7 @@ def message():
                     cmd("speed <x> · seek <mm:ss>", "time"),
                     cmd("follow p0", "go to a player"),
                     cmd("info", "result of the parity replay")]
-    issues = "https://github.com/hthoene/vanillite/issues/new/choose"
+    issues = "https://github.com/hthoene/soulshale/issues/new/choose"
     notices.append([t("✎ ", "aqua"), t("Found a bug? ", "gray"),
                     t("Report it on GitHub", "aqua", underlined=True,
                       click_event={"action": "open_url", "url": issues},
@@ -2619,8 +2619,8 @@ def message():
         return t(word, "aqua", underlined=True,
                  click_event={"action": "open_url", "url": url},
                  hover_event={"action": "show_text", "value": t(url, "gray")})
-    lines.append(rule([link("Website", "https://vanillite.org"), t(dot, "dark_gray"),
-                       link("Docs", "https://docs.vanillite.org")]))
+    lines.append(rule([link("Website", "https://soulshale.org"), t(dot, "dark_gray"),
+                       link("Docs", "https://docs.soulshale.org")]))
     lines.append([t("")])
     out = [""]
     for i, line in enumerate(lines):
@@ -2634,7 +2634,7 @@ def send(name):
     except Exception as e:  # never stop the watcher
         print(f"join info for {name}: {e}", file=sys.stderr)
         return
-    subprocess.run(["vanillite-console", port, f"tellraw {name} {json.dumps(out, ensure_ascii=False)}"],
+    subprocess.run(["soulshale-console", port, f"tellraw {name} {json.dumps(out, ensure_ascii=False)}"],
                    capture_output=True)
 
 
@@ -2647,12 +2647,12 @@ if __name__ == "__main__":
             # The client shows chat once it has loaded the world.
             threading.Timer(3, send, (m.group(1),)).start()
 EOF
-write_if_changed /etc/systemd/system/vanillite-join-notice@.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-join-notice@.service <<'EOF'
 [Unit]
-Description=Info in chat for players who join Vanillite instance %i
+Description=Info in chat for players who join Soulshale instance %i
 After=systemd-journald.service
 [Service]
-ExecStart=/usr/local/bin/vanillite-join-notice %i
+ExecStart=/usr/local/bin/soulshale-join-notice %i
 Restart=always
 RestartSec=10
 MemoryMax=64M
@@ -2661,14 +2661,14 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 for port in 30001 30002 30030 30040 30100 30101; do
-    systemctl enable --quiet "vanillite-join-notice@$port.service"
-    systemctl restart "vanillite-join-notice@$port.service"
+    systemctl enable --quiet "soulshale-join-notice@$port.service"
+    systemctl restart "soulshale-join-notice@$port.service"
 done
 
-echo "== server icon (the Vanillite logo, 64x64, on every Vanillite test instance)"
+echo "== server icon (the Soulshale logo, 64x64, on every Soulshale test instance)"
 # Read at start: an instance shows it after its next restart (deploy). Not on the benchmark
 # instance 30901 nor on the Paper servers.
-base64 -d > /etc/vanillite-test/server-icon.png <<'EOF'
+base64 -d > /etc/soulshale-test/server-icon.png <<'EOF'
 iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAHsklEQVR4nORba0wUVxQ+d3Z5BKsxUAvyKlqNBgpYo/6oLVrb1MXE
 YNI2pvgA1EjqAwEDaFuJkQruIizaaittkcqjsYYoMVHaGHnUNtE2rZS4SVNtjWsNqOWHVgR3dm7PhV0yLCy7szOzu9TvB8ycnbn3
 zpn7fffOuedy8JSDg6ccWvAR/j6/do5AoIodcxRyo1LrfwcfgICXce/Shsn9/z4pAaBbsXrbC6A8Hh8JfiZwz7RXah6CF+E1B1C6
@@ -2698,50 +2698,50 @@ ecvunIbeibVlxhEd+vhFVtBU48LqqE1TYzmADWsgkM35J7pV3zTllQ0OKUWmK0sfd80nIGzE99rj/Er2
 CwkqIRS2siiPrQcMTl8tnLW0qOb+/3PjpCMu6ZPm8ASqfkEHWK10S0Fdz1/gA/jMAf6Cp373+H8AAAD//xpT4zwAAAAGSURBVAMA
 ckH2SDztaxcAAAAASUVORK5CYII=
 EOF
-for dir in /opt/vanillite/30[0-9][0-9][0-9]; do
+for dir in /opt/soulshale/30[0-9][0-9][0-9]; do
     [ "${dir##*/}" = 30901 ] && continue
-    cmp -s /etc/vanillite-test/server-icon.png "$dir/server-icon.png" \
-        || install -o vanillite -g vanillite -m 644 /etc/vanillite-test/server-icon.png "$dir/server-icon.png"
+    cmp -s /etc/soulshale-test/server-icon.png "$dir/server-icon.png" \
+        || install -o soulshale -g soulshale -m 644 /etc/soulshale-test/server-icon.png "$dir/server-icon.png"
 done
 
-echo "== plugin test server (Vanillite 30040: native example plugins and the Bukkit layer, #192)"
+echo "== plugin test server (Soulshale 30040: native example plugins and the Bukkit layer, #192)"
 # Profile paper; the layer's JVM (libjvm of JDK 25) runs inside the server process. Only this
 # instance has plugins/bukkit: every other instance stays without JVM.
-install -d /etc/systemd/system/vanillite@30040.service.d
-write_if_changed /etc/systemd/system/vanillite@30040.service.d/plugins.conf <<'EOF'
+install -d /etc/systemd/system/soulshale@30040.service.d
+write_if_changed /etc/systemd/system/soulshale@30040.service.d/plugins.conf <<'EOF'
 [Service]
-Environment=VANILLITE_PROFILE=paper
+Environment=SOULSHALE_PROFILE=paper
 Environment=JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64
 # Room for the JVM next to the server.
 MemoryMax=4G
 EOF
-install -d -o vanillite -g vanillite /opt/vanillite/30040 /opt/vanillite/30040/plugins
-props30040=/opt/vanillite/30040/server.properties
-[ -f "$props30040" ] || install -o vanillite -g vanillite -m 644 /dev/null "$props30040"
+install -d -o soulshale -g soulshale /opt/soulshale/30040 /opt/soulshale/30040/plugins
+props30040=/opt/soulshale/30040/server.properties
+[ -f "$props30040" ] || install -o soulshale -g soulshale -m 644 /dev/null "$props30040"
 grep -q "^view-distance=" "$props30040" && sed -i "s|^view-distance=.*|view-distance=8|" "$props30040" \
     || echo "view-distance=8" >> "$props30040"
-write_if_changed /usr/local/bin/vanillite-plugin 755 <<'EOF'
+write_if_changed /usr/local/bin/soulshale-plugin 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-plugin <port> list
-#        vanillite-plugin <port> add <url-or-path> [--no-restart]
-#        vanillite-plugin <port> remove <name> [--no-restart]
-#        vanillite-plugin <port> restart
-# Manages the plugins of Vanillite instance <port> (/opt/vanillite/<port>/plugins). `add` takes a
+# Usage: soulshale-plugin <port> list
+#        soulshale-plugin <port> add <url-or-path> [--no-restart]
+#        soulshale-plugin <port> remove <name> [--no-restart]
+#        soulshale-plugin <port> restart
+# Manages the plugins of Soulshale instance <port> (/opt/soulshale/<port>/plugins). `add` takes a
 # local path or an http(s) URL of
 # - a Bukkit/Paper plugin (.jar with plugin.yml or paper-plugin.yml): plugins/<name>.jar, loaded by
 #   the Bukkit layer (plugins/bukkit, only on 30040),
-# - a native Vanillite plugin: a package file (.vlp) or a directory with plugin.toml and the
+# - a native Soulshale plugin: a package file (.vlp) or a directory with plugin.toml and the
 #   library: plugins/<id>.vlp or plugins/<id>/ (an existing config.toml is kept).
 # `remove` takes a name of `list` and moves the plugin (with its data) to plugins/.removed/<time>/.
 # Both restart the instance after a 10 s chat warning unless --no-restart is given.
-# The example plugins on 30040 belong to vanillite-autodeploy: a removed one comes back with the
+# The example plugins on 30040 belong to soulshale-autodeploy: a removed one comes back with the
 # next update of it. Installed by scripts/testserver/provision.sh.
 set -euo pipefail
 usage() { sed -n '2,5s/^# //p' "$0" >&2; exit 2; }
 port=${1:-}
 [[ "$port" =~ ^30[0-9]{3}$ ]] || usage
-dir=/opt/vanillite/$port/plugins
-[ -d "/opt/vanillite/$port" ] || { echo "no instance on $port" >&2; exit 1; }
+dir=/opt/soulshale/$port/plugins
+[ -d "/opt/soulshale/$port" ] || { echo "no instance on $port" >&2; exit 1; }
 restart=true
 args=()
 for a in "${@:2}"; do
@@ -2750,13 +2750,13 @@ done
 set -- "${args[@]}"
 
 restart_instance() { # <reason>
-    $restart || { echo "restart vanillite@$port to load the change: vanillite-plugin $port restart"; return; }
-    if systemctl is-active --quiet "vanillite@$port"; then
-        vanillite-console "$port" "say Restart in 10 seconds: $1" > /dev/null 2>&1 || true
+    $restart || { echo "restart soulshale@$port to load the change: soulshale-plugin $port restart"; return; }
+    if systemctl is-active --quiet "soulshale@$port"; then
+        soulshale-console "$port" "say Restart in 10 seconds: $1" > /dev/null 2>&1 || true
         sleep 10
     fi
-    systemctl restart "vanillite@$port"
-    echo "restarted vanillite@$port"
+    systemctl restart "soulshale@$port"
+    echo "restarted soulshale@$port"
 }
 
 # Prints "jar <name>" or "vlp <id>" for a plugin file, from its manifest.
@@ -2797,34 +2797,34 @@ case "${1:-}" in
         done
         ;;
     add)
-        src=${2:?usage: vanillite-plugin <port> add <url-or-path>}
+        src=${2:?usage: soulshale-plugin <port> add <url-or-path>}
         tmp=$(mktemp -d)
         trap 'rm -rf "$tmp"' EXIT
         if [[ "$src" =~ ^https?:// ]]; then
             curl -fsSL -o "$tmp/download" "$src"
             src=$tmp/download
         fi
-        install -d -o vanillite -g vanillite "$dir"
+        install -d -o soulshale -g soulshale "$dir"
         if [ -d "$src" ]; then
             [ -f "$src/plugin.toml" ] || { echo "$src has no plugin.toml" >&2; exit 1; }
             id=$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["id"])' "$src/plugin.toml")
-            install -d -o vanillite -g vanillite "$dir/$id"
+            install -d -o soulshale -g soulshale "$dir/$id"
             for f in "$src"/*; do
                 [ -f "$f" ] || continue
                 [ "${f##*/}" = config.toml ] && [ -e "$dir/$id/config.toml" ] && continue
-                install -o vanillite -g vanillite -m 644 "$f" "$dir/$id/"
+                install -o soulshale -g soulshale -m 644 "$f" "$dir/$id/"
             done
             name=$id
         else
             read -r kind name < <(inspect "$src")
             [ -n "${name:-}" ] || exit 1
-            install -o vanillite -g vanillite -m 644 "$src" "$dir/$name.$kind"
+            install -o soulshale -g soulshale -m 644 "$src" "$dir/$name.$kind"
         fi
         echo "added $name"
         restart_instance "plugin $name added"
         ;;
     remove)
-        name=${2:?usage: vanillite-plugin <port> remove <name>}
+        name=${2:?usage: soulshale-plugin <port> remove <name>}
         [[ "$name" =~ ^[A-Za-z0-9_.-]+$ && "$name" != .* ]] || { echo "bad name $name" >&2; exit 2; }
         found=()
         for p in "$dir/$name.jar" "$dir/$name.vlp" "$dir/$name"; do
@@ -2832,7 +2832,7 @@ case "${1:-}" in
         done
         [ ${#found[@]} -gt 0 ] || { echo "no plugin $name in $dir" >&2; exit 1; }
         trash=$dir/.removed/$(date '+%Y%m%d-%H%M%S')
-        install -d -o vanillite -g vanillite "$dir/.removed" "$trash"
+        install -d -o soulshale -g soulshale "$dir/.removed" "$trash"
         mv "${found[@]}" "$trash/"
         echo "removed $name (moved to $trash)"
         restart_instance "plugin $name removed"
@@ -2844,55 +2844,55 @@ case "${1:-}" in
 esac
 EOF
 
-echo "== auto-deploy of dev (vanillite-autodeploy: 30001, 30002, 30030, 30040, 30100, 30101, proxy 30010)"
-id vanillite-build > /dev/null 2>&1 \
-    || useradd --system --home-dir /opt/vanillite-build --create-home --shell /usr/sbin/nologin vanillite-build
-install -d -o vanillite-build -g vanillite-build /opt/vanillite-build
-if [ ! -x /opt/vanillite-build/.cargo/bin/rustup ]; then
-    curl -fsSL https://sh.rustup.rs | runuser -u vanillite-build -- env HOME=/opt/vanillite-build \
+echo "== auto-deploy of dev (soulshale-autodeploy: 30001, 30002, 30030, 30040, 30100, 30101, proxy 30010)"
+id soulshale-build > /dev/null 2>&1 \
+    || useradd --system --home-dir /opt/soulshale-build --create-home --shell /usr/sbin/nologin soulshale-build
+install -d -o soulshale-build -g soulshale-build /opt/soulshale-build
+if [ ! -x /opt/soulshale-build/.cargo/bin/rustup ]; then
+    curl -fsSL https://sh.rustup.rs | runuser -u soulshale-build -- env HOME=/opt/soulshale-build \
         sh -s -- -y --quiet --no-modify-path --profile minimal --default-toolchain none
 fi
-# vanillite-bukkit is private: the build user reads it with a read-only deploy key.
-install -d -m 700 -o vanillite-build -g vanillite-build /opt/vanillite-build/.ssh
-if [ ! -f /opt/vanillite-build/.ssh/vanillite-bukkit ]; then
-    runuser -u vanillite-build -- ssh-keygen -q -t ed25519 -N '' -C vanillite-test-autodeploy \
-        -f /opt/vanillite-build/.ssh/vanillite-bukkit
+# soulshale-bukkit is private: the build user reads it with a read-only deploy key.
+install -d -m 700 -o soulshale-build -g soulshale-build /opt/soulshale-build/.ssh
+if [ ! -f /opt/soulshale-build/.ssh/soulshale-bukkit ]; then
+    runuser -u soulshale-build -- ssh-keygen -q -t ed25519 -N '' -C soulshale-test-autodeploy \
+        -f /opt/soulshale-build/.ssh/soulshale-bukkit
     echo "new deploy key: add it once, read-only, with"
-    echo "  gh repo deploy-key add - -R hthoene/vanillite-bukkit -t vanillite-test-autodeploy <<< '$(cat /opt/vanillite-build/.ssh/vanillite-bukkit.pub)'"
+    echo "  gh repo deploy-key add - -R hthoene/soulshale-bukkit -t soulshale-test-autodeploy <<< '$(cat /opt/soulshale-build/.ssh/soulshale-bukkit.pub)'"
 fi
-install -d /var/lib/vanillite-autodeploy
-write_if_changed /usr/local/bin/vanillite-autodeploy 755 <<'EOF'
+install -d /var/lib/soulshale-autodeploy
+write_if_changed /usr/local/bin/soulshale-autodeploy 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: vanillite-autodeploy [run | status [<lines>]]
-# run (vanillite-autodeploy.timer, every 30 minutes): takes the newest dev commit whose CI
+# Usage: soulshale-autodeploy [run | status [<lines>]]
+# run (soulshale-autodeploy.timer, every 30 minutes): takes the newest dev commit whose CI
 # workflow passed (dev lands often, so the head itself is often still running or cancelled) and
-# the head of vanillite-bukkit's main branch. If one of them is newer than the deployed one, builds
-# vanillite, vanillite-proxy and the native example plugins (release-fast) in /opt/vanillite-build
-# and, when it changed, the Bukkit layer (/opt/vanillite-build/bukkit, scripts/build.sh), announces
+# the head of soulshale-bukkit's main branch. If one of them is newer than the deployed one, builds
+# soulshale, soulshale-proxy and the native example plugins (release-fast) in /opt/soulshale-build
+# and, when it changed, the Bukkit layer (/opt/soulshale-build/bukkit, scripts/build.sh), announces
 # the restart in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100,
 # 30101 and the proxy on 30010 (only those whose binary or plugins changed) and rolls all of them back if one
 # does not come up. An unbuildable or rolled back commit is not tried again; the next one is. An
 # unbuildable layer keeps the previous one.
-# Log: /var/log/vanillite-autodeploy.log. Installed by scripts/testserver/provision.sh.
+# Log: /var/log/soulshale-autodeploy.log. Installed by scripts/testserver/provision.sh.
 set -uo pipefail
-repo=https://github.com/hthoene/vanillite.git
-api=https://api.github.com/repos/hthoene/vanillite
-bukkit_repo=git@github.com:hthoene/vanillite-bukkit.git
+repo=https://github.com/hthoene/soulshale.git
+api=https://api.github.com/repos/hthoene/soulshale
+bukkit_repo=git@github.com:hthoene/soulshale-bukkit.git
 bukkit_branch=main
 ports=(30001 30002 30030 30040 30100 30101)
-declare -A motd=([30001]="Vanillite test: own worldgen" [30002]="Vanillite test: Paper world import"
-    [30030]="Vanillite test: chunk generation, no movement checks"
-    [30040]="Vanillite test: plugins (native + Bukkit layer)")
+declare -A motd=([30001]="Soulshale test: own worldgen" [30002]="Soulshale test: Paper world import"
+    [30030]="Soulshale test: chunk generation, no movement checks"
+    [30040]="Soulshale test: plugins (native + Bukkit layer)")
 # Instances without an entry keep the MOTD that provision.sh writes (30100: two coloured lines,
 # 30101: replay viewer).
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
 native_examples=(hello-plugin packet-plugin)
-build=/opt/vanillite-build
-state=/var/lib/vanillite-autodeploy
+build=/opt/soulshale-build
+state=/var/lib/soulshale-autodeploy
 plugins_cur=$state/plugins-$plugin_port
 plugins_new=$state/plugins-$plugin_port.new
-logfile=/var/log/vanillite-autodeploy.log
+logfile=/var/log/soulshale-autodeploy.log
 start_timeout=120
 sha=
 
@@ -2904,11 +2904,11 @@ case "${1:-run}" in
     status)
         echo "deployed: $(cat "$state/deployed" 2> /dev/null || echo none)"
         echo "bukkit layer: $(cat "$state/bukkit-deployed" 2> /dev/null || echo none)"
-        vanillite-disk-guard short 2> /dev/null || true
+        soulshale-disk-guard short 2> /dev/null || true
         # Terrain self-check (#367, drop-in verify-terrain.conf): mismatches of the last 24 h.
         checks=
         for port in 30001 30002 30030 30100; do
-            checks+=" $port: $(journalctl -q -u "vanillite@$port" --since -24h -o cat 2> /dev/null |
+            checks+=" $port: $(journalctl -q -u "soulshale@$port" --since -24h -o cat 2> /dev/null |
                 grep -c 'Terrain self-check')"
         done
         echo "terrain self-check mismatches (24 h):$checks"
@@ -2917,7 +2917,7 @@ case "${1:-run}" in
         ;;
     run) ;;
     *)
-        echo "usage: vanillite-autodeploy [run | status [<lines>]]" >&2
+        echo "usage: soulshale-autodeploy [run | status [<lines>]]" >&2
         exit 2
         ;;
 esac
@@ -2925,15 +2925,15 @@ esac
 install -d "$state"
 exec 9> "$state/lock"
 flock -n 9 || exit 0
-# Never builds or restarts during a benchmark (`vanillite-bench lock`): that would disturb its
+# Never builds or restarts during a benchmark (`soulshale-bench lock`): that would disturb its
 # numbers. Skips this round while a run holds the lock and holds it while building and deploying.
-exec 8>> /run/vanillite-bench.lock
+exec 8>> /run/soulshale-bench.lock
 flock -n 8 || exit 0
-echo "vanillite-autodeploy since $(date -u '+%Y-%m-%d %H:%M UTC')" > /run/vanillite-bench.owner
+echo "soulshale-autodeploy since $(date -u '+%Y-%m-%d %H:%M UTC')" > /run/soulshale-bench.owner
 
 as_build() {
-    runuser -u vanillite-build -- env HOME="$build" PATH="$build/.cargo/bin:/usr/bin:/bin" \
-        GIT_SSH_COMMAND="ssh -i $build/.ssh/vanillite-bukkit -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+    runuser -u soulshale-build -- env HOME="$build" PATH="$build/.cargo/bin:/usr/bin:/bin" \
+        GIT_SSH_COMMAND="ssh -i $build/.ssh/soulshale-bukkit -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
         "$@"
 }
 
@@ -2942,6 +2942,20 @@ sha=$(curl -fsS -H 'Accept: application/vnd.github+json' \
     "$api/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" \
     | jq -r '.workflow_runs[0].head_sha // empty')
 [ -n "$sha" ] || { echo "no green dev commit found (GitHub API unavailable?)" >&2; exit 0; }
+# A branch in /etc/soulshale-autodeploy.ref is deployed instead while the green dev commit does
+# not contain it yet (a change the servers need before it lands); then the file is removed.
+ref=$(cat /etc/soulshale-autodeploy.ref 2> /dev/null)
+if [ -n "$ref" ]; then
+    rsha=$(as_build git ls-remote "$repo" "refs/heads/$ref" 2> /dev/null | cut -f1)
+    contained=$(curl -fsS -H 'Accept: application/vnd.github+json' "$api/compare/$rsha...$sha" \
+        2> /dev/null | jq -r '.status // empty')
+    if [ -z "$rsha" ] || [ "$contained" = ahead ] || [ "$contained" = identical ]; then
+        rm -f /etc/soulshale-autodeploy.ref
+        ref=
+    else
+        sha=$rsha
+    fi
+fi
 deployed=$(cat "$state/deployed" 2> /dev/null)
 new_dev=true
 if [ "$sha" = "$deployed" ] || [ "$sha" = "$(cat "$state/skipped" 2> /dev/null)" ]; then
@@ -2959,8 +2973,8 @@ $new_dev || $new_bukkit || exit 0
 as_build bash -ec '
     cd "$HOME"
     [ -d src/.git ] || git clone --quiet "$1" src
-    git -C src fetch --quiet origin dev
-' build "$repo" || { echo "cannot fetch dev" >&2; exit 0; }
+    git -C src fetch --quiet origin dev ${2:+"+refs/heads/$2:refs/remotes/origin/$2"}
+' build "$repo" "$ref" || { echo "cannot fetch dev" >&2; exit 0; }
 # A re-run of an older commit's CI does not take the servers back.
 if $new_dev && [ -n "$deployed" ] && as_build git -C "$build/src" merge-base --is-ancestor "$sha" "$deployed"; then
     new_dev=false
@@ -2977,7 +2991,7 @@ if ! as_build bash -ec '
     git checkout --quiet --force --detach "$1"
     rustup toolchain install --profile minimal > /dev/null
     export CARGO_TARGET_DIR="$HOME/target"
-    cargo build --locked --profile release-fast -p vanillite -p vanillite-proxy
+    cargo build --locked --profile release-fast -p soulshale -p soulshale-proxy
     shift
     for ex in "$@"; do
         cargo build --locked --profile release-fast --manifest-path "examples/$ex/Cargo.toml"
@@ -2989,8 +3003,8 @@ if ! as_build bash -ec '
     exit 1
 fi
 log "built in $((SECONDS - started)) s"
-server_bin=$build/target/release-fast/vanillite
-proxy_bin=$build/target/release-fast/vanillite-proxy
+server_bin=$build/target/release-fast/soulshale
+proxy_bin=$build/target/release-fast/soulshale-proxy
 
 bukkit_built=false
 if $new_bukkit; then
@@ -3033,14 +3047,14 @@ fi
 # Copies a staged plugin set into the instance: new files replace the old ones (a new inode, so
 # a running server keeps its mapped libraries), a config.toml that exists is kept.
 install_plugins() { # <staged dir>
-    local dst=/opt/vanillite/$plugin_port/plugins f
-    install -d -o vanillite -g vanillite "/opt/vanillite/$plugin_port" "$dst"
+    local dst=/opt/soulshale/$plugin_port/plugins f
+    install -d -o soulshale -g soulshale "/opt/soulshale/$plugin_port" "$dst"
     (cd "$1" && find . -mindepth 1 -type d) | while read -r f; do
-        install -d -o vanillite -g vanillite "$dst/$f"
+        install -d -o soulshale -g soulshale "$dst/$f"
     done
     (cd "$1" && find . -type f) | while read -r f; do
         [ "${f##*/}" = config.toml ] && [ -e "$dst/$f" ] && continue
-        install -o vanillite -g vanillite -m 644 "$1/$f" "$dst/$f"
+        install -o soulshale -g soulshale -m 644 "$1/$f" "$dst/$f"
     done
 }
 # Records what runs now.
@@ -3053,14 +3067,14 @@ commit_state() {
 
 changed=()
 for port in "${ports[@]}"; do
-    if ! cmp -s "$server_bin" "/opt/vanillite/$port/vanillite"; then
+    if ! cmp -s "$server_bin" "/opt/soulshale/$port/soulshale"; then
         changed+=("$port")
     elif [ "$port" = "$plugin_port" ] && ! diff -rq "$plugins_new" "$plugins_cur" > /dev/null 2>&1; then
         changed+=("$port")
     fi
 done
 proxy_changed=false
-cmp -s "$proxy_bin" /opt/vanillite-proxy/vanillite-proxy || proxy_changed=true
+cmp -s "$proxy_bin" /opt/soulshale-proxy/soulshale-proxy || proxy_changed=true
 if [ ${#changed[@]} -eq 0 ] && ! $proxy_changed; then
     commit_state
     log "ok: binaries and plugins unchanged, nothing restarted"
@@ -3070,10 +3084,10 @@ fi
 # Restarting the proxy disconnects the players of every server behind it.
 msg="Restart in 10 seconds: update to dev ${sha:0:7}$($bukkit_built && echo ", Bukkit layer ${bsha:0:7}")"
 if $proxy_changed; then
-    for port in "${ports[@]}"; do vanillite-console "$port" "say $msg" > /dev/null 2>&1; done
+    for port in "${ports[@]}"; do soulshale-console "$port" "say $msg" > /dev/null 2>&1; done
     paper-rcon --port 25577 "say $msg" > /dev/null 2>&1
 else
-    for port in "${changed[@]}"; do vanillite-console "$port" "say $msg" > /dev/null 2>&1; done
+    for port in "${changed[@]}"; do soulshale-console "$port" "say $msg" > /dev/null 2>&1; done
 fi
 sleep 10
 
@@ -3081,18 +3095,18 @@ sleep 10
 deploy_server() { # <port> <binary> <commit label>
     local port=$1 since
     since=$(date '+%F %T')
-    VANILLITE_DEPLOY_AUTO=1 VANILLITE_DEPLOY_MOTD="${motd[$port]:+${motd[$port]} - dev $3}" \
-        vanillite-deploy "$port" < "$2" > /dev/null 2>&1 || return 1
+    SOULSHALE_DEPLOY_AUTO=1 SOULSHALE_DEPLOY_MOTD="${motd[$port]:+${motd[$port]} - dev $3}" \
+        soulshale-deploy "$port" < "$2" > /dev/null 2>&1 || return 1
     for _ in $(seq "$start_timeout"); do
-        journalctl -q -u "vanillite@$port" --since "$since" -o cat | grep -q 'Done (' && return 0
+        journalctl -q -u "soulshale@$port" --since "$since" -o cat | grep -q 'Done (' && return 0
         sleep 1
     done
     return 1
 }
 deploy_proxy() { # <binary>
-    VANILLITE_DEPLOY_AUTO=1 vanillite-proxy-deploy < "$1" > /dev/null 2>&1 || return 1
+    SOULSHALE_DEPLOY_AUTO=1 soulshale-proxy-deploy < "$1" > /dev/null 2>&1 || return 1
     for _ in $(seq 30); do
-        systemctl is-active --quiet vanillite-proxy && ss -Hltn 'sport = :30010' | grep -q . \
+        systemctl is-active --quiet soulshale-proxy && ss -Hltn 'sport = :30010' | grep -q . \
             && return 0
         sleep 1
     done
@@ -3102,22 +3116,22 @@ deploy_proxy() { # <binary>
 failed=
 done_ports=()
 for port in "${changed[@]}"; do
-    cp -p "/opt/vanillite/$port/vanillite" "$state/prev-$port" 2> /dev/null || rm -f "$state/prev-$port"
+    cp -p "/opt/soulshale/$port/soulshale" "$state/prev-$port" 2> /dev/null || rm -f "$state/prev-$port"
     done_ports+=("$port")
     [ "$port" = "$plugin_port" ] && install_plugins "$plugins_new"
     if ! deploy_server "$port" "$server_bin" "${sha:0:7}"; then
-        failed="vanillite@$port did not start within $start_timeout s"
-        journalctl -q -u "vanillite@$port" -n 30 -o cat --no-pager
+        failed="soulshale@$port did not start within $start_timeout s"
+        journalctl -q -u "soulshale@$port" -n 30 -o cat --no-pager
         break
     fi
 done
 proxy_done=false
 if [ -z "$failed" ] && $proxy_changed; then
-    cp -p /opt/vanillite-proxy/vanillite-proxy "$state/prev-proxy" 2> /dev/null || rm -f "$state/prev-proxy"
+    cp -p /opt/soulshale-proxy/soulshale-proxy "$state/prev-proxy" 2> /dev/null || rm -f "$state/prev-proxy"
     proxy_done=true
     if ! deploy_proxy "$proxy_bin"; then
-        failed="vanillite-proxy did not listen on 30010 within 30 s"
-        journalctl -q -u vanillite-proxy -n 30 -o cat --no-pager
+        failed="soulshale-proxy did not listen on 30010 within 30 s"
+        journalctl -q -u soulshale-proxy -n 30 -o cat --no-pager
     fi
 fi
 
@@ -3133,11 +3147,11 @@ if [ -n "$failed" ]; then
         if [ -f "$state/prev-$port" ]; then
             [ "$port" = "$plugin_port" ] && [ -d "$plugins_cur" ] && install_plugins "$plugins_cur"
             deploy_server "$port" "$state/prev-$port" "${deployed:0:7} (rollback)" \
-                || log "rollback of vanillite@$port did not start either"
+                || log "rollback of soulshale@$port did not start either"
         fi
     done
     if $proxy_done && [ -f "$state/prev-proxy" ]; then
-        deploy_proxy "$state/prev-proxy" || log "rollback of vanillite-proxy did not start either"
+        deploy_proxy "$state/prev-proxy" || log "rollback of soulshale-proxy did not start either"
     fi
     rm -rf "$plugins_new"
     log "rolled back"
@@ -3146,14 +3160,14 @@ fi
 commit_state
 log "ok: deployed to ${changed[*]}$($proxy_changed && echo ' proxy')$($bukkit_built && echo " (bukkit layer ${bsha:0:12})")"
 EOF
-write_if_changed /etc/systemd/system/vanillite-autodeploy.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-autodeploy.service <<'EOF'
 [Unit]
-Description=Deploy the newest green dev to Vanillite 30001, 30002, 30030, 30040, 30100, 30101 and the proxy (vanillite-autodeploy)
+Description=Deploy the newest green dev to Soulshale 30001, 30002, 30030, 30040, 30100, 30101 and the proxy (soulshale-autodeploy)
 After=network-online.target
 Wants=network-online.target
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/vanillite-autodeploy run
+ExecStart=/usr/local/bin/soulshale-autodeploy run
 TimeoutStartSec=1h
 # The build must not slow down the running servers, nor take all their memory; since the
 # density kernels of #291 its peak is above 3.4 GiB.
@@ -3163,9 +3177,9 @@ IOWeight=20
 MemoryHigh=4800M
 MemoryMax=5500M
 EOF
-write_if_changed /etc/systemd/system/vanillite-autodeploy.timer <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-autodeploy.timer <<'EOF'
 [Unit]
-Description=Check for a new green dev every 30 minutes (vanillite-autodeploy)
+Description=Check for a new green dev every 30 minutes (soulshale-autodeploy)
 [Timer]
 OnCalendar=*:0/30
 AccuracySec=10s
@@ -3173,22 +3187,22 @@ AccuracySec=10s
 WantedBy=timers.target
 EOF
 
-echo "== incidents (vanillite-incidents: crashes and suspicious disconnects)"
-install -d -m 755 /var/lib/vanillite-incidents
-write_if_changed /usr/local/bin/vanillite-incidents 755 <<'EOF'
+echo "== incidents (soulshale-incidents: crashes and suspicious disconnects)"
+install -d -m 755 /var/lib/soulshale-incidents
+write_if_changed /usr/local/bin/soulshale-incidents 755 <<'EOF'
 #!/usr/bin/env python3
-"""Crash and disconnect incidents of the Vanillite test servers.
+"""Crash and disconnect incidents of the Soulshale test servers.
 
-Usage: vanillite-incidents watch | scan <since> [<until>] | list [<count>] | show <id>
-  watch  (vanillite-incidents.service) follows the journal of vanillite@*.service and
-         vanillite-proxy.service and saves an incident bundle for every crash (panic, crashed
+Usage: soulshale-incidents watch | scan <since> [<until>] | list [<count>] | show <id>
+  watch  (soulshale-incidents.service) follows the journal of soulshale@*.service and
+         soulshale-proxy.service and saves an incident bundle for every crash (panic, crashed
          world thread, exit with an error, kill, OOM kill) and every suspicious disconnect (a log
          line starting with "Suspicious disconnect", a player who loses the connection within
          10 s of logging in or with an error as reason; not on the load test instance 30901)
   scan   the same for a past time range (journalctl --since/--until syntax)
   list   the newest incidents (default 20); "new" marks the first one of its signature
   show   the summary and the backtrace of an incident
-Bundles: /var/lib/vanillite-incidents/<id>/ with summary.txt, journal.log (the instance's
+Bundles: /var/lib/soulshale-incidents/<id>/ with summary.txt, journal.log (the instance's
 journal around the event), backtrace.txt, meta.json; index.tsv lists all incidents.
 Retention: 60 days, at most 300 bundles. Installed by scripts/testserver/provision.sh.
 """
@@ -3204,20 +3218,20 @@ import threading
 import time
 from datetime import datetime, timezone
 
-ROOT = os.environ.get("VANILLITE_INCIDENTS_DIR", "/var/lib/vanillite-incidents")
+ROOT = os.environ.get("SOULSHALE_INCIDENTS_DIR", "/var/lib/soulshale-incidents")
 CURSOR = os.path.join(ROOT, ".cursor")
 INDEX = os.path.join(ROOT, "index.tsv")
-UNITS = ["-u", "vanillite@*.service", "-u", "vanillite-proxy.service"]
+UNITS = ["-u", "soulshale@*.service", "-u", "soulshale-proxy.service"]
 AUTODEPLOYED = {
-    "vanillite@30001.service",
-    "vanillite@30002.service",
-    "vanillite@30030.service",
-    "vanillite@30040.service",
-    "vanillite@30100.service",
-    "vanillite@30101.service",
-    "vanillite-proxy.service",
+    "soulshale@30001.service",
+    "soulshale@30002.service",
+    "soulshale@30030.service",
+    "soulshale@30040.service",
+    "soulshale@30100.service",
+    "soulshale@30101.service",
+    "soulshale-proxy.service",
 }
-NO_DISCONNECT = {"vanillite@30901.service"}  # load test bots come and go
+NO_DISCONNECT = {"soulshale@30901.service"}  # load test bots come and go
 SETTLE = 30  # seconds after the last trigger line before the bundle is written
 BEFORE = {"crash": 300, "disconnect": 120}  # journal seconds before the first trigger line
 EARLY = 10  # a disconnect this soon after the login is suspicious
@@ -3227,7 +3241,7 @@ MAX_LINES = 5000
 
 LOG = re.compile(r"^\[\d\d:\d\d:\d\d\] \[(?P<thread>[^\]]+?)/(?P<level>[A-Z]+)\]: (?P<text>.*)$")
 PANIC = re.compile(r"^thread '(?P<thread>[^']*)'(?: \(\d+\))? panicked at (?P<loc>.+?):?$")
-FRAME = re.compile(r"^\s*\d+: (?P<sym><?vanillite\S*)")
+FRAME = re.compile(r"^\s*\d+: (?P<sym><?soulshale\S*)")
 LOGIN = re.compile(r"^(?P<name>\S+)\[(?P<addr>[^\]]*)\] logged in with entity id \d+ at \((?P<pos>[^)]*)\)")
 LOST = re.compile(r"^(?P<name>\S+) (?:lost connection: (?P<reason>.*)|left the game)")
 EXIT = re.compile(r"Main process exited, code=(?P<code>\w+), status=(?P<status>\S+)")
@@ -3320,17 +3334,17 @@ class Watcher:
 
 
 def binary_of(unit):
-    if unit == "vanillite-proxy.service":
-        return "/opt/vanillite-proxy/vanillite-proxy"
+    if unit == "soulshale-proxy.service":
+        return "/opt/soulshale-proxy/soulshale-proxy"
     port = unit.split("@", 1)[1].split(".", 1)[0]
-    return f"/opt/vanillite/{port}/vanillite"
+    return f"/opt/soulshale/{port}/soulshale"
 
 
 def deployed(unit):
     info = {}
     if unit in AUTODEPLOYED:
         try:
-            with open("/var/lib/vanillite-autodeploy/deployed") as f:
+            with open("/var/lib/soulshale-autodeploy/deployed") as f:
                 info["commit"] = f.read().strip()
         except OSError:
             pass
@@ -3385,7 +3399,7 @@ def signature(inc, blocks):
 
 def players(inc, until):
     """Players online in the instance's process at the event, with their last world and login position."""
-    if inc["unit"] == "vanillite-proxy.service" or not inc["pid"]:
+    if inc["unit"] == "soulshale-proxy.service" or not inc["pid"]:
         return []
     text = journal([f"_SYSTEMD_UNIT={inc['unit']}", f"_PID={inc['pid']}", "--until", f"@{until:.0f}", "-o", "cat"])
     online = {}
@@ -3475,7 +3489,7 @@ def collect(inc):
     if blocks:
         frames = [line.strip() for line in blocks[0] if FRAME.match(line)][:8]
         if frames:
-            summary.append("Backtrace (Vanillite frames, full in backtrace.txt):")
+            summary.append("Backtrace (Soulshale frames, full in backtrace.txt):")
             summary.extend(f"  {line}" for line in frames)
     summary.append("Files: summary.txt, journal.log, meta.json" + (", backtrace.txt" if blocks else ""))
     with open(os.path.join(tmp, "summary.txt"), "w") as f:
@@ -3574,12 +3588,12 @@ def main(argv):
 if __name__ == "__main__":
     sys.exit(main(sys.argv))
 EOF
-write_if_changed /etc/systemd/system/vanillite-incidents.service <<'EOF'
+write_if_changed /etc/systemd/system/soulshale-incidents.service <<'EOF'
 [Unit]
-Description=Save crashes and suspicious disconnects of Vanillite and the proxy (vanillite-incidents)
+Description=Save crashes and suspicious disconnects of Soulshale and the proxy (soulshale-incidents)
 After=systemd-journald.service
 [Service]
-ExecStart=/usr/local/bin/vanillite-incidents watch
+ExecStart=/usr/local/bin/soulshale-incidents watch
 Restart=always
 RestartSec=10
 Nice=10
@@ -3589,7 +3603,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/vanillite-incidents
+ReadWritePaths=/var/lib/soulshale-incidents
 [Install]
 WantedBy=multi-user.target
 EOF
@@ -3600,40 +3614,40 @@ systemctl is-active --quiet paper.service || systemctl start paper.service
 # Picks up a changed forwarding secret or properties.
 systemctl restart paper-proxy.service
 systemctl enable --quiet --now paper-creative.timer
-for dir in /opt/vanillite/30[0-9][0-9][0-9]; do
+for dir in /opt/soulshale/30[0-9][0-9][0-9]; do
     port=${dir##*/}
     case $port in
         30901) ;;
         # The public server forces nobody into creative mode.
-        30100 | 30101) systemctl disable --quiet --now "vanillite-creative@$port.path" 2> /dev/null || true ;;
-        *) systemctl enable --quiet --now "vanillite-creative@$port.path" ;;
+        30100 | 30101) systemctl disable --quiet --now "soulshale-creative@$port.path" 2> /dev/null || true ;;
+        *) systemctl enable --quiet --now "soulshale-creative@$port.path" ;;
     esac
 done
-systemctl enable --quiet --now vanillite-autodeploy.timer
+systemctl enable --quiet --now soulshale-autodeploy.timer
 # A new auto-deployed instance gets the deployed dev binary of 30001 right away, not only with
 # the next green dev commit.
 for port in 30100 30101; do
-    if [ ! -x "/opt/vanillite/$port/vanillite" ] && [ -x /opt/vanillite/30001/vanillite ] \
-        && [ -s /var/lib/vanillite-autodeploy/deployed ]; then
-        VANILLITE_DEPLOY_AUTO=1 vanillite-deploy "$port" < /opt/vanillite/30001/vanillite
+    if [ ! -x "/opt/soulshale/$port/soulshale" ] && [ -x /opt/soulshale/30001/soulshale ] \
+        && [ -s /var/lib/soulshale-autodeploy/deployed ]; then
+        SOULSHALE_DEPLOY_AUTO=1 soulshale-deploy "$port" < /opt/soulshale/30001/soulshale
     fi
 done
 # A changed proxy unit needs a restart: only now when nobody is connected, otherwise at the next
 # proxy deploy. A changed proxy.toml is reloaded in place.
-if [ -n "$proxy_unit_changed" ] && systemctl is-active --quiet vanillite-proxy; then
+if [ -n "$proxy_unit_changed" ] && systemctl is-active --quiet soulshale-proxy; then
     if ss -Htn state established '( sport = :30010 )' | grep -q .; then
-        echo "vanillite-proxy unit changed: applies at the next proxy deploy (players online)"
+        echo "soulshale-proxy unit changed: applies at the next proxy deploy (players online)"
     else
-        systemctl restart vanillite-proxy
+        systemctl restart soulshale-proxy
     fi
 elif [ -n "$proxy_config_changed" ]; then
-    vanillite-console proxy proxy reload || echo "proxy.toml changed: applies at the next proxy deploy"
+    soulshale-console proxy proxy reload || echo "proxy.toml changed: applies at the next proxy deploy"
 fi
 # Resumes from its saved journal cursor: nothing between two provisions is lost.
-systemctl enable --quiet vanillite-incidents.service
-systemctl restart vanillite-incidents.service
+systemctl enable --quiet soulshale-incidents.service
+systemctl restart soulshale-incidents.service
 
-echo "== players (whitelisted and OP 4 on Paper; copied into Vanillite instances on deploy)"
+echo "== players (whitelisted and OP 4 on Paper; copied into Soulshale instances on deploy)"
 for _ in $(seq 60); do
     paper-rcon list > /dev/null 2>&1 && break
     sleep 2

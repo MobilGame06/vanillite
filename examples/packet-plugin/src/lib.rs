@@ -1,4 +1,4 @@
-//! Example Vanillite plugin for the packet interface. It shows the three kinds of packet
+//! Example Soulshale plugin for the packet interface. It shows the three kinds of packet
 //! listeners and sending packets:
 //!
 //! - **Per receiver, rewriting**: `/nametags off` hides the name tags above other players'
@@ -17,23 +17,23 @@
 //!   it passes the packet listeners, validation and rate limits like the client's own.
 //!
 //! The typed packets come from the SDK's `packets` feature (the packet types of
-//! `vanillite-protocol`, for the Minecraft version the plugin is built for).
+//! `soulshale-protocol`, for the Minecraft version the plugin is built for).
 //!
-//! Build it with `cargo build -p vanillite-example-packets` and put `plugin.toml` and the
+//! Build it with `cargo build -p soulshale-example-packets` and put `plugin.toml` and the
 //! library into `plugins/packets/`.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
-use vanillite_plugin::packet::{PacketFilter, PacketListener};
-use vanillite_plugin::prelude::*;
-use vanillite_plugin::protocol::packets::play::clientbound::{
+use soulshale_plugin::packet::{PacketFilter, PacketListener};
+use soulshale_plugin::prelude::*;
+use soulshale_plugin::protocol::packets::play::clientbound::{
     SetPlayerTeam, SystemChat, TeamAction, TeamParameters,
 };
-use vanillite_plugin::protocol::packets::play::serverbound::Punch;
-use vanillite_plugin::protocol::text::Component;
-use vanillite_plugin::{Invocation, Sender};
+use soulshale_plugin::protocol::packets::play::serverbound::Punch;
+use soulshale_plugin::protocol::text::Component;
+use soulshale_plugin::{Invocation, Sender};
 
 /// `Team.Visibility.NEVER`.
 const NEVER: i32 = 1;
@@ -259,4 +259,4 @@ impl Packets {
     }
 }
 
-vanillite_plugin::export_plugin!(Packets);
+soulshale_plugin::export_plugin!(Packets);

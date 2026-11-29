@@ -1,4 +1,4 @@
-//! `cargo xtask version check|update`: switching Vanillite to a new Minecraft release.
+//! `cargo xtask version check|update`: switching Soulshale to a new Minecraft release.
 //!
 //! `check` compares the pinned version (`data/vanilla/version.toml`) with the latest release in
 //! Mojang's version manifest. `update <id>` runs the whole data pipeline for another version
@@ -20,16 +20,16 @@ use crate::{Result, read, read_json, write};
 /// Repository golden directories, relative to the root, and the code they check.
 const GOLDEN_DIRS: &[(&str, &str)] = &[
     (
-        "crates/vanillite-worldgen/tests/goldens",
-        "vanillite-worldgen (world generation)",
+        "crates/soulshale-worldgen/tests/goldens",
+        "soulshale-worldgen (world generation)",
     ),
     (
-        "crates/vanillite-test/goldens/data",
-        "vanillite-data / vanillite-datapack (tables, registries, data pack)",
+        "crates/soulshale-test/goldens/data",
+        "soulshale-data / soulshale-datapack (tables, registries, data pack)",
     ),
     (
-        "crates/vanillite-test/goldens/scenarios",
-        "vanillite-game / vanillite-world (gameplay scenarios)",
+        "crates/soulshale-test/goldens/scenarios",
+        "soulshale-game / soulshale-world (gameplay scenarios)",
     ),
 ];
 
@@ -75,7 +75,7 @@ pub fn check(root: &Path) -> Result<()> {
             writeln!(f, "newer={latest}").map_err(|e| format!("$GITHUB_OUTPUT: {e}"))?;
         }
         return Err(format!(
-            "Minecraft {latest} was released {latest_time}; Vanillite is pinned to {pinned}.\n\
+            "Minecraft {latest} was released {latest_time}; Soulshale is pinned to {pinned}.\n\
              Prepare the switch with `cargo xtask version update {latest}` (change report) and \
              switch with `cargo xtask version update {latest} --final`."
         ));
@@ -423,11 +423,11 @@ fn packet_report(
     let _ = writeln!(r, "- protocol version: {} → {}", proto(old), proto(new));
     if proto(old) != proto(new) {
         areas.add(
-            "vanillite-protocol, vanillite-data (generated version)",
+            "soulshale-protocol, soulshale-data (generated version)",
             "protocol version number changed: clients of the old version are refused",
         );
         areas.add(
-            "vanillite-proxy, tools/loadbot",
+            "soulshale-proxy, tools/loadbot",
             "protocol version number changed (forwarding/handshake, test bots)",
         );
     }
@@ -452,14 +452,14 @@ fn packet_report(
     for k in &removed {
         if let Some(at) = structs.get(packet_name(k)) {
             areas.add(
-                "vanillite-protocol (packets)",
+                "soulshale-protocol (packets)",
                 format!("packet `{k}` removed, still implemented at {at}"),
             );
         }
     }
     if !added.is_empty() {
         areas.add(
-            "vanillite-protocol (packets)",
+            "soulshale-protocol (packets)",
             format!("{} new packet type(s) to implement", added.len()),
         );
     }
@@ -490,8 +490,8 @@ fn packet_report(
             r,
             "- `{k}` ({}){}\n\n  ```diff",
             nv["class"].as_str().unwrap_or_default(),
-            rust.map_or(String::from(", not implemented in Vanillite"), |at| {
-                format!(", Vanillite: {at}")
+            rust.map_or(String::from(", not implemented in Soulshale"), |at| {
+                format!(", Soulshale: {at}")
             })
         );
         if ov["class"] != nv["class"] {
@@ -511,7 +511,7 @@ fn packet_report(
         r.push_str("  ```\n");
         if let Some(at) = rust {
             areas.add(
-                "vanillite-protocol (packets)",
+                "soulshale-protocol (packets)",
                 format!("fields of `{k}` changed ({at})"),
             );
         }
@@ -527,12 +527,12 @@ fn packet_name(key: &str) -> &str {
     key.rsplit(':').next().unwrap_or(key)
 }
 
-/// Packet names (`#[packet(... name = "x")]`) of vanillite-protocol → `file:line`. A name used in
+/// Packet names (`#[packet(... name = "x")]`) of soulshale-protocol → `file:line`. A name used in
 /// both directions maps to the first one; good enough to point at the code.
 fn packet_structs(root: &Path) -> Result<BTreeMap<String, String>> {
     let mut files = Vec::new();
     vanilla::collect_files(
-        &root.join("crates/vanillite-protocol/src"),
+        &root.join("crates/soulshale-protocol/src"),
         "rs",
         &mut files,
     )?;
@@ -658,22 +658,22 @@ fn datapack_report(
         }
         r.push('\n');
         let area = if g.starts_with("worldgen") || g.starts_with("dimension") {
-            "vanillite-worldgen, vanillite-datapack (worldgen settings)"
+            "soulshale-worldgen, soulshale-datapack (worldgen settings)"
         } else if g.starts_with("tags") {
-            "vanillite-datapack (tags), vanillite-game (tag users)"
+            "soulshale-datapack (tags), soulshale-game (tag users)"
         } else if g.starts_with("recipe")
             || g.starts_with("loot_table")
             || g.starts_with("advancement")
         {
-            "vanillite-datapack, vanillite-game (recipes, loot, advancements)"
+            "soulshale-datapack, soulshale-game (recipes, loot, advancements)"
         } else if g.starts_with("structure") {
-            "vanillite-worldgen (structure templates)"
+            "soulshale-worldgen (structure templates)"
         } else if g.starts_with("assets/") {
-            "vanillite-protocol (translations / text)"
+            "soulshale-protocol (translations / text)"
         } else if g.starts_with("datapacks") {
-            "vanillite-datapack (built-in feature packs)"
+            "soulshale-datapack (built-in feature packs)"
         } else {
-            "vanillite-datapack (data-driven registries, registry sync)"
+            "soulshale-datapack (data-driven registries, registry sync)"
         };
         areas.add(
             area,
@@ -712,47 +712,47 @@ fn data_areas(report: &str, before: &Snapshot, after: &Snapshot, areas: &mut Are
                 let reg = what.split('`').nth(1).unwrap_or_default();
                 match reg {
                     "minecraft:block" => {
-                        "vanillite-data, vanillite-chunk, vanillite-game (block behaviours)"
+                        "soulshale-data, soulshale-chunk, soulshale-game (block behaviours)"
                     }
                     "minecraft:item" | "minecraft:data_component_type" => {
-                        "vanillite-game (items), vanillite-protocol (item stack/component codecs)"
+                        "soulshale-game (items), soulshale-protocol (item stack/component codecs)"
                     }
                     "minecraft:entity_type" | "minecraft:attribute" | "minecraft:mob_effect" => {
-                        "vanillite-game (entities)"
+                        "soulshale-game (entities)"
                     }
-                    "minecraft:game_rule" => "vanillite-game (game rules), vanillite-config",
-                    r if r.contains("argument") || r.contains("command") => "vanillite-command",
+                    "minecraft:game_rule" => "soulshale-game (game rules), soulshale-config",
+                    r if r.contains("argument") || r.contains("command") => "soulshale-command",
                     r if r.contains("worldgen")
                         || r.contains("feature")
                         || r.contains("carver") =>
                     {
-                        "vanillite-worldgen"
+                        "soulshale-worldgen"
                     }
                     "minecraft:menu" | "minecraft:recipe_type" | "minecraft:recipe_serializer" => {
-                        "vanillite-game (menus, recipes)"
+                        "soulshale-game (menus, recipes)"
                     }
                     "minecraft:sound_event" | "minecraft:particle_type" => {
-                        "vanillite-game (sounds, particles)"
+                        "soulshale-game (sounds, particles)"
                     }
-                    _ => "vanillite-data (generated registries)",
+                    _ => "soulshale-data (generated registries)",
                 }
             }
-            "Packets" => "vanillite-protocol (packet ids)",
+            "Packets" => "soulshale-protocol (packet ids)",
             s if s.starts_with("Blocks") => {
-                "vanillite-data (block tables), vanillite-game (block behaviours), vanillite-light"
+                "soulshale-data (block tables), soulshale-game (block behaviours), soulshale-light"
             }
-            "Items" => "vanillite-game (items, components)",
-            "Entity types" | "Attributes" => "vanillite-game (entities)",
-            s if s.starts_with("Data-driven") => "vanillite-datapack (registry loading and sync)",
+            "Items" => "soulshale-game (items, components)",
+            "Entity types" | "Attributes" => "soulshale-game (entities)",
+            s if s.starts_with("Data-driven") => "soulshale-datapack (registry loading and sync)",
             "Other" => {
                 if what.contains("command") {
-                    "vanillite-command"
+                    "soulshale-command"
                 } else if what.contains("biome") {
-                    "vanillite-worldgen (biome source)"
+                    "soulshale-worldgen (biome source)"
                 } else if what.contains("fluid") {
-                    "vanillite-game (fluids)"
+                    "soulshale-game (fluids)"
                 } else {
-                    "vanillite-data (block tables), vanillite-game (block behaviours)"
+                    "soulshale-data (block tables), soulshale-game (block behaviours)"
                 }
             }
             _ => continue,
@@ -762,7 +762,7 @@ fn data_areas(report: &str, before: &Snapshot, after: &Snapshot, areas: &mut Are
     }
     if before.data_version() != after.data_version() {
         areas.add(
-            "vanillite-storage",
+            "soulshale-storage",
             format!(
                 "data version {} → {}: chunk/player/level.dat format may need upgrading",
                 before.data_version(),

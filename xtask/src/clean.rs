@@ -23,7 +23,7 @@
 //! `--auto` is what the other xtask commands and `scripts/quick-check.sh` run on the caller's
 //! own target directory: at most once per [`AUTO_EVERY`] (a stamp file in the target
 //! directory, which then holds the result), as a detached low-priority background process, so
-//! the caller never waits for it. `VANILLITE_NO_AUTO_CLEAN=1` turns it off.
+//! the caller never waits for it. `SOULSHALE_NO_AUTO_CLEAN=1` turns it off.
 
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -129,7 +129,7 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<()> {
 /// The automatic sweep before other xtask commands: when one is due for the caller's own
 /// target directory (one `stat` when not), starts it as a detached low-priority process.
 pub fn auto(repo: &Path) {
-    if std::env::var_os("VANILLITE_NO_AUTO_CLEAN").is_some_and(|v| !v.is_empty() && v != "0") {
+    if std::env::var_os("SOULSHALE_NO_AUTO_CLEAN").is_some_and(|v| !v.is_empty() && v != "0") {
         return;
     }
     let target = crate::target_dir(repo);

@@ -1,18 +1,18 @@
 # Moving from Paper or Spigot
 
-Put the Vanillite binary into the folder of a Paper, Spigot or Bukkit server and start it: the
-first start takes over the server's settings, worlds and plugins. Only `vanillite.toml` is
+Put the Soulshale binary into the folder of a Paper, Spigot or Bukkit server and start it: the
+first start takes over the server's settings, worlds and plugins. Only `soulshale.toml` is
 written; Bukkit's, Spigot's, Paper's and Multiverse's files are read and never changed.
 
-A folder counts as a Paper, Spigot or Bukkit server when it has no `vanillite.toml` yet and has
+A folder counts as a Paper, Spigot or Bukkit server when it has no `soulshale.toml` yet and has
 `bukkit.yml`, `spigot.yml` or Paper's `config/paper-global.yml` / `config/paper-world-defaults.yml`.
-A later start reads the written `vanillite.toml` as usual; delete it to run the migration again.
+A later start reads the written `soulshale.toml` as usual; delete it to run the migration again.
 
 ## Settings
 
 | Source | Taken over |
 |---|---|
-| `server.properties` | Read as on any server (Vanilla's keys). Vanillite writes it back with all its keys; the original is kept in `vanillite-migration/server.properties`. |
+| `server.properties` | Read as on any server (Vanilla's keys). Soulshale writes it back with all its keys; the original is kept in `soulshale-migration/server.properties`. |
 | The server's kind | `profile = "paper"` with Paper's `config/` files, else `profile = "spigot"`. |
 | `bukkit.yml` | `spawn-limits.*` (mob caps), `ticks-per.*-spawns` (spawn intervals), `ticks-per.autosave`, `worlds.<world>.generator` (as `bukkit:<Plugin>[:<id>]`). |
 | `spigot.yml` `world-settings.default` and `world-settings.<world>` | View and simulation distance, `merge-radius`, `item-despawn-rate`, `arrow-despawn-rate`, `entity-activation-range` (ranges, villager immunities, `wake-up-inactive`), `entity-tracking-range` (players, animals, monsters, misc), `ticks-per.hopper-*`, `max-tnt-per-tick`, `max-entity-collisions`. |
@@ -23,12 +23,12 @@ A value is written only where it differs from the profile (for a world: from the
 values), with a comment naming the file, the key and the value it came from. Per-world values
 go into `[worlds."<dimension>"]`: `minecraft:overworld`, `minecraft:the_nether` and
 `minecraft:the_end` for `<level-name>`, `<level-name>_nether` and `<level-name>_the_end`, and
-`minecraft:<name>` for an extra world. A value Vanillite has only server-wide (e.g.
+`minecraft:<name>` for an extra world. A value Soulshale has only server-wide (e.g.
 `misc.redstone-implementation` of a single world) is not taken per world.
 
-The log of the first start lists, once, what was migrated, every setting without a Vanillite
+The log of the first start lists, once, what was migrated, every setting without a Soulshale
 equivalent (per file, by its YAML path) and every value that could not be taken (out of range,
-an option Vanillite does not have).
+an option Soulshale does not have).
 
 ## Worlds
 
@@ -52,6 +52,6 @@ an option Vanillite does not have).
 
 ## Plugins
 
-Paper and Spigot plugins in `plugins/` run on the Bukkit layer as on any Vanillite server
+Paper and Spigot plugins in `plugins/` run on the Bukkit layer as on any Soulshale server
 (`plugins.bukkit.auto-setup` installs it on the first start, see [plugins](plugins.md)). The log
 of the first start lists the plugin jars it found.

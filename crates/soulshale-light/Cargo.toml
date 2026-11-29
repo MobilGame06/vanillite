@@ -1,0 +1,27 @@
+[package]
+name = "soulshale-light"
+description = "Built-in light engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-data.workspace = true
+
+[dev-dependencies]
+# Reads Vanilla worlds and the light goldens.
+serde_json.workspace = true
+soulshale-nbt.workspace = true
+soulshale-storage.workspace = true
+# The chunk runtime, for light across generation steps.
+soulshale-world.workspace = true
+
+[lints]
+workspace = true

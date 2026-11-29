@@ -1,0 +1,11 @@
+# The soulshale-bukkit release that `plugins.bukkit.auto-setup` installs for this Soulshale
+# version: a line `version <x.y.z>`, then the lines of the release's SHA256SUMS
+# (`<sha256>  soulshale-bukkit-<version>-<target>.tar.gz`; releases up to 0.1.8 name them
+# `vanillite-bukkit-...`, from before the rename). A target without a line gets a log
+# line that says how to build and install the layer by hand.
+version 0.1.8
+b1cb1e05c0de63f6d4bb1370197d505080e80b2737452b513d25dabf0c066bc6  vanillite-bukkit-0.1.8-aarch64-apple-darwin.tar.gz
+f574aefce44113fe8d0db75024a5d0de4632e2a18827d403f800a8ae94c7d3b1  vanillite-bukkit-0.1.8-aarch64-unknown-linux-gnu.tar.gz
+a5cbb2bfcf561a9db4f8a197144a38f656b719eb91586ff634ac103260132ffb  vanillite-bukkit-0.1.8-x86_64-apple-darwin.tar.gz
+c4fd873428f55267b69af622d3bae013f7b033c2a09355a87c7462bcbc003b7c  vanillite-bukkit-0.1.8-x86_64-pc-windows-msvc.tar.gz
+c0ca7bd86c1e73d020dbdf7b5080ccdc50a5d801240a93fec7663f403a9399b8  vanillite-bukkit-0.1.8-x86_64-unknown-linux-gnu.tar.gz

@@ -1,7 +1,7 @@
 # Tile region mode: one world on several cores
 
-Crates: `vanillite-game` (`level::tiles`, `mob::spawn`), `vanillite-server` (`world`, `compute`),
-`vanillite-config` (`performance.region-threading`).
+Crates: `soulshale-game` (`level::tiles`, `mob::spawn`), `soulshale-server` (`world`, `compute`),
+`soulshale-config` (`performance.region-threading`).
 
 A world ticks on one thread. With players spread out, most of that tick is work per simulated
 chunk: natural mob spawning and random ticks. The tile region mode spreads this work over the
@@ -15,7 +15,7 @@ enabled = true   # off in every profile
 tile-size = 16   # edge of a tile in chunks, 8 to 32
 ```
 
-Both keys can be set per world and are applied on `vanillite reload config`. Off, the world
+Both keys can be set per world and are applied on `soulshale reload config`. Off, the world
 ticks in Vanilla's serial order with the code path it always had.
 
 ## How it works
@@ -102,7 +102,7 @@ random, game rules) need an owner and routing of their own.
 
 Test server (4 cores), vanilla profile, one server process per run, bots spread over a new
 world within 1 500 blocks (`spread:1500`, the world is still being generated while measured).
-The rule was switched by `vanillite reload config` every 40 s in the order off, on, on, off,
+The rule was switched by `soulshale reload config` every 40 s in the order off, on, on, off,
 off, on; the table has the median of the three windows per setting (MSPT from the tick log).
 
 | Players | Rule | MSPT p50 | p95 | Server CPU per tick | RSS |
@@ -154,4 +154,4 @@ answer of (memos, palette checks) asks `Chunks::reads_are_pure` first.
 3. Use `TileRun::applies`, `group` and `map`, apply the results in the order `map` returns
    them, and add a test that compares `inline_fork` with a fork on threads.
 4. Add the deviations to the table above and to the rule's doc comment in
-   `vanillite-config/src/catalogue.rs`.
+   `soulshale-config/src/catalogue.rs`.

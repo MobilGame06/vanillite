@@ -15,8 +15,8 @@ import (
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
-// checkDump decodes every packet of a session dump (VANILLITE_BEDROCK_DUMP, see
-// crates/vanillite-bedrock/src/dump.rs) like the strict client does and returns the number of
+// checkDump decodes every packet of a session dump (SOULSHALE_BEDROCK_DUMP, see
+// crates/soulshale-bedrock/src/dump.rs) like the strict client does and returns the number of
 // problems found.
 func checkDump(path string, p *problems) error {
 	f, err := os.Open(path)

@@ -1,9 +1,9 @@
 # Plugin development
 
-Vanillite plugins are native shared libraries. They talk to the server only through the C ABI
-of [`vanillite-abi`](../crates/vanillite-abi) (plain C types, versioned tables), so a plugin
+Soulshale plugins are native shared libraries. They talk to the server only through the C ABI
+of [`soulshale-abi`](../crates/soulshale-abi) (plain C types, versioned tables), so a plugin
 depends neither on the server's compiler nor on its dependencies. The Rust SDK
-[`vanillite-plugin`](../crates/vanillite-plugin) is a safe API over that ABI; any language that
+[`soulshale-plugin`](../crates/soulshale-plugin) is a safe API over that ABI; any language that
 can export a C function can implement the ABI directly.
 
 Paper and Spigot plugins run too: see [Paper and Spigot plugins](#paper-and-spigot-plugins).
@@ -27,13 +27,13 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The SDK of the server version you build for (a release tag, or a path to a checkout).
-vanillite-plugin = { git = "https://github.com/hthoene/vanillite", tag = "v0.1.0-beta.6+mc26.3" }
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.6+mc26.3" }
 ```
 
 `src/lib.rs`:
 
 ```rust
-use vanillite_plugin::prelude::*;
+use soulshale_plugin::prelude::*;
 
 struct Greeter;
 
@@ -52,7 +52,7 @@ impl Plugin for Greeter {
     }
 }
 
-vanillite_plugin::export_plugin!(Greeter);
+soulshale_plugin::export_plugin!(Greeter);
 ```
 
 `plugin.toml`:
@@ -120,9 +120,9 @@ library in `native/<target-triple>/` (one per platform, e.g.
 | Data | persistent entity and player data (`entity_data`, `set_entity_data`; saved with the entity), the plugin's `config.toml` (`Registrar::config` writes the defaults, `Server::config_string` and siblings read it), its data folder (`Server::data_dir`), and the server's rules (`Server::rule`). |
 | Providers | `Registrar::generator` registers a named world generator that worlds choose with `generator = "plugin:<name>[:<id>]"` (the id arrives as `WorldInfo::generator_id`; see [Worlds](worlds.md#world-generators)); `Registrar::chunk_generator` replaces the world generator of chosen dimensions (declare `provides = ["chunk-generator"]`); `Registrar::permission_provider` answers permission checks. |
 | Anti-cheat | collision queries with the server's own physics (`Ctx::collision_boxes`, `box_check`, `collide_move`: Vanilla's `Entity.collide` with step-up and world border), a player's movement state (`Ctx::player_state`: box, velocity, ground, sprint, sneak, attack strength, last input keys, unconfirmed teleport), the client behind a player (`Server::client_info`: Java or Bedrock, real protocol version and game version, brand, Bedrock input mode), transactions with their round trip (`Server::send_transaction`, `Server::on_transaction`, and `PacketEvent::transaction_before` / `transaction_after` around one clientbound packet for one receiver), packets sent around another packet (`PacketEvent::insert_before` / `insert_after`), and the client's ground claim in `on_player_move` (`GameEvent::flags`). See [Anti-cheat plugins](#anti-cheat-plugins). |
-| Logging | `vanillite_plugin::info!`, `debug!` and siblings, prefixed with the plugin's id. |
+| Logging | `soulshale_plugin::info!`, `debug!` and siblings, prefixed with the plugin's id. |
 
-The API reference is the crate documentation: `cargo doc -p vanillite-plugin --open`.
+The API reference is the crate documentation: `cargo doc -p soulshale-plugin --open`.
 
 ## Anti-cheat plugins
 
@@ -174,7 +174,7 @@ and transactions around knockback.
 ## Development and operation
 
 - **Reload while developing:** with `plugins.development = true`, the console command
-  `vanillite plugin reload <id>` loads a new build at runtime. The old build stays in memory;
+  `soulshale plugin reload <id>` loads a new build at runtime. The old build stays in memory;
   `Plugin::save_state` and `restore_state` move the state across. Not for production servers.
 - **Crash safety:** a crash inside a plugin's code (a fatal signal or a watchdog kill) is
   written to `plugins/.crashed`, and the plugin is skipped at the next starts until its library
@@ -185,13 +185,13 @@ and transactions around knockback.
 ## Paper and Spigot plugins
 
 Bukkit, Spigot and Paper plugins (`plugins/*.jar` with a `plugin.yml` or `paper-plugin.yml`) run
-on the Bukkit layer [vanillite-bukkit](https://github.com/hthoene/vanillite-bukkit): an ordinary
+on the Bukkit layer [soulshale-bukkit](https://github.com/hthoene/soulshale-bukkit): an ordinary
 native plugin (`plugins/bukkit/`) that hosts a Java virtual machine. Put the jars into
 `plugins/` and start the server:
 
 1. At startup the server finds the jars. If the layer is not installed it takes the layer
-   release pinned for this Vanillite version (`crates/vanillite-server/bukkit-layer.txt`):
-   `plugins/vanillite-bukkit-<version>-<target>.tar.gz` if it lies there, else a download from
+   release pinned for this Soulshale version (`crates/soulshale-server/bukkit-layer.txt`):
+   `plugins/soulshale-bukkit-<version>-<target>.tar.gz` if it lies there, else a download from
    the layer's GitHub releases into `plugins/.cache/`. The archive must match the pinned
    SHA-256; it is unpacked into `plugins/bukkit/` (the layer's `config.toml` and downloaded
    libraries stay). Layer releases are built for Linux (x86_64, aarch64), Windows (x86_64) and
@@ -207,14 +207,14 @@ log then names the archive with its SHA-256 and the folder for the runtime. With
 none of this runs.
 
 The static Linux builds (release archives, Docker image) cannot load libraries. They ship
-`vanillite-gnu`, the same commit linked against glibc 2.28, and start it in their place when
+`soulshale-gnu`, the same commit linked against glibc 2.28, and start it in their place when
 `plugins/` holds packages or Bukkit jars (`plugins.runtime`: `auto`, `gnu` or `static`). Both
-must come from the same build (checked with `vanillite version`); if `vanillite-gnu` is missing
+must come from the same build (checked with `soulshale version`); if `soulshale-gnu` is missing
 or another build, the server starts without plugins and says why.
 
 ## ABI versioning
 
 `ABI_MAJOR` changes only on a breaking change; `ABI_MINOR` grows when functions, events or
 record fields are appended. Every table and record starts with its size, so each side reads only
-what the other knows. The test `abi_snapshot` in `vanillite-abi` compares every declaration with
+what the other knows. The test `abi_snapshot` in `soulshale-abi` compares every declaration with
 the recorded `abi.snapshot` and fails on a breaking change without a major version bump.

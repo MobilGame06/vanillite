@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Nightly heavy tests on vanillite-test2 (#179). vanillite-nightly (timer, 00:30 Europe/Berlin)
-# runs this file of the newest green dev commit in /opt/vanillite-work/src as user
-# vanillite-work while it holds the server's lock: `nightly.sh <out dir> <commit>`.
+# Nightly heavy tests on soulshale-test2 (#179). soulshale-nightly (timer, 00:30 Europe/Berlin)
+# runs this file of the newest green dev commit in /opt/soulshale-work/src as user
+# soulshale-work while it holds the server's lock: `nightly.sh <out dir> <commit>`.
 # Every step gets a time limit; its output goes to <out dir>/<name>.log and one line per step
 # to <out dir>/summary.md. All steps together must end before 03:00 Europe/Berlin, when the
-# benchmark suite starts on vanillite-test (same Proxmox host). Add new heavy nightly tests
+# benchmark suite starts on soulshale-test (same Proxmox host). Add new heavy nightly tests
 # (soak, ...) as steps here.
 set -uo pipefail
 out=${1:?usage: nightly.sh <out dir> <commit>}
@@ -45,7 +45,7 @@ minutes_left() {
 }
 started_at=$(date +%s)
 
-# /tmp on vanillite-test2 is a tmpfs: the recorders' world copies there take RAM next to the
+# /tmp on soulshale-test2 is a tmpfs: the recorders' world copies there take RAM next to the
 # JVMs, and a killed run leaves them behind (#347). Temporary files go to the disk instead.
 export TMPDIR=$HOME/tmp
 rm -rf "$TMPDIR"
@@ -53,10 +53,10 @@ mkdir -p "$TMPDIR"
 export JDK_JAVA_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
 
 rustup toolchain install --profile minimal > /dev/null 2>&1
-step build 30 bash -c 'cargo build --locked -q -p xtask -p vanillite-test --bins &&
-    cargo build --locked -q --profile release-fast -p vanillite-test --bin parity_soak --bin parity_fuzz &&
-    cargo test --locked -q --release -p vanillite-worldgen --test vanilla_sweep --no-run &&
-    cargo test --locked -q --release -p vanillite-light --test vanilla_light_sweep --no-run'
+step build 30 bash -c 'cargo build --locked -q -p xtask -p soulshale-test --bins &&
+    cargo build --locked -q --profile release-fast -p soulshale-test --bin parity_soak --bin parity_fuzz &&
+    cargo test --locked -q --release -p soulshale-worldgen --test vanilla_sweep --no-run &&
+    cargo test --locked -q --release -p soulshale-light --test vanilla_light_sweep --no-run'
 
 # Bulk parity scenarios: records missing or stale bulk goldens and runs the ignored tests.
 step golden-bulk 35 cargo xtask golden regen --bulk
@@ -66,8 +66,8 @@ step golden-bulk 35 cargo xtask golden regen --bulk
 step worldgen-sweep 30 cargo xtask worldgen sweep --seed "$(($(date -u +%s) / 86400))" --seeds 4
 [ -f target/worldgen-sweep/summary.md ] && cp target/worldgen-sweep/summary.md "$out/worldgen-sweep.md"
 
-# Complex real-world worlds (#244): the corpus of crates/vanillite-test/parity-worlds.toml
-# (downloads and upgraded copies cached in ~/.cache/vanillite/parity-worlds/, Vanilla's runs in
+# Complex real-world worlds (#244): the corpus of crates/soulshale-test/parity-worlds.toml
+# (downloads and upgraded copies cached in ~/.cache/soulshale/parity-worlds/, Vanilla's runs in
 # the bulk store), every world tick by tick against Vanilla. Results next to the sweep's.
 # A recorder change re-records every world in Vanilla: about 52 minutes of recordings and runs
 # on 2 JVMs, so the scenarios get 30 minutes; the rest is preparation (#439).
@@ -96,7 +96,7 @@ step parity-coverage 50 cargo xtask parity coverage --jobs 2 --heap 2g --history
 
 # Stream identity on the real server (#284): 64 players, every connection's packets with the
 # tick phases on threads must equal those with one thread; a run with stale blocks must differ.
-step stream-identity 20 cargo test --locked -q --profile release-fast -p vanillite-test \
+step stream-identity 20 cargo test --locked -q --profile release-fast -p soulshale-test \
     --test stream_identity -- --ignored --exact stream_identity_64_players --nocapture
 
 # Weak hardware (#270): 20 minutes of a mixed survival load (explorers, builders, mob and
@@ -117,8 +117,8 @@ else
 fi
 
 # Fluid fuzzer (#372): random water and lava in real (Vanilla-prepared, cached in
-# ~/.cache/vanillite/parity-fluids/) and synthetic terrain, all three profiles against Vanilla;
-# a new seed range every night. Two recorder JVMs and four Vanillite runs at a time (#347).
+# ~/.cache/soulshale/parity-fluids/) and synthetic terrain, all three profiles against Vanilla;
+# a new seed range every night. Two recorder JVMs and four Soulshale runs at a time (#347).
 fluids=$(($(minutes_left) / 3))
 [ "$fluids" -gt 30 ] && fluids=30
 if [ "$fluids" -ge 5 ]; then

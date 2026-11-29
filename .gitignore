@@ -6,8 +6,8 @@
 !/data/vanilla/version.toml
 /data/multiversion/*/*
 !/data/multiversion/*/version.toml
-/crates/vanillite-data/src/generated/
-/crates/vanillite-multiversion/src/generated/
+/crates/soulshale-data/src/generated/
+/crates/soulshale-multiversion/src/generated/
 # Bedrock identity keys that runs and tests generate.
 bedrock-identity.key
 

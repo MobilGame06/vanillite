@@ -1,11 +1,11 @@
 //! `cargo xtask egg`: the two Pterodactyl eggs, generated from the typed configuration schema of
-//! `vanillite-config`: the advanced egg `deploy/pterodactyl/egg-vanillite.json` with every
-//! setting and the simple egg `deploy/pterodactyl/egg-vanillite-simple.json` with only
+//! `soulshale-config`: the advanced egg `deploy/pterodactyl/egg-soulshale.json` with every
+//! setting and the simple egg `deploy/pterodactyl/egg-soulshale-simple.json` with only
 //! [`SIMPLE`]. Both start the same images the same way and name a setting with the same
 //! variable, so a server can switch between them.
 //!
-//! Every `server.properties` key marked for panels and every rule of `vanillite.toml` (except
-//! the `debug` helpers) becomes an egg variable named like its `VANILLITE_<KEY>` override. The
+//! Every `server.properties` key marked for panels and every rule of `soulshale.toml` (except
+//! the `debug` helpers) becomes an egg variable named like its `SOULSHALE_<KEY>` override. The
 //! curated [`ESSENTIALS`] come first, in their order and with plain names; every other variable
 //! follows, grouped by area ([`AREAS`]) with the area as name prefix. The simple egg holds only
 //! [`SIMPLE`]; what it leaves out keeps the profile's value. Rule variables keep the
@@ -22,16 +22,16 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use vanillite_config::{
+use soulshale_config::{
     PropertyKind, RuleInfo, RuleSet, ServerProperties, ServerRules, ValueType, WorldRules, env_name,
 };
 
 use crate::Result;
 
 /// The egg with every setting, relative to the repository root.
-pub const EGG_PATH: &str = "deploy/pterodactyl/egg-vanillite.json";
+pub const EGG_PATH: &str = "deploy/pterodactyl/egg-soulshale.json";
 /// The egg with only the basic settings, relative to the repository root.
-pub const SIMPLE_EGG_PATH: &str = "deploy/pterodactyl/egg-vanillite-simple.json";
+pub const SIMPLE_EGG_PATH: &str = "deploy/pterodactyl/egg-soulshale-simple.json";
 
 /// Which of the two eggs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,14 +53,14 @@ impl Egg {
     }
 }
 /// The image repository on Docker Hub (published by `.github/workflows/docker.yml`).
-const REPOSITORY: &str = "thoenehannes/vanillite";
+const REPOSITORY: &str = "thoenehannes/soulshale";
 /// The generated Minecraft version, relative to the repository root.
 const MC_VERSION_PATH: &str = "data/vanilla/version.toml";
 /// The startup command; the image's entrypoint replaces `{{VAR}}` with the variable. Bedrock
 /// listens on the allocation's port (UDP) unless `Bedrock: Port` is set.
-const STARTUP: &str = "env VANILLITE_SERVER_PORT={{SERVER_PORT}} \
-     VANILLITE_BEDROCK__PORT=${VANILLITE_BEDROCK__PORT:-{{SERVER_PORT}}} \
-     /vanillite run --dir /home/container";
+const STARTUP: &str = "env SOULSHALE_SERVER_PORT={{SERVER_PORT}} \
+     SOULSHALE_BEDROCK__PORT=${SOULSHALE_BEDROCK__PORT:-{{SERVER_PORT}}} \
+     /soulshale run --dir /home/container";
 /// The console line that marks a finished start.
 const DONE: &str = ")! For help, type ";
 /// Rule groups that never belong on a hosted server.
@@ -69,7 +69,7 @@ const HIDDEN_GROUPS: &[&str] = &["debug"];
 const KEEP: &str = "default";
 
 /// A variable shown first, with a plain name and a one-sentence description. `key` is a
-/// `server.properties` key, a `vanillite.toml` rule or one of `eula`, `profile`.
+/// `server.properties` key, a `soulshale.toml` rule or one of `eula`, `profile`.
 struct Essential {
     key: &'static str,
     name: &'static str,
@@ -224,7 +224,7 @@ const SIMPLE: &[Essential] = &[
     Essential {
         key: "storage.world-format",
         name: "World Format",
-        description: "How the world is saved for new worlds. vanillite: smaller and faster \
+        description: "How the world is saved for new worlds. soulshale: smaller and faster \
                       (recommended). anvil: the files of the official Minecraft server. An \
                       existing world keeps its format.",
     },
@@ -269,7 +269,7 @@ const RESERVED: &[&str] = &[
     "UUID",
 ];
 const INSTALL_SCRIPT: &str = "#!/bin/ash
-# Vanillite needs no installation: the image holds the server, and the first start downloads
+# Soulshale needs no installation: the image holds the server, and the first start downloads
 # Mojang's server jar for the Vanilla data into cache/.
 mkdir -p /mnt/server
 echo \"Nothing to install.\"
@@ -372,7 +372,7 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
             area: "Server".to_owned(),
             name: "Accept the Minecraft EULA".to_owned(),
             description: String::new(),
-            env: "VANILLITE_EULA".to_owned(),
+            env: "SOULSHALE_EULA".to_owned(),
             default: "false".to_owned(),
             rules: "required|string|in:true,false".to_owned(),
             preset: String::new(),
@@ -382,8 +382,8 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
             area: "Server".to_owned(),
             name: "Profile".to_owned(),
             description: String::new(),
-            env: "VANILLITE_PROFILE".to_owned(),
-            default: vanillite_config::Profile::default().name().to_owned(),
+            env: "SOULSHALE_PROFILE".to_owned(),
+            default: soulshale_config::Profile::default().name().to_owned(),
             rules: "required|string|in:vanilla,technical,paper,spigot,performance".to_owned(),
             preset: String::new(),
         },
@@ -393,7 +393,7 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
             name: "Log Level".to_owned(),
             description: "Console log level: error, warn, info, debug or trace. Default: info."
                 .to_owned(),
-            env: "VANILLITE_LOG".to_owned(),
+            env: "SOULSHALE_LOG".to_owned(),
             default: "info".to_owned(),
             rules: "required|string|in:error,warn,info,debug,trace".to_owned(),
             preset: String::new(),
@@ -483,33 +483,33 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
 
     let (name, description) = match kind {
         Egg::Advanced => (
-            "Vanillite",
-            "Vanillite: a Minecraft Java Edition server written in Rust that behaves like \
+            "Soulshale",
+            "Soulshale: a Minecraft Java Edition server written in Rust that behaves like \
              Vanilla in game; fast, multithreaded and low on RAM. The startup page shows the \
-             essential settings first, then every server.properties and vanillite.toml \
+             essential settings first, then every server.properties and soulshale.toml \
              setting, grouped by area. For only the basic settings use the egg \
-             \"Vanillite (Simple)\". The image (Startup page) picks the Minecraft version; \"Latest Minecraft\" follows new \
+             \"Soulshale (Simple)\". The image (Startup page) picks the Minecraft version; \"Latest Minecraft\" follows new \
              versions on the next restart, other new versions appear after re-importing this \
-             egg. https://github.com/hthoene/vanillite",
+             egg. https://github.com/hthoene/soulshale",
         ),
         Egg::Simple => (
-            "Vanillite (Simple)",
-            "Vanillite: a Minecraft Java Edition server that plays exactly like the official \
+            "Soulshale (Simple)",
+            "Soulshale: a Minecraft Java Edition server that plays exactly like the official \
              one, but is faster and needs less memory. This egg shows only the basic \
              settings; everything else uses the defaults of the chosen server type. For every \
-             setting use the egg \"Vanillite\" (servers can switch between the two). The image (Startup page) picks the Minecraft version; \"Latest Minecraft\" follows new \
+             setting use the egg \"Soulshale\" (servers can switch between the two). The image (Startup page) picks the Minecraft version; \"Latest Minecraft\" follows new \
              versions on the next restart, other new versions appear after re-importing this \
              egg. \
-             https://github.com/hthoene/vanillite",
+             https://github.com/hthoene/soulshale",
         ),
     };
     let config = |value: Value| Value::String(serde_json::to_string(&value).unwrap_or_default());
     let egg = json!({
-        "_comment": "DO NOT EDIT: generated from the vanillite-config schema by `cargo xtask egg`",
+        "_comment": "DO NOT EDIT: generated from the soulshale-config schema by `cargo xtask egg`",
         "meta": { "version": "PTDL_v2", "update_url": null },
         "exported_at": "2026-11-24T00:00:00+00:00",
         "name": name,
-        "author": "vanillite@hthoene.de",
+        "author": "soulshale@hthoene.de",
         "description": description,
         "features": ["eula"],
         "docker_images": docker_images(root)?,
@@ -578,7 +578,7 @@ const VERSIONS_PATH: &str = "deploy/minecraft-versions.txt";
 /// The channel of a release without a pre-release part.
 const STABLE: &str = "stable";
 const VERSIONS_HEADER: &str = "\
-# Minecraft versions Vanillite publishes Docker images for: `<minecraft version> <channel>`,
+# Minecraft versions Soulshale publishes Docker images for: `<minecraft version> <channel>`,
 # newest first, channel `beta` or `stable` (a stable release exists). The source of the image
 # dropdown of the Pterodactyl eggs and of the moving Docker tags (scripts/release/meta.sh moves
 # `beta`/`latest` only for the newest version). `cargo xtask egg` adds the version of the sources;
@@ -672,7 +672,7 @@ fn render_versions(root: &Path) -> Result<String> {
 }
 
 fn rule_entries<R: RuleSet>(entries: &mut Vec<Entry>, scope: &str) {
-    let profile = vanillite_config::Profile::default();
+    let profile = soulshale_config::Profile::default();
     let preset = R::for_profile(profile);
     for info in R::RULES {
         if HIDDEN_GROUPS.contains(&info.group) {
@@ -696,7 +696,7 @@ fn rule_entries<R: RuleSet>(entries: &mut Vec<Entry>, scope: &str) {
         }
         let keep = if fixed { KEEP } else { "Empty" };
         description.push_str(&format!(
-            " {keep}: the profile's value ({profile} profile: {shown}). vanillite.toml: {}.",
+            " {keep}: the profile's value ({profile} profile: {shown}). soulshale.toml: {}.",
             info.key
         ));
         let (area, sub) = info.group.split_once('.').unwrap_or((info.group, ""));
@@ -965,7 +965,7 @@ fn regex_matches(pattern: &str, value: &str) -> Result<bool> {
 }
 
 fn default_image() -> String {
-    let image = std::env::var("VANILLITE_IMAGE")
+    let image = std::env::var("SOULSHALE_IMAGE")
         .unwrap_or_else(|_| crate::docker::DEFAULT_IMAGE.to_owned());
     format!("{image}:dev")
 }
@@ -974,7 +974,7 @@ fn default_image() -> String {
 /// egg, the server folder at /home/container, a non-root user, a read-only root file system, a
 /// terminal) and checks that the server starts and answers a status ping on the published port.
 fn smoke(root: &Path, image: &str) -> Result<()> {
-    const NAME: &str = "vanillite-egg-smoke";
+    const NAME: &str = "soulshale-egg-smoke";
     const PORT: &str = "30950";
     let egg: Value =
         serde_json::from_str(&render(root, Egg::Advanced)?).map_err(|e| e.to_string())?;
@@ -1015,7 +1015,7 @@ fn smoke(root: &Path, image: &str) -> Result<()> {
     for var in egg["variables"].as_array().into_iter().flatten() {
         let env = var["env_variable"].as_str().unwrap_or_default();
         // Accepting the EULA is the one choice the admin has to make.
-        let value = if env == "VANILLITE_EULA" {
+        let value = if env == "SOULSHALE_EULA" {
             "true"
         } else {
             var["default_value"].as_str().unwrap_or_default()

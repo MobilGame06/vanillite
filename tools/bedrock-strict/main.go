@@ -6,7 +6,7 @@
 //
 //	go run . -network raknet -addr 127.0.0.1:19132 -duration 60s
 //	go run . -network nethernet -addr http://127.0.0.1:19132
-//	go run . -dump <file>   (a session dump of VANILLITE_BEDROCK_DUMP)
+//	go run . -dump <file>   (a session dump of SOULSHALE_BEDROCK_DUMP)
 package main
 
 import (
@@ -76,7 +76,7 @@ var (
 	playerListEntry     = reflect.TypeOf(protocol.PlayerListEntry{})
 )
 
-// maxJSONDepth is the deepest nesting accepted in skin JSON fields (vanillite-bedrock's limit).
+// maxJSONDepth is the deepest nesting accepted in skin JSON fields (soulshale-bedrock's limit).
 const maxJSONDepth = 64
 
 // checkJSON reports a skin field the real client rejects ("Packet field must contain valid JSON
@@ -212,7 +212,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:19132", "server address (nethernet: http://host:port)")
 	duration := flag.Duration("duration", 10*time.Second, "time to walk around at the end of the session")
 	name := flag.String("name", "StrictBot", "player name")
-	dump := flag.String("dump", "", "check a session dump (VANILLITE_BEDROCK_DUMP) instead of joining")
+	dump := flag.String("dump", "", "check a session dump (SOULSHALE_BEDROCK_DUMP) instead of joining")
 	formCommand := flag.String("form-command", "", "a command that makes a plugin send a form: the bot answers it (first button, yes, defaults)")
 	formExpect := flag.String("form-expect", "form answered", "the chat text the plugin sends for the answer (with -form-command)")
 	flag.Parse()

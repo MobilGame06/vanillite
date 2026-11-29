@@ -1,10 +1,10 @@
 //! `cargo xtask parity fluids`: the fluid fuzzer (#372). Random air in real and synthetic
-//! terrain becomes water and lava; Vanilla and Vanillite (profiles `vanilla`, `paper`,
+//! terrain becomes water and lava; Vanilla and Soulshale (profiles `vanilla`, `paper`,
 //! `performance`) are compared tick by tick and a divergence is shrunk
-//! (`crates/vanillite-test/src/fluid_fuzz.rs`, run by the `parity_fuzz` driver).
+//! (`crates/soulshale-test/src/fluid_fuzz.rs`, run by the `parity_fuzz` driver).
 //!
 //! The real terrain is prepared once per world seed and Minecraft version into
-//! `<cache>/parity-fluids/<version>-<seed>-v<N>/` (`~/.cache/vanillite/parity-fluids/`, never
+//! `<cache>/parity-fluids/<version>-<seed>-v<N>/` (`~/.cache/soulshale/parity-fluids/`, never
 //! committed, #213): the pinned Vanilla server generates a normal world with structures,
 //! finds a village, a beach (ocean edge), windswept hills (slopes), a river, dripstone and lush
 //! caves (`/locate`), force-loads the chunks around them and the spawn with the game frozen
@@ -72,7 +72,7 @@ pub fn fluids(root: &Path, args: &[&str]) -> Result<()> {
     } else {
         let key = golden::Key::current(root)?;
         let (_, _, work_dir) = crate::parity::recorder(root)?;
-        let cache = vanillite_datagen::cache::cache_root(root).join("parity-fluids");
+        let cache = soulshale_datagen::cache::cache_root(root).join("parity-fluids");
         let mut sites = Vec::new();
         for &seed in WORLD_SEEDS.iter().take(worlds) {
             match prepare(&cache, &key.minecraft, &work_dir, seed) {
@@ -224,7 +224,7 @@ fn located(line: &str) -> Option<[Option<i32>; 3]> {
 /// tier for every push.
 fn adopt_equal(root: &Path, out: &Path, count: usize) -> Result<()> {
     let equal = std::fs::read_to_string(out.join("equal.txt")).unwrap_or_default();
-    let scenarios = root.join("crates/vanillite-test/scenarios");
+    let scenarios = root.join("crates/soulshale-test/scenarios");
     let mut names = Vec::new();
     for name in equal.lines().filter(|l| l.starts_with("fluid_")) {
         if names.len() >= count {

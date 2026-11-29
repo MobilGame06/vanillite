@@ -1,4 +1,4 @@
-# Contributing to Vanillite
+# Contributing to Soulshale
 
 Thank you for helping. Issues and pull requests are welcome. Please read the
 [Code of Conduct](CODE_OF_CONDUCT.md) first, and report security problems privately as described
@@ -16,7 +16,7 @@ and only moves when a release is made.
   network, `curl` and a JDK; about two minutes, once per machine). No Mojang data is committed:
   see [Vanilla data](docs/development.md#vanilla-data).
 - Run `cargo xtask setup` once per clone: it installs the merge driver for generated files.
-- `cargo run -p vanillite` starts a server; `cargo xtask` lists the repository tasks.
+- `cargo run -p soulshale` starts a server; `cargo xtask` lists the repository tasks.
 
 The [development guide](docs/development.md) covers setup, build profiles, the data pipeline
 and everything else in detail.
@@ -26,7 +26,7 @@ and everything else in detail.
 - `cargo nextest run --workspace` (or `cargo test --workspace`) runs the tests; run the tests of
   the crates you changed at least.
 - Behaviour must match Vanilla. A change to game mechanics needs a parity scenario that runs in
-  Mojang's server and in Vanillite and compares every tick (see
+  Mojang's server and in Soulshale and compares every tick (see
   [Parity tests](docs/development.md#parity-tests)). Parity tests use the `vanilla` profile.
 - After a merge, `cargo xtask regen` rewrites the generated files.
 
@@ -57,7 +57,7 @@ licences and advisories of dependencies.
 
 ## Licensing of contributions
 
-Vanillite is licensed under the [Apache License, Version 2.0](LICENSE). By submitting a
+Soulshale is licensed under the [Apache License, Version 2.0](LICENSE). By submitting a
 contribution you agree that it is licensed under the same licence (inbound = outbound, as
 described in section 5 of the licence). There is no contributor licence agreement.
 

@@ -1,0 +1,36 @@
+[package]
+name = "soulshale-test"
+description = "Test harness: headless world builder, scenario runner, trace format, golden storage and in-memory clients."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+sha1.workspace = true
+toml.workspace = true
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-config.workspace = true
+soulshale-data.workspace = true
+soulshale-datapack.workspace = true
+soulshale-game.workspace = true
+soulshale-light.workspace = true
+soulshale-nbt.workspace = true
+soulshale-protocol.workspace = true
+soulshale-server = { workspace = true, features = ["test-support"] }
+soulshale-storage.workspace = true
+soulshale-world.workspace = true
+soulshale-worldgen.workspace = true
+
+[dev-dependencies]
+mimalloc = { version = "0.1", default-features = false }
+tokio.workspace = true
+
+[lints]
+workspace = true

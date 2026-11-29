@@ -4,7 +4,7 @@
 Usage: replay-results.py <state dir> <seconds> <max ticks> <parity-fuzz dir> <recording dir>...
 Writes <state dir>/state/results/<port>-<name>.json (verdict, first divergence, the result of
 every segment and resync, the playtime it covered and the run's seconds shared by it), a line
-in <state dir>/state/cost.tsv, and keeps a recording with a divergence or a Vanillite failure
+in <state dir>/state/cost.tsv, and keeps a recording with a divergence or a Soulshale failure
 in <state dir>/kept/<port>-<name>/ (meta, packets, the region files around the replayed
 regions of its worlds and checkpoints, and in replay/ the summary, the shrunk repros in found/,
 its scenarios and the worlds of its segments and resyncs, paths pointing there). Prints one
@@ -51,7 +51,7 @@ for d in dirs:
         meta = {}
     first = None
     for l in own:
-        if l["result"] in ("diverges", "vanillite-error") and l["resyncs"] == 0:
+        if l["result"] in ("diverges", "soulshale-error") and l["resyncs"] == 0:
             if first is None or (l["divergence_tick"] or 0) < (first["divergence_tick"] or 0):
                 first = l
     errors = [l for l in own if l["result"] == "vanilla-error"]
@@ -69,7 +69,7 @@ for d in dirs:
         verdict = "not replayed (see the summary)"
     # The run's time shared by the replayed playtime.
     cost = seconds * covered / total
-    diverged = [l for l in own if l["result"] in ("diverges", "vanillite-error")]
+    diverged = [l for l in own if l["result"] in ("diverges", "soulshale-error")]
     result = {
         "session": f"{port}/{name}",
         "replayed": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),

@@ -47,7 +47,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: |
             BINARY=build
-            VANILLITE_COMMIT=${{ github.sha }}
+            SOULSHALE_COMMIT=${{ github.sha }}
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -58,16 +58,16 @@ jobs:
           platforms: linux/amd64
           build-args: |
             BINARY=build
-            VANILLITE_COMMIT=${{ github.sha }}
+            SOULSHALE_COMMIT=${{ github.sha }}
           load: true
-          tags: vanillite:dry-run
+          tags: soulshale:dry-run
           cache-from: type=gha
       - name: Check the image
         run: |
-          docker run --rm --entrypoint /vanillite vanillite:dry-run --version
-          docker run --rm --entrypoint /vanillite vanillite:dry-run license --third-party > embedded.txt
-          head -n 1 embedded.txt | grep -qx 'Third-party software in Vanillite'
-          id="$(docker create vanillite:dry-run)"
+          docker run --rm --entrypoint /soulshale soulshale:dry-run --version
+          docker run --rm --entrypoint /soulshale soulshale:dry-run license --third-party > embedded.txt
+          head -n 1 embedded.txt | grep -qx 'Third-party software in Soulshale'
+          id="$(docker create soulshale:dry-run)"
           docker cp "$id:/licenses" licenses
           docker rm "$id" > /dev/null
           find licenses -type f | sort
@@ -128,7 +128,7 @@ jobs:
       - name: Point the moving tags at the published release image
         if: env.HAS_SECRETS == 'true' && inputs.retag && inputs.release_tag != ''
         env:
-          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/vanillite
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/soulshale
           TAGS: ${{ steps.release.outputs.list }}
         run: |
           read -r source rest <<< "$TAGS"
@@ -140,7 +140,7 @@ jobs:
         uses: docker/metadata-action@v5
         if: env.HAS_SECRETS == 'true' && !inputs.retag
         with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/vanillite
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/soulshale
           tags: |
             ${{ steps.release.outputs.tags }}
             type=sha,format=short,enable=${{ github.event_name == 'workflow_dispatch' && inputs.release_tag == '' }}
@@ -153,7 +153,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: |
             BINARY=build
-            VANILLITE_COMMIT=${{ steps.source.outputs.commit }}
+            SOULSHALE_COMMIT=${{ steps.source.outputs.commit }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

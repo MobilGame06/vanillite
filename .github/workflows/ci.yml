@@ -49,13 +49,13 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal --component clippy
       # The Vanilla data the build extracts from Mojang's server jars (#213): the current version
-      # and the older ones of vanillite-multiversion, restored instead of extracted again (about
+      # and the older ones of soulshale-multiversion, restored instead of extracted again (about
       # 2.5 min per job). Only the codegen job saves it: it extracts every pinned version, so the
       # entry is complete (a job that saved first could leave the older versions out).
       - uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@v2
         with:
@@ -84,13 +84,13 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213): the current version
-      # and the older ones of vanillite-multiversion, restored instead of extracted again (about
+      # and the older ones of soulshale-multiversion, restored instead of extracted again (about
       # 2.5 min per job). Only the codegen job saves it: it extracts every pinned version, so the
       # entry is complete (a job that saved first could leave the older versions out).
       - uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@v2
         with:
@@ -110,7 +110,7 @@ jobs:
         with:
           tool: cargo-nextest
       - name: Tests
-        run: cargo nextest run --workspace --exclude vanillite-worldgen --exclude vanillite-game --exclude vanillite-world --exclude vanillite-test --all-features --locked --profile ci --no-tests=warn
+        run: cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --no-tests=warn
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -138,13 +138,13 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213): the current version
-      # and the older ones of vanillite-multiversion, restored instead of extracted again (about
+      # and the older ones of soulshale-multiversion, restored instead of extracted again (about
       # 2.5 min per job). Only the codegen job saves it: it extracts every pinned version, so the
       # entry is complete (a job that saved first could leave the older versions out).
       - uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@v2
         with:
@@ -165,7 +165,7 @@ jobs:
           tool: cargo-nextest
       - name: Tests
         run: >-
-          cargo nextest run -p vanillite-game -p vanillite-world --all-features --locked --profile ci
+          cargo nextest run -p soulshale-game -p soulshale-world --all-features --locked --profile ci
           --no-tests=warn --partition slice:${{ matrix.slice }}/2
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -173,7 +173,7 @@ jobs:
           name: junit-game-${{ matrix.slice }}
           path: target/nextest/ci/junit.xml
 
-  # The parity scenarios in three parts side by side (VANILLITE_SCENARIO_SHARD: every third
+  # The parity scenarios in three parts side by side (SOULSHALE_SCENARIO_SHARD: every third
   # scenario in name order, so the parts together run all of them). Part 1 also runs the other
   # tests of the harness, parts 2 and 3 only the parity test binary.
   test-parity:
@@ -193,7 +193,7 @@ jobs:
     env:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: sccache
-      VANILLITE_SCENARIO_SHARD: ${{ matrix.shard }}/3
+      SOULSHALE_SCENARIO_SHARD: ${{ matrix.shard }}/3
     steps:
       - uses: actions/checkout@v5
       # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
@@ -205,13 +205,13 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213): the current version
-      # and the older ones of vanillite-multiversion, restored instead of extracted again (about
+      # and the older ones of soulshale-multiversion, restored instead of extracted again (about
       # 2.5 min per job). Only the codegen job saves it: it extracts every pinned version, so the
       # entry is complete (a job that saved first could leave the older versions out).
       - uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@v2
         with:
@@ -235,8 +235,8 @@ jobs:
       # assertions and overflow checks stay on.
       - name: Tests
         run: >-
-          cargo nextest run -p vanillite-test --all-features --locked --profile ci --no-tests=warn
-          --config 'profile.dev.package.vanillite-world.opt-level=1' -E '${{ matrix.filter }}'
+          cargo nextest run -p soulshale-test --all-features --locked --profile ci --no-tests=warn
+          --config 'profile.dev.package.soulshale-world.opt-level=1' -E '${{ matrix.filter }}'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -264,8 +264,8 @@ jobs:
       # older pinned version, so the entry is complete.
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@v2
         with:
@@ -318,13 +318,13 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213): the current version
-      # and the older ones of vanillite-multiversion, restored instead of extracted again (about
+      # and the older ones of soulshale-multiversion, restored instead of extracted again (about
       # 2.5 min per job). Only the codegen job saves it: it extracts every pinned version, so the
       # entry is complete (a job that saved first could leave the older versions out).
       - uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@v2
         with:
@@ -343,7 +343,7 @@ jobs:
           tool: cargo-nextest
       - name: Tests
         run: >-
-          cargo nextest run -p vanillite-worldgen --all-features --locked --profile ci --no-tests=warn
+          cargo nextest run -p soulshale-worldgen --all-features --locked --profile ci --no-tests=warn
           -E '${{ matrix.filter }}'
       - uses: actions/upload-artifact@v4
         if: failure()

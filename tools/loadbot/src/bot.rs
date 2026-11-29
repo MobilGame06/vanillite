@@ -8,31 +8,31 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use tokio::io::AsyncWriteExt;
-use tokio::net::TcpStream;
-use tokio::sync::{OwnedSemaphorePermit, watch};
-use vanillite_data::entity::ENTITY_TYPES;
-use vanillite_protocol::codec::{Encode, Reader, write_str, write_varint};
-use vanillite_protocol::frame::{FrameDecoder, FrameEncoder};
-use vanillite_protocol::ids;
-use vanillite_protocol::packets::common::ClientInfo;
-use vanillite_protocol::packets::configuration::serverbound as csb;
-use vanillite_protocol::packets::handshake::{Intent, Intention};
-use vanillite_protocol::packets::login::{
+use soulshale_data::entity::ENTITY_TYPES;
+use soulshale_protocol::codec::{Encode, Reader, write_str, write_varint};
+use soulshale_protocol::frame::{FrameDecoder, FrameEncoder};
+use soulshale_protocol::ids;
+use soulshale_protocol::packets::common::ClientInfo;
+use soulshale_protocol::packets::configuration::serverbound as csb;
+use soulshale_protocol::packets::handshake::{Intent, Intention};
+use soulshale_protocol::packets::login::{
     CookieResponse, CustomQueryAnswer, Hello, LoginAcknowledged,
 };
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_protocol::packets::play::clientbound::{
     AddEntity, EntityPositionSync, MoveEntityPos, MoveEntityPosRot, PlayerPosition, PositionPath,
     RemoveEntities, TeleportEntity, VecDelta, relative,
 };
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, Attack, ChunkBatchReceived, ClientCommand, ClientCommandAction,
     ClientTickEnd, DigAction, Hand, MoveFlags, MovePlayerPosRot, PlayerActionPacket, PlayerLoaded,
     Punch, UseItemOn,
 };
-use vanillite_protocol::sets::{ClientboundConfiguration, ClientboundLogin};
-use vanillite_protocol::types::{BlockPos, Uuid};
-use vanillite_protocol::{Decode, Packet, State};
+use soulshale_protocol::sets::{ClientboundConfiguration, ClientboundLogin};
+use soulshale_protocol::types::{BlockPos, Uuid};
+use soulshale_protocol::{Decode, Packet, State};
+use tokio::io::AsyncWriteExt;
+use tokio::net::TcpStream;
+use tokio::sync::{OwnedSemaphorePermit, watch};
 
 use crate::{Cheat, Config, Metrics, Movement};
 
@@ -1197,7 +1197,7 @@ impl Conn {
     /// Handshake, login (offline mode) and configuration; ends in the play state.
     async fn login(&mut self, name: &str, config: &Config) -> BotResult<()> {
         self.queue(&Intention {
-            protocol_version: vanillite_protocol::PROTOCOL_VERSION,
+            protocol_version: soulshale_protocol::PROTOCOL_VERSION,
             host: config.host.clone(),
             port: config.port,
             intent: Intent::Login,
@@ -1308,7 +1308,7 @@ impl Conn {
         actions: &mut Vec<Action>,
         entities: bool,
         packets: &mut u64,
-    ) -> Result<(), vanillite_protocol::Error> {
+    ) -> Result<(), soulshale_protocol::Error> {
         use ids::play::clientbound as id;
         while let Some(frame) = self.decoder.next_frame()? {
             *packets += 1;
@@ -1382,7 +1382,7 @@ impl Conn {
                     Action::EntitiesRemoved(RemoveEntities::decode(&mut r)?.ids.0)
                 }
                 id::DISCONNECT => {
-                    match vanillite_protocol::packets::play::clientbound::Disconnect::decode(&mut r)
+                    match soulshale_protocol::packets::play::clientbound::Disconnect::decode(&mut r)
                     {
                         Ok(d) => Action::Disconnect(d.reason.plain(), d.reason.to_json_string()),
                         Err(_) => Action::Disconnect("?".to_owned(), "?".to_owned()),

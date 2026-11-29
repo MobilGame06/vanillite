@@ -1,0 +1,22 @@
+[package]
+name = "soulshale-data"
+description = "Generated Vanilla tables: block states, per-state facts, shapes, registries, protocol ids, entity and item facts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+# Passes the data directory to the build scripts of dependents (`DEP_SOULSHALE_DATA_DIR`).
+links = "soulshale_data"
+
+[build-dependencies]
+soulshale-datagen.workspace = true
+
+[dependencies]
+soulshale-base.workspace = true
+
+[lints]
+workspace = true

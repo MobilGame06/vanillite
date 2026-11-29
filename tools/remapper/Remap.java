@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.remapper;
+package dev.soulshale.remapper;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -30,7 +30,7 @@ import org.objectweb.asm.commons.Remapper;
  * <p>Members are resolved up the class hierarchy of the jar; lambda and method reference names
  * follow the functional interface's method. Resources are copied unchanged.
  *
- * <p>Usage: {@code java -cp <asm jars>:<classes> dev.vanillite.remapper.Remap <in.jar> <mappings.txt>
+ * <p>Usage: {@code java -cp <asm jars>:<classes> dev.soulshale.remapper.Remap <in.jar> <mappings.txt>
  * <out.jar>}
  */
 public final class Remap {

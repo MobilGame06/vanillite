@@ -1,5 +1,5 @@
 //! `cargo xtask vanilla update|export`, `multiversion add`, `codegen`: the Vanilla data commands
-//! on top of `vanillite-datagen` (the data itself lives in the per-machine cache, the
+//! on top of `soulshale-datagen` (the data itself lives in the per-machine cache, the
 //! repository pins the versions).
 
 use std::path::{Path, PathBuf};
@@ -88,7 +88,7 @@ pub fn multiversion_add(root: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// `cargo xtask vanilla export <dir>`: the data of all pinned versions in the layout
-/// `VANILLITE_DATA_DIR` expects (`vanilla/`, `multiversion/<id>/`), extracted first if needed:
+/// `SOULSHALE_DATA_DIR` expects (`vanilla/`, `multiversion/<id>/`), extracted first if needed:
 /// for offline builds and build machines without Java.
 pub fn export(root: &Path, args: &[&str]) -> Result<()> {
     let [dir] = args else {
@@ -105,17 +105,17 @@ pub fn export(root: &Path, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// `cargo xtask codegen [--check]`: generates the tables of `vanillite-data` and
-/// `vanillite-multiversion` from the cached data into `target/generated/` for reading (the
+/// `cargo xtask codegen [--check]`: generates the tables of `soulshale-data` and
+/// `soulshale-multiversion` from the cached data into `target/generated/` for reading (the
 /// build generates them itself); `--check` only generates them in memory.
 pub fn codegen(root: &Path, check: bool) -> Result<()> {
     let current = cache::current(root)?;
     let jobs = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
     let kept = cache::kept(root, jobs)?;
     let sets = [
-        ("vanillite-data", crate::codegen::generate(&current)?),
+        ("soulshale-data", crate::codegen::generate(&current)?),
         (
-            "vanillite-multiversion",
+            "soulshale-multiversion",
             crate::multiversion::generate(&current, &kept)?,
         ),
     ];
