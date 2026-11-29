@@ -452,8 +452,19 @@ fn check_where(tier: Tier, factory: WorldFactory, skip: &[&str]) -> Vec<String> 
     // Scenarios with a data pack change the installed game data (`install_game_data`, e.g.
     // enchantment registry ids) that every server of the process reads: they run alone,
     // after the others.
-    let (alone, todo): (Vec<&Scenario>, Vec<&Scenario>) =
+    let (mut alone, mut todo): (Vec<&Scenario>, Vec<&Scenario>) =
         todo.into_iter().partition(|s| s.world.datapack.is_some());
+    // `cargo xtask parity quick` runs the two groups in two processes side by side.
+    match std::env::var("VANILLITE_SCENARIO_ALONE").as_deref() {
+        Ok("skip") => alone.clear(),
+        Ok("only") => todo.clear(),
+        Ok(v) => {
+            return vec![format!(
+                "VANILLITE_SCENARIO_ALONE={v}: expected skip or only"
+            )];
+        }
+        Err(_) => {}
+    }
     // Scenarios are independent: run them on all cores, report in name order.
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let next = std::sync::atomic::AtomicUsize::new(0);
