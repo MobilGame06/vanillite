@@ -688,6 +688,7 @@ fn board_nearby(
         return;
     };
     let area = e.aabb().inflate(0.2, -0.01, 0.2);
+    let bottom = e.aabb().min_y;
     let width = e.dims().width;
     let Some(max) = ents.boat(id).map(|b| b.kind.max_passengers()) else {
         return;
@@ -717,7 +718,11 @@ fn board_nearby(
             );
         if boards {
             crate::riding::start_riding(ents, env, o, id, false);
-        } else {
+        } else if ents.store.get(o).is_some_and(|e| e.aabb().min_y <= bottom)
+            && crate::mob::root_vehicle(ents, o) != crate::mob::root_vehicle(ents, id)
+        {
+            // `AbstractBoat.push(entity)`: only what is not above the boat's bottom, nothing
+            // of the same vehicle (`Entity.push`).
             push_apart(ents, id, o);
         }
     }

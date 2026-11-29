@@ -1,0 +1,172 @@
+{
+ "description": "Shulker covered armour (#445, gap E-10): setRawPeekAmount adds and removes the permanent armour modifier minecraft:covered; a shulker summoned closed with the modifier in its attributes (as saved) keeps 20 armour until it peeks open (ShulkerPeekGoal), then hits do full damage until it closes again.",
+ "tier": "fast",
+ "time": 18000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   16,
+   -50,
+   16
+  ]
+ ],
+ "ticks": 200,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    16
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    16,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:shulker 8.5 -60 8.5 {UUID:[I;1,4,2,1],Peek:0b,PersistenceRequired:1b,attributes:[{id:\"minecraft:armor\",base:0.0d,modifiers:[{id:\"minecraft:covered\",amount:20.0d,operation:\"add_value\"}]}]}"
+  },
+  {
+   "tick": 3,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 15,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 27,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 39,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 51,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 63,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 75,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 87,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 99,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 111,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 123,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 135,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 147,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 159,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 171,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 183,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  },
+  {
+   "tick": 195,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_attack"
+  }
+ ]
+}

@@ -354,6 +354,7 @@ fn path_mob(t: &Tick<'_, '_>) -> PathMob {
         // `WaterBoundPathNavigation` cannot pass doors.
         can_pass_doors: nav.can_pass_doors && !matches!(nav.kind, NavKind::Water { .. }),
         home: super::fam::mount::creaking::creaking_home(m),
+        xz_distance: m.kind == super::Kind::Warden,
     }
 }
 

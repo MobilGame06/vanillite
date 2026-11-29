@@ -281,6 +281,10 @@ fn update_drinking(t: &mut Tick<'_, '_>) {
                 crate::effect::EffectInstance::new(crate::effect::MobEffect::INVISIBILITY, 3600, 0),
             );
         }
+        // `Consumable.onConsume`: `gameEvent(DRINK)`.
+        let at = t.pos();
+        let drink = crate::level::game_event::events().drink;
+        crate::mob::living::post_game_event(t, drink, at, None);
         let rest = if milk {
             ItemStack::new(vanillite_data::item::ids::BUCKET.0, 1)
         } else {

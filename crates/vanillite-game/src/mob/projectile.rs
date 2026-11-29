@@ -1154,30 +1154,59 @@ pub fn tick_arrow(
     }
 }
 
-/// `DATA_ARROW_COUNT_ID` and `removeArrowTime`: the arrows stuck in a living entity's body.
+/// `DATA_ARROW_COUNT_ID` and `removeArrowTime`, `DATA_STINGER_COUNT_ID` and
+/// `removeStingerTime`: the arrows and bee stingers stuck in a living entity's body.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StuckArrows {
     pub count: u16,
     /// At most `20 * 30` ticks.
     pub remove_time: i16,
+    pub stingers: u16,
+    pub remove_stinger_time: i16,
 }
 
 impl StuckArrows {
-    /// The countdown of `LivingEntity.tick`: one arrow falls out after `20 * (30 - count)`
-    /// ticks. Returns whether the count changed.
+    /// The countdowns of `LivingEntity.tick`: one arrow, then one stinger falls out after
+    /// `20 * (30 - count)` ticks. Returns whether a count changed.
     pub fn tick(&mut self) -> bool {
-        if self.count == 0 {
+        let arrows = Self::countdown(&mut self.count, &mut self.remove_time);
+        let stingers = Self::countdown(&mut self.stingers, &mut self.remove_stinger_time);
+        arrows || stingers
+    }
+
+    /// Nothing stuck.
+    pub fn is_empty(&self) -> bool {
+        self.count == 0 && self.stingers == 0
+    }
+
+    fn countdown(count: &mut u16, time: &mut i16) -> bool {
+        if *count == 0 {
             return false;
         }
-        if self.remove_time <= 0 {
-            self.remove_time = 20 * (30 - i16::try_from(self.count).unwrap_or(i16::MAX).min(30));
+        if *time <= 0 {
+            *time = 20 * (30 - i16::try_from(*count).unwrap_or(i16::MAX).min(30));
         }
-        self.remove_time -= 1;
-        if self.remove_time <= 0 {
-            self.count -= 1;
+        *time -= 1;
+        if *time <= 0 {
+            *count -= 1;
             return true;
         }
         false
+    }
+}
+
+/// `setStingerCount(getStingerCount() + 1)` of a living entity (`Bee.doHurtTarget`).
+pub fn add_stinger(ents: &mut Entities, id: EntityId) {
+    if ents.mob(id).is_some() {
+        let a = ents.stuck_arrows.entry(id).or_default();
+        a.stingers = a.stingers.saturating_add(1);
+    } else if let Some(p) = ents.player_mut(id) {
+        p.survival.arrows.stingers = p.survival.arrows.stingers.saturating_add(1);
+    } else {
+        return;
+    }
+    if let Some(mut e) = ents.store.get_mut(id) {
+        e.mark_data_dirty();
     }
 }
 

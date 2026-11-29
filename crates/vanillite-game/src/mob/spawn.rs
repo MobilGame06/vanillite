@@ -1847,6 +1847,7 @@ pub fn check_spawn_obstruction(level: &Level, env: &Environment, mob: &MobData, 
         | Kind::ZombieNautilus
         | Kind::Axolotl
         | Kind::Guardian
+        | Kind::ElderGuardian
         | Kind::Strider
         | Kind::Drowned => unobstructed(),
         Kind::Ravager | Kind::ZombifiedPiglin => !liquid(),

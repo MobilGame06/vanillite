@@ -509,32 +509,40 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         vanillite_protocol::packets::play::serverbound::Hand::MainHand
     );
     if !held.is_empty() && main && ix.stack.is_empty() {
-        let player_pos = ix.ents.store.get(ix.player).map(|e| e.pos());
         let inv = ix.ents.mob_mut(ix.target).map(|m| {
             m.equipment
                 .set(EquipmentSlot::MainHand, ItemStack::default());
-            super::ai::set_liked_player(m, None);
             std::mem::take(&mut allay_mut(m).inventory)
         });
         sound_for_player(ix, "minecraft:entity.allay.item_taken");
-        if let (Some(inv), Some(p)) = (inv, player_pos) {
+        // `swing(MAIN_HAND, itemInHand.getInteractAnimation())`: no Vanilla item has an
+        // `interact_animation`, so the default whack.
+        crate::mob::brain::behavior::send_swing_of(
+            ix.ents,
+            ix.env.out,
+            ix.target,
+            vanillite_protocol::packets::play::serverbound::Hand::MainHand,
+        );
+        // `BehaviorUtils.throwItem(this, item, position())`: towards itself, so without motion.
+        let own = ix.ents.store.get(ix.target).map(|e| e.pos());
+        if let (Some(inv), Some(at)) = (inv, own) {
             throw_item(
                 ix.ents,
                 ix.env,
                 ix.target,
                 inv,
-                p,
+                at,
                 Vec3::new(0.3, 0.3, 0.3),
                 0.3,
             );
         }
-        // `player.addItem(itemInHand)`.
+        if let Some(m) = ix.ents.mob_mut(ix.target) {
+            super::ai::set_liked_player(m, None);
+        }
+        // `player.addItem(itemInHand)`: what does not fit is lost.
         let mut give = held;
-        if let Some(p) = ix.ents.player_mut(ix.player)
-            && !p.inventory.add(None, &mut give, false)
-            && let Some(pos) = player_pos
-        {
-            drop_at(ix.env, pos, give);
+        if let Some(p) = ix.ents.player_mut(ix.player) {
+            p.inventory.add(None, &mut give, false);
         }
         broadcast_equipment(ix.ents, ix.env, ix.target);
         return Interaction::Success;

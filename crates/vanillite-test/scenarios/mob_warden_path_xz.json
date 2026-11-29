@@ -1,0 +1,144 @@
+{
+ "description": "Warden path finder (#445, gap G-31): its PathFinder.distance is Node.distanceToXZ, so climbing over a two-step ridge costs it no more than flat ground; an angered warden goes for a NoAI zombie behind the ridge (a detour through a gap one block off the straight line would be cheaper with the 3D distance).",
+ "tier": "fast",
+ "time": 18000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   30,
+   -50,
+   20
+  ]
+ ],
+ "ticks": 200,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    30,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    20
+   ],
+   "to": [
+    30,
+    -57,
+    20
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    20
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    30,
+    -60,
+    0
+   ],
+   "to": [
+    30,
+    -57,
+    20
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    13,
+    -60,
+    1
+   ],
+   "to": [
+    15,
+    -60,
+    19
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    14,
+    -59,
+    1
+   ],
+   "to": [
+    14,
+    -59,
+    19
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    13,
+    -60,
+    11
+   ],
+   "to": [
+    15,
+    -59,
+    11
+   ],
+   "block": "minecraft:air"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 26.5 -60 10.5 {UUID:[I;1,4,2,2],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:warden 3.5 -60 10.5 {UUID:[I;1,4,2,1],Brain:{memories:{\"minecraft:dig_cooldown\":{value:{},ttl:1200L}}}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:marker 3.5 -58 2.5 {UUID:[I;1,4,2,11]}"
+  },
+  {
+   "tick": 5,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_projectile by 00000001-0000-0004-0000-00020000000b from 00000001-0000-0004-0000-000200000002"
+  }
+ ]
+}

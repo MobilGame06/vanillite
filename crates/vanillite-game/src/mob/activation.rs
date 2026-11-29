@@ -372,6 +372,9 @@ impl Activation {
 /// grow up and breeding cooldowns end in time (the change of size waits for the next full
 /// tick).
 pub fn age(m: &mut MobData) {
+    if m.invulnerable_time > 0 {
+        m.invulnerable_time -= 1;
+    }
     m.tick_count += 1;
     if m.kind.ageable() && m.is_alive() {
         if m.age < 0 && !m.age_locked {
