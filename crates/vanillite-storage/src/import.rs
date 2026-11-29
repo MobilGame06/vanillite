@@ -4,7 +4,8 @@
 //! `<world>/players/`. Older Vanilla worlds keep the overworld at the root (`region/`,
 //! `entities/`, `poi/`, `data/`), the nether in `DIM-1/` and the end in `DIM1/`; Spigot and Paper
 //! before 26.1 put the nether into `<world>_nether/DIM-1/` and the end into
-//! `<world>_the_end/DIM1/`. Import only moves folders; chunk data is read as it is (D7).
+//! `<world>_the_end/DIM1/`. Import only moves folders; records of older versions are upgraded
+//! by [`crate::datafix`] when they load.
 
 use std::fs;
 use std::io;

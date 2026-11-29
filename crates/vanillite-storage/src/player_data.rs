@@ -246,6 +246,9 @@ fn number(tag: Option<&Tag>) -> Option<f64> {
 
 impl PlayerData {
     fn from_nbt(mut root: Compound) -> PlayerData {
+        if crate::datafix::is_old(crate::datafix::data_version(&root)) {
+            crate::datafix::upgrade_player(&mut root);
+        }
         let list = |root: &mut Compound, name: &str| match root.remove(name) {
             Some(Tag::List(List(items))) => items,
             _ => Vec::new(),
