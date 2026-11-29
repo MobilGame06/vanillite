@@ -51,6 +51,8 @@ pub(super) struct Inventory {
     server_made: bool,
     /// The filter strings of the request (the anvil's name field).
     filters: Vec<String>,
+    /// Dynamic containers (bundles) the client knows.
+    pub bundles: Vec<u32>,
 }
 
 impl Default for Inventory {
@@ -69,6 +71,7 @@ impl Default for Inventory {
             auto: None,
             server_made: false,
             filters: Vec::new(),
+            bundles: Vec::new(),
         }
     }
 }
@@ -131,20 +134,20 @@ fn menu_of_inventory(index: i32) -> Option<usize> {
     })
 }
 
-fn max_stack(stack: &ItemStack) -> i32 {
+pub(super) fn max_stack(stack: &ItemStack) -> i32 {
     if usize::from(stack.item) >= vanillite_data::item::ITEMS.len() {
         return 64;
     }
     i32::from(ItemId(stack.item).info().max_stack_size).max(1)
 }
 
-fn same(a: &ItemStack, b: &ItemStack) -> bool {
+pub(super) fn same(a: &ItemStack, b: &ItemStack) -> bool {
     a.same_item_same_components(b)
 }
 
 impl Inventory {
     /// The slot of a Bedrock request slot, with the open menu.
-    fn target(&self, r: &SlotRef) -> Option<Target> {
+    pub(super) fn target(&self, r: &SlotRef) -> Option<Target> {
         let Some(open) = &self.open else {
             return target(r);
         };
@@ -197,7 +200,7 @@ impl Inventory {
     }
 
     /// The Java slot of a target in the open menu (`None`: outside the window, -999).
-    fn java_slot(&self, t: Option<Target>) -> Result<i16, Refused> {
+    pub(super) fn java_slot(&self, t: Option<Target>) -> Result<i16, Refused> {
         let slot = match (t, &self.open) {
             (None, _) => return Ok(-999),
             (Some(Target::Open(i)), Some(o)) if i < o.slots.len() => i,
@@ -229,16 +232,16 @@ impl Inventory {
         }
     }
 
-    fn fresh(&mut self) -> i32 {
+    pub(super) fn fresh(&mut self) -> i32 {
         self.next_net = self.next_net.wrapping_add(1).max(1);
         self.next_net
     }
 
-    fn get(&self, t: Target) -> ItemStack {
+    pub(super) fn get(&self, t: Target) -> ItemStack {
         self.slot(t).map(|s| s.stack.clone()).unwrap_or_default()
     }
 
-    fn slot(&self, t: Target) -> Option<&Slot> {
+    pub(super) fn slot(&self, t: Target) -> Option<&Slot> {
         match t {
             Target::Menu(i) => self.slots.get(i),
             Target::Open(i) => self.open.as_ref()?.slots.get(i),
@@ -346,11 +349,11 @@ impl Inventory {
 
 /// A request that cannot be translated.
 #[derive(Debug)]
-struct Refused;
+pub(super) struct Refused;
 
 impl Session {
     /// One Java click: applied to the mirror and sent.
-    fn click(
+    pub(super) fn click(
         &mut self,
         t: Option<Target>,
         button: i8,
@@ -363,7 +366,12 @@ impl Session {
     }
 
     /// Sends one Java click without changing the mirror.
-    fn send_click(&mut self, slot: i16, button: i8, input: ContainerInput) -> Result<(), Refused> {
+    pub(super) fn send_click(
+        &mut self,
+        slot: i16,
+        button: i8,
+        input: ContainerInput,
+    ) -> Result<(), Refused> {
         self.inv.clicks = self.inv.clicks.saturating_add(1);
         if self.inv.clicks > MAX_CLICKS {
             return Err(Refused);
@@ -476,6 +484,17 @@ impl Session {
         let inv = &self.inv;
         let t = |r: &SlotRef| inv.target(r).ok_or(Refused);
         match *a {
+            StackAction::Take { count, src, dst } | StackAction::Place { count, src, dst }
+                if src.container == container::DYNAMIC || dst.container == container::DYNAMIC =>
+            {
+                self.bundle_action(i32::from(count), src, dst, false)
+            }
+            // Rearranging inside a bundle: Java has no such move.
+            StackAction::Swap { src, dst }
+                if src.container == container::DYNAMIC || dst.container == container::DYNAMIC =>
+            {
+                Ok(())
+            }
             StackAction::Take { count, src, dst } | StackAction::Place { count, src, dst } => {
                 let (src, dst, n) = (t(&src)?, t(&dst)?, i32::from(count));
                 match (src, dst) {
@@ -703,7 +722,7 @@ impl Session {
     }
 
     /// Sets a slot in creative mode: mirror and Java creative slot.
-    fn creative_put(&mut self, t: Target, stack: ItemStack) {
+    pub(super) fn creative_put(&mut self, t: Target, stack: ItemStack) {
         if self.inv.put(t, stack.clone())
             && let Target::Menu(i) = t
             && let Ok(slot) = i16::try_from(i)
@@ -725,6 +744,16 @@ impl Session {
                     .ok_or(Refused)?;
                 let max = max_stack(&stack);
                 self.inv.created = Some(stack.with_count(max));
+                Ok(())
+            }
+            StackAction::Take { count, src, dst } | StackAction::Place { count, src, dst }
+                if src.container == container::DYNAMIC || dst.container == container::DYNAMIC =>
+            {
+                self.bundle_action(i32::from(count), src, dst, true)
+            }
+            StackAction::Swap { src, dst }
+                if src.container == container::DYNAMIC || dst.container == container::DYNAMIC =>
+            {
                 Ok(())
             }
             StackAction::Take { count, src, dst } | StackAction::Place { count, src, dst } => {
@@ -894,6 +923,9 @@ impl Session {
 
     /// Sends the whole inventory.
     pub(super) fn send_inventory(&mut self) {
+        for menu in 0..MENU {
+            self.send_bundle(Target::Menu(menu));
+        }
         let items = self.version.palette.items();
         let mut main = Vec::with_capacity(36 * 12);
         for i in 0..36usize {
@@ -934,6 +966,10 @@ impl Session {
 
     /// Sends one menu slot.
     pub(super) fn send_slot(&mut self, menu: usize) {
+        if bedrock_slot(menu).is_none() {
+            return;
+        }
+        self.send_bundle(Target::Menu(menu));
         let (Some((w, s)), Some(slot)) = (bedrock_slot(menu), self.inv.slots.get(menu)) else {
             return;
         };
@@ -942,6 +978,7 @@ impl Session {
     }
 
     pub(super) fn send_cursor(&mut self) {
+        self.send_bundle(Target::Cursor);
         let item = self.instance(&self.inv.cursor);
         self.send(
             id::INVENTORY_SLOT,
@@ -1059,6 +1096,7 @@ mod tests {
             };
             let r = SlotRef {
                 container,
+                dynamic: 0,
                 slot: u8::try_from(s).unwrap_or(0),
                 net_id: 0,
             };

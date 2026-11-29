@@ -4,6 +4,7 @@
 //! Everything for one player runs on one task, so no state is shared except the read-only data,
 //! the section cache, the skins of other players and the form registry.
 
+mod bundle;
 mod combat;
 mod container;
 mod dialog;
@@ -63,6 +64,8 @@ pub(crate) struct Shared {
     /// Loaded Java skins by texture URL (`None` while loading).
     pub java_skins: Mutex<FxHashMap<String, Option<Arc<Skin>>>>,
     pub forms: Arc<crate::forms::FormRegistry>,
+    /// The server tags of the last session that set them (shared while equal).
+    pub tags: Mutex<std::sync::Weak<crate::items::Tags>>,
 }
 
 /// Messages to a session from other tasks.
@@ -223,6 +226,9 @@ struct World {
     cracking: FxHashMap<i32, u8>,
     /// Last sent `dodaylightcycle`.
     daylight: Option<bool>,
+    /// The overworld clock runs (`set_time`) and `/tick freeze` holds the level.
+    day_clock: bool,
+    frozen: bool,
     /// Boss bars: actor, title, health, colour.
     bosses: FxHashMap<u128, (i64, String, f32, u8)>,
     next_boss: u32,
@@ -1353,7 +1359,7 @@ impl Session {
                     "minecraft:worldgen/biome" => self.biome_names = names,
                     "minecraft:dimension_type" => self.dimension_types = names,
                     "minecraft:enchantment" => {
-                        self.enchantments = crate::items::Enchantments::from_names(&names);
+                        self.enchantments = self.enchantments.with_names(&names);
                     }
                     "minecraft:world_clock" => self.world_clocks = names,
                     "minecraft:banner_pattern" => self.banner_patterns = names,
@@ -1377,9 +1383,7 @@ impl Session {
                     _ => {}
                 }
             }
-            Ok(ClientboundConfiguration::UpdateTags(t)) => {
-                self.banner_tags_from(&t.registries);
-            }
+            Ok(ClientboundConfiguration::UpdateTags(t)) => self.java_tags_of(&t.registries),
             Ok(ClientboundConfiguration::ServerLinks(l)) => self.java_server_links(&l.links),
             Ok(ClientboundConfiguration::FinishConfiguration(_)) => {
                 self.java_send(&csb::FinishConfiguration);
@@ -1413,7 +1417,32 @@ impl Session {
 
     /// `update_tags` in play (`/reload`).
     pub(super) fn java_tags(&mut self, t: &pcb::UpdateTags) {
-        self.banner_tags_from(&t.registries);
+        self.java_tags_of(&t.registries);
+    }
+
+    /// `update_tags`: the loom's lists and the tags of the item translation (one copy for all
+    /// sessions with the same tags).
+    fn java_tags_of(&mut self, registries: &[vanillite_protocol::packets::common::RegistryTags]) {
+        self.banner_tags_from(registries);
+        let Some(tags) = crate::items::Tags::from_update(registries) else {
+            return;
+        };
+        let tags = {
+            let mut cached = self
+                .shared
+                .tags
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match cached.upgrade() {
+                Some(c) if *c == tags => c,
+                _ => {
+                    let t = Arc::new(tags);
+                    *cached = Arc::downgrade(&t);
+                    t
+                }
+            }
+        };
+        self.enchantments = self.enchantments.with_tags(tags);
     }
 
     fn java_play(&mut self, body: &[u8]) {
@@ -1550,6 +1579,27 @@ impl Session {
                 }
                 self.send_entity_move(s.entity_id, s.on_ground, true);
             }
+            // Minecarts with the experimental `minecart_improvements`: Java interpolates along
+            // the steps of the tick; Bedrock has no such minecarts and moves to the last step.
+            ClientboundPlay::MoveMinecartAlongTrack(m) => {
+                let Some(last) = m.steps.last() else {
+                    return;
+                };
+                if let Some(e) = self
+                    .world
+                    .as_mut()
+                    .and_then(|w| w.entities.get_mut(&m.entity_id))
+                {
+                    e.pos = [last.position.x, last.position.y, last.position.z];
+                    e.yaw = angle_deg(last.y_rot);
+                    e.pitch = angle_deg(last.x_rot);
+                }
+                self.send_entity_move(m.entity_id, true, false);
+            }
+            ClientboundPlay::Waypoint(w) => self.java_waypoint(&w),
+            // Bedrock has no statistics screen (the frontend never asks for them) and no chat
+            // completion besides commands.
+            ClientboundPlay::AwardStats(_) | ClientboundPlay::CustomChatCompletions(_) => {}
             ClientboundPlay::RotateHead(h) => {
                 if let Some(e) = self
                     .world
@@ -1763,6 +1813,8 @@ impl Session {
             dead: false,
             cracking: FxHashMap::default(),
             daylight: None,
+            day_clock: true,
+            frozen: false,
             bosses: FxHashMap::default(),
             next_boss: 0,
             pending_dimension: None,
