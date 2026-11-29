@@ -1,0 +1,890 @@
+{
+  "description": "A client player sends a batch of client ticks with one move each in one server tick, like a lagging client (#443): the first move ends in water, the rest go back and forth on dry ground. Vanilla handles each packet where its move put the player, so the first move's fall check finds the water, the player stays in water for the rest of the batch until the next tick's base tick, and all the batch's distance costs the in-water exhaustion; the saturation drops after the fifth batch.",
+  "tier": "fast",
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 30,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        2
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        10.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04e000000000000400400000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04e000000000000400400000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04e000000000000400400000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04e000000000000400400000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04e000000000000400400000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04e000000000000400400000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000402900000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_tick_end",
+      "data": ""
+    }
+  ]
+}
