@@ -572,6 +572,15 @@ rules! {
             /// chunks first, from the tick after the join.
             fast_view_fill: bool = "fast-view-fill", Performance, vanilla = false,
                 paper = true, spigot = true, performance = true;
+            /// Decorates neighbouring chunks in Vanilla's order (features of chunks that must
+            /// become full by ticket level, then position), so trees and leaf litter at chunk
+            /// borders come out as on a Vanilla server that generated the same chunks in the
+            /// same order. The order depends on when players load chunks, so Vanilla itself
+            /// differs between runs there. Costs a fifth to a third of the generation
+            /// throughput: chunks wait for earlier neighbours. `false`: features run as soon as
+            /// a chunk's neighbours are ready.
+            vanilla_feature_order: bool = "vanilla-feature-order", Performance, vanilla = true,
+                paper = false, spigot = false, performance = false;
         }
         /// Tile region mode: one world on several cores. The world is cut into fixed square
         /// tiles; the tiles' natural mob spawning and random ticks are worked out in parallel

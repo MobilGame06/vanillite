@@ -31,9 +31,9 @@ use vanillite_data::version::DATA_VERSION;
 use vanillite_nbt::read::Cursor;
 use vanillite_nbt::{Budget, Compound, List, Tag, TagType};
 
-/// Oldest data version read without conversion: 1.21 (D7). The chunk format is unchanged
-/// since; older worlds are opened once in current Vanilla first.
-pub const OLDEST_DATA_VERSION: i32 = 3953;
+/// Oldest data version read: 1.20. Chunks of older versions than this server's are upgraded by
+/// [`crate::datafix`] when they load; older worlds are opened once in current Vanilla first.
+pub const OLDEST_DATA_VERSION: i32 = crate::datafix::OLDEST_DATA_VERSION;
 
 /// Tags this module decodes; everything else goes to `extra`.
 pub(crate) const DECODED: [&str; 14] = [
@@ -81,6 +81,8 @@ struct SectionParts<'b> {
 enum ReadError {
     Nbt(vanillite_nbt::Error),
     Io(io::Error),
+    /// The chunk is of an older data version: it needs the data fixers.
+    Old,
 }
 
 impl From<vanillite_nbt::Error> for ReadError {
@@ -185,16 +187,42 @@ impl Codec {
     /// builds no NBT tree. Palettes and packed data go straight into the in-memory containers,
     /// stored heightmaps are taken over, and the bytes of tags that are not decoded are copied
     /// into `extra` as they are.
+    ///
+    /// A chunk of an older data version is read as a tree once, upgraded by the data fixers
+    /// and decoded again; it is saved in the current version.
     pub fn read_bytes(&self, pos: ChunkPos, nbt: &[u8]) -> io::Result<ProtoChunk> {
         let mut budget = Budget::file();
         let mut cursor = Cursor::new(nbt, &mut budget);
-        self.stream(pos, &mut cursor).map_err(|e| match e {
+        let error = match self.stream(pos, &mut cursor, true) {
+            Ok(chunk) => return Ok(chunk),
+            Err(ReadError::Old) => {
+                let mut root = vanillite_nbt::read::read_named(&mut &nbt[..], &mut Budget::file())
+                    .map_err(|e| invalid(format!("chunk {pos:?}: NBT: {e:?}")))?;
+                crate::datafix::upgrade_chunk(&mut root, &self.info.dimension);
+                let mut upgraded = Vec::with_capacity(nbt.len());
+                vanillite_nbt::write::write_named("", &root, &mut upgraded).map_err(nbt_err)?;
+                let mut budget = Budget::file();
+                let mut cursor = Cursor::new(&upgraded, &mut budget);
+                match self.stream(pos, &mut cursor, false) {
+                    Ok(chunk) => return Ok(chunk),
+                    Err(e) => e,
+                }
+            }
+            Err(e) => e,
+        };
+        Err(match error {
             ReadError::Nbt(e) => invalid(format!("chunk {pos:?}: NBT: {e:?}")),
             ReadError::Io(e) => e,
+            ReadError::Old => invalid(format!("chunk {pos:?}: upgrade failed")),
         })
     }
 
-    fn stream<'b>(&self, pos: ChunkPos, c: &mut Cursor<'_, 'b>) -> Result<ProtoChunk, ReadError> {
+    fn stream<'b>(
+        &self,
+        pos: ChunkPos,
+        c: &mut Cursor<'_, 'b>,
+        upgrade: bool,
+    ) -> Result<ProtoChunk, ReadError> {
         let info = &self.info;
         let min_section = info.min_y >> 4;
         let count = (info.height / 16) as usize;
@@ -332,6 +360,9 @@ impl Codec {
                 vanillite_data::version::VERSION_ID
             ))
             .into());
+        }
+        if upgrade && crate::datafix::is_old(version) {
+            return Err(ReadError::Old);
         }
         let stored = (x, z);
         if stored != (Some(i64::from(pos.x)), Some(i64::from(pos.z))) {
@@ -962,6 +993,7 @@ fn to_anvil<S: Strategy>(
 
 /// Decodes an entities record (`entities/`: `DataVersion`, `Position`, `Entities`) into one
 /// binary network-NBT compound per entity, in stored order.
+/// Records of older data versions are upgraded by the data fixers first.
 pub fn read_entities(pos: ChunkPos, root: &Compound) -> io::Result<Vec<Arc<[u8]>>> {
     let version = root.get("DataVersion").and_then(Tag::as_i64).unwrap_or(0);
     if version > i64::from(DATA_VERSION) {
@@ -970,6 +1002,15 @@ pub fn read_entities(pos: ChunkPos, root: &Compound) -> io::Result<Vec<Arc<[u8]>
              ({DATA_VERSION})"
         )));
     }
+    let upgraded;
+    let root = if crate::datafix::is_old(version) {
+        let mut copy = root.clone();
+        crate::datafix::upgrade_entity_chunk(&mut copy);
+        upgraded = copy;
+        &upgraded
+    } else {
+        root
+    };
     if let Some(Tag::IntArray(stored)) = root.get("Position")
         && stored[..] != [pos.x, pos.z]
     {

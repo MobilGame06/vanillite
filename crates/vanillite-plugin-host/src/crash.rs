@@ -6,13 +6,14 @@
 //! start, with `plugins.safe-mode-after-crash`, a plugin listed there is skipped as long as its
 //! library is the same build (same SHA-256).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::CString;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::ptr;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
+use vanillite_abi as abi;
 
 /// The crash file in the plugin folder.
 pub(crate) const CRASH_FILE: &str = ".crashed";
@@ -72,25 +73,56 @@ fn slot() -> &'static Slot {
 pub(crate) struct Entered {
     slot: &'static Slot,
     previous: *mut Tag,
+    /// The length of [`ENTERED`] before this call.
+    depth: usize,
 }
 
 impl Drop for Entered {
     fn drop(&mut self) {
         self.slot.plugin.store(self.previous, Ordering::Release);
+        ENTERED.with_borrow_mut(|tags| tags.truncate(self.depth));
     }
 }
 
-/// Enters a plugin on this thread. `None` when this thread is already inside it: a host
-/// function of the plugin led back into it, which the host does not allow (re-entrancy rule).
-pub(crate) fn enter(tag: &'static Tag) -> Option<Entered> {
+thread_local! {
+    /// The plugins whose calls are running on this thread, outermost first.
+    static ENTERED: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Why [`enter`] refused a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refused {
+    /// The thread is inside the plugin already (directly or through other plugins) and the
+    /// call may not nest.
+    Reentered,
+    /// [`abi::limits::MAX_CALL_DEPTH`] calls are nested already.
+    TooDeep,
+}
+
+/// Enters a plugin on this thread. Refused when the thread is inside it already (a host
+/// function of the plugin led back into it, also through other plugins: A, B, A) unless
+/// `nested` allows that ([`abi::subscribe_flag::NESTED`]), and beyond
+/// [`abi::limits::MAX_CALL_DEPTH`] nested calls.
+pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused> {
     let slot = slot();
     let tag = ptr::from_ref(tag).cast_mut();
-    let previous = slot.plugin.load(Ordering::Acquire);
-    if previous == tag {
-        return None;
-    }
-    slot.plugin.store(tag, Ordering::Release);
-    Some(Entered { slot, previous })
+    let depth = ENTERED.with_borrow_mut(|tags| {
+        if !nested && tags.contains(&tag.addr()) {
+            return Err(Refused::Reentered);
+        }
+        let depth = tags.len();
+        if u32::try_from(depth).map_or(true, |d| d >= abi::limits::MAX_CALL_DEPTH) {
+            return Err(Refused::TooDeep);
+        }
+        tags.push(tag.addr());
+        Ok(depth)
+    })?;
+    let previous = slot.plugin.swap(tag, Ordering::AcqRel);
+    Ok(Entered {
+        slot,
+        previous,
+        depth,
+    })
 }
 
 /// The plugin the current thread is in, if any.

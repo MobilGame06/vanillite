@@ -2079,6 +2079,20 @@ fi
 # Every player who joins gets a short info in chat (vanillite-join-notice@<port>, see below).
 rm -rf /etc/vanillite-test/join-notice
 
+echo "== terrain self-check (Vanillite 30001, 30002, 30030 and 30100, #367)"
+# Every 32nd generated chunk is built a second time on its own and compared; a difference logs
+# "Terrain self-check: chunk X, Z differs in N blocks". Costs about 1/32 of the terrain stage, only
+# while chunks are generated. `vanillite-autodeploy status` counts the lines of the last 24 h.
+# Takes effect with the next restart (the next deploy).
+for port in 30001 30002 30030 30100; do
+    install -d "/etc/systemd/system/vanillite@$port.service.d"
+    write_if_changed "/etc/systemd/system/vanillite@$port.service.d/verify-terrain.conf" <<'EOF'
+[Service]
+Environment=VANILLITE_VERIFY_TERRAIN=32
+EOF
+done
+systemctl daemon-reload
+
 echo "== replay viewer (Vanillite 30101: watch recorded sessions, #386)"
 # Whitelisted test accounts (OP 4) watch the recorded sessions of 30100 and 30001 as spectators:
 # `/vanillite replay load <n>` copies a recording's world snapshot into the world `replay` and
@@ -2835,6 +2849,13 @@ case "${1:-run}" in
         echo "deployed: $(cat "$state/deployed" 2> /dev/null || echo none)"
         echo "bukkit layer: $(cat "$state/bukkit-deployed" 2> /dev/null || echo none)"
         vanillite-disk-guard short 2> /dev/null || true
+        # Terrain self-check (#367, drop-in verify-terrain.conf): mismatches of the last 24 h.
+        checks=
+        for port in 30001 30002 30030 30100; do
+            checks+=" $port: $(journalctl -q -u "vanillite@$port" --since -24h -o cat 2> /dev/null |
+                grep -c 'Terrain self-check')"
+        done
+        echo "terrain self-check mismatches (24 h):$checks"
         tail -n "${2:-15}" "$logfile" 2> /dev/null
         exit 0
         ;;
@@ -3078,12 +3099,13 @@ Wants=network-online.target
 Type=oneshot
 ExecStart=/usr/local/bin/vanillite-autodeploy run
 TimeoutStartSec=1h
-# The build must not slow down the running servers, nor take their memory.
+# The build must not slow down the running servers, nor take all their memory; since the
+# density kernels of #291 its peak is above 3.4 GiB.
 Nice=10
 CPUWeight=20
 IOWeight=20
-MemoryHigh=3G
-MemoryMax=3500M
+MemoryHigh=4800M
+MemoryMax=5500M
 EOF
 write_if_changed /etc/systemd/system/vanillite-autodeploy.timer <<'EOF'
 [Unit]

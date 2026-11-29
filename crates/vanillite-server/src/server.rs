@@ -680,6 +680,7 @@ impl ServerBuilder {
                 config.properties.enforce_whitelist,
             ),
             handle: std::sync::OnceLock::new(),
+            bedrock: std::sync::OnceLock::new(),
             commands: std::sync::RwLock::new(Arc::new(commands)),
             online_mode: config.properties.online_mode,
             dimensions: dimensions.clone(),
@@ -850,6 +851,13 @@ impl ServerBuilder {
         }
         if !config.properties.online_mode {
             log::warn!("**** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!");
+        }
+        if let Some((frontend, _)) = &net.bedrock {
+            let forms = frontend.forms();
+            forms.set_handler(Arc::new(crate::plugins::BedrockForms(Arc::downgrade(
+                &global,
+            ))));
+            let _ = global.bedrock.set(forms);
         }
         let wake = sender.clone();
         net.network.set_arrival_waker(Box::new(move || {

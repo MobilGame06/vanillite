@@ -2435,6 +2435,7 @@ dependencies = [
  "vanillite-datapack",
  "vanillite-nbt",
  "vanillite-storage",
+ "vanillite-world",
 ]
 
 [[package]]

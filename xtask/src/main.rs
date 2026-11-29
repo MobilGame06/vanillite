@@ -14,7 +14,7 @@
 //! cargo xtask parity replay <recording dir | port:name | port:latest>... [--ticks N]
 //! cargo xtask parity soak [--jobs N] [--minutes N] [<scenario>...]
 //! cargo xtask parity quick
-//! cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only] [<world>...]
+//! cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only] [<world>...]
 //! cargo xtask parity coverage [--jobs N] [--heap SIZE] [--fuzz-minutes N] [--report-only] [--history FILE] [<scenario>...]
 //! cargo xtask parity coverage --trend [FILE]
 //! cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
@@ -106,7 +106,7 @@ pub const USAGE: &str = "usage:
       and unpacked if needed; needs a JDK 25). --all records every repository golden, --bulk
       also the bulk scenario goldens into $VANILLITE_GOLDENS (default target/goldens); names
       (part like ChunkGoldens or chunk, or scenario) record just those.
-  cargo xtask parity fuzz [--seed N] [--count N] [--minutes N] [--jobs N] [--adopt] [--no-coverage]
+  cargo xtask parity fuzz [--seed N] [--count N] [--minutes N] [--jobs N] [--heap SIZE] [--adopt] [--no-coverage]
       Random parity scenarios (#132): generate scenarios with a packet-level player from
       consecutive seeds (default: 20 from seed 1), record them in Vanilla and run them in
       Vanillite, shrink every divergence to a small scenario. Writes target/parity-fuzz/found/
@@ -115,7 +115,8 @@ pub const USAGE: &str = "usage:
       Also: --replay <scenario.json> runs given scenarios without generating. With a
       target/parity-coverage/coverage.json (parity coverage) the generator picks behaviours,
       mobs, items and blocks whose Vanilla code is least exercised more often (--no-coverage:
-      not).
+      not). --jobs recorder JVMs (and as many Vanillite runs at once), --heap their -Xmx
+      (default 1536m).
   cargo xtask parity replay <recording dir | port:name | port:latest>... [--ticks N] [--jobs N]
       Replay recorded server sessions (debug.session-recording, #152) in Vanilla and
       Vanillite on its world snapshot and compare them tick by tick; a divergence is shrunk
@@ -136,12 +137,14 @@ pub const USAGE: &str = "usage:
       their goldens, serial and parallel, on all cores (about a minute), and the stream
       identity check of 16 players on the real server (#284: every connection's packets with
       parallel tick phases equal the serial ones). The full fast tier runs on every land.
-  cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only] [<world>...]
+  cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only]
+                            [<world>...]
       Complex real-world worlds and schematics (redstone, farms, machines; #244) against
       Vanilla: the corpus crates/vanillite-test/parity-worlds.toml is downloaded into
       ~/.cache/vanillite/parity-worlds/ (SHA-256 checked), upgraded or pasted by the pinned
       Vanilla server, then run like soak scenarios (blocks, ticks, entities and block entities
-      per tick). Writes target/parity-worlds/summary.md and <world>.md. Runs nightly.
+      per tick). --heap sets each recorder JVM's -Xmx (default 4G). Writes
+      target/parity-worlds/summary.md and <world>.md. Runs nightly.
   cargo xtask parity fluids [--synthetic] [--worlds N] [--seed N] [--count N] [--minutes N]
                             [--jobs N] [--ticks N] [--profiles a,b] [--adopt N]
       The fluid fuzzer (#372): random air becomes water or lava (sources, flowing and falling

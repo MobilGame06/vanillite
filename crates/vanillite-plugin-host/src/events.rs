@@ -20,7 +20,8 @@ fn known_kind(kind: u32) -> bool {
         event::PLAYER_JOIN..=event::PLAYER_FISH
         | event::ENTITY_SPAWN..=event::ENTITY_ATTRIBUTE_CHANGE
         | event::BLOCK_DROP..=event::WORLD_OVERLOAD
-        | event::INVENTORY_OPEN..=event::BREW)
+        | event::INVENTORY_OPEN..=event::BREW
+        | event::BEDROCK_FORM_RESPONSE)
 }
 
 /// Event kinds the subscription mask can hold.
@@ -105,7 +106,9 @@ impl Events {
         user: *mut c_void,
     ) -> Status {
         let known = known_kind(kind) || (kind < MASK_BITS && self.custom_name(kind).is_some());
-        if !known || flags & !abi::subscribe_flag::IGNORE_CANCELLED != 0 {
+        if !known
+            || flags & !(abi::subscribe_flag::IGNORE_CANCELLED | abi::subscribe_flag::NESTED) != 0
+        {
             return status::UNSUPPORTED;
         }
         let mut lists = self.lists.write().unwrap_or_else(PoisonError::into_inner);
@@ -179,7 +182,7 @@ impl Inner {
     }
 
     /// [`Inner::dispatch`] without the handlers of one plugin (the one firing a plugin
-    /// event: it is in a call already, and plugins are never re-entered).
+    /// event: it is in a call already).
     fn dispatch_except(
         &self,
         kind: u32,
@@ -211,7 +214,8 @@ impl Inner {
                 continue;
             }
             let mut ctx = CallCtx::new(crate::api::reborrow(&mut world), &plugin);
-            plugin.call("an event handler", || {
+            let nested = subscriber.flags & abi::subscribe_flag::NESTED != 0;
+            plugin.call_event(kind, nested, || {
                 // SAFETY: the plugin's handler and user data live as long as its library; the
                 // record and context are valid for the call.
                 unsafe { (subscriber.callback)(subscriber.user.0, ctx.as_raw(), header) }
@@ -333,6 +337,25 @@ impl PluginHost {
                 player: abi::Uuid::from_u128(player),
                 channel: abi::Str::new(channel),
                 data: abi::Bytes::new(data),
+            }
+        );
+    }
+
+    /// A Bedrock player answered (`data` the answer as JSON) or closed (`None`) a form a
+    /// plugin sent. Runs on the global owner.
+    pub fn bedrock_form_response(&self, player: u128, form: u32, data: Option<&str>) {
+        if !self.wants(abi::event::BEDROCK_FORM_RESPONSE) {
+            return;
+        }
+        fire!(
+            self,
+            abi::event::BEDROCK_FORM_RESPONSE,
+            None,
+            BedrockFormEvent {
+                player: abi::Uuid::from_u128(player),
+                form,
+                closed: u32::from(data.is_none()),
+                data: abi::Str::new(data.unwrap_or_default()),
             }
         );
     }

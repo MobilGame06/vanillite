@@ -1,4 +1,4 @@
-abi 1.20
+abi 1.22
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -134,7 +134,9 @@ const event::FURNACE_EXTRACT: u32 = 99
 const event::INVENTORY_MOVE_ITEM: u32 = 100
 const event::ENCHANT_ITEM: u32 = 101
 const event::BREW: u32 = 102
+const event::BEDROCK_FORM_RESPONSE: u32 = 110
 const subscribe_flag::IGNORE_CANCELLED: u32 = 1
+const subscribe_flag::NESTED: u32 = 2
 const priority::LOWEST: i32 = -200
 const priority::LOW: i32 = -100
 const priority::NORMAL: i32 = 0
@@ -183,6 +185,8 @@ const limits::NO_WORLD: u32 = 4294967295
 const limits::NO_BLOCK: u32 = 4294967295
 const limits::MAX_BOX_VOLUME: u32 = 16777216
 const limits::FIRST_CUSTOM_EVENT: u32 = 192
+const limits::MAX_CALL_DEPTH: u32 = 8
+const limits::MAX_FORM_JSON: u32 = 262144
 const limits::LAST_CUSTOM_EVENT: u32 = 255
 const limits::MAX_PLUGIN_MESSAGE: u32 = 32767
 const limits::MAX_CHANNELS: u32 = 128
@@ -619,6 +623,12 @@ struct AdvancementEvent size=48 align=8
   world: u32 @12
   player: Uuid @16
   advancement: Str @32
+struct BedrockFormEvent size=56 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  form: u32 @32
+  closed: u32 @36
+  data: Str @40
 struct CustomEvent size=64 align=8
   header: EventHeader @0
   name: Str @16
@@ -926,7 +936,7 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1464 align=8
+struct HostApi size=1480 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1112,3 +1122,5 @@ struct HostApi size=1464 align=8
   chunk_load: unsafeextern"C"fn(*mutContext,u32,i32,i32)->Status @1440
   entity_viewers: unsafeextern"C"fn(*mutContext,u32,Uuid,*mutUuid,usize,*mutusize)->Status @1448
   entity_attribute_modifiers: unsafeextern"C"fn(*mutContext,u32,Uuid,Str,*mutStrBuf)->Status @1456
+  bedrock_player: unsafeextern"C"fn(PluginId,Uuid,*mutStrBuf)->Status @1464
+  bedrock_send_form: unsafeextern"C"fn(PluginId,Uuid,Str,*mutu32)->Status @1472
