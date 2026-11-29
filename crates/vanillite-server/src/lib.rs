@@ -32,6 +32,7 @@ mod players;
 mod plugins;
 mod profiler;
 mod progress;
+mod replay_guard;
 mod scoreboard;
 mod server;
 mod session_recording;

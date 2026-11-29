@@ -709,6 +709,8 @@ impl ServerBuilder {
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
             plugins,
+            replay_guard: (!config.server.debug.replay_library.is_empty())
+                .then(|| Arc::new(crate::replay_guard::Guard::default())),
             version: self.version.clone(),
             motd: std::sync::Mutex::new(None),
             server_data: std::sync::RwLock::new(crate::admin::server_data(
@@ -3298,6 +3300,7 @@ mod lent;
 
 #[path = "server/replay.rs"]
 mod replay;
+pub(crate) use replay::is_control_item;
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]
