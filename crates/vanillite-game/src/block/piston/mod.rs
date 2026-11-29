@@ -17,6 +17,7 @@
 
 mod moving;
 pub mod resolver;
+mod shape;
 
 use vanillite_base::random::RandomSource;
 use vanillite_base::{BlockPos, Direction};

@@ -110,13 +110,17 @@ impl BlockAccess for ChunkBlocks<'_> {
         self.0.block(pos).map(BlockState)
     }
 
-    fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
+    fn moving_piston_boxes(
+        &self,
+        pos: BlockPos,
+        out: &mut Vec<[f64; 6]>,
+    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
         vanillite_game::block::piston::collision_boxes_at(
             self.1,
             pos,
             || self.0.block(pos).map_or(BlockState::AIR, BlockState),
             out,
-        );
+        )
     }
 }
 
