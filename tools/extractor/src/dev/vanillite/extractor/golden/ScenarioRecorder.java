@@ -532,6 +532,9 @@ public final class ScenarioRecorder {
       int ticks = scenario.get("ticks").getAsInt();
       Map<ServerLevel, Area> playerAreas = new java.util.IdentityHashMap<>();
       JsonArray actions = scenario.has("actions") ? scenario.getAsJsonArray("actions") : null;
+      if (stream != null && warmUp) {
+        freshCustomSpawners(server);
+      }
       for (int tick = 1; tick <= ticks; tick++) {
         for (int i = 0; i < specs.size(); i++) {
           JsonObject spec = specs.get(i).getAsJsonObject();
@@ -674,6 +677,32 @@ public final class ScenarioRecorder {
     server.command(
         "difficulty "
             + (scenario.has("difficulty") ? scenario.get("difficulty").getAsString() : "normal"));
+  }
+
+  /**
+   * The overworld's custom spawners (phantoms, patrols, cats, wandering traders) as before their
+   * first tick: the warm-up ticks of a soak run with dimensions ran them a number of times that
+   * depends on how fast the machine loads the chunks (#373); Vanillite's start fresh with the
+   * scenario.
+   */
+  private static void freshCustomSpawners(ParityServer server) throws Exception {
+    java.lang.reflect.Field list = ServerLevel.class.getDeclaredField("customSpawners");
+    list.setAccessible(true);
+    for (Object spawner : (List<?>) list.get(server.overworld())) {
+      String counter =
+          spawner instanceof net.minecraft.world.entity.npc.wanderingtrader.WanderingTraderSpawner
+              ? "tickDelay"
+              : "nextTick";
+      java.lang.reflect.Field f;
+      try {
+        f = spawner.getClass().getDeclaredField(counter);
+      } catch (NoSuchFieldException e) {
+        // `VillageSiege` keeps no counter across days.
+        continue;
+      }
+      f.setAccessible(true);
+      f.setInt(spawner, counter.equals("tickDelay") ? 1200 : 0);
+    }
   }
 
   /**

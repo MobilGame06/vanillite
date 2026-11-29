@@ -1107,10 +1107,65 @@ fn sprint_particle(t: &mut Tick<'_, '_>) {
     }
 }
 
-/// `getOnPos(offset)` without the supporting block search.
+/// `getOnPos(offset)`: with a supporting block its column at `offset` below the feet (the
+/// supporting block itself under fences, walls and fence gates), else the block at `offset`
+/// below the position. Every path that clears `onGround` clears the supporting block too.
 fn on_pos(t: &Tick<'_, '_>, offset: f64) -> BlockPos {
     let p = t.pos();
-    BlockPos::new(floor(p.x), floor(p.y - offset), floor(p.z))
+    let y = floor(p.y - offset);
+    let Some(s) = t.mob_ref().supporting.filter(|_| t.on_ground()) else {
+        return BlockPos::new(floor(p.x), y, floor(p.z));
+    };
+    if offset <= f64::from(1.0e-5_f32) {
+        return s;
+    }
+    let state = t.level.block(s);
+    let tags = crate::block::block_tags();
+    let keeps = (offset <= 0.5 && tags.fences.contains(state))
+        || tags.walls.contains(state)
+        || vanillite_worldgen::behaviour::class_of_block(state.block())
+            == vanillite_worldgen::behaviour::Class::FenceGate;
+    if keeps { s } else { BlockPos::new(s.x, y, s.z) }
+}
+
+/// `Entity.checkSupportingBlock(onGround, movement)` after a move (`movement` is the
+/// collided movement; `None` for `setOnGround`).
+pub(crate) fn check_supporting_block(
+    t: &mut Tick<'_, '_>,
+    on_ground: bool,
+    movement: Option<Vec3>,
+    lava_bottom: Option<f64>,
+    snow: physics::SnowCollision,
+) {
+    if !on_ground {
+        let m = t.mob();
+        m.ground_no_blocks = false;
+        m.supporting = None;
+        return;
+    }
+    let b = t.aabb();
+    let test = Aabb::new(
+        b.min_x,
+        b.min_y - 1.0e-6,
+        b.min_z,
+        b.max_x,
+        b.min_y,
+        b.max_z,
+    );
+    let at = t.pos();
+    let view = t.level.view();
+    let find = |area: &Aabb| {
+        physics::supporting_block_in_context(&view, area, at, b.min_y, lava_bottom, snow)
+    };
+    let mut found = find(&test);
+    let m = t.mob_ref();
+    if found.is_some() || m.ground_no_blocks {
+        t.mob().supporting = found;
+    } else if let Some(mv) = movement {
+        found = find(&test.offset(-mv.x, 0.0, -mv.z));
+        t.mob().supporting = found;
+    }
+    t.mob().ground_no_blocks = found.is_none();
 }
 
 /// `getBlockPosBelowThatAffectsMyMovement`.
@@ -1495,6 +1550,12 @@ fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
         let below = vertical && delta.y < 0.0;
         t.mob().vertical_collision = vertical;
         t.core_mut().set_flags(EntityFlags::ON_GROUND, below);
+        let lava_bottom = on_lava.then(|| t.aabb().min_y);
+        let snow = match snow {
+            physics::SnowCollision::Walker(_) => physics::SnowCollision::Walker(t.aabb().min_y),
+            other => other,
+        };
+        check_supporting_block(t, below, Some(movement), lava_bottom, snow);
     }
     let effect_pos = on_pos(t, f64::from(0.2_f32));
     let effect_state = t.level.block(effect_pos);
@@ -1550,15 +1611,17 @@ fn restitute_after_collisions(
     let mut bounced = restitution > 0.0 && (x_collision || z_collision);
     if vertical {
         if below {
-            let block = effect_state.block();
-            restitution =
-                if -current.y > gravity(t) && block != vanillite_data::block::ids::HONEY_BLOCK {
-                    restitution.max(f64::from(crate::survival::blocks::bounce_restitution(
-                        block,
-                    )))
-                } else {
-                    0.0
-                };
+            restitution = if -current.y > gravity(t)
+                && !crate::block::block_tags()
+                    .suppresses_bounce
+                    .contains(effect_state)
+            {
+                restitution.max(f64::from(crate::survival::blocks::bounce_restitution(
+                    effect_state.block(),
+                )))
+            } else {
+                0.0
+            };
         }
         let (compensation, drag) = if restitution > 0.0 {
             let portion = movement.y / current.y;
@@ -1676,7 +1739,7 @@ fn movement_emission(
         (movement.length() * f64::from(0.6_f32)) as f32,
         ((movement.x * movement.x + movement.z * movement.z).sqrt() * f64::from(0.6_f32)) as f32,
     );
-    let supporting_pos = on_pos(t, 1.0e-5);
+    let supporting_pos = on_pos(t, f64::from(1.0e-5_f32));
     let supporting = t.level.block(supporting_pos);
     let climbing = t.env.facts.is_climbable(supporting.block());
     {

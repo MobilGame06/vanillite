@@ -738,8 +738,11 @@ fn split(t: &mut Tick<'_, '_>) {
             new.age = -24000;
         }
         set_size(&mut new, half, true);
+        // The head keeps the constructor's yaw; a size change (`onSyncedDataUpdated(ID_SIZE)`)
+        // turns the body to it, then `snapTo` sets only the yaw.
+        let head = crate::mob::constructor_y_rot(seed);
+        new.y_body_rot = if half != 1 { head } else { 0.0 };
         let y_rot = t.mob().random.next_float() * 360.0;
-        new.y_body_rot = y_rot;
         let at = Vec3::new(pos.x + f64::from(xd), pos.y + 0.5, pos.z + f64::from(zd));
         let uuid = crate::mob::new_uuid();
         let id = crate::mob::spawn(
@@ -747,7 +750,11 @@ fn split(t: &mut Tick<'_, '_>) {
             t.level.network_ids(),
             uuid,
             at,
-            super::rotation(y_rot),
+            vanillite_world::entity::Rotation {
+                y_rot,
+                x_rot: 0.0,
+                y_head_rot: head,
+            },
             new,
         );
         t.ents
