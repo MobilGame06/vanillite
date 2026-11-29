@@ -1,0 +1,85 @@
+{
+  "description": "A bed placed with its head beyond the world border (centre 8.5 8.5, size 4; AbstractBedBlock.getStateForPlacement tests WorldBorder.isWithinBounds of the head) is refused; a bed fully inside is placed.",
+  "tier": "fast",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 6,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        9.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        -90,
+        60
+      ]
+    },
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "pos": [
+        9.7,
+        -60.0,
+        9.5
+      ],
+      "rot": [
+        90,
+        60
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "worldborder center 8 8"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "worldborder set 4"
+    },
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        10,
+        -61,
+        8
+      ],
+      "face": "up",
+      "item": "minecraft:red_bed"
+    },
+    {
+      "tick": 3,
+      "op": "use",
+      "entity": "alex",
+      "pos": [
+        8,
+        -61,
+        9
+      ],
+      "face": "up",
+      "item": "minecraft:red_bed"
+    }
+  ]
+}

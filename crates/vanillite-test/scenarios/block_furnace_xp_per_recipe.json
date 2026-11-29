@@ -1,0 +1,33 @@
+{
+  "description": "A furnace that smelted two recipes (4 gold and 4 diamonds, 1 experience each) is destroyed (preRemoveSideEffects, getRecipesToAwardAndPopExperience): each recipe awards its own 4 experience (orbs of 3 and 1), so the orbs merge into a 3 and a 1 with count 2 instead of the 7 and 1 of one summed award.",
+  "tier": "fast",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 8,
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 4 -60 4 minecraft:furnace[facing=north]{RecipesUsed:{\"minecraft:gold_ingot_from_smelting_gold_ore\":4,\"minecraft:diamond_from_smelting_diamond_ore\":4}}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "setblock 4 -60 4 minecraft:air destroy"
+    }
+  ]
+}

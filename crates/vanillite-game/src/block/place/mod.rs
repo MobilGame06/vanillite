@@ -24,7 +24,7 @@
 //! - Randomness: growing plant heads (kelp, vines) are placed with age 0 instead of
 //!   `nextInt(25)`; the mossy carpet topper takes the random from the caller.
 //! - Tags are Vanilla's defaults ([`tags`]); data-pack changes to them are not seen.
-//! - The world border (beds) and neighbour shape updates after placement are the caller's.
+//! - Neighbour shape updates after placement are the caller's.
 
 mod attached;
 mod building;
@@ -57,6 +57,10 @@ pub trait BlockReader {
     /// `None` for readers without one: the block-state approximation of `signal.rs` is used.
     fn level_neighbor_signal(&self, _pos: BlockPos) -> Option<bool> {
         None
+    }
+    /// `WorldBorder.isWithinBounds(pos)`; readers without a border allow everything.
+    fn within_border(&self, _pos: BlockPos) -> bool {
+        true
     }
 }
 
@@ -658,16 +662,28 @@ pub fn update_placement_context(
     ctx: &PlaceContext,
     level: &dyn BlockReader,
 ) -> Option<PlaceContext> {
+    update_placement_context_checked(ctx, level).0
+}
+
+/// [`update_placement_context`], and whether scaffolding stopped above the build height
+/// (`ScaffoldingBlockItem`: `sendBuildLimitMessage(true, maxY)`).
+pub fn update_placement_context_checked(
+    ctx: &PlaceContext,
+    level: &dyn BlockReader,
+) -> (Option<PlaceContext>, bool) {
     let Some(block) = ctx.item.block() else {
-        return Some(*ctx);
+        return (Some(*ctx), false);
     };
     if block.info().kind != BlockKind::ScaffoldingBlock {
-        return Some(*ctx);
+        return (Some(*ctx), false);
     }
     let pos = ctx.pos;
     let replaced = level.state(pos);
     if !replaced.is(block) {
-        return (building::scaffolding_distance(level, pos) != 7).then_some(*ctx);
+        return (
+            (building::scaffolding_distance(level, pos) != 7).then_some(*ctx),
+            false,
+        );
     }
     let direction = if ctx.sneaking {
         if ctx.inside {
@@ -684,12 +700,12 @@ pub fn update_placement_context(
     let mut placement = pos.relative(direction);
     while horizontal < 7 {
         if !util::in_build_height(level, placement) {
-            break;
+            return (None, placement.y >= level.max_y());
         }
         let state = level.state(placement);
         if !state.is(block) {
             if can_be_replaced(state, ctx) {
-                return Some(ctx.at(placement, direction, level));
+                return (Some(ctx.at(placement, direction, level)), false);
             }
             break;
         }
@@ -698,7 +714,7 @@ pub fn update_placement_context(
             horizontal += 1;
         }
     }
-    None
+    (None, false)
 }
 
 /// `BlockItem.getPlacementState` for the held item, after `BlockPlaceContext.canPlace`: the

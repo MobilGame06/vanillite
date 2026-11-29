@@ -779,6 +779,18 @@ pub(super) fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3, path: Option<&mut Vec
                     let _ = vanillite_base::random::RandomSource::next_float(c.env.random);
                     Some(fall)
                 }
+                Landing::Honey => {
+                    // `HoneyBlock.fallOn`: the slide sound and the entity event 54.
+                    crate::block::contact::honey_effect(
+                        c.ents,
+                        c.env,
+                        c.id,
+                        new_pos,
+                        true,
+                        Some(54),
+                    );
+                    Some(fall)
+                }
                 _ => Some(fall),
             };
             if let Some(distance) = distance {
@@ -921,10 +933,53 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
     let Some(e) = c.ents.store.get(c.id) else {
         return;
     };
+    let dims = e.dims();
     let (id, actions) = (c.id, &mut c.cx.actions);
-    crate::block::plate::for_each_inside(c.level, e.dims(), movements, |pos| {
+    crate::block::plate::for_each_inside(c.level, dims, movements, |pos| {
         actions.push(WorldAction::EntityInside(pos, id));
     });
+    // `BubbleColumnBlock.entityInside` (precise cells): the drag, the particles at the top,
+    // the fall distance reset inside the column.
+    let mut columns = [None; 4];
+    let mut count = 0;
+    {
+        let view = c.level.view();
+        crate::survival::inside::Walker {
+            blocks: &view,
+            facts: None,
+            dims,
+            fast_fall: false,
+        }
+        .walk(movements, |cell| {
+            let column = cell.precise && cell.state.is(block_ids::BUBBLE_COLUMN);
+            if cell.in_block
+                && (column || cell.state.is(block_ids::HONEY_BLOCK))
+                && let Some(slot) = columns.get_mut(count)
+            {
+                *slot = Some((cell.pos, cell.state));
+                count += 1;
+            }
+            true
+        });
+    }
+    for (pos, state) in columns.into_iter().flatten() {
+        if state.is(block_ids::HONEY_BLOCK) {
+            // `HoneyBlock.entityInside`: the slide down its side, then `maybeDoSlideEffects`.
+            if crate::block::contact::vehicle_honey_inside(c.ents, c.env, c.id, pos) {
+                c.data_mut().fall_distance = 0.0;
+            }
+            continue;
+        }
+        let above = c.level.block(BlockPos::new(pos.x, pos.y + 1, pos.z));
+        let v = c.velocity();
+        let (top, y) = crate::block::bubble::drag(above, state, v.y);
+        c.set_velocity(Vec3::new(v.x, y, v.z));
+        if top {
+            c.cx.actions.push(WorldAction::BubbleColumnParticles(pos));
+        } else {
+            c.data_mut().fall_distance = 0.0;
+        }
+    }
 }
 
 /// `OldMinecartBehavior.pushAndPickupEntities`: a moving minecart picks up the mobs it meets;

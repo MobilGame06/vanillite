@@ -124,7 +124,7 @@ impl Furnace {
         match slot {
             2 => false,
             1 => {
-                recipes.fuel(stack, self.fast()).is_some()
+                recipes.has_cooking_fuel(stack)
                     || (item::item_id(stack) == items::BUCKET
                         && item::item_id(&self.items[1]) != items::BUCKET)
             }
@@ -133,9 +133,14 @@ impl Furnace {
     }
 
     /// Experience waiting in the furnace: `getRecipesToAwardAndPopExperience` with the level's
-    /// random. Clears the counts.
-    pub fn take_experience(&mut self, recipes: &Recipes, random: &mut dyn FnMut() -> f32) -> i32 {
-        let mut total = 0;
+    /// random, one reward per used recipe (`createExperience`, each its own
+    /// `ExperienceOrb.award`). Clears the counts.
+    pub fn take_experience(
+        &mut self,
+        recipes: &Recipes,
+        random: &mut dyn FnMut() -> f32,
+        out: &mut Vec<i32>,
+    ) {
         for (id, count) in std::mem::take(&mut self.recipes_used) {
             let Some(recipe) = recipes.cooking.iter().find(|r| r.id == id) else {
                 continue;
@@ -148,9 +153,8 @@ impl Furnace {
             if frac != 0.0 && random() < frac {
                 reward += 1;
             }
-            total += reward;
+            out.push(reward);
         }
-        total
     }
 
     /// Loads the stored fields.
@@ -414,19 +418,22 @@ fn smelt_event(
     }
 }
 
-/// The experience the furnace at `pos` gives when its result is taken or it is removed.
-pub fn pop_experience(level: &mut Level, pos: BlockPos) -> i32 {
+/// The experience the furnace at `pos` gives when its result is taken or it is removed: one
+/// reward per used recipe, each awarded on its own.
+pub fn pop_experience(level: &mut Level, pos: BlockPos) -> Vec<i32> {
+    let mut out = Vec::new();
     let Some(data) = crate::player::play::game_data() else {
-        return 0;
+        return out;
     };
     let mut furnace = match level.block_entity_mut(pos) {
         Some(BlockEntity::Furnace(f)) => std::mem::take(&mut f.recipes_used),
-        _ => return 0,
+        _ => return out,
     };
     let mut f = Furnace::new(CookingKind::Smelting);
     f.recipes_used = std::mem::take(&mut furnace);
     let mut random = || level.random().next_float();
-    f.take_experience(&data.recipes, &mut random)
+    f.take_experience(&data.recipes, &mut random, &mut out);
+    out
 }
 
 /// The centre of a block.

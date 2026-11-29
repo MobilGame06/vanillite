@@ -2160,6 +2160,7 @@ pub fn player_actor(
         respawn_here: None,
         leads_mobs: false,
         ranges: vanillite_game::player::play::interaction_ranges(inventory, game_mode),
+        own_mining: vanillite_game::player::play::own_mining(&effects.modifiers),
     }
 }
 

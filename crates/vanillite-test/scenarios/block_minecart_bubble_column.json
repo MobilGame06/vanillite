@@ -1,0 +1,168 @@
+{
+  "description": "Minecarts in bubble columns (BubbleColumnBlock.entityInside from the minecart's applyEffectsFromBlocks): soul sand pushes one up to the top, where onAboveBubbleColumn lifts it further and draws the splash and bubble particle positions from the level random; magma drags one down.",
+  "tier": "fast",
+  "level_rng": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -48,
+      8
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        3,
+        -60,
+        3
+      ],
+      "to": [
+        5,
+        -55,
+        5
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        4
+      ],
+      "block": "minecraft:soul_sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -59,
+        4
+      ],
+      "block": "minecraft:bubble_column[drag=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -58,
+        4
+      ],
+      "block": "minecraft:bubble_column[drag=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -57,
+        4
+      ],
+      "block": "minecraft:bubble_column[drag=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -56,
+        4
+      ],
+      "block": "minecraft:bubble_column[drag=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -55,
+        4
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        9,
+        -60,
+        3
+      ],
+      "to": [
+        11,
+        -55,
+        5
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        4
+      ],
+      "block": "minecraft:magma_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -59,
+        4
+      ],
+      "block": "minecraft:bubble_column[drag=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -58,
+        4
+      ],
+      "block": "minecraft:bubble_column[drag=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -57,
+        4
+      ],
+      "block": "minecraft:bubble_column[drag=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -56,
+        4
+      ],
+      "block": "minecraft:bubble_column[drag=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -55,
+        4
+      ],
+      "block": "minecraft:air"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:minecart 4.5 -59 4.5"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:minecart 10.5 -57 4.5"
+    }
+  ]
+}

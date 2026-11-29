@@ -5,7 +5,8 @@
 //! A sensor's block entity is a game event listener ([`crate::level::game_event`]). A game event
 //! in range becomes a candidate (the nearest of a tick wins, ties go to the higher frequency);
 //! one tick later the vibration starts travelling, one block per tick, and on arrival the sensor
-//! activates with a power that falls with the distance. The vibration particle is not sent.
+//! activates with a power that falls with the distance. The vibration particle goes to the players
+//! when a vibration is selected (wardens and allays send none yet).
 
 use vanillite_base::random::RandomSource;
 use vanillite_base::{BlockPos, Direction, Vec3};
@@ -307,8 +308,22 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
         return;
     };
     // `trySelectAndScheduleVibration`.
-    sensor.vibration.try_select(time);
+    let selected = sensor.vibration.try_select(time);
     let Some(vibration) = sensor.vibration.current else {
+        return;
+    };
+    if selected {
+        // `trySelectAndScheduleVibration`: the particle from the origin to the listener.
+        let ticks = sensor.vibration.travel_time;
+        level.send_particles(
+            crate::level::particles::vibration_to_block(pos, ticks),
+            vibration.pos,
+            1,
+            vanillite_base::Vec3::ZERO,
+            0.0,
+        );
+    }
+    let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos) else {
         return;
     };
     sensor.vibration.travel_time = (sensor.vibration.travel_time - 1).max(0);

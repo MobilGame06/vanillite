@@ -44,6 +44,7 @@ block_tags!(
     convertible_to_mud,
     copper,
     copper_chests,
+    copper_golem_statues,
     coral_blocks,
     dampens_vibrations,
     dragon_immune,
@@ -243,10 +244,34 @@ impl GameEventTags {
     }
 }
 
+/// The block tags behaviour picks from at random, as lists in tag order.
+#[derive(Debug, Default)]
+pub struct OrderedBlockTags {
+    pub underwater_bonemeals: Vec<BlockId>,
+    pub wall_corals: Vec<BlockId>,
+}
+
+impl OrderedBlockTags {
+    fn load(packs: &LoadedPacks) -> Self {
+        let list = |tag: &str| -> Vec<BlockId> {
+            packs
+                .tags("minecraft:block")
+                .and_then(|t| t.get(tag))
+                .map(|entries| entries.iter().filter_map(|e| BlockId::by_name(e)).collect())
+                .unwrap_or_default()
+        };
+        Self {
+            underwater_bonemeals: list("minecraft:underwater_bonemeals"),
+            wall_corals: list("minecraft:wall_corals"),
+        }
+    }
+}
+
 /// Everything behaviour resolves from the data packs.
 #[derive(Debug, Default)]
 pub struct Tags {
     pub blocks: BlockTags,
+    pub ordered_blocks: OrderedBlockTags,
     pub fluids: FluidTags,
     pub game_events: GameEventTags,
 }
@@ -259,6 +284,7 @@ static TAGS: OnceLock<Tags> = OnceLock::new();
 pub fn init(packs: &LoadedPacks) {
     TAGS.get_or_init(|| Tags {
         blocks: BlockTags::load(packs),
+        ordered_blocks: OrderedBlockTags::load(packs),
         fluids: FluidTags::load(packs),
         game_events: GameEventTags::load(packs),
     });

@@ -65,8 +65,7 @@ pub(super) fn state_for_placement(
         K::BedBlock | K::StrawBedBlock => {
             let facing = ctx.horizontal_direction();
             let head = pos.relative(facing);
-            // The world border check is the caller's.
-            if !super::can_be_replaced(level.state(head), ctx) {
+            if !super::can_be_replaced(level.state(head), ctx) || !level.within_border(head) {
                 return None;
             }
             default.set_dir("facing", facing)

@@ -1,0 +1,89 @@
+{
+  "description": "Mining speed from the player's own attributes (Player.getDestroySpeed reads getAttributeValue): a block_break_speed base of 1000 (a fifth off the ground) set by /attribute makes a bare hand break stone at once, a mining_efficiency modifier of 500 does the same for a wooden pickaxe.",
+  "tier": "fast",
+  "level_rng": true,
+  "region": [
+    [
+      3,
+      -62,
+      2
+    ],
+    [
+      13,
+      -57,
+      10
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        6.5
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -60,
+        8
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -60,
+        4
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "attribute p minecraft:block_break_speed base set 1000"
+    },
+    {
+      "tick": 2,
+      "op": "attack",
+      "entity": "p",
+      "pos": [
+        8,
+        -60,
+        8
+      ],
+      "face": "north"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "attribute p minecraft:block_break_speed base reset"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "attribute p minecraft:mining_efficiency modifier add minecraft:test 500 add_value"
+    },
+    {
+      "tick": 5,
+      "op": "attack",
+      "entity": "p",
+      "pos": [
+        8,
+        -60,
+        4
+      ],
+      "face": "south",
+      "item": "minecraft:wooden_pickaxe"
+    }
+  ]
+}

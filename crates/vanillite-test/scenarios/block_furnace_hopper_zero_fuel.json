@@ -1,0 +1,37 @@
+{
+  "description": "A hopper feeds a furnace's fuel slot from the side with stone that has a cooking_fuel component of burn time 0: canPlaceItem only asks for the component (not a positive burn time), so the stone goes in and never burns.",
+  "tier": "fast",
+  "level_rng": true,
+  "block_entities": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 16,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        4
+      ],
+      "block": "minecraft:furnace[facing=north,lit=false]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 5 -60 4 minecraft:hopper[facing=east]{Items:[{Slot:0b,id:\"minecraft:stone\",count:2,components:{\"minecraft:cooking_fuel\":{burn_time:0,speed_multiplier:1.0f}}}]}"
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "description": "A spectator clicks an ender chest and a shulker box whose lid a stone block blocks (ServerPlayerGameMode.useItemOn for spectators: state.getMenuProvider): the ender chest has no menu provider and stays shut, the blocked shulker box opens (its lid test is useWithoutItem's). The client view shows the slots the open menus send.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 12,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -60,
+        7
+      ],
+      "block": "minecraft:ender_chest[facing=south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -59,
+        7
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "pos": [
+        6.5,
+        -60.0,
+        9.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "gamemode spectator alex"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 7 -60 7 minecraft:shulker_box[facing=up]{Items:[{Slot:3b,id:\"minecraft:diamond\",count:2}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity alex enderchest.0 with minecraft:emerald 3"
+    },
+    {
+      "tick": 3,
+      "op": "use",
+      "entity": "alex",
+      "pos": [
+        5,
+        -60,
+        7
+      ],
+      "face": "south"
+    },
+    {
+      "tick": 6,
+      "op": "use",
+      "entity": "alex",
+      "pos": [
+        7,
+        -60,
+        7
+      ],
+      "face": "south"
+    }
+  ]
+}

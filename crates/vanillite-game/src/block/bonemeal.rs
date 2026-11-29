@@ -10,7 +10,7 @@
 use vanillite_base::random::RandomSource;
 use vanillite_base::{BlockPos, Direction};
 use vanillite_data::block::{BlockId, BlockKind, BlockState, flags, ids};
-use vanillite_worldgen::behaviour::{HORIZONTAL, PosExt, StateExt};
+use vanillite_worldgen::behaviour::{HORIZONTAL, PosExt, StateExt, tags};
 
 use super::{block_tags, growth};
 use crate::item::ItemStack;
@@ -93,15 +93,21 @@ pub fn grow_water_plant_from(
                 .filter(|f| !matches!(f, Direction::Up | Direction::Down))
                 .filter(|_| j == 0);
             if let Some(face) = horizontal {
-                let options = WALL_CORALS;
-                let index = level.random().next_int_bounded(options.len() as i32) as usize;
-                if let Some(&block) = options.get(index) {
+                // `getRandomElementOf`: an empty tag draws nothing.
+                let options = &tags().ordered_blocks.wall_corals;
+                if !options.is_empty()
+                    && let Some(&block) =
+                        options.get(level.random().next_int_bounded(options.len() as i32) as usize)
+                {
                     grow = block.default_state().set_direction("facing", face);
                 }
             } else if level.random().next_int_bounded(4) == 0 {
-                let options = underwater_bonemeals();
-                let index = level.random().next_int_bounded(options.len() as i32) as usize;
-                if let Some(&block) = options.get(index) {
+                // `getRandomElementOf`: an empty tag draws nothing.
+                let options = &tags().ordered_blocks.underwater_bonemeals;
+                if !options.is_empty()
+                    && let Some(&block) =
+                        options.get(level.random().next_int_bounded(options.len() as i32) as usize)
+                {
                     grow = block.default_state();
                 }
             }
@@ -159,40 +165,9 @@ fn produces_corals(level: &Level, pos: BlockPos) -> bool {
         .is_some_and(|name| name == "minecraft:warm_ocean")
 }
 
-/// `#minecraft:underwater_bonemeals` in tag order.
-fn underwater_bonemeals() -> [BlockId; 16] {
-    [
-        ids::SEAGRASS,
-        ids::TUBE_CORAL,
-        ids::BRAIN_CORAL,
-        ids::BUBBLE_CORAL,
-        ids::FIRE_CORAL,
-        ids::HORN_CORAL,
-        ids::TUBE_CORAL_FAN,
-        ids::BRAIN_CORAL_FAN,
-        ids::BUBBLE_CORAL_FAN,
-        ids::FIRE_CORAL_FAN,
-        ids::HORN_CORAL_FAN,
-        ids::TUBE_CORAL_WALL_FAN,
-        ids::BRAIN_CORAL_WALL_FAN,
-        ids::BUBBLE_CORAL_WALL_FAN,
-        ids::FIRE_CORAL_WALL_FAN,
-        ids::HORN_CORAL_WALL_FAN,
-    ]
-}
-
-/// `#minecraft:wall_corals` in tag order.
-const WALL_CORALS: [BlockId; 5] = [
-    ids::TUBE_CORAL_WALL_FAN,
-    ids::BRAIN_CORAL_WALL_FAN,
-    ids::BUBBLE_CORAL_WALL_FAN,
-    ids::FIRE_CORAL_WALL_FAN,
-    ids::HORN_CORAL_WALL_FAN,
-];
-
 /// `#minecraft:wall_corals`.
 fn is_wall_coral(block: BlockId) -> bool {
-    WALL_CORALS.contains(&block)
+    tags().ordered_blocks.wall_corals.contains(&block)
 }
 
 /// `Mth.nextInt(random, min, max)`.

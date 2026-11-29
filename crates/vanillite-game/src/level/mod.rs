@@ -361,6 +361,8 @@ pub const SOUND_HOSTILE: u8 = 5;
 pub const SOUND_NEUTRAL: u8 = 6;
 /// `SoundSource.RECORDS`.
 pub const SOUND_RECORDS: u8 = 2;
+/// `SoundSource.AMBIENT` (items and experience orbs).
+pub const SOUND_AMBIENT: u8 = 8;
 
 /// The changed positions of one section, each once, in change order. Long lists check for
 /// duplicates with a bit per block instead of a scan (a `fill` changes whole sections).

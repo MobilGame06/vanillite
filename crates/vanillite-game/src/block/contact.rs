@@ -71,13 +71,165 @@ pub fn non_living_step_on(level: &mut Level, on: BlockPos, entity: EntityId) {
     }
 }
 
+/// `HoneyBlock.isSlidingDown` and `doSlideMovement` of an entity at `pos` (box `width`) next to
+/// the honey block at `block`: a falling entity at the block's side slides down slowly.
+/// Returns whether it slid (the caller resets the fall distance, `maybeDoSlideEffects`).
+pub fn honey_slide(block: BlockPos, pos: Vec3, on_ground: bool, width: f32, v: &mut Vec3) -> bool {
+    let old_dy = |dy: f64| dy / f64::from(0.98_f32) + 0.08;
+    let new_dy = |dy: f64| (dy - 0.08) * f64::from(0.98_f32);
+    if on_ground || pos.y > f64::from(block.y) + 0.9375 - 1.0e-7 || old_dy(v.y) >= -0.08 {
+        return false;
+    }
+    let dx = (f64::from(block.x) + 0.5 - pos.x).abs();
+    let dz = (f64::from(block.z) + 0.5 - pos.z).abs();
+    let overlap = 0.4375 + f64::from(width / 2.0);
+    if !(dx + 1.0e-7 > overlap || dz + 1.0e-7 > overlap) {
+        return false;
+    }
+    let old = old_dy(v.y);
+    *v = if old < -0.13 {
+        let factor = -0.05 / old;
+        Vec3::new(v.x * factor, new_dy(-0.05), v.z * factor)
+    } else {
+        Vec3::new(v.x, new_dy(-0.05), v.z)
+    };
+    true
+}
+
+/// `HoneyBlock.maybeDoSlideEffects` of a minecart, primed TNT or boat (living entities and
+/// players have their own): the slide sound and the slide particles (entity event 53), each
+/// at a chance of 1 in 5 from the level random.
+pub fn honey_slide_effects(level: &mut Level, entity: EntityId) {
+    use vanillite_base::random::RandomSource;
+    let Some(p) = level.entities.store.get(entity).map(|e| e.pos()) else {
+        return;
+    };
+    if level.random().next_int_bounded(5) == 0 {
+        level.play_sound(
+            None,
+            p.x,
+            p.y,
+            p.z,
+            super::sound_id("block.honey_block.slide"),
+            crate::level::SOUND_NEUTRAL,
+            1.0,
+            1.0,
+        );
+    }
+    if level.random().next_int_bounded(5) == 0 {
+        level.broadcast_entity_event(entity, 53);
+    }
+}
+
+/// The honey slide sound at a vehicle simulated with an [`Env`] (`sound`) and an entity
+/// event (`HoneyBlock.fallOn`: both with event 54; `maybeDoSlideEffects`: either, the
+/// particles are event 53).
+///
+/// [`Env`]: crate::survival::player::Env
+pub fn honey_effect(
+    ents: &crate::entities::Entities,
+    env: &mut crate::survival::player::Env<'_>,
+    entity: EntityId,
+    pos: Vec3,
+    sound: bool,
+    event: Option<i8>,
+) {
+    if sound {
+        crate::survival::play_sound(
+            env.out,
+            None,
+            pos,
+            "minecraft:block.honey_block.slide",
+            vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+            1.0,
+            1.0,
+            crate::survival::sound_seed(),
+        );
+    }
+    let Some(event) = event else {
+        return;
+    };
+    let Some(network_id) = ents.store.get(entity).map(|e| e.network_id().0) else {
+        return;
+    };
+    env.out.push(crate::survival::Effect::Tracking {
+        entity,
+        with_self: false,
+        packet: vanillite_protocol::SharedPacket::of(
+            &vanillite_protocol::packets::play::clientbound::EntityEvent {
+                entity_id: network_id,
+                event,
+            },
+        ),
+    });
+}
+
+/// `HoneyBlock.entityInside` of a vehicle simulated with an [`Env`] (minecart, boat) at the
+/// honey block `block`: the slide, then `maybeDoSlideEffects` from the level random. Returns
+/// whether it slid (the caller resets its fall distance).
+///
+/// [`Env`]: crate::survival::player::Env
+pub fn vehicle_honey_inside(
+    ents: &mut crate::entities::Entities,
+    env: &mut crate::survival::player::Env<'_>,
+    entity: EntityId,
+    block: BlockPos,
+) -> bool {
+    use vanillite_base::random::RandomSource;
+    use vanillite_world::entity::EntityFlags;
+    let Some(e) = ents.store.get(entity) else {
+        return false;
+    };
+    let (p, ground, width) = (
+        e.pos(),
+        e.flags().contains(EntityFlags::ON_GROUND),
+        e.dims().width,
+    );
+    let mut v = e.velocity();
+    if !honey_slide(block, p, ground, width, &mut v) {
+        return false;
+    }
+    if let Some(mut e) = ents.store.get_mut(entity) {
+        e.set_velocity(v);
+    }
+    if env.random.next_int_bounded(5) == 0 {
+        honey_effect(ents, env, entity, p, true, None);
+    }
+    if env.random.next_int_bounded(5) == 0 {
+        honey_effect(ents, env, entity, p, false, Some(53));
+    }
+    true
+}
+
+/// `HoneyBlock.fallOn` of a non-living entity: the slide sound at the entity (its sound
+/// `source`) and the entity event 54; no fall damage.
+pub fn honey_fall_on(level: &mut Level, entity: EntityId, source: u8) {
+    let Some(p) = level.entities.store.get(entity).map(|e| e.pos()) else {
+        return;
+    };
+    level.play_sound(
+        None,
+        p.x,
+        p.y,
+        p.z,
+        super::sound_id("block.honey_block.slide"),
+        source,
+        1.0,
+        1.0,
+    );
+    level.broadcast_entity_event(entity, 54);
+}
+
 /// `Entity.checkFallDamage` of a non-living entity that lands at `at` after a fall on the
 /// block at `on`: `FarmlandBlock.fallOn` draws its trample chance before it tests for a living
-/// entity (the other blocks' `fallOn` draw nothing for it), then `HIT_GROUND`.
-pub fn non_living_land(level: &mut Level, entity: EntityId, at: Vec3, on: BlockPos) {
+/// entity (the other blocks' `fallOn` draw nothing for it; honey plays its slide), then
+/// `HIT_GROUND`.
+pub fn non_living_land(level: &mut Level, entity: EntityId, at: Vec3, on: BlockPos, source: u8) {
     let on_state = level.block(on);
     if on_state.block() == ids::FARMLAND {
         let _ = vanillite_base::random::RandomSource::next_float(level.random());
+    } else if on_state.block() == ids::HONEY_BLOCK {
+        honey_fall_on(level, entity, source);
     }
     level.game_event(
         events().hit_ground,
@@ -176,7 +328,7 @@ fn push_entities_up_between(level: &mut Level, pos: BlockPos, bottom: f64, top: 
 }
 
 /// `Block.pushEntitiesUp` for the box `gap` the new state adds: the entities in it move up
-/// onto its top. Players are left to their client.
+/// onto its top (`teleportRelative`; a player's client follows a fully relative teleport).
 pub fn push_entities_up_from(level: &mut Level, gap: Aabb) {
     let mut found = Vec::new();
     level
@@ -187,9 +339,6 @@ pub fn push_entities_up_from(level: &mut Level, gap: Aabb) {
         let Some(mut e) = level.entities.store.get_mut(id) else {
             continue;
         };
-        if e.as_ref().kind() == vanillite_data::entity::ids::PLAYER {
-            continue;
-        }
         // `Shapes.collide(Y, box.move(0, 1, 0), [gap], -1)`: back down onto the new top.
         let min_y = e.as_ref().aabb().min_y + 1.0;
         let offset = if min_y >= gap.max_y - 1.0e-7 {
@@ -197,6 +346,18 @@ pub fn push_entities_up_from(level: &mut Level, gap: Aabb) {
         } else {
             -1.0
         };
+        if e.as_ref().kind() == vanillite_data::entity::ids::PLAYER {
+            // `ServerPlayer.teleportRelative`: `connection.teleport(..., Relative.ALL)`.
+            crate::player::movement::teleport_within_world(
+                &mut level.entities,
+                id,
+                vanillite_base::Vec3::new(0.0, 1.0 + offset, 0.0),
+                0.0,
+                0.0,
+                0x1ff,
+            );
+            continue;
+        }
         let p = e.as_ref().pos();
         e.set_pos(vanillite_base::Vec3::new(p.x, p.y + 1.0 + offset, p.z));
     }

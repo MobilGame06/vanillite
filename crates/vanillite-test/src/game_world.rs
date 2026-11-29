@@ -498,6 +498,9 @@ impl GameWorld {
                         (10_000.0, ranges.1)
                     }
                 },
+                own_mining: vanillite_game::player::play::own_mining(
+                    &player.survival.effects.modifiers,
+                ),
             };
             let mut effects = vanillite_server::LevelEffects::default();
             let spectators = vanillite_base::hash::FxHashSet::default();

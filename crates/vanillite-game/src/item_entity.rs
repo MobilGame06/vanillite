@@ -291,7 +291,7 @@ fn base_tick_fire(data: &mut ItemData, in_lava: bool, world: &FireWorld<'_>, bur
 fn inside_blocks_fire(
     data: &mut ItemData,
     movement: crate::survival::inside::Movement,
-    pos: Vec3,
+    (pos, on_ground): (Vec3, bool),
     world: &FireWorld<'_>,
     burn: &mut Burn,
     v: &mut Vec3,
@@ -314,6 +314,13 @@ fn inside_blocks_fire(
             } else if cell.state.block() == vanillite_data::block::ids::BUBBLE_COLUMN {
                 if cell.in_block && cell.precise {
                     bubble_column(data, cell, world, burn, v);
+                }
+            } else if cell.state.block() == vanillite_data::block::ids::HONEY_BLOCK {
+                // `HoneyBlock.entityInside`: the slide down its side (no slide effects).
+                if cell.in_block
+                    && crate::block::contact::honey_slide(cell.pos, pos, on_ground, 0.25, v)
+                {
+                    data.fall_distance = 0.0;
                 }
             } else if (world.reacts)(cell.state)
                 && let Some(slot) = burn.inside.get_mut(reacting)
@@ -528,6 +535,8 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: Burn) {
         // comes before its `LivingEntity` check).
         if on_state.block() == vanillite_data::block::ids::FARMLAND {
             let _ = vanillite_base::random::RandomSource::next_float(level.random());
+        } else if on_state.block() == vanillite_data::block::ids::HONEY_BLOCK {
+            crate::block::contact::honey_fall_on(level, id, crate::level::SOUND_AMBIENT);
         }
         level.game_event(
             crate::level::game_event::events().hit_ground,
@@ -1066,7 +1075,7 @@ pub fn tick(
             v = crate::block::contact::slime_step_on(v);
         }
         if !no_physics && let Some(movement) = data.last_movement {
-            inside_blocks_fire(data, movement, out.pos, fire, burn, &mut v);
+            inside_blocks_fire(data, movement, (out.pos, out.on_ground), fire, burn, &mut v);
         }
         // `Entity.move`: `getBlockSpeedFactor` (soul sand, honey) slows the horizontal motion.
         if !no_physics {
@@ -1103,7 +1112,7 @@ pub fn tick(
             v = crate::block::contact::slime_step_on(v);
         }
         if let Some(movement) = data.last_movement {
-            inside_blocks_fire(data, movement, out.pos, fire, burn, &mut v);
+            inside_blocks_fire(data, movement, (out.pos, out.on_ground), fire, burn, &mut v);
         }
     }
     // `applyEffectsFromBlocks` on the way of the move, for a resting item on the way of its

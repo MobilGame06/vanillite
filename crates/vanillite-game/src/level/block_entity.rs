@@ -597,11 +597,12 @@ fn is_valid(entity: &BlockEntity, state: BlockState) -> bool {
     }
 }
 
-/// `shouldChangedStateKeepBlockEntity`: copper chests keep their block entity (and stacks) when
-/// they weather or get waxed.
+/// `shouldChangedStateKeepBlockEntity`: copper chests and copper golem statues keep their block
+/// entity (stacks, components) when they weather, get waxed or scraped.
 fn keeps_block_entity(old: BlockState, new: BlockState) -> bool {
-    let copper_chests = &vanillite_worldgen::behaviour::tags().blocks.copper_chests;
-    copper_chests.contains(old) && copper_chests.contains(new)
+    let tags = &vanillite_worldgen::behaviour::tags().blocks;
+    (tags.copper_chests.contains(old) && tags.copper_chests.contains(new))
+        || (is_golem_statue(new.block()) && tags.copper_golem_statues.contains(old))
 }
 
 impl Level {
@@ -670,8 +671,9 @@ impl Level {
                         crate::block::creaking_heart::remove_protector(self, pos, None);
                     }
                     if let BlockEntity::Furnace(_) = entity {
-                        let xp = crate::block::furnace::pop_experience(self, pos);
-                        self.award_experience(crate::block::furnace::center(pos), xp);
+                        for xp in crate::block::furnace::pop_experience(self, pos) {
+                            self.award_experience(crate::block::furnace::center(pos), xp);
+                        }
                     }
                 }
             }

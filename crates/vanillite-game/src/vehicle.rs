@@ -413,7 +413,7 @@ pub fn tick_boat(
         }
         float_boat(level, ents, cx, id);
         let v = ents.store.get(id).map_or(Vec3::ZERO, |e| e.velocity());
-        move_boat(level, ents, cx, id, v);
+        move_boat(level, ents, env, cx, id, v);
     }
     if dirty && let Some(mut e) = ents.store.get_mut(id) {
         e.mark_data_dirty();
@@ -449,10 +449,35 @@ pub fn tick_boat(
             e.old_pos(),
             e.pos(),
         )];
-        crate::block::plate::for_each_inside(level, e.dims(), &way, |pos| {
+        let dims = e.dims();
+        crate::block::plate::for_each_inside(level, dims, &way, |pos| {
             cx.actions
                 .push(crate::mob::WorldAction::EntityInside(pos, id));
         });
+        // `HoneyBlock.entityInside`: the slide down its side, then `maybeDoSlideEffects`.
+        let mut honey = [None; 4];
+        crate::survival::inside::Walker {
+            blocks: &level.view(),
+            facts: None,
+            dims,
+            fast_fall: false,
+        }
+        .walk(&way, |cell| {
+            if cell.in_block
+                && cell.state.block() == vanillite_data::block::ids::HONEY_BLOCK
+                && let Some(slot) = honey.iter_mut().find(|h| h.is_none())
+            {
+                *slot = Some(cell.pos);
+            }
+            true
+        });
+        for block in honey.into_iter().flatten() {
+            if crate::block::contact::vehicle_honey_inside(ents, env, id, block)
+                && let Some(b) = ents.boat_mut(id)
+            {
+                b.fall_distance = 0.0;
+            }
+        }
     }
     // `applyEffectsFromBlocks()` twice (the second time along the whole way of the tick
     // again): the bubble columns, then `tickBubbleColumn`.
@@ -793,7 +818,14 @@ fn float_boat(level: &Level, ents: &mut Entities, cx: &mut MobContext, id: Entit
 }
 
 /// `move(MoverType.SELF, delta)` of a boat with `checkFallDamage`.
-fn move_boat(level: &Level, ents: &mut Entities, cx: &mut MobContext, id: EntityId, delta: Vec3) {
+fn move_boat(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    id: EntityId,
+    delta: Vec3,
+) {
     let Some(e) = ents.store.get(id) else {
         return;
     };
@@ -819,17 +851,62 @@ fn move_boat(level: &Level, ents: &mut Entities, cx: &mut MobContext, id: Entity
         v.z = -v.z * 0.0;
     }
     let landed = delta.y != movement.y && delta.y < 0.0;
+    // A tiny move that nothing clipped still happens.
+    let length = movement.length_sqr();
+    let new_pos = if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
+        pos + movement
+    } else {
+        pos
+    };
+    let mut bounced = None;
     if delta.y != movement.y {
-        v.y = 0.0;
+        // The bounce of slime blocks, beds and shelf mushrooms below (`getBlockBounciness`
+        // of a non-living entity) unless the fall is slower than the gravity of 0.04.
+        let gravity = if e.flags().contains(EntityFlags::NO_GRAVITY) {
+            0.0
+        } else {
+            0.04
+        };
+        let effect_state = level.block(BlockPos::new(
+            vanillite_base::math::floor(new_pos.x),
+            vanillite_base::math::floor(new_pos.y - f64::from(0.2_f32)),
+            vanillite_base::math::floor(new_pos.z),
+        ));
+        let restitution = if landed
+            && -delta.y > gravity
+            && !crate::block::block_tags()
+                .suppresses_bounce
+                .contains(effect_state)
+        {
+            crate::block::tnt::block_bounciness(effect_state.block())
+        } else {
+            0.0
+        };
+        if restitution > 0.0 {
+            // `AbstractBoat.getAirDrag` is 1: no drag on the bounce.
+            let compensation = movement.y / delta.y * gravity;
+            v.y = (compensation - delta.y) * restitution;
+            bounced = Some(effect_state.block());
+        } else {
+            v.y = 0.0;
+        }
     }
     if let Some(mut e) = ents.store.get_mut(id) {
-        // A tiny move that nothing clipped still happens.
-        let length = movement.length_sqr();
-        if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
-            e.set_pos(pos + movement);
-        }
+        e.set_pos(new_pos);
         e.set_flags(EntityFlags::ON_GROUND, landed);
         e.set_velocity(v);
+    }
+    if let Some(effect_block) = bounced {
+        // `bounceOn`, then `gameEvent(BOUNCE)`.
+        if effect_block == vanillite_data::block::ids::SHELF_MUSHROOM {
+            crate::survival::player::shelf_mushroom_bounce(env.out, new_pos);
+        }
+        crate::survival::game_event(
+            env.out,
+            crate::level::game_event::events().bounce,
+            new_pos,
+            Some(id),
+        );
     }
     let below_water = is_water(level.block(BlockPos::containing(pos.x, pos.y - 1.0, pos.z)));
     if let Some(b) = ents.boat_mut(id) {

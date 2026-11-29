@@ -1,0 +1,59 @@
+{
+  "description": "Boats dropped onto a slime block and a red bed bounce (restituteMovementAfterCollisions with getBlockBounciness of a non-living entity: 0.8 of the block's restitution, the boat's gravity of 0.04 and air drag of 1) and send the bounce game event.",
+  "tier": "fast",
+  "level_rng": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -45,
+      8
+    ]
+  ],
+  "ticks": 60,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        4
+      ],
+      "block": "minecraft:slime_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        4
+      ],
+      "block": "minecraft:red_bed[facing=south,part=foot]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        5
+      ],
+      "block": "minecraft:red_bed[facing=south,part=head]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:oak_boat 4.5 -52 4.5"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:oak_boat 10.5 -52 4.6"
+    }
+  ]
+}

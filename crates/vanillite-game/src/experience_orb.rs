@@ -659,7 +659,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         }
     }
     if landed {
-        crate::block::contact::non_living_land(level, id, new_pos, on);
+        crate::block::contact::non_living_land(level, id, new_pos, on, crate::level::SOUND_AMBIENT);
     }
     if on_ground
         && crate::block::contact::has_step_on(on_block)
