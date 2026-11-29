@@ -12,10 +12,13 @@ for one release tag:
   2. signs vanillite.exe in each archive with signtool (SHA-256 file digest, RFC 3161
      timestamp from Certum) and verifies the signature (signtool verify /pa),
   3. packs each archive again with the same layout and updates SHA256SUMS,
-  4. uploads the archives and SHA256SUMS to the release, replacing the old ones.
+  4. uploads the archives and SHA256SUMS to the release, replacing the old ones,
+  5. replaces the "signature follows shortly" sentence of the release notes with
+     "vanillite.exe is code-signed".
 
 An archive whose vanillite.exe already has a valid signature is left as it is, so the script
-can run again after a failure. -DryRun does everything but the upload.
+can run again after a failure. -DryRun does everything but the upload and the notes edit, and
+prints what it would change.
 
 Steps and prerequisites: docs/development.md, "Signing the Windows build".
 
@@ -42,7 +45,7 @@ Path to signtool.exe; by default it is searched on PATH and in the Windows SDK.
 Where the archives are downloaded and packed; by default a new folder in %TEMP%.
 
 .PARAMETER DryRun
-Download, sign, verify and pack, but upload nothing.
+Download, sign, verify and pack, but upload nothing and leave the release notes as they are.
 
 .EXAMPLE
 .\scripts\release\sign-windows.ps1 -Tag 'v0.1.0-beta.1+mc26.3' -CertificateSubject 'Hannes' -DryRun
@@ -153,6 +156,38 @@ function Read-Checksum([string] $Path) {
     $sums
 }
 
+# The sentences of the release notes (.github/workflows/release.yml) before and after signing.
+# The script stays ASCII: Windows PowerShell 5.1 reads a file without BOM as ANSI.
+$Publisher = 'Open Source Developer Hannes Th' + [char] 0x00F6 + 'ne'
+$NoteUnsigned = '`vanillite.exe` code signature follows shortly (publisher: ' + $Publisher + '); until then Windows SmartScreen may warn on the first start.'
+$NoteSigned = '`vanillite.exe` is code-signed (publisher: ' + $Publisher + ').'
+
+# Replaces $NoteUnsigned with $NoteSigned in the notes of the release (with -DryRun: says so).
+function Sync-ReleaseNote([string] $Tag, [string] $Repository, [string] $WorkDir, [switch] $DryRun) {
+    # gh writes UTF-8; Windows PowerShell would decode it with the OEM code page.
+    $encoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+    try {
+        $body = (& gh release view $Tag --repo $Repository --json body --jq .body) -join "`n"
+        if ($LASTEXITCODE -ne 0) { throw "gh release view failed (exit code $LASTEXITCODE)." }
+    } finally {
+        [Console]::OutputEncoding = $encoding
+    }
+    if (-not $body.Contains($NoteUnsigned)) {
+        if ($body.Contains($NoteSigned)) { Write-Host '  The release notes already say that vanillite.exe is code-signed.' }
+        else { Write-Host "  WARNING: the release notes have neither sentence; edit them by hand if needed:`n    $NoteSigned" -ForegroundColor Yellow }
+        return
+    }
+    if ($DryRun) {
+        Write-Host "  Dry run: would replace in the release notes`n    $NoteUnsigned`n  with`n    $NoteSigned"
+        return
+    }
+    $notes = Join-Path $WorkDir 'notes.md'
+    [IO.File]::WriteAllText($notes, $body.Replace($NoteUnsigned, $NoteSigned) + "`n", (New-Object Text.UTF8Encoding $false))
+    Invoke-Native gh @('release', 'edit', $Tag, '--repo', $Repository, '--notes-file', $notes)
+    Write-Host '  Release notes now say that vanillite.exe is code-signed.'
+}
+
 function Write-Checksum([string] $Path, $Sums) {
     $text = ($Sums.Keys | ForEach-Object { "$($Sums[$_])  $_`n" }) -join ''
     [IO.File]::WriteAllText($Path, $text, (New-Object Text.UTF8Encoding $false))
@@ -255,7 +290,8 @@ foreach ($zip in $zips) {
 }
 
 if ($changed.Count -eq 0) {
-    Write-Step 'Nothing to do: every Windows archive is already signed.'
+    Write-Step 'Every Windows archive is already signed; checking the release notes'
+    Sync-ReleaseNote -Tag $Tag -Repository $Repository -WorkDir $WorkDir -DryRun:$DryRun
     exit 0
 }
 $newSums = Join-Path $out 'SHA256SUMS'
@@ -267,8 +303,11 @@ $assets = $changed + $newSums
 if ($DryRun) {
     Write-Step 'Dry run: nothing uploaded. Would replace these release assets:'
     $assets | ForEach-Object { Write-Host "  $_" }
+    Sync-ReleaseNote -Tag $Tag -Repository $Repository -WorkDir $WorkDir -DryRun
     exit 0
 }
 Write-Step "Uploading to release $Tag (replacing the unsigned archives)"
 Invoke-Native gh (@('release', 'upload', $Tag, '--repo', $Repository, '--clobber') + $assets)
+Write-Step 'Updating the release notes'
+Sync-ReleaseNote -Tag $Tag -Repository $Repository -WorkDir $WorkDir
 Write-Step "Done: vanillite.exe of $Tag is signed. Files kept in $WorkDir"
