@@ -1527,8 +1527,9 @@ impl ServerWorld {
                 vanillite_game::survival::rules::Difficulty::Hard => "hard",
             },
         };
-        let dir = self.level.chunks.info().dir.clone();
-        self.players.recording.start(&dir, &start);
+        self.players
+            .recording
+            .start(self.level.chunks.info(), &start);
     }
 
     /// Saves the world like Vanilla (`saveEverything`): the players always, the chunks and the
