@@ -2911,7 +2911,7 @@ pub(crate) fn observe_block_entities(
                 if let Some(nbt) = level.block_entity_nbt(pos) {
                     let mut s = format!("{x},{y},{z} ");
                     crate::trace::canonical_nbt(&mut s, &vanillite_nbt::Tag::Compound(nbt));
-                    out.push(without_output_time(s));
+                    out.push(without_entity_uuids(without_output_time(s)));
                 }
             }
         }
@@ -2946,6 +2946,71 @@ fn without_output_time(s: String) -> String {
         } else {
             out.push_str(&rest[..i + START.len()]);
             rest = &rest[i + START.len()..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A command block's last output names entities with their UUID (`show_entity` hover `uuid`
+/// and `insertion`, e.g. after `/summon`), which is random in Vanilla too: the trace writes
+/// `"<uuid>"` instead (`ScenarioRecorder.ENTITY_UUID`, #397).
+fn without_entity_uuids(s: String) -> String {
+    const UUID: &str = "\"uuid\":[I;";
+    const INSERTION: &str = "\"insertion\":\"";
+    if !s.contains(UUID) && !s.contains(INSERTION) {
+        return s;
+    }
+    let is_ints = |t: &str| {
+        let mut n = 0;
+        for part in t.split(',') {
+            let digits = part.strip_prefix('-').unwrap_or(part);
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                return false;
+            }
+            n += 1;
+        }
+        n == 4
+    };
+    let is_uuid = |t: &[u8]| {
+        t.len() == 36
+            && t.iter().enumerate().all(|(i, b)| {
+                if matches!(i, 8 | 13 | 18 | 23) {
+                    *b == b'-'
+                } else {
+                    b.is_ascii_digit() || (b'a'..=b'f').contains(b)
+                }
+            })
+    };
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s.as_str();
+    loop {
+        let next = [UUID, INSERTION]
+            .into_iter()
+            .filter_map(|k| rest.find(k).map(|i| (i, k)))
+            .min();
+        let Some((i, key)) = next else { break };
+        let after = &rest[i + key.len()..];
+        let end = if key == UUID {
+            after
+                .find(']')
+                .filter(|&e| is_ints(&after[..e]))
+                .map(|e| e + 1)
+        } else {
+            (after.as_bytes().get(36) == Some(&b'"') && is_uuid(&after.as_bytes()[..36]))
+                .then_some(37)
+        };
+        out.push_str(&rest[..i]);
+        match end {
+            Some(end) => {
+                out.push_str(&key[..key.len() - if key == UUID { 3 } else { 1 }]);
+                out.push_str("\"<uuid>\"");
+                rest = &after[end..];
+            }
+            None => {
+                out.push_str(key);
+                rest = after;
+            }
         }
     }
     out.push_str(rest);

@@ -1088,6 +1088,14 @@ public final class ScenarioRecorder {
     /** The time before a command block's last output, as the trace writes it. */
     private static final java.util.regex.Pattern LAST_OUTPUT_TIME =
         java.util.regex.Pattern.compile("\"text\":\"\\[\\d\\d:\\d\\d:\\d\\d\\] \"");
+    /**
+     * An entity's UUID in a command block's last output ({@code show_entity} hover and
+     * insertion, e.g. after {@code /summon}): random in Vanilla too, the trace writes
+     * {@code "<uuid>"} (#397).
+     */
+    private static final java.util.regex.Pattern ENTITY_UUID = java.util.regex.Pattern.compile(
+        "(\"uuid\":)\\[I;-?\\d+,-?\\d+,-?\\d+,-?\\d+\\]"
+            + "|(\"insertion\":)\"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\"");
     /** The feedback of the commands before the frame's tick ({@code "feedback"}). */
     final List<String> feedback = new ArrayList<>();
 
@@ -1312,7 +1320,9 @@ public final class ScenarioRecorder {
             b.append(p.getX()).append(',').append(p.getY()).append(',').append(p.getZ()).append(' ');
             canonical(b, e.getValue().saveWithFullMetadata(level.registryAccess()));
             // A command block's last output starts with the wall clock time (#352).
-            out.add(LAST_OUTPUT_TIME.matcher(b).replaceAll("\"text\":\"[time] \""));
+            String be = LAST_OUTPUT_TIME.matcher(b).replaceAll("\"text\":\"[time] \"");
+            out.add(ENTITY_UUID.matcher(be).replaceAll(m -> java.util.regex.Matcher.quoteReplacement(
+                (m.group(1) != null ? m.group(1) : m.group(2)) + "\"<uuid>\"")));
           }
         }
       }

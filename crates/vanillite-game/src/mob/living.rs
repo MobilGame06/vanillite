@@ -1309,10 +1309,18 @@ fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
         ));
     }
     let v = t.velocity();
+    let before = t.block_pos();
     move_self(t, v);
     if !t.exists() {
         return;
     }
+    // `onClimbable()` after the move: the in-block state is cached until the block position
+    // changes (`setPosRaw` clears `inBlockState`, #398).
+    let climbable = if t.block_pos() == before {
+        climbable
+    } else {
+        on_climbable(t)
+    };
     let mut movement = t.velocity();
     // `onClimbable() || wasInPowderSnow && PowderSnowBlock.canEntityWalkOnPowderSnow(this)`.
     let snow_climb = t.mob_ref().was_in_powder_snow && {
