@@ -74,6 +74,8 @@ pub struct GameData {
     /// The block tags of placement and shape updates, as bit sets by
     /// [`crate::block::place::tags::Tag`] index (empty without data packs).
     pub place_tags: crate::block::place::tags::PlaceTags,
+    /// The float environment attributes of the dimension types, biomes and timelines.
+    pub environment: crate::environment::EnvironmentAttributes,
 }
 
 impl crate::predicate::EntityTags for GameData {
