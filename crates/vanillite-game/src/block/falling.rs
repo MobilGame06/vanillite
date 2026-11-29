@@ -406,6 +406,9 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
             .map_or(0.0, |d| d.fall_distance);
         if distance > 0.0 {
             let on_state = level.block(on_pos);
+            if on_state.is(ids::HONEY_BLOCK) {
+                super::contact::honey_fall_on(level, id, crate::level::SOUND_NEUTRAL);
+            }
             if let Some(distance) = falling_block_fall_on(level, on_state, distance) {
                 falling_block_fall_damage(level, id, distance);
             }
@@ -591,6 +594,7 @@ fn inside_blocks(
     enum Hit {
         Stuck(Vec3),
         Bubble(BlockPos),
+        Honey(BlockPos),
         Hook(BlockPos),
     }
     let mut hits = Vec::new();
@@ -611,6 +615,8 @@ fn inside_blocks(
             } else if !cell.in_block {
             } else if let Some(m) = stuck_multiplier(block) {
                 hits.push(Hit::Stuck(m));
+            } else if block == ids::HONEY_BLOCK {
+                hits.push(Hit::Honey(cell.pos));
             } else if level.has_entity_inside(cell.state) {
                 hits.push(Hit::Hook(cell.pos));
             }
@@ -632,6 +638,20 @@ fn inside_blocks(
                 let (v, reset) = crate::level::particles::bubble_column_drag(level, pos, velocity);
                 velocity = v;
                 if reset && let Some(d) = level.entities.falling_block_mut(id) {
+                    d.fall_distance = 0.0;
+                }
+            }
+            Hit::Honey(pos) => {
+                // `HoneyBlock.entityInside`: the slide down its side (no slide effects).
+                let Some(e) = level.entities.store.get(id) else {
+                    break;
+                };
+                let ground = e
+                    .flags()
+                    .contains(vanillite_world::entity::EntityFlags::ON_GROUND);
+                if super::contact::honey_slide(pos, e.pos(), ground, dims.width, &mut velocity)
+                    && let Some(d) = level.entities.falling_block_mut(id)
+                {
                     d.fall_distance = 0.0;
                 }
             }

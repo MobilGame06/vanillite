@@ -289,7 +289,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         floor(new_pos.z),
     );
     if landed {
-        super::contact::non_living_land(level, id, new_pos, on);
+        super::contact::non_living_land(level, id, new_pos, on, crate::level::SOUND_NEUTRAL);
     }
     // `applyEffectsFromBlocks`: `stepOn` of the block below, then the blocks on the way.
     if on_ground && level.entities.store.contains(id) {
@@ -306,8 +306,9 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         }
     };
     super::plate::entity_inside_along(level, id, dims, &[way], None);
-    // `makeStuckInBlock` of cobweb and powder snow on the way.
+    // `makeStuckInBlock` of cobweb and powder snow on the way; the honey blocks touched.
     let mut stuck = None;
+    let mut honey = [None; 4];
     crate::survival::inside::Walker {
         blocks: &level.view(),
         facts: None,
@@ -320,6 +321,12 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         {
             stuck = Some(m);
         }
+        if cell.in_block
+            && cell.state.is(ids::HONEY_BLOCK)
+            && let Some(slot) = honey.iter_mut().find(|h| h.is_none())
+        {
+            *slot = Some(cell.pos);
+        }
         true
     });
     if let Some(m) = stuck
@@ -327,6 +334,27 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     {
         d.fall_distance = 0.0;
         d.stuck = m;
+    }
+    // `HoneyBlock.entityInside`: the slide down the side, with its effects.
+    for block in honey.into_iter().flatten() {
+        let Some(e) = level.entities.store.get(id) else {
+            break;
+        };
+        let (p, ground, width) = (
+            e.pos(),
+            e.flags().contains(EntityFlags::ON_GROUND),
+            e.dims().width,
+        );
+        let mut v = e.velocity();
+        if super::contact::honey_slide(block, p, ground, width, &mut v) {
+            if let Some(mut e) = level.entities.store.get_mut(id) {
+                e.set_velocity(v);
+            }
+            if let Some(d) = level.entities.primed_tnt_mut(id) {
+                d.fall_distance = 0.0;
+            }
+            super::contact::honey_slide_effects(level, id);
+        }
     }
     // `BubbleColumnBlock.entityInside`.
     let mut pushed = level.entities.store.get(id).map(|e| e.velocity());

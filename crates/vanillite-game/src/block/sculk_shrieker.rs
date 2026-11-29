@@ -414,8 +414,22 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) else {
         return;
     };
-    s.vibration.try_select(time);
+    let selected = s.vibration.try_select(time);
     let Some(vibration) = s.vibration.current else {
+        return;
+    };
+    if selected {
+        // `trySelectAndScheduleVibration`: the particle from the origin to the listener.
+        let ticks = s.vibration.travel_time;
+        level.send_particles(
+            crate::level::particles::vibration_to_block(pos, ticks),
+            vibration.pos,
+            1,
+            vanillite_base::Vec3::ZERO,
+            0.0,
+        );
+    }
+    let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) else {
         return;
     };
     s.vibration.travel_time = (s.vibration.travel_time - 1).max(0);

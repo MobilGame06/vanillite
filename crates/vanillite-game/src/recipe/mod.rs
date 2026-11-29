@@ -1021,6 +1021,24 @@ impl Recipes {
         table.get(&stack.item).copied()
     }
 
+    /// `stack.has(DataComponents.COOKING_FUEL)`: the stack's own or its item's fuel component,
+    /// whatever burn time it gives.
+    pub fn has_cooking_fuel(&self, stack: &ItemStack) -> bool {
+        use vanillite_protocol::components::ids::COOKING_FUEL;
+        if stack.is_empty() {
+            return false;
+        }
+        if let Some(p) = stack.patch() {
+            if p.get(COOKING_FUEL).is_some() {
+                return true;
+            }
+            if p.is_removed(COOKING_FUEL) {
+                return false;
+            }
+        }
+        self.fuel_normal.contains_key(&stack.item)
+    }
+
     /// The smithing property sets: template, base and addition items, sorted.
     pub fn smithing_sets(&self) -> (&[u16], &[u16], &[u16]) {
         (

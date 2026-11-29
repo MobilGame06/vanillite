@@ -189,6 +189,17 @@ fn use_item_on(
         1.0,
         0.7 + 0.5 * pitch_bend,
     );
+    level.send_particles(
+        crate::level::particles::simple("minecraft:dust_plume"),
+        vanillite_base::Vec3::new(
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 1.2,
+            f64::from(pos.z) + 0.5,
+        ),
+        7,
+        vanillite_base::Vec3::ZERO,
+        0.0,
+    );
     super::container::set_changed(level, pos);
     level.block_entity_changed(pos);
     level.game_event_block(

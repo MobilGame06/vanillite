@@ -255,6 +255,51 @@ pub struct Actor {
     pub leads_mobs: bool,
     /// `blockInteractionRange()` and `entityInteractionRange()` (see [`interaction_ranges`]).
     pub ranges: (f64, f64),
+    /// The player's own (command, plugin, effect) base values and modifiers of the mining
+    /// attributes, if any is set ([`own_mining`]).
+    pub own_mining: Option<OwnMining>,
+}
+
+/// The mining attributes [`destroy_progress`] reads, in the order of [`OwnMining`].
+const MINING_ATTRIBUTES: [&str; 3] = [
+    "minecraft:mining_efficiency",
+    "minecraft:block_break_speed",
+    "minecraft:submerged_mining_speed",
+];
+
+/// Per mining attribute (`mining_efficiency`, `block_break_speed`, `submerged_mining_speed`):
+/// the own base value (if set) and the sums of the own modifiers by operation (add value,
+/// add multiplied base, the product of the multiplied totals).
+pub type OwnMining = [(Option<f64>, f64, f64, f64); 3];
+
+/// The [`OwnMining`] of a player's own attribute modifiers (`AttributeMap` without the
+/// equipment), `None` when none of the mining attributes has a base value or modifier.
+pub fn own_mining(own: &crate::effect::attribute::Modifiers) -> Option<OwnMining> {
+    use crate::effect::Operation;
+    if own.is_empty() {
+        return None;
+    }
+    let mut out: OwnMining = [(None, 0.0, 0.0, 1.0); 3];
+    let mut any = false;
+    for (slot, name) in out.iter_mut().zip(MINING_ATTRIBUTES) {
+        let Some(attribute) = item::attribute_id(name)
+            .and_then(|id| u8::try_from(id).ok())
+            .map(crate::effect::attribute::Attribute)
+        else {
+            continue;
+        };
+        slot.0 = own.base(attribute);
+        any |= slot.0.is_some();
+        for m in own.of(attribute) {
+            any = true;
+            match m.operation {
+                Operation::AddValue => slot.1 += m.amount,
+                Operation::AddMultipliedBase => slot.2 += m.amount,
+                Operation::AddMultipliedTotal => slot.3 *= 1.0 + m.amount,
+            }
+        }
+    }
+    any.then_some(out)
 }
 
 /// The `block_interaction_range` (base 4.5) and `entity_interaction_range` (base 3) of a
@@ -437,6 +482,32 @@ fn spawn_protection_message(sink: &dyn PacketSink, pos: BlockPos) {
     );
 }
 
+/// `wasBlockPlacementAttempt`: a block item or a bucket with a fluid, not on cooldown.
+fn was_block_placement_attempt(ctx: &PlayContext<'_>, stack: &ItemStack) -> bool {
+    if stack.is_empty() {
+        return false;
+    }
+    let id = item::item_id(stack);
+    // `BucketItem` with a fluid: water and lava, and the mob buckets (water).
+    use vanillite_data::item::ids as i;
+    let bucket = [
+        i::WATER_BUCKET,
+        i::LAVA_BUCKET,
+        i::PUFFERFISH_BUCKET,
+        i::SALMON_BUCKET,
+        i::COD_BUCKET,
+        i::TROPICAL_FISH_BUCKET,
+        i::AXOLOTL_BUCKET,
+        i::TADPOLE_BUCKET,
+    ]
+    .contains(&id);
+    (id.block().is_some() || bucket)
+        && !ctx
+            .cooldowns
+            .as_deref()
+            .is_some_and(|c| c.is_on_cooldown(stack))
+}
+
 /// `ServerPlayer.sendBuildLimitMessage`.
 fn build_limit_message(sink: &dyn PacketSink, too_high: bool, limit: i32) {
     use vanillite_protocol::text::{Arg, Color, Component, NamedColor};
@@ -530,6 +601,10 @@ impl BlockReader for LevelReader<'_> {
     fn level_neighbor_signal(&self, pos: BlockPos) -> Option<bool> {
         self.0.level().map(|level| level.has_neighbor_signal(pos))
     }
+
+    fn within_border(&self, pos: BlockPos) -> bool {
+        self.0.within_border(pos)
+    }
 }
 
 /// `ServerPlayerGameMode`: the digging state of a player.
@@ -580,22 +655,45 @@ fn destroy_progress(ctx: &PlayContext<'_>, state: BlockState) -> f32 {
     let tool = ctx.inventory.selected_item();
     let correct = !state.has(block_flags::REQUIRES_CORRECT_TOOL)
         || ctx.data.tools.is_correct_for_drops(tool, state);
-    let attribute = |name: &str, base: f64| {
+    let attribute = |i: usize, base: f64| {
+        let name = MINING_ATTRIBUTES.get(i).copied().unwrap_or_default();
+        let value = match ctx.actor.own_mining.and_then(|o| o.get(i).copied()) {
+            // The own modifiers join the equipment's (`AttributeInstance.calculateValue`).
+            Some((own_base, add, multiplied_base, multiplied_total)) => {
+                let mut modifiers = vec![(0, add), (1, multiplied_base)];
+                if multiplied_total != 1.0 {
+                    modifiers.push((2, multiplied_total - 1.0));
+                }
+                for slot in super::encode::EQUIPMENT_SLOTS {
+                    item::attribute_modifiers(
+                        ctx.inventory.equipment(slot),
+                        slot,
+                        name,
+                        &mut modifiers,
+                    );
+                }
+                let value =
+                    item::attribute_value(own_base.unwrap_or(base), &modifiers, f64::MIN, f64::MAX);
+                item::attribute_id(name)
+                    .and_then(|id| u8::try_from(id).ok())
+                    .map(crate::effect::attribute::Attribute)
+                    .map_or(value, |a| a.sanitize(value))
+            }
+            None => equipment_attribute(ctx.inventory, name, base),
+        };
         #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
-        let value = equipment_attribute(ctx.inventory, name, base) as f32;
+        let value = value as f32;
         value
     };
     let player_speed = crate::inventory::destroy_speed(
         &ctx.data.tools,
         tool,
         state,
-        attribute("minecraft:mining_efficiency", 0.0),
+        attribute(0, 0.0),
         ctx.actor.dig_speed,
         ctx.actor.mining_fatigue,
-        attribute("minecraft:block_break_speed", 1.0),
-        ctx.actor
-            .eyes_in_water
-            .then(|| attribute("minecraft:submerged_mining_speed", 0.2)),
+        attribute(1, 1.0),
+        ctx.actor.eyes_in_water.then(|| attribute(2, 0.2)),
         ctx.actor.on_ground,
     );
     let modifier = if correct { 30.0 } else { 100.0 };
@@ -1236,6 +1334,17 @@ impl Digging {
                 if self.item_used {
                     after_item_use(ctx, p.hand, &before, sink);
                 }
+                // `handleUseItemOn` after a use that did not consume the click: a block item or
+                // filled bucket at the top (twice: both checks send it) or bottom of the world.
+                let consumed = swings || self.item_used;
+                if !consumed && was_block_placement_attempt(ctx, &before) {
+                    if face == Direction::Up && pos.y >= max_y {
+                        build_limit_message(sink, true, max_y);
+                        build_limit_message(sink, true, max_y);
+                    } else if face == Direction::Down && pos.y <= min_y {
+                        build_limit_message(sink, false, min_y);
+                    }
+                }
                 if swings {
                     // Vanilla 26.3 swings twice for a successful use (two branches of
                     // `handleUseItemOn` both call `swingAndResetAttackStrength`).
@@ -1264,7 +1373,8 @@ impl Digging {
         if ctx.actor.game_mode == GameMode::Spectator {
             // Spectators open the menus of blocks that have one, nothing else.
             if let Some(level) = ctx.level.level_mut()
-                && let Some(request) = crate::block::container::menu_provider(level, state, pos)
+                && let Some(request) =
+                    crate::block::container::spectator_menu_provider(level, state, pos)
             {
                 open_menu(ctx, request, sink);
             }
@@ -1612,9 +1722,12 @@ impl Digging {
             item::item_id(&stack),
             &LevelReader(&*ctx.level),
         );
-        let Some(place_ctx) =
-            place::update_placement_context(&place_ctx, &LevelReader(&*ctx.level))
-        else {
+        let (place_ctx, too_high) =
+            place::update_placement_context_checked(&place_ctx, &LevelReader(&*ctx.level));
+        let Some(place_ctx) = place_ctx else {
+            if too_high {
+                build_limit_message(sink, true, ctx.level.max_y());
+            }
             self.consumable_fallback(ctx, hand, &stack, pos);
             return false;
         };

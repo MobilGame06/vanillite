@@ -415,6 +415,26 @@ fn title(key: &str) -> Component {
 /// `getMenuProvider(state, level, pos)`: the menu a block opens, `None` if it cannot open
 /// now (blocked chests and shulker boxes). Spectators open menus through this directly.
 pub fn menu_provider(level: &Level, state: BlockState, pos: BlockPos) -> Option<MenuRequest> {
+    menu_provider_for(level, state, pos, false)
+}
+
+/// `state.getMenuProvider(level, pos)` as a spectator's click asks for it: ender chests have
+/// none (their block entity is no `MenuProvider`), a shulker box has one whatever its lid
+/// (the lid test is `useWithoutItem`'s).
+pub fn spectator_menu_provider(
+    level: &Level,
+    state: BlockState,
+    pos: BlockPos,
+) -> Option<MenuRequest> {
+    menu_provider_for(level, state, pos, true)
+}
+
+fn menu_provider_for(
+    level: &Level,
+    state: BlockState,
+    pos: BlockPos,
+    spectator: bool,
+) -> Option<MenuRequest> {
     let kind = kind_of(state.block())?;
     let named = |default: &str| -> Component {
         match level.block_entity(pos) {
@@ -486,7 +506,7 @@ pub fn menu_provider(level: &Level, state: BlockState, pos: BlockPos) -> Option<
             };
             // `ShulkerBoxBlock.canOpen`: only a closed lid can be blocked.
             let closed = c.lid.is_none_or(|lid| lid.status == LidStatus::Closed);
-            if closed && shulker_lid_blocked(level, state, pos) {
+            if !spectator && closed && shulker_lid_blocked(level, state, pos) {
                 return None;
             }
             Some(request(
@@ -511,10 +531,12 @@ pub fn menu_provider(level: &Level, state: BlockState, pos: BlockPos) -> Option<
             named("container.hopper"),
         )),
         Kind::EnderChest => {
-            if !matches!(
-                level.block_entity(pos),
-                Some(BlockEntity::EnderChest { .. })
-            ) {
+            if spectator
+                || !matches!(
+                    level.block_entity(pos),
+                    Some(BlockEntity::EnderChest { .. })
+                )
+            {
                 return None;
             }
             let above = pos.above();

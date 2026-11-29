@@ -204,8 +204,29 @@ fn y_rotation(state: BlockState) -> f32 {
 
 /// `SignBlockEntity.isFacingFrontText` / `getSlotPlayerIsFacing`.
 pub fn facing_front(state: BlockState, pos: BlockPos, player: Vec3) -> bool {
-    let dx = player.x - (f64::from(pos.x) + 0.5);
-    let dz = player.z - (f64::from(pos.z) + 0.5);
+    // `getSignHitboxCenterPosition`: a wall sign's from the centre of its shape, the others'
+    // from the block centre.
+    let (cx, cz) = if state.block().info().kind == BlockKind::WallSignBlock {
+        let shape = state.outline_shape();
+        let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        for part in shape.iter() {
+            b = [
+                b[0].min(part[0]),
+                b[1].min(part[2]),
+                b[2].max(part[3]),
+                b[3].max(part[5]),
+            ];
+        }
+        if b[0] <= b[2] {
+            ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+        } else {
+            (0.5, 0.5)
+        }
+    } else {
+        (0.5, 0.5)
+    };
+    let dx = player.x - (f64::from(pos.x) + cx);
+    let dz = player.z - (f64::from(pos.z) + cz);
     let sign = y_rotation(state);
     #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
     let angle = (dz.atan2(dx) * 180.0 / std::f64::consts::PI) as f32 - 90.0;
@@ -540,18 +561,27 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
     let Some(editor) = sign.editor else {
         return;
     };
-    let center = Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    );
-    let near = level.entities.players.iter().any(|(id, _)| {
+    // `playerIsTooFarAwayToEdit`: `isWithinBlockInteractionRange(pos, 4)`, the eyes to the
+    // block's box within the player's reach plus 4.
+    let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+    let near = level.entities.players.iter().any(|(id, player)| {
         level.entities.store.get(id).is_some_and(|e| {
+            if e.uuid() != editor {
+                return false;
+            }
             let p = e.pos();
-            // `isWithinBlockInteractionRange(pos, 4)` with the creative reach as bound.
-            e.uuid() == editor
-                && (p.x - center.x).powi(2) + (p.y - center.y).powi(2) + (p.z - center.z).powi(2)
-                    < 10.5 * 10.5
+            let eye = Vec3::new(
+                p.x,
+                p.y + crate::survival::player::eye_height(e.dims().height),
+                p.z,
+            );
+            let dx = (x - eye.x).max(eye.x - (x + 1.0)).max(0.0);
+            let dy = (y - eye.y).max(eye.y - (y + 1.0)).max(0.0);
+            let dz = (z - eye.z).max(eye.z - (z + 1.0)).max(0.0);
+            let range =
+                crate::player::play::interaction_ranges(&player.inventory, player.game_mode).0
+                    + 4.0;
+            dx * dx + dy * dy + dz * dz < range * range
         })
     });
     if !near && let Some(BlockEntity::Sign(sign)) = level.block_entity_mut(pos) {

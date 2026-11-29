@@ -68,6 +68,26 @@ pub fn trail(target: Vec3, color: i32, duration: i32) -> Particle {
     }
 }
 
+/// `VibrationParticleOption(BlockPositionSource(destination), arrivalInTicks)`: a vibration
+/// travelling to the listener block at `destination`.
+pub fn vibration_to_block(
+    destination: vanillite_base::BlockPos,
+    arrival_in_ticks: i32,
+) -> Particle {
+    let mut options = Vec::with_capacity(10);
+    // `PositionSourceType.BLOCK` (the first registered type), then `BlockPos.STREAM_CODEC`.
+    write_varint(&mut options, 0);
+    let packed = ((i64::from(destination.x) & 0x3FF_FFFF) << 38)
+        | ((i64::from(destination.z) & 0x3FF_FFFF) << 12)
+        | (i64::from(destination.y) & 0xFFF);
+    options.extend_from_slice(&packed.to_be_bytes());
+    write_varint(&mut options, arrival_in_ticks);
+    Particle {
+        kind: kind("minecraft:vibration"),
+        options,
+    }
+}
+
 /// The packet of `sendParticles(particle, false, false, x, y, z, count, xDist, yDist, zDist,
 /// speed)`.
 #[allow(clippy::cast_possible_truncation)]

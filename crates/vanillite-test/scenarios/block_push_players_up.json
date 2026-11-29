@@ -1,0 +1,50 @@
+{
+  "description": "Block.pushEntitiesUp moves players too (ServerPlayer.teleportRelative): a player on farmland that turns to dirt under a stone block placed above it ends up on the dirt.",
+  "tier": "fast",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 10,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        4
+      ],
+      "block": "minecraft:farmland[moisture=7]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        4.5,
+        -59.0625,
+        4.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "setblock 4 -59 4 minecraft:stone"
+    }
+  ]
+}

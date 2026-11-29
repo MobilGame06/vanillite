@@ -1148,8 +1148,8 @@ impl ContainerView<'_> {
                 .filter(|id| d.recipes.cooking.iter().any(|r| r.id == *id))
                 .collect()
         });
-        let mut xp = crate::block::furnace::pop_experience(self.level, pos);
-        // Bukkit's `FurnaceExtractEvent`: plugins may change the experience.
+        let mut rewards = crate::block::furnace::pop_experience(self.level, pos);
+        // Bukkit's `FurnaceExtractEvent`: plugins may change the (summed) experience.
         if let Some(hooks) = self.level.hooks_for(vanillite_abi::event::FURNACE_EXTRACT) {
             /// The most experience a plugin may give.
             const MAX_XP: i64 = 100_000;
@@ -1163,14 +1163,16 @@ impl ContainerView<'_> {
                 pos,
                 state: Some(self.level.block(pos)),
                 item: crate::hooks::item_snbt(&taken),
-                value: i64::from(xp),
+                value: rewards.iter().map(|&x| i64::from(x)).sum(),
                 ..crate::hooks::Event::new(vanillite_abi::event::FURNACE_EXTRACT)
             };
             hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
-            xp = i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0);
+            rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
         }
         let at = self.player_pos;
-        self.level.award_experience(at, xp);
+        for xp in rewards {
+            self.level.award_experience(at, xp);
+        }
         if !known.is_empty() {
             self.inv.awards.push(Award::Recipes(known.clone()));
             for id in known {
