@@ -788,10 +788,12 @@ impl PluginHost {
         })
     }
 
-    /// A player died; `message` is its death message as JSON (empty when none is shown).
-    /// `None` when no plugin listens.
+    /// A player died; `message` is its death message as JSON (empty when none is shown) and
+    /// `access` its world as far as the hook site lends it. `None` when no plugin listens.
+    #[allow(clippy::too_many_arguments)]
     pub fn player_death(
         &self,
+        access: Option<&mut dyn WorldAccess>,
         world: u32,
         player: u128,
         damage_type: &str,
@@ -806,7 +808,7 @@ impl PluginHost {
         let event = fire!(
             self,
             abi::event::PLAYER_DEATH,
-            None,
+            access,
             PlayerDeathEvent {
                 world,
                 player: abi::Uuid::from_u128(player),
@@ -823,9 +825,10 @@ impl PluginHost {
         })
     }
 
-    /// A mob died.
+    /// A mob died; `access` is its world as far as the hook site lends it.
     pub fn entity_death(
         &self,
+        access: Option<&mut dyn WorldAccess>,
         world: u32,
         entity: u128,
         entity_type: &str,
@@ -838,7 +841,7 @@ impl PluginHost {
         fire!(
             self,
             abi::event::ENTITY_DEATH,
-            None,
+            access,
             EntityDeathEvent {
                 world,
                 entity: abi::Uuid::from_u128(entity),

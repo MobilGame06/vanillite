@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 19;
+pub const ABI_MINOR: u16 = 20;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -794,6 +794,11 @@ abi! {
             BYTE_ARRAY = 7,
             /// A UTF-8 string.
             STRING = 8,
+            /// A list, as its SNBT text (UTF-8). Since ABI 1.20.
+            LIST = 9,
+            /// A compound (Bukkit's nested `PersistentDataContainer`), as its SNBT text
+            /// (UTF-8). Since ABI 1.20.
+            COMPOUND = 10,
             /// `i32` values.
             INT_ARRAY = 11,
             /// `i64` values.

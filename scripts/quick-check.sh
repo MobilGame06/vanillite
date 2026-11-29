@@ -5,6 +5,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 status=0
+# Prune this checkout's stale build data first (#391); cheap when nothing is due.
+cargo xtask clean-stale --auto || true
 step() { echo "== $*"; "$@" || status=1; }
 step cargo fmt --all --check
 step cargo fmt --check --manifest-path fuzz/Cargo.toml

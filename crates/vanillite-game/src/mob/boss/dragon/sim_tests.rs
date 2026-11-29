@@ -93,6 +93,7 @@ impl World {
             random: &mut self.random,
             out: &mut self.out,
             inside_ahead: &[],
+            lend: None,
         };
         let mut ents = std::mem::take(&mut self.level.entities);
         let r = f(&self.level, &mut ents, &mut env, &mut self.cx);
@@ -292,6 +293,7 @@ fn respawn_stages_take_604_ticks() {
             random,
             out,
             inside_ahead: &[],
+            lend: None,
         };
         fight.tick_respawn(level, &mut env, cx);
         level.output().explosion_hurts.clear();
@@ -353,6 +355,7 @@ impl World {
             random,
             out,
             inside_ahead: &[],
+            lend: None,
         };
         fight.tick(level, &mut env, cx);
     }
@@ -479,6 +482,7 @@ fn kill_removes_the_fight_dragon_at_once_and_ends_the_fight() {
         random,
         out,
         inside_ahead: &[],
+        lend: None,
     };
     for event in events {
         fight.handle(level, &mut env, cx, event);

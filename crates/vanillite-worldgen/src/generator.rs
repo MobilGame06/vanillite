@@ -12,6 +12,7 @@
 //! a batch and complete batches asynchronously on its own threads.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
@@ -240,6 +241,11 @@ pub struct TerrainGenerator {
     dense_pool: Arc<DensePool>,
     /// The interpolation corners on chunk borders, kept for the neighbours (#291).
     corners: Arc<CornerCache>,
+    /// Every how many terrain jobs one is built again on its own and compared (0: never):
+    /// `VANILLITE_VERIFY_TERRAIN=<n>` ([`Self::verify_terrain`], #367).
+    verify_every: u32,
+    /// Terrain jobs counted for [`Self::verify_every`].
+    verify_count: AtomicU32,
     /// Carvers per biome id.
     biome_carvers: Vec<Vec<CarverId>>,
     /// Climates of the columns the carvers look up their biomes at.
@@ -650,6 +656,11 @@ impl TerrainGenerator {
                     .unwrap_or(DENSE_CHUNKS),
             ),
             corners: Arc::default(),
+            verify_every: std::env::var("VANILLITE_VERIFY_TERRAIN")
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0),
+            verify_count: AtomicU32::new(0),
             biome_carvers,
             carver_climates: ClimateCache::new(),
             uncarvable: BlockSet::from_tag(packs, "minecraft:uncarvable"),
@@ -1144,9 +1155,18 @@ impl TerrainGenerator {
         let mut scratch = self.terrain_scratch.take_or(TerrainScratch::default);
         scratch.ctx.share_corners(Some(Arc::clone(&self.corners)));
         for job in batch {
+            let check = (self.verify_every > 0
+                && self
+                    .verify_count
+                    .fetch_add(1, Ordering::Relaxed)
+                    .is_multiple_of(self.verify_every))
+            .then(|| job.chunk.clone());
             scratch.ctx.reset();
             self.bind_beardifier(&mut scratch.ctx, job.chunk.pos(), &job.structures);
             self.build_terrain(&mut job.chunk, &job.neighbours, &mut scratch, None, None);
+            if let Some(alone) = check {
+                self.verify_terrain(job, alone);
+            }
         }
         scratch.ctx.share_corners(None);
         scratch.ctx.set_beardifier(None);
@@ -1193,6 +1213,37 @@ impl TerrainGenerator {
         scratch.ctx.share_corners(None);
         scratch.ctx.set_beardifier(None);
         self.terrain_scratch.give(scratch);
+    }
+
+    /// The terrain self-check: builds the terrain of `job` again from `alone` (its chunk before
+    /// the terrain stage) with fresh buffers and without the shared corners, and logs an error
+    /// if a block differs, so wrong terrain from shared state shows up in the log (#367).
+    fn verify_terrain(&self, job: &TerrainJob, mut alone: ProtoChunk) {
+        let mut scratch = TerrainScratch::default();
+        self.bind_beardifier(&mut scratch.ctx, alone.pos(), &job.structures);
+        self.build_terrain(&mut alone, &job.neighbours, &mut scratch, None, None);
+        let pos = alone.pos();
+        let (x0, z0) = (pos.x << 4, pos.z << 4);
+        let mut differ = 0_u32;
+        let mut first = None;
+        for y in alone.min_y()..=alone.max_y() {
+            for z in z0..z0 + 16 {
+                for x in x0..x0 + 16 {
+                    if job.chunk.block(x, y, z) != alone.block(x, y, z) {
+                        differ += 1;
+                        first.get_or_insert((x, y, z));
+                    }
+                }
+            }
+        }
+        if let Some(at) = first {
+            log::error!(
+                "Terrain self-check: chunk {}, {} differs in {differ} blocks (first at {at:?}) \
+                 from the same chunk built on its own; please report this with the log",
+                pos.x,
+                pos.z
+            );
+        }
     }
 
     /// Drops the reused job buffers (they are made again by the next job): for idle times.

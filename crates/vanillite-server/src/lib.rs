@@ -69,4 +69,8 @@ pub use vanillite_net::{VirtualConnection, VirtualOpener};
 pub use watchdog::{Heartbeat, WatchState, Watchdog};
 pub use world::{ServerWorld, TickContext, WorldId, WorldTask};
 pub use world_format::{convert_world, export_world, upgrade_world};
+/// The world simulation rules of a configuration on a level's settings, for scenario worlds
+/// that run another profile than `vanilla` (the fluid fuzzer, #372).
+#[cfg(feature = "test-support")]
+pub use world_setup::apply_simulation_rules;
 pub use world_setup::spawn_table;

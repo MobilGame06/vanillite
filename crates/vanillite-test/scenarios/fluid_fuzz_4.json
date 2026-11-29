@@ -1,0 +1,514 @@
+{
+  "actions": [
+    {
+      "block": "minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=true]",
+      "op": "place",
+      "pos": [
+        17,
+        -60,
+        14
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=4]",
+      "op": "place",
+      "pos": [
+        22,
+        -56,
+        11
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=12]",
+      "op": "place",
+      "pos": [
+        12,
+        -54,
+        9
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]",
+      "op": "place",
+      "pos": [
+        25,
+        -60,
+        10
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=11]",
+      "op": "place",
+      "pos": [
+        16,
+        -59,
+        15
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        13,
+        -58,
+        13
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        21,
+        -53,
+        11
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        17,
+        -51,
+        7
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=3]",
+      "op": "place",
+      "pos": [
+        17,
+        -55,
+        16
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        9,
+        -55,
+        8
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        26,
+        -59,
+        3
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=3]",
+      "op": "place",
+      "pos": [
+        28,
+        -58,
+        14
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=6]",
+      "op": "place",
+      "pos": [
+        24,
+        -58,
+        16
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=4]",
+      "op": "place",
+      "pos": [
+        16,
+        -59,
+        11
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        27,
+        -59,
+        12
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        13,
+        -56,
+        13
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=10]",
+      "op": "place",
+      "pos": [
+        10,
+        -51,
+        3
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:copper_grate[waterlogged=true]",
+      "op": "place",
+      "pos": [
+        10,
+        -60,
+        7
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        18,
+        -51,
+        4
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=1]",
+      "op": "place",
+      "pos": [
+        24,
+        -53,
+        12
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=5]",
+      "op": "place",
+      "pos": [
+        23,
+        -51,
+        9
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        21,
+        -60,
+        12
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=15]",
+      "op": "place",
+      "pos": [
+        11,
+        -54,
+        7
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:oak_leaves[distance=1,persistent=true,waterlogged=true]",
+      "op": "place",
+      "pos": [
+        9,
+        -60,
+        2
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        27,
+        -58,
+        10
+      ],
+      "tick": 2
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        17,
+        -60,
+        13
+      ],
+      "tick": 7
+    },
+    {
+      "block": "minecraft:water[level=15]",
+      "op": "place",
+      "pos": [
+        9,
+        -57,
+        7
+      ],
+      "tick": 51
+    },
+    {
+      "chunks": [
+        [
+          2,
+          -1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "op": "unforce",
+      "tick": 61
+    }
+  ],
+  "description": "Fluid fuzz (#372) seed 4: flat flat (known terrain), 27 fluid changes.",
+  "region": [
+    [
+      7,
+      -63,
+      2
+    ],
+    [
+      28,
+      -51,
+      16
+    ]
+  ],
+  "setup": [
+    {
+      "block": "minecraft:dirt",
+      "from": [
+        28,
+        -60,
+        10
+      ],
+      "op": "fill",
+      "to": [
+        29,
+        -58,
+        13
+      ]
+    },
+    {
+      "block": "minecraft:magma_block",
+      "from": [
+        12,
+        -60,
+        8
+      ],
+      "op": "fill",
+      "to": [
+        12,
+        -56,
+        12
+      ]
+    },
+    {
+      "block": "minecraft:magma_block",
+      "from": [
+        13,
+        -60,
+        8
+      ],
+      "op": "fill",
+      "to": [
+        13,
+        -57,
+        12
+      ]
+    },
+    {
+      "block": "minecraft:magma_block",
+      "from": [
+        14,
+        -60,
+        8
+      ],
+      "op": "fill",
+      "to": [
+        14,
+        -58,
+        12
+      ]
+    },
+    {
+      "block": "minecraft:magma_block",
+      "from": [
+        15,
+        -60,
+        8
+      ],
+      "op": "fill",
+      "to": [
+        15,
+        -59,
+        12
+      ]
+    },
+    {
+      "block": "minecraft:magma_block",
+      "from": [
+        16,
+        -60,
+        8
+      ],
+      "op": "fill",
+      "to": [
+        16,
+        -60,
+        12
+      ]
+    },
+    {
+      "block": "minecraft:dirt",
+      "from": [
+        26,
+        -60,
+        2
+      ],
+      "op": "fill",
+      "to": [
+        33,
+        -59,
+        2
+      ]
+    },
+    {
+      "block": "minecraft:air",
+      "op": "set",
+      "pos": [
+        31,
+        -60,
+        2
+      ]
+    },
+    {
+      "block": "minecraft:air",
+      "from": [
+        19,
+        -62,
+        15
+      ],
+      "op": "fill",
+      "to": [
+        19,
+        -61,
+        15
+      ]
+    },
+    {
+      "block": "minecraft:air",
+      "from": [
+        21,
+        -62,
+        7
+      ],
+      "op": "fill",
+      "to": [
+        24,
+        -61,
+        10
+      ]
+    },
+    {
+      "block": "minecraft:oak_leaves[distance=1,persistent=true,waterlogged=false]",
+      "op": "set",
+      "pos": [
+        9,
+        -60,
+        2
+      ]
+    },
+    {
+      "block": "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]",
+      "op": "set",
+      "pos": [
+        25,
+        -60,
+        10
+      ]
+    },
+    {
+      "block": "minecraft:mangrove_roots[waterlogged=false]",
+      "op": "set",
+      "pos": [
+        16,
+        -60,
+        5
+      ]
+    },
+    {
+      "block": "minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=false]",
+      "op": "set",
+      "pos": [
+        17,
+        -60,
+        14
+      ]
+    },
+    {
+      "block": "minecraft:iron_bars[east=false,north=false,south=false,waterlogged=false,west=false]",
+      "op": "set",
+      "pos": [
+        21,
+        -60,
+        8
+      ]
+    },
+    {
+      "block": "minecraft:copper_grate[waterlogged=false]",
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        7
+      ]
+    },
+    {
+      "block": "minecraft:copper_grate[waterlogged=false]",
+      "op": "set",
+      "pos": [
+        19,
+        -60,
+        6
+      ]
+    }
+  ],
+  "ticks": 200,
+  "tier": "fast",
+  "world": {
+    "seed": 0
+  }
+}

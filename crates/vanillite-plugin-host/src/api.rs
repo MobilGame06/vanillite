@@ -1264,12 +1264,18 @@ fn data_tag(kind: u32, bytes: &[u8]) -> Option<Tag> {
         t::STRING => Tag::String(std::str::from_utf8(bytes).ok()?.to_owned()),
         t::INT_ARRAY => Tag::IntArray(array(bytes, i32::from_le_bytes)?),
         t::LONG_ARRAY => Tag::LongArray(array(bytes, i64::from_le_bytes)?),
+        t::LIST | t::COMPOUND => {
+            let tag = vanillite_nbt::snbt::parse(std::str::from_utf8(bytes).ok()?).ok()?;
+            match (&tag, kind) {
+                (Tag::List(_), t::LIST) | (Tag::Compound(_), t::COMPOUND) => tag,
+                _ => return None,
+            }
+        }
         _ => return None,
     })
 }
 
-/// The type and bytes of a persistent data value; `None` for lists and compounds (written
-/// by other servers), which plugins cannot read here.
+/// The type and bytes of a persistent data value (lists and compounds as SNBT).
 fn tag_data(tag: &Tag) -> Option<(u32, Vec<u8>)> {
     use abi::data_type as t;
     Some(match tag {
@@ -1292,7 +1298,11 @@ fn tag_data(tag: &Tag) -> Option<(u32, Vec<u8>)> {
             t::LONG_ARRAY,
             v.iter().flat_map(|b| b.to_le_bytes()).collect(),
         ),
-        Tag::List(_) | Tag::Compound(_) => return None,
+        Tag::List(_) => (t::LIST, vanillite_nbt::snbt::to_string(tag).into_bytes()),
+        Tag::Compound(_) => (
+            t::COMPOUND,
+            vanillite_nbt::snbt::to_string(tag).into_bytes(),
+        ),
     })
 }
 

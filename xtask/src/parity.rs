@@ -207,8 +207,18 @@ pub fn fuzz(root: &Path, args: &[&str]) -> Result<()> {
 /// variable (the coverage agent of `parity coverage`) if given; built with the cargo profile
 /// `VANILLITE_PARITY_PROFILE` (default `dev`; the nightly replays with `release-fast`).
 pub(crate) fn driver(root: &Path, pass: &[&str], env: Option<(&str, String)>) -> Result<()> {
+    driver_to(root, "parity-fuzz", pass, env)
+}
+
+/// [`driver`] with its results in `target/<out>/`.
+pub(crate) fn driver_to(
+    root: &Path,
+    out: &str,
+    pass: &[&str],
+    env: Option<(&str, String)>,
+) -> Result<()> {
     let (classpath, agent, work_dir) = recorder(root)?;
-    let out = root.join("target/parity-fuzz");
+    let out = root.join("target").join(out);
     remove_dir(&out)?;
     let profile = std::env::var("VANILLITE_PARITY_PROFILE").unwrap_or_else(|_| "dev".to_owned());
     let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()));

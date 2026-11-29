@@ -2426,6 +2426,7 @@ name = "vanillite-worldgen"
 version = "0.1.0-beta.4"
 dependencies = [
  "libdeflater",
+ "log",
  "rustc-hash",
  "serde_json",
  "vanillite-base",

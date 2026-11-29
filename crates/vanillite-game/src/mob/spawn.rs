@@ -1394,6 +1394,8 @@ fn spawn_category_for_chunk<R: Round>(
             let y_rot = round.random().next_float() * 360.0;
             let pos_v = Vec3::new(xx, f64::from(y), zz);
             if !valid_position_for_mob(round.level(), input, &mob, pos_v, nearest) {
+                // The rejected mob was created all the same: its entity id is taken.
+                let _ = round.level().network_ids().next();
                 continue;
             }
             let extra = round.with_level_random(|level, random| {
@@ -2397,6 +2399,10 @@ pub fn spawn_for_chunk_generation(
                                     SpawnReason::ChunkGeneration,
                                 );
                                 success = true;
+                            } else {
+                                // The rejected mob was created all the same: its entity id
+                                // is taken.
+                                let _ = level.network_ids().next();
                             }
                         }
                     }
@@ -2615,7 +2621,12 @@ fn spawn_cat(
     if in_hut {
         cat.persistent = true;
     }
-    let at = Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+    // `snapTo(BlockPos)`: the bottom centre.
+    let at = Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y),
+        f64::from(pos.z) + 0.5,
+    );
     add_mob_with(level, cat, at, 0.0, extra, SpawnReason::Event);
 }
 

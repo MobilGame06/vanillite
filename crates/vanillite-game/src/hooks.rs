@@ -566,6 +566,7 @@ pub trait GameHooks: Sync {
     /// death message and whether it keeps its inventory.
     fn player_death(
         &self,
+        _world: HookWorld<'_>,
         _player: u128,
         _damage_type: &str,
         _killer: Option<u128>,
@@ -576,6 +577,7 @@ pub trait GameHooks: Sync {
     /// A mob of `entity_type` died of `damage_type`, caused by `killer` when known.
     fn entity_death(
         &self,
+        _world: HookWorld<'_>,
         _entity: u128,
         _entity_type: &str,
         _damage_type: &str,

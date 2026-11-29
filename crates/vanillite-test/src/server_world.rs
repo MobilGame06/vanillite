@@ -384,17 +384,17 @@ impl ServerWorld {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let io = |e: std::io::Error| e.to_string();
         std::fs::write(dir.join("eula.txt"), "eula=true\n").map_err(io)?;
-        // Scenarios run the `vanilla` profile, not the default; a snapshot's chunks are Anvil
-        // records.
-        std::fs::write(
-            dir.join("vanillite.toml"),
-            if spec.snapshot.is_some() {
-                "profile = \"vanilla\"\n[storage]\nworld-format = \"anvil\"\n"
-            } else {
-                "profile = \"vanilla\"\n"
-            },
-        )
-        .map_err(io)?;
+        // Scenarios run the `vanilla` profile, not the default, unless they name another (the
+        // fluid fuzzer's profile runs, #372); the harness steps the dimensions one after
+        // another in every profile. A snapshot's chunks are Anvil records.
+        let mut toml = format!("profile = \"{}\"\n", spec.profile);
+        if spec.snapshot.is_some() {
+            toml.push_str("\n[storage]\nworld-format = \"anvil\"\n");
+        }
+        if spec.profile != "vanilla" {
+            toml.push_str("\n[performance.tick]\nparallel-dimensions = false\n");
+        }
+        std::fs::write(dir.join("vanillite.toml"), toml).map_err(io)?;
         std::fs::write(
             dir.join("server.properties"),
             format!(
@@ -461,7 +461,15 @@ impl ServerWorld {
                 .map_err(|e| e.to_string())?;
         }
         let server = builder.start().map_err(|e| e.to_string())?;
-        crate::assert_vanilla_profile(server.config().profile);
+        if spec.profile == "vanilla" {
+            crate::assert_vanilla_profile(server.config().profile);
+        } else if server.config().profile.to_string() != spec.profile {
+            return Err(format!(
+                "the server runs profile \"{}\", the scenario names \"{}\"",
+                server.config().profile,
+                spec.profile
+            ));
+        }
         let selected = world_id(&server, &spec.dimension)?;
         let mut world = Self {
             server,
@@ -563,6 +571,9 @@ impl ServerWorld {
             }
             return Err(format!("the scenario regions do not become ticking: {why}"));
         }
+        // The warm-up ran the custom spawners; they start fresh like the recorder's.
+        let overworld = world_id(&world.server, OVERWORLD)?;
+        world.server.world(overworld).fresh_custom_spawners();
         // The scenario starts at game time 0 like the recorder's.
         world.server.set_game_time(0);
         world.seed_levels(false);

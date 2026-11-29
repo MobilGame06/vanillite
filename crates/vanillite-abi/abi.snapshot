@@ -1,4 +1,4 @@
-abi 1.19
+abi 1.20
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -212,6 +212,8 @@ const data_type::FLOAT: u32 = 5
 const data_type::DOUBLE: u32 = 6
 const data_type::BYTE_ARRAY: u32 = 7
 const data_type::STRING: u32 = 8
+const data_type::LIST: u32 = 9
+const data_type::COMPOUND: u32 = 10
 const data_type::INT_ARRAY: u32 = 11
 const data_type::LONG_ARRAY: u32 = 12
 const data_limits::MAX_VALUE: u32 = 65536

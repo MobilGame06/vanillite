@@ -1,5 +1,5 @@
 {
-  "description": "Feedback of /playsound (sources, positions, volume and minimum volume out of range), /stopsound, /posteffect (add, list, remove, clear), /waypoint (list, colours, styles, reset), /whitelist (list, add, remove, on, off, reload, twice; an unknown name), /seed, /help, /me, /say, /tellraw, /title.",
+  "description": "Feedback of /playsound (sources, positions, volume and minimum volume out of range), /stopsound, /posteffect (add, list, remove, clear), /waypoint (list, colours, styles, reset), /whitelist (list, add, remove, on, off, reload, twice; an unknown name), /seed, /help, /compute, /me, /say, /tellraw, /title.",
   "tier": "fast",
   "dimensions": true,
   "feedback": true,
@@ -53,6 +53,10 @@
     {"tick": 2, "op": "command", "command": "seed"},
     {"tick": 2, "op": "command", "command": "help give"},
     {"tick": 2, "op": "command", "command": "help nope"},
+    {"tick": 2, "op": "command", "command": "help compute"},
+    {"tick": 2, "op": "command", "command": "compute default integer 7"},
+    {"tick": 2, "op": "command", "command": "compute entity @e[type=pig,limit=1] float {type:\"minecraft:uniform\",min:0,max:1} 10"},
+    {"tick": 2, "op": "command", "command": "compute block 0 -60 0 float 2.5"},
     {"tick": 2, "op": "command", "command": "me waves"},
     {"tick": 2, "op": "command", "command": "say hi"},
     {"tick": 2, "op": "command", "command": "tellraw @a [\"a\",{\"text\":\"b\",\"bold\":true}]"},

@@ -300,3 +300,86 @@ fn slot_chunk(neighbours_first: bool) {
         assert_eq!(hash, expected.as_i64().unwrap(), "section {index}");
     }
 }
+
+/// Terrain built on several threads at once with one generator (as the chunk runtime does when
+/// players move fast), in a scattered order, is the terrain each chunk gets on its own (#367).
+#[test]
+fn concurrent_terrain_matches_alone() {
+    use std::sync::Mutex;
+
+    let packs = common::packs();
+    let source = biome_source("minecraft:overworld");
+    let spec = DimensionSpec {
+        noise_settings: "minecraft:overworld",
+        biome_source: &source,
+        min_y: -64,
+        height: 384,
+        has_sky_light: true,
+    };
+    let seed = 367;
+    let shared = TerrainGenerator::new(packs, spec, seed).expect("generator");
+    let alone = TerrainGenerator::new(packs, spec, seed).expect("generator");
+    const SIDE: i32 = 10;
+    let mut area: Vec<ProtoChunk> = (0..(SIDE + 2) * (SIDE + 2))
+        .map(|i| shared.new_chunk(ChunkPos::new(i % (SIDE + 2) - 1, i / (SIDE + 2) - 1)))
+        .collect();
+    shared.generate_biomes(&mut area);
+    let job = |x: i32, z: i32| {
+        let at = |dx: i32, dz: i32| ((z + 1 + dz) * (SIDE + 2) + x + 1 + dx) as usize;
+        TerrainJob {
+            chunk: area[at(0, 0)].clone(),
+            neighbours: NeighbourBiomes::collect(|dx, dz| &area[at(dx, dz)]),
+            structures: ReferencedStarts::empty(),
+        }
+    };
+    // A scattered order: every chunk once, neighbours far apart in it.
+    let mut order: Vec<(i32, i32)> = (0..SIDE * SIDE).map(|i| (i % SIDE, i / SIDE)).collect();
+    let mut state = 0x9E37_79B9_u32;
+    for i in (1..order.len()).rev() {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        order.swap(i, state as usize % (i + 1));
+    }
+    let jobs = Mutex::new(order.iter().map(|&(x, z)| job(x, z)).collect::<Vec<_>>());
+    let built = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..6 {
+            scope.spawn(|| {
+                loop {
+                    let Some(job) = jobs.lock().unwrap().pop() else {
+                        break;
+                    };
+                    let mut batch = [job];
+                    shared.generate_terrain(&mut batch);
+                    let [job] = batch;
+                    built.lock().unwrap().push(job.chunk);
+                }
+            });
+        }
+    });
+    let mut failures = Vec::new();
+    for chunk in built.into_inner().unwrap() {
+        let pos = chunk.pos();
+        alone.release_scratch();
+        let mut batch = [job(pos.x, pos.z)];
+        alone.generate_terrain(&mut batch);
+        let expected = &batch[0].chunk;
+        let differ = (chunk.min_y()..=chunk.max_y())
+            .flat_map(|y| (0..256).map(move |i| (y, i)))
+            .filter(|&(y, i)| {
+                let (x, z) = ((pos.x << 4) + (i & 15), (pos.z << 4) + (i >> 4));
+                chunk.block(x, y, z) != expected.block(x, y, z)
+            })
+            .count();
+        if differ > 0 {
+            failures.push(format!("chunk {} {}: {differ} blocks", pos.x, pos.z));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differences:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}

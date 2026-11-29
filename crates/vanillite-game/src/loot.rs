@@ -146,7 +146,18 @@ pub struct LootContext<'a> {
     /// The tag at a path of a command storage when the path selects exactly one numeric tag
     /// (`StoredNumberAccess.getNumericTag`); without it storage providers take their fallback.
     pub storage: Option<&'a StorageFn<'a>>,
+    /// `target_entity` (`compute entity`).
+    pub target_entity: Option<vanillite_world::entity::EntityId>,
+    /// `enchantment_level`.
+    pub enchantment_param: Option<i32>,
+    /// The level's value of a float environment attribute
+    /// ([`crate::environment::FLOAT_ATTRIBUTES`]) at a position, or its dimension value
+    /// without one; without level access attributes have their defaults.
+    pub environment: Option<&'a EnvironmentFn<'a>>,
 }
+
+/// The value of a float environment attribute (see [`LootContext`]).
+pub type EnvironmentFn<'a> = dyn Fn(u16, Option<Vec3>) -> f32 + 'a;
 
 /// The score of a holder name in an objective (see [`LootContext`]).
 pub type NamedScoreFn<'a> = dyn Fn(&str, &str) -> Option<i32> + 'a;
@@ -225,6 +236,9 @@ impl LootContext<'_> {
             score: None,
             named_score: None,
             storage: None,
+            target_entity: None,
+            enchantment_param: None,
+            environment: None,
         }
     }
 }
@@ -1520,7 +1534,7 @@ enum IntProvider {
     Weighted(Box<[(IntProvider, i32)]>, i32),
     /// A named provider (index into [`LootTables::int_providers`]).
     Ref(u32),
-    /// A type Vanillite cannot evaluate (`environment_attribute`): an arithmetic failure.
+    /// A named provider that failed to parse: an arithmetic failure.
     Unsupported,
 }
 
@@ -1542,7 +1556,11 @@ enum FloatProvider {
     Weighted(Box<[(FloatProvider, i32)]>, i32),
     /// A named provider (index into [`LootTables::float_providers`]).
     Ref(u32),
-    /// `enchantment_level`, `environment_attribute`: an arithmetic failure.
+    /// `enchantment_level`: the amount at the context's enchantment level (0 without one).
+    EnchantmentLevel(Box<crate::enchant::LevelBased>),
+    /// `environment_attribute`: an index into [`crate::environment::FLOAT_ATTRIBUTES`].
+    Environment(u16),
+    /// A named provider that failed to parse: an arithmetic failure.
     Unsupported,
 }
 
@@ -2181,6 +2199,8 @@ impl Parser<'_> {
                     "attacker" => EntityTarget::Attacker,
                     "direct_attacker" => EntityTarget::DirectAttacker,
                     "attacking_player" => EntityTarget::AttackingPlayer,
+                    "target_entity" => EntityTarget::TargetEntity,
+                    "interacting_entity" => EntityTarget::InteractingEntity,
                     other => return Err(format!("unknown entity target {other}")),
                 };
                 let scores = object(field(o, "scores")?)?
@@ -2731,9 +2751,10 @@ impl Parser<'_> {
                     weighted(field(o, "distribution")?, |v| self.int_provider(v))?;
                 IntProvider::Weighted(entries, total)
             }
+            // No environment attribute converts to an int (`AttributeType.toInt`).
             "minecraft:environment_attribute" => {
-                self.unsupported("int provider minecraft:environment_attribute (0)".to_owned());
-                IntProvider::Unsupported
+                let attribute = string(field(o, "attribute")?)?;
+                return Err(format!("{attribute} cannot be converted to an int"));
             }
             other => return Err(format!("unsupported int provider {other}")),
         })
@@ -2859,9 +2880,16 @@ impl Parser<'_> {
                     weighted(field(o, "distribution")?, |v| self.float_provider(v))?;
                 FloatProvider::Weighted(entries, total)
             }
-            ty @ ("minecraft:enchantment_level" | "minecraft:environment_attribute") => {
-                self.unsupported(format!("float provider {ty} (0)"));
-                FloatProvider::Unsupported
+            "minecraft:enchantment_level" => FloatProvider::EnchantmentLevel(Box::new(
+                crate::enchant::LevelBased::parse(field(o, "amount")?)
+                    .ok_or_else(|| format!("invalid level based value {}", o["amount"]))?,
+            )),
+            "minecraft:environment_attribute" => {
+                let attribute = string(field(o, "attribute")?)?;
+                FloatProvider::Environment(
+                    crate::environment::float_attribute(attribute)
+                        .ok_or_else(|| format!("{attribute} cannot be converted to a float"))?,
+                )
             }
             other => return Err(format!("unsupported float provider {other}")),
         })
@@ -3428,9 +3456,12 @@ impl<'t> Eval<'t, '_> {
                 }
             },
             Cond::Scores(target, scores) => {
-                let (EntityTarget::This, Some(id), Some(score)) =
-                    (target, self.ctx.this_entity, self.ctx.score)
-                else {
+                let id = match target {
+                    EntityTarget::This => self.ctx.this_entity,
+                    EntityTarget::TargetEntity => self.ctx.target_entity,
+                    _ => None,
+                };
+                let (Some(id), Some(score)) = (id, self.ctx.score) else {
                     return false;
                 };
                 for (objective, range) in scores.iter() {
@@ -4363,6 +4394,18 @@ impl<'t> Eval<'t, '_> {
                 v?
             }
             FloatProvider::Unsupported => return Err(Arith::new("unsupported provider")),
+            FloatProvider::EnchantmentLevel(amount) => {
+                amount.calculate(self.ctx.enchantment_param.unwrap_or(0))
+            }
+            // `EnvironmentAttributeReader.getValue(context, attribute)`.
+            FloatProvider::Environment(a) => {
+                let def = &crate::environment::FLOAT_ATTRIBUTES[usize::from(*a)];
+                match (def.positional, self.ctx.origin, self.ctx.environment) {
+                    (true, None, _) | (_, _, None) => def.default,
+                    (true, origin, Some(f)) => f(*a, origin),
+                    (false, _, Some(f)) => f(*a, None),
+                }
+            }
         })
     }
 
@@ -4388,6 +4431,9 @@ impl<'t> Eval<'t, '_> {
             ScoreTarget::Fixed(name) => (self.ctx.named_score?)(name, objective),
             ScoreTarget::Entity(EntityTarget::This) => {
                 (self.ctx.score?)(self.ctx.this_entity?, objective)
+            }
+            ScoreTarget::Entity(EntityTarget::TargetEntity) => {
+                (self.ctx.score?)(self.ctx.target_entity?, objective)
             }
             ScoreTarget::Entity(_) => None,
         }

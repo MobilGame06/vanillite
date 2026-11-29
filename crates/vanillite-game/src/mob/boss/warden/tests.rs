@@ -75,6 +75,7 @@ fn with_tick<R>(level: &mut Level, id: EntityId, f: impl FnOnce(&mut Tick<'_, '_
             random: &mut random,
             out: &mut out,
             inside_ahead: &[],
+            lend: None,
         };
         let mut t = Tick {
             level: level_ref,

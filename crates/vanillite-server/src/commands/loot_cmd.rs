@@ -50,6 +50,8 @@ pub(crate) struct Params<'a> {
     pub(crate) entity: Option<&'a EntityLootContext<'a>>,
     /// `BLOCK_STATE` (`compute block`).
     pub(crate) block_state: Option<vanillite_data::block::BlockState>,
+    /// `TARGET_ENTITY` (`compute entity`).
+    pub(crate) target_entity: Option<EntityId>,
     /// The loot table's `random_sequence`: its random instead of the level's
     /// (`LootContext.Builder.create(randomSequence)`).
     pub(crate) sequence: Option<&'a str>,
@@ -63,6 +65,7 @@ pub(crate) fn with_context<R>(
     f: impl FnOnce(&vanillite_game::player::play::GameData, &LootContext<'_>, &mut dyn LootRandom) -> R,
 ) -> R {
     let data = env.global.game();
+    let global = env.global;
     let at = params.origin.map(|o| BlockPos::containing(o.x, o.y, o.z));
     let level = &mut *env.level;
     let biome: Option<String> = at.and_then(|at| {
@@ -71,6 +74,36 @@ pub(crate) fn with_context<R>(
             .map(|c| c.biomes.get(level.biome(at)).name.clone())
     });
     let biome_matches = |entry: &str| biome.as_deref() == Some(entry);
+    // `EnvironmentAttributeSystem` of the level: the noise biome at the origin, the
+    // dimension's timelines on their clocks and the weather where the level can have it.
+    let noise_biome: Option<String> = at.and_then(|at| {
+        level
+            .climate()
+            .map(|c| c.biomes.get(level.noise_biome(at)).name.clone())
+    });
+    let world = env.world;
+    let dimension_type = global.dimensions.kind(world).unwrap_or_default();
+    let facts = global.dimensions.facts(world);
+    let can_have_weather = level.settings.has_sky_light
+        && !facts.is_some_and(|f| f.has_ceiling)
+        && global.dimensions.name(world) != Some("minecraft:the_end");
+    let weather = can_have_weather.then(|| {
+        let w = level.weather();
+        (w.rain(), w.thunder())
+    });
+    let environment = |attribute: u16, origin: Option<Vec3>| {
+        let clocks = global.level.clocks();
+        let clock_ticks = |clock: usize| clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
+        data.environment.float_value(
+            attribute,
+            &vanillite_game::environment::Sample {
+                dimension_type,
+                biome: origin.and(noise_biome.as_deref()),
+                clock_ticks: &clock_ticks,
+                weather,
+            },
+        )
+    };
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
     let tool_level = |name: &str| {
@@ -78,7 +111,6 @@ pub(crate) fn with_context<R>(
             .tool
             .map_or(0, |tool| data.enchantment_level(tool, name))
     };
-    let global = env.global;
     // Taken out while the level's random is borrowed for `f`.
     let entities = std::mem::take(&mut level.entities);
     let score = |id: EntityId, objective: &str| score_of(global, &entities, id, objective);
@@ -99,6 +131,8 @@ pub(crate) fn with_context<R>(
         score: Some(&score),
         named_score: Some(&named_score),
         storage: Some(&storage),
+        target_entity: params.target_entity,
+        environment: Some(&environment),
         ..LootContext::empty()
     };
     let result = match params.sequence {
