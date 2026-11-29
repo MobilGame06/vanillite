@@ -372,6 +372,7 @@ written by hand. `vanillite --version` and the first log line show both and the 
 |---|---|---|
 | Git tag, GitHub release | `v<version>+mc<minecraft>` | `v0.1.0-beta.1+mc26.3` |
 | Release archive | `vanillite-<version>-mc<minecraft>-<os>-<arch>.<tar.gz\|zip>` | `vanillite-0.1.0-beta.1-mc26.3-windows-x86_64.zip` |
+| Bare server binary (without archive) | `vanillite-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `vanillite-0.1.0-beta.1-mc26.3-linux-x86_64`, `vanillite-0.1.0-beta.1-mc26.3-windows-x86_64.exe` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.3` |
 | Docker tag, newest of a channel for a Minecraft version | `mc<minecraft>-<channel>`, stable: `mc<minecraft>` | `mc26.3-beta`, `mc26.3` |
 | Docker tag, newest of a channel | `<channel>` | `beta` |
@@ -418,8 +419,9 @@ a TOTP code computed from the secret of the SimplySign app's QR code
 RFC 6238 vectors by `scripts/release/totp.tests.ps1`, which the job runs first), waits for the
 certificate in the user's certificate store and signs `vanillite.exe` in the Windows archive
 with `scripts/release/sign-windows.ps1 -ArchiveDir` (signtool, SHA-256 file digest, RFC 3161
-timestamp from `http://time.certum.pl`, `signtool verify /pa`). The signed archive replaces
-the build's artifact, so SHA256SUMS and the release are made from it and the notes say
+timestamp from `http://time.certum.pl`, `signtool verify /pa`) and puts the signed
+`vanillite.exe` in place of the bare executable asset. The signed files replace the build's
+artifact, so SHA256SUMS and the release are made from it and the notes say
 "`vanillite.exe` is code-signed (publisher: ...)".
 
 - Without the secrets (forks, or before they are set) the job only notes that, and the release
@@ -465,9 +467,10 @@ Digital Signatures of the downloaded `vanillite.exe`.
 If the automatic signing cannot be used (secrets not set, SimplySign login changed), the
 release goes out unsigned and the owner signs it later on a Windows PC with
 `scripts/release/sign-windows.ps1`. The README.txt in the archives is worded for both states.
-For the tag it downloads the Windows zip archives and SHA256SUMS (and checks them), signs
-`vanillite.exe` like the workflow does, packs the archive again with the same layout, updates
-SHA256SUMS and replaces both on the release (`gh release upload --clobber`), then replaces the
+For the tag it downloads the Windows zip archives, the bare Windows executables and SHA256SUMS
+(and checks them), signs `vanillite.exe` like the workflow does, packs the archive again with the
+same layout, puts the signed `vanillite.exe` in place of the bare executable, updates SHA256SUMS
+and replaces them on the release (`gh release upload --clobber`), then replaces the
 "signature follows shortly" sentence of the release notes with "`vanillite.exe` is code-signed
 (publisher: ...)" (`gh release edit --notes-file`). Archives already signed are skipped and the
 notes are still fixed, so it can run again; `-DryRun` does everything but the upload and the
@@ -490,7 +493,7 @@ or "Windows SDK Signing Tools for Desktop Apps" in the Visual Studio Installer).
    `-Thumbprint <sha1>` selects the certificate instead of `-CertificateSubject` when several
    match. Every failed prerequisite (gh missing or logged out, signtool not found, SimplySign
    Desktop not running, certificate not in the store) stops the script with the fix.
-4. Check the release: the Windows zip and SHA256SUMS are new, the notes say `vanillite.exe` is
+4. Check the release: the Windows zip, the Windows `.exe` and SHA256SUMS are new, the notes say `vanillite.exe` is
    code-signed, and `vanillite.exe` shows a valid signature under Properties > Digital
    Signatures.
 

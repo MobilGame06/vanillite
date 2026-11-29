@@ -88,8 +88,23 @@ x86_64, macOS aarch64 and x86_64), unpack it into its own folder and start it th
 ./vanillite            # Windows: vanillite.exe
 ```
 
+You can also download only the program, without unpacking:
+`vanillite-<version>-mc<minecraft>-<os>-<arch>` (Windows:
+`vanillite-<version>-mc<minecraft>-windows-x86_64.exe`). Put it into its own folder and start it
+there. On Linux and macOS make it executable once after a browser download:
+
+```sh
+chmod +x vanillite-*
+xattr -d com.apple.quarantine vanillite-*   # macOS only: the binary is not signed
+```
+
+(On macOS, opening it once with right-click > Open works too.) It carries the licence files: the
+first start writes `LICENSE`, `NOTICE` and `README.txt` next to it, and `vanillite --license`
+prints the licence and notices. On Linux, Paper and Spigot plugins need the archive: it holds
+`vanillite-gnu`, the build that loads them, and `vanillite-x86-64-v3` (AVX2).
+
 `vanillite --help` lists the commands (`run`, `health`, `convert`, `export`, `upgrade-world`,
-`version`); `--dir <folder>` picks another server folder. Stop the server with `stop` or
+`version`, `license`); `--dir <folder>` picks another server folder. Stop the server with `stop` or
 Ctrl+C: both save the worlds.
 
 ### Docker

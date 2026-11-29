@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Packs a release archive: the server binary, LICENSE, NOTICE and README.txt in a folder named
-# like the archive. Windows gets a .zip, the others a .tar.gz.
+# like the archive. Windows gets a .zip, the others a .tar.gz. The bare server binary also goes
+# into <out dir>, named like the archive (<stem>.exe on Windows, <stem> elsewhere); it carries the
+# licence files itself (vanillite --license, written into the server folder on the first start).
 #
 #   scripts/release/package.sh <binary> <os> <arch> <out dir> [<extra binary>...]
 #
@@ -53,3 +55,7 @@ else
     tar -C "$stage" ${owner[@]+"${owner[@]}"} -czf "$archive" "$stem"
 fi
 echo "$archive"
+bare="$out/$stem"
+[[ "$os" == windows ]] && bare="$out/$stem.exe"
+install -m 755 "$binary" "$bare"
+echo "$bare"

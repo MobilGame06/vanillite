@@ -1,26 +1,29 @@
 <#
 .SYNOPSIS
-Signs vanillite.exe in the Windows archives of a published GitHub release.
+Signs vanillite.exe in the Windows archives and the bare Windows executables of a published
+GitHub release.
 
 .DESCRIPTION
 The release workflow publishes the Windows build unsigned. This script runs on a Windows PC
 with the code signing certificate in Certum SimplySign (SimplySign Desktop, logged in) and,
 for one release tag:
 
-  1. downloads the Windows zip archives and SHA256SUMS of the release (gh) and checks them
-     against SHA256SUMS,
+  1. downloads the Windows zip archives, the bare executables (vanillite-*-windows-*.exe, named
+     like the archive) and SHA256SUMS of the release (gh) and checks them against SHA256SUMS,
   2. signs vanillite.exe in each archive with signtool (SHA-256 file digest, RFC 3161
      timestamp from Certum) and verifies the signature (signtool verify /pa),
-  3. packs each archive again with the same layout and updates SHA256SUMS,
-  4. uploads the archives and SHA256SUMS to the release, replacing the old ones,
+  3. packs each archive again with the same layout, replaces the bare executable of the
+     archive with the signed vanillite.exe and updates SHA256SUMS,
+  4. uploads the archives, executables and SHA256SUMS to the release, replacing the old ones,
   5. replaces the "signature follows shortly" sentence of the release notes with
      "vanillite.exe is code-signed".
 
 With -ArchiveDir instead of -Tag it only signs, verifies and packs again the Windows zip
-archives in that folder, in place, without GitHub: the signing job of the release workflow
+archives in that folder and replaces their bare executables there, in place, without GitHub: the signing job of the release workflow
 uses it before the release is published.
 
-An archive whose vanillite.exe already has a valid signature is left as it is, so the script
+An archive whose vanillite.exe already has a valid signature is left as it is (its bare
+executable is still replaced if that one is unsigned), so the script
 can run again after a failure. -DryRun does everything but the upload and the notes edit, and
 prints what it would change.
 
@@ -30,7 +33,8 @@ Steps and prerequisites: docs/development.md, "Signing the Windows build".
 The release tag, e.g. v0.1.0-beta.1+mc26.3.
 
 .PARAMETER ArchiveDir
-A folder with vanillite-*-windows-*.zip archives to sign in place, instead of -Tag.
+A folder with vanillite-*-windows-*.zip archives (and their vanillite-*-windows-*.exe) to sign
+in place, instead of -Tag.
 
 .PARAMETER CertificateSubject
 Part of the certificate's subject (e.g. the owner's name); exactly one matching code signing
@@ -258,20 +262,30 @@ if ($ArchiveDir) {
 else {
     Write-Step "Downloading the Windows archives of $Tag"
     Invoke-Native gh @('release', 'download', $Tag, '--repo', $Repository, '--dir', $download,
-        '--pattern', 'vanillite-*-windows-*.zip', '--pattern', 'SHA256SUMS')
+        '--pattern', 'vanillite-*-windows-*.zip', '--pattern', 'vanillite-*-windows-*.exe', '--pattern', 'SHA256SUMS')
     $zips = @(Get-ChildItem -LiteralPath $download -Filter 'vanillite-*-windows-*.zip')
     $sumsPath = Join-Path $download 'SHA256SUMS'
     if ($zips.Count -eq 0) { Exit-WithFix "Release $Tag has no Windows zip archive." 'Check the release assets on GitHub; the release workflow builds them.' }
     if (-not (Test-Path -LiteralPath $sumsPath)) { Exit-WithFix "Release $Tag has no SHA256SUMS." 'Check the release assets on GitHub; the release workflow creates it.' }
     $sums = Read-Checksum $sumsPath
-    foreach ($zip in $zips) {
-        if (-not $sums.Contains($zip.Name)) { throw "SHA256SUMS has no entry for $($zip.Name)." }
-        if ((Get-Sha256 $zip.FullName) -ne $sums[$zip.Name]) { throw "$($zip.Name) does not match SHA256SUMS: download again." }
-        Write-Host "  $($zip.Name): checksum OK"
+    foreach ($file in @($zips) + @(Get-ChildItem -LiteralPath $download -Filter 'vanillite-*-windows-*.exe')) {
+        if (-not $sums.Contains($file.Name)) { throw "SHA256SUMS has no entry for $($file.Name)." }
+        if ((Get-Sha256 $file.FullName) -ne $sums[$file.Name]) { throw "$($file.Name) does not match SHA256SUMS: download again." }
+        Write-Host "  $($file.Name): checksum OK"
     }
 }
 
 # --- Sign and pack ---------------------------------------------------------------------------
+
+# Puts the signed vanillite.exe of an archive under the name of its bare executable into $Out,
+# records its checksum and returns its path.
+function Copy-SignedExe([string] $Exe, [string] $Bare, [string] $Out, $Sums) {
+    $signedExe = Join-Path $Out ([IO.Path]::GetFileName($Bare))
+    Copy-Item -LiteralPath $Exe -Destination $signedExe
+    $Sums[[IO.Path]::GetFileName($signedExe)] = Get-Sha256 $signedExe
+    Write-Host "  bare executable replaced with the signed one: $signedExe"
+    $signedExe
+}
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $changed = @()
@@ -285,8 +299,13 @@ foreach ($zip in $zips) {
     $exe = Join-Path $roots[0].FullName 'vanillite.exe'
     if (-not (Test-Path -LiteralPath $exe)) { throw "$($zip.Name): $($roots[0].Name)\vanillite.exe not found." }
 
+    # The bare executable of the archive (package.sh), if the release has one.
+    $bare = Join-Path $zip.DirectoryName "$($zip.BaseName).exe"
     if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -eq 'Valid') {
         Write-Host '  vanillite.exe is already signed; archive left as it is.'
+        if ((Test-Path -LiteralPath $bare) -and (Get-AuthenticodeSignature -LiteralPath $bare).Status -ne 'Valid') {
+            $changed += Copy-SignedExe $exe $bare $out $sums
+        }
         continue
     }
     Invoke-Native $signtoolExe @('sign', '/sha1', $certificate.Thumbprint, '/fd', 'sha256',
@@ -311,11 +330,12 @@ foreach ($zip in $zips) {
     $sums[$zip.Name] = Get-Sha256 $signed
     $changed += $signed
     Write-Host "  signed, verified and packed: $signed"
+    if (Test-Path -LiteralPath $bare) { $changed += Copy-SignedExe $exe $bare $out $sums }
 }
 
 if ($ArchiveDir) {
     foreach ($signed in $changed) { Copy-Item -LiteralPath $signed -Destination (Join-Path $ArchiveDir ([IO.Path]::GetFileName($signed))) -Force }
-    Write-Step "Done: $($changed.Count) archive(s) in $ArchiveDir signed and verified"
+    Write-Step "Done: $($changed.Count) file(s) in $ArchiveDir signed and verified"
     exit 0
 }
 if ($changed.Count -eq 0) {
@@ -335,7 +355,7 @@ if ($DryRun) {
     Sync-ReleaseNote -Tag $Tag -Repository $Repository -WorkDir $WorkDir -DryRun
     exit 0
 }
-Write-Step "Uploading to release $Tag (replacing the unsigned archives)"
+Write-Step "Uploading to release $Tag (replacing the unsigned archives and executables)"
 Invoke-Native gh (@('release', 'upload', $Tag, '--repo', $Repository, '--clobber') + $assets)
 Write-Step 'Updating the release notes'
 Sync-ReleaseNote -Tag $Tag -Repository $Repository -WorkDir $WorkDir
