@@ -1035,8 +1035,9 @@ fn hash(bytes: &[u8]) -> u64 {
 /// The digest of a chunk as the conversion verifies it: its own-format record in one form for
 /// what both formats store alike. An Anvil record keeps what Vanilla's keeps: block and biome
 /// containers with a compacted palette, no block light layers at level 0 (Vanilla's empty
-/// `DataLayer`, read as 0 like a missing one) and post-processing marks grouped by section.
-/// Every block, biome, light level and mark still has to match.
+/// `DataLayer`, read as 0 like a missing one), light arrays of one level everywhere as that
+/// level (e.g. a sky light array the light engine filled with 15) and post-processing marks
+/// grouped by section. Every block, biome, light level and mark still has to match.
 fn chunk_digest(codec: &OwnCodec, chunk: &ProtoChunk) -> u64 {
     let mut chunk = chunk.clone();
     let c = &mut chunk.chunk;
@@ -1054,9 +1055,22 @@ fn chunk_digest(codec: &OwnCodec, chunk: &ProtoChunk) -> u64 {
             PalettedContainer::from_values(&biomes),
         );
     }
-    for layer in c.light_mut().block_mut() {
-        if *layer == LightNibbles::Uniform(0) {
-            *layer = LightNibbles::Absent;
+    for sky in [true, false] {
+        let light = c.light_mut();
+        let layers = if sky {
+            light.sky_mut()
+        } else {
+            light.block_mut()
+        };
+        for layer in layers {
+            if let LightNibbles::Data(data) = layer
+                && let Some(read) = crate::chunk_nbt::light_layer(&data[..], sky)
+            {
+                *layer = read;
+            }
+            if !sky && *layer == LightNibbles::Uniform(0) {
+                *layer = LightNibbles::Absent;
+            }
         }
     }
     chunk.post_processing.sort_by_key(|pos| pos.y >> 4);
@@ -1535,7 +1549,8 @@ mod tests {
     }
 
     /// A chunk as the server generates it: block palettes that grew past what the sections
-    /// still hold, block light layers at level 0 and post-processing marks across sections.
+    /// still hold, block light layers at level 0, light arrays of one level everywhere (#401)
+    /// and post-processing marks across sections.
     fn generated_chunk(info: &WorldInfo, pos: ChunkPos, status: ChunkStatus) -> ProtoChunk {
         let mut chunk = ProtoChunk::empty(pos, info);
         chunk.status = status;
@@ -1560,10 +1575,16 @@ mod tests {
         let mut lit = LightNibbles::Uniform(0);
         lit.set(3, 4, 5, 14);
         light.block_mut()[4] = lit;
+        // The light engine leaves arrays that hold one level everywhere; Anvil reads them back
+        // as uniform layers.
+        let full = |level: u8| LightNibbles::Data(std::sync::Arc::new([level * 17; 2048]));
+        light.block_mut()[6] = full(7);
+        light.block_mut()[7] = full(0);
         if info.has_sky_light {
             for layer in light.sky_mut().iter_mut() {
                 *layer = LightNibbles::Uniform(15);
             }
+            light.sky_mut()[5] = full(15);
         }
         let min_y = info.min_y;
         chunk.post_processing = [(1, 40), (2, 3), (5, 41), (9, 4), (2, 70)]
@@ -1623,6 +1644,24 @@ mod tests {
         mark_own_format(&level).unwrap();
         fs::write(level.join("level.dat"), b"level").unwrap();
 
+        // A session recording's snapshot: a copy of a dimension's files converted in place.
+        let snapshot = server.join("snapshot");
+        for folder in ["region", "entities", "poi"] {
+            let Ok(entries) = fs::read_dir(infos[0].dir.join(folder)) else {
+                continue;
+            };
+            fs::create_dir_all(snapshot.join(folder)).unwrap();
+            for entry in entries {
+                let entry = entry.unwrap();
+                fs::copy(entry.path(), snapshot.join(folder).join(entry.file_name())).unwrap();
+            }
+        }
+        let upgrades = Upgrades::load(&level).unwrap();
+        let stats = copy_to_anvil(&infos[0], &snapshot, &upgrades, &settings(None)).unwrap();
+        assert_eq!(stats.chunks, 6);
+        assert_eq!(count_files(&snapshot, WorldFormat::Anvil), 4);
+        assert_eq!(count_files(&snapshot, WorldFormat::Vanillite), 0);
+
         for to in [WorldFormat::Anvil, WorldFormat::Vanillite] {
             let stats = convert_world(&server, &level, &infos, to, &settings(None)).unwrap();
             assert_eq!(stats.chunks, 12, "to {}", to.name());
@@ -1667,7 +1706,14 @@ mod tests {
             }
             let light = |c: &ProtoChunk| {
                 let l = c.chunk.light();
-                (l.sky().to_vec(), l.block()[4].get(3, 4, 5))
+                let levels = |layers: &[LightNibbles]| {
+                    layers.iter().map(|n| n.get(1, 2, 3)).collect::<Vec<_>>()
+                };
+                (
+                    levels(l.sky()),
+                    levels(l.block()),
+                    l.block()[4].get(3, 4, 5),
+                )
             };
             assert_eq!(light(&back), light(chunk), "{at}");
             let mut marks = chunk.post_processing.clone();

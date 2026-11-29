@@ -857,7 +857,7 @@ fn palette_compound(palette: Vec<Tag>, data: Option<Vec<i64>>) -> Compound {
 
 /// A stored light layer. Uniform arrays become uniform layers, except all-zero block light:
 /// Vanilla keeps such a layer as data (sent with its array, saved again), unlike a missing one.
-fn light_layer(bytes: &[u8], sky: bool) -> Option<LightNibbles> {
+pub(crate) fn light_layer(bytes: &[u8], sky: bool) -> Option<LightNibbles> {
     let array: &[u8; NIBBLE_BYTES] = bytes.try_into().ok()?;
     let first = array[0];
     if (sky || first != 0) && first >> 4 == first & 15 && array.iter().all(|&b| b == first) {
