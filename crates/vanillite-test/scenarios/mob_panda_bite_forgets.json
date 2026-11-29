@@ -1,0 +1,120 @@
+{
+ "description": "Panda didBite (#428, gap A-15): a peaceful panda hurt by a player bites back once and its PandaHurtByTargetGoal lets go of the target at its next check (canContinueToUse), not at the bite.",
+ "tier": "fast",
+ "time": 6000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   16,
+   -50,
+   16
+  ]
+ ],
+ "ticks": 80,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    16
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    16,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "entities": [
+  {
+   "name": "steve",
+   "type": "minecraft:player",
+   "pos": [
+    8.5,
+    -60.0,
+    8.5
+   ],
+   "rot": [
+    0,
+    0
+   ]
+  },
+  {
+   "name": "panda",
+   "type": "minecraft:panda",
+   "pos": [
+    8.5,
+    -60.0,
+    11.5
+   ],
+   "seed": 21,
+   "finalize": false
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "data merge entity @e[type=minecraft:panda,limit=1] {MainGene:\"normal\",HiddenGene:\"normal\",PersistenceRequired:1b}"
+  },
+  {
+   "tick": 3,
+   "op": "hurt",
+   "entity": "panda",
+   "by": "steve",
+   "amount": 1
+  }
+ ]
+}

@@ -188,8 +188,9 @@ pub(crate) fn is_burning(state: BlockState) -> bool {
         || (tags::CAMPFIRES.has(state) && state.flag("lit"))
 }
 
-/// `EntityType.isBlockDangerous` of an entity that is not fire immune (players, villagers).
-fn is_dangerous(state: BlockState) -> bool {
+/// `EntityType.isBlockDangerous` of an entity that is not fire immune and immune to no block
+/// (players, villagers, breezes).
+pub(crate) fn is_dangerous(state: BlockState) -> bool {
     let block = state.block();
     is_burning(state)
         || block == ids::WITHER_ROSE

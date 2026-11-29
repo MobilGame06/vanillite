@@ -686,6 +686,9 @@ fn summon_one(
         if !finalize {
             loaded.remove("Health");
         }
+        // Only a given `Brain` makes a new brain (`readAdditionalSaveData`): the saved one would
+        // draw the sensor delays again.
+        loaded.remove("Brain");
         super::data_cmd::merge_compound(&mut loaded, nbt);
         loaded.remove("Pos");
         data::apply_entity_nbt(&mut env.level.entities, id, &loaded)?;
@@ -742,6 +745,18 @@ fn summon_one(
             return Err(failed());
         }
         return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
+    }
+    if kind == ids::LEASH_KNOT {
+        // `snapTo` after the load (`LeashFenceKnotEntity.setPos`): on the block that holds the
+        // position, whatever the NBT's `block_pos` said.
+        let block = vanillite_base::BlockPos::containing(pos.x, pos.y, pos.z);
+        let network_ids = Arc::clone(env.level.network_ids_arc());
+        let entities = &mut env.level.entities;
+        let id = vanillite_game::mob::tame::new_knot(entities, &network_ids, block, uuid);
+        if !entities.spawned(id, reason, 0) {
+            return Err(failed());
+        }
+        return select::local(entities, env.world, id).ok_or_else(failed);
     }
     if kind != ids::ITEM
         && kind != ids::FALLING_BLOCK
@@ -866,6 +881,7 @@ fn summon_one(
                 _ => 0.0,
             },
             stuck: vanillite_base::Vec3::ZERO,
+            used_portal: false,
         };
         entities.spawn_primed_tnt(new, data)
     } else {

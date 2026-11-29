@@ -1615,6 +1615,31 @@ pub fn look_at_entity(t: &mut Tick<'_, '_>, o: Other, y_max: f32, x_max: f32) {
     t.core_mut().set_rot(rot);
 }
 
+/// `Mob.lookAt(entity, yMax, xMax)` of another mob `who` (a rider turning its vehicle).
+pub fn look_at_entity_as(t: &mut Tick<'_, '_>, who: EntityId, o: Other, y_max: f32, x_max: f32) {
+    let Some(me) = t.other(who) else {
+        return;
+    };
+    let xd = o.pos.x - me.pos.x;
+    let zd = o.pos.z - me.pos.z;
+    let yd = o.eye_y - me.eye_y;
+    let sd = (xd * xd + zd * zd).sqrt();
+    #[allow(clippy::cast_possible_truncation)]
+    let y_rot_d = atan2_deg(zd, xd) as f32 - 90.0;
+    #[allow(clippy::cast_possible_truncation)]
+    let x_rot_d = -(atan2_deg(yd, sd) as f32);
+    let Some(mut rot) = t.ents.store.get(who).map(|e| e.rot()) else {
+        return;
+    };
+    let lerp =
+        |a: f32, b: f32, max: f32| a + vanillite_base::math::wrap_degrees_f(b - a).clamp(-max, max);
+    rot.x_rot = lerp(rot.x_rot, x_rot_d, x_max);
+    rot.y_rot = lerp(rot.y_rot, y_rot_d, y_max);
+    if let Some(mut e) = t.ents.store.get_mut(who) {
+        e.set_rot(rot);
+    }
+}
+
 /// `Creeper.setSwellDir`.
 pub fn set_swell_dir(t: &mut Tick<'_, '_>, dir: i32) {
     if classic::creeper(t.mob_ref()).swell_dir != dir {

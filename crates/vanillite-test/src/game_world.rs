@@ -357,6 +357,8 @@ pub struct GameWorld {
     /// The entities the ticking lightning bolt strikes.
     bolt_hits: Vec<EntityId>,
     item_scratch: vanillite_server::ItemScratch,
+    /// The entity walk's step stack, reused (`tickNonPassenger`/`tickPassenger`).
+    ride_walk: vanillite_game::riding::TickWalk,
     /// The packet-level players, in join order.
     clients: Vec<Client>,
     /// Network ids of the scenario entities (they stay valid after an entity is gone).
@@ -772,6 +774,7 @@ impl GameWorld {
             clock_time: spec.time.unwrap_or(0),
             bolt_hits: Vec::new(),
             item_scratch: vanillite_server::ItemScratch::default(),
+            ride_walk: vanillite_game::riding::TickWalk::default(),
             clients: Vec::new(),
             network_names: Vec::new(),
             scoreboard: vanillite_game::scoreboard::Scoreboard::new(),
@@ -901,7 +904,18 @@ impl GameWorld {
         self.level.spawner_env.env = self.env;
         self.level.entities.day_time = self.env.day_time;
         let mut cursor = self.level.entities.store.tick_cursor();
-        while let Some(id) = self.level.entities.store.next_to_tick(&mut cursor) {
+        // Passengers tick right after their vehicle ([`vanillite_game::riding::TickWalk`]).
+        let mut walk = std::mem::take(&mut self.ride_walk);
+        while let Some(step) = walk.next(&mut self.level.entities, &mut cursor) {
+            let id = match step {
+                vanillite_game::riding::Walk::Tick { id, .. } => id,
+                vanillite_game::riding::Walk::StopRiding(id) => {
+                    self.with_env(|_, ents, env, _| {
+                        vanillite_game::riding::stop_riding(ents, env, id);
+                    });
+                    continue;
+                }
+            };
             if !vanillite_game::entities::in_ticking_range(&self.level, id) {
                 continue;
             }
@@ -1086,12 +1100,7 @@ impl GameWorld {
             }
             self.finish_removals();
         }
-        // `rideTick`: sneaking players get off, passengers follow their vehicles (as the
-        // server's `WorldMobs`).
-        self.with_env(|_, ents, env, _| {
-            vanillite_game::riding::stop_riding_sneaking_players(ents, env);
-        });
-        vanillite_game::riding::ride_tick(&mut self.level.entities);
+        self.ride_walk = walk;
         // Leads after the entities (`WorldMobs` of the server): orphaned leads, gone knots.
         let discarded = self.with_env(|level, ents, env, _| {
             let mut discarded = Vec::new();
@@ -1180,17 +1189,19 @@ impl GameWorld {
                 }
                 WorldAction::Level(action) => action.apply(&mut self.level),
                 // The team moves on the scoreboard the commands use now.
-                WorldAction::ConvertTeam { from, to } => {
+                WorldAction::ConvertTeam { from, to, leave } => {
                     if self.board_lent {
                         if let Some(g) = COMMAND_SERVER.get() {
-                            vanillite_server::convert_team(g, from, to);
+                            vanillite_server::convert_team(g, from, to, leave);
                         }
                     } else {
                         let from = vanillite_protocol::types::Uuid(from).to_string();
                         if let Some(team) = self.scoreboard.team_of(&from).map(|t| t.name.clone()) {
                             let to = vanillite_protocol::types::Uuid(to).to_string();
                             self.scoreboard.join_team(&to, &team);
-                            self.scoreboard.leave_team(&from);
+                            if leave {
+                                self.scoreboard.leave_team(&from);
+                            }
                         }
                     }
                 }
@@ -1817,6 +1828,7 @@ fn goal_name(kind: Kind, goal: &Goal) -> &'static str {
         Goal::Panic { .. } => "PanicGoal",
         Goal::Stroll { .. } => "WaterAvoidingRandomStrollGoal",
         Goal::LookAtPlayer { .. } if kind == Kind::Fox => "FoxLookAtPlayerGoal",
+        Goal::LookAtPlayer { .. } if kind == Kind::Panda => "PandaLookAtPlayerGoal",
         Goal::LookAtPlayer { .. } => "LookAtPlayerGoal",
         Goal::RandomLook { .. } => "RandomLookAroundGoal",
         Goal::Melee { .. } if kind == Kind::Bee => "BeeAttackGoal",
@@ -1833,6 +1845,7 @@ fn goal_name(kind: Kind, goal: &Goal) -> &'static str {
         Goal::RestrictSun => "RestrictSunGoal",
         Goal::Bow { .. } => "RangedBowAttackGoal",
         Goal::EatBlock { .. } => "EatBlockGoal",
+        Goal::FollowParent { .. } if kind == Kind::Fox => "FoxFollowParentGoal",
         Goal::FollowParent { .. } => "FollowParentGoal",
         Goal::NearestTarget { spider: true, .. } => "SpiderTargetGoal",
         Goal::NearestTarget { .. } => "NearestAttackableTargetGoal",
@@ -1842,6 +1855,7 @@ fn goal_name(kind: Kind, goal: &Goal) -> &'static str {
         Goal::EndermanFreeze { .. } => "EndermanFreezeWhenLookedAt",
         Goal::EndermanStare { .. } => "EndermanLookForPlayerGoal",
         Goal::Breed { .. } if kind == Kind::Panda => "PandaBreedGoal",
+        Goal::Breed { .. } if kind == Kind::Fox => "FoxBreedGoal",
         Goal::Breed { .. } => "BreedGoal",
         Goal::Tempt { .. } => "TemptGoal",
         Goal::SitWhenOrdered => "SitWhenOrderedToGoal",

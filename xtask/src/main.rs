@@ -31,7 +31,7 @@
 //! cargo xtask config-docs [--check]
 //! cargo xtask loadtest [--server vanillite|paper|both] [--steps <n,...>] [--hold <s>] ...
 //! cargo xtask loadtest weak [--minutes <n>] [--binary <file>] [--rule <key>=<value>]...
-//! cargo xtask bench all|<scenario>... [--servers <a,b>] [--publish] [--no-deploy]
+//! cargo xtask bench all|<scenario>... [--servers <a,b>] [--publish] [--no-deploy] [--repeat <n>]
 //! cargo xtask bench list | report | publish <time|latest|results.json> | nightly [--no-push]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask setup [--global] | regen
@@ -312,7 +312,7 @@ pub const USAGE: &str = "usage:
       <dir>/loadtest-weak/ (a machine without the checkout). On vanillite-test2:
       cargo xtask testserver run --fetch target/loadtest-weak -- loadtest weak
   cargo xtask bench all|<scenario>... [--servers <server,...>] [--publish] [--no-deploy]
-                                     [--limits 4c8g|1c1g]
+                                     [--limits 4c8g|1c1g] [--repeat <n>]
       Benchmark suite (`bench list` shows the scenarios): every scenario against Vanillite
       (vanillite@30901, deployed from this checkout; also with the paper rule profile), Paper,
       Vanilla and Pumpkin (taking turns on 30900), or the proxies Velocity and vanillite-proxy,
@@ -330,6 +330,12 @@ pub const USAGE: &str = "usage:
       hardware numbers of startup, redstone, mobs, flight); such runs cannot be published.
       Every server runs under the same fixed hardware profile (4c8g; the weak scenario 1c1g),
       and the run records the test server's hardware and the host load per server.
+      A run on an overloaded host (load per CPU over 1 or steal over 5 %) is run again (up to
+      2 more runs). --repeat <n> measures every scenario and server n times on a quiet host and
+      keeps the run with the median headline; when 3 or more runs differ by more than 30 % of
+      their median, up to 2 more runs follow, and a result whose runs still differ that much is
+      marked unreliable like an overloaded one. Comparisons use the median of the last 3
+      reliable runs as their base.
   cargo xtask bench publish <time|latest|results.json>
       Publishes a finished run like --publish: a local results.json or the suite directory
       /opt/vanillite/bench/suite/<time>/ on the test server (latest: the newest).

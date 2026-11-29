@@ -1,0 +1,112 @@
+{
+ "description": "Spider jockeys with AI (#438, gaps T-09 and D-22): a jockey in a boat (the skeleton steers the spider, the spider's move, look and jump goals are off, Mob.updateControlFlags; the boat is no mob, so nobody steers it); two jockeys on the ground go for a player, one with a bow, one with bare hands (Mob.rideTick turns the rider's body with the PathfinderMob it steers): SpiderAttackGoal.canUse is false while the spider carries a passenger, RangedBowAttackGoal turns the controlled vehicle towards the target (vehicle.lookAt) while strafing. Cut at tick 60, before the bare-handed jockey reaches the player (gap T-12).",
+ "tier": "fast",
+ "time": 18000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   24,
+   -50,
+   24
+  ]
+ ],
+ "ticks": 60,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    24
+   ],
+   "to": [
+    24,
+    -57,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    24,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -57,
+    24
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "entities": [
+  {
+   "name": "steve",
+   "type": "minecraft:player",
+   "pos": [
+    12.5,
+    -60.0,
+    20.5
+   ],
+   "rot": [
+    180,
+    0
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 18.5 -60 5.5 {Passengers:[{id:\"minecraft:spider\",PersistenceRequired:1b,Passengers:[{id:\"minecraft:skeleton\",PersistenceRequired:1b}]}]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:spider 6.5 -60 5.5 {PersistenceRequired:1b,Passengers:[{id:\"minecraft:skeleton\",PersistenceRequired:1b,equipment:{mainhand:{id:\"minecraft:bow\",count:1}}}]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:spider 3.5 -60 12.5 {PersistenceRequired:1b,Passengers:[{id:\"minecraft:skeleton\",PersistenceRequired:1b}]}"
+  }
+ ]
+}

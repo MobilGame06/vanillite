@@ -16,6 +16,10 @@
 //! The library holds one folder per recording (`<port>-<start>/` with `world/`, `meta.json`,
 //! `packets.jsonl` and, written by the copy script, `info.json`: `source`, `start`, `players`,
 //! `ticks`, `packets`, `verdict`, `divergence_tick`, `marked`).
+//!
+//! Bedrock players (#434: `bedrock_players` of `meta.json`, or recognised by
+//! [`crate::session_recording::bedrock_players`]) replay their recorded packets like the
+//! others, but are shown as Bedrock players: the parity replay does not compare them.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -103,6 +107,8 @@ struct Info {
     /// The scenario tick of the first divergence (recorded tick + 1).
     divergence: Option<u64>,
     marked: bool,
+    /// The anonymous ids of the Bedrock players.
+    bedrock: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -288,6 +294,16 @@ impl Info {
         if dir.join("marked").exists() || dir.join("keep").exists() {
             info.marked = true;
         }
+        let meta: Option<serde_json::Value> = std::fs::read_to_string(dir.join("meta.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok());
+        info.bedrock = meta
+            .as_ref()
+            .and_then(|m| m["bedrock_players"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p.as_str().map(str::to_owned))
+            .collect();
         info
     }
 }
@@ -317,7 +333,8 @@ impl Recording {
         let meta: serde_json::Value =
             serde_json::from_str(&read("meta.json")?).map_err(|e| format!("meta.json: {e}"))?;
         let mut entries = Vec::new();
-        for l in read("packets.jsonl")?.lines() {
+        let packets = read("packets.jsonl")?;
+        for l in packets.lines() {
             // The last line of a recording that was cut may be incomplete.
             let Ok(e) = serde_json::from_str::<serde_json::Value>(l) else {
                 continue;
@@ -377,7 +394,9 @@ impl Recording {
         if !entries.iter().any(|e| matches!(e, Entry::Join { .. })) {
             return Err("no player joined in it".to_owned());
         }
-        let info = Info::read(&dir);
+        let mut info = Info::read(&dir);
+        // Also the Bedrock players of a recording from before `bedrock_players`.
+        info.bedrock = crate::session_recording::bedrock_players(&packets);
         Ok(Recording {
             id,
             dir,
@@ -643,8 +662,13 @@ impl Server {
                 ),
                 text(
                     format!(
-                        "  {} pl, {}, {} pk",
+                        "  {} pl{}, {}, {} pk",
                         info.players,
+                        if info.bedrock.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" ({} Bedrock)", info.bedrock.len())
+                        },
                         clock(info.ticks),
                         info.packets
                     ),
@@ -689,11 +713,17 @@ impl Server {
                 } else {
                     format!("playing at {}x", rate.tick_rate() / 20.0)
                 };
-                let players: Vec<&str> = r
+                let players: Vec<String> = r
                     .bots
                     .iter()
                     .filter(|b| b.tx.is_some())
-                    .map(|b| b.name.as_str())
+                    .map(|b| {
+                        if r.recording.info.bedrock.contains(&b.name) {
+                            format!("{} (Bedrock)", b.name)
+                        } else {
+                            b.name.clone()
+                        }
+                    })
                     .collect();
                 (
                     &r.recording,
@@ -726,6 +756,16 @@ impl Server {
             ),
             text(format!(" Now: {state}"), NamedColor::Yellow),
         ];
+        if !info.bedrock.is_empty() {
+            out.push(text(
+                format!(
+                    " Bedrock players (through the Bedrock frontend, not compared with Java \
+                     Vanilla): {}",
+                    info.bedrock.join(", ")
+                ),
+                NamedColor::Aqua,
+            ));
+        }
         match (info.divergence, &info.verdict) {
             (Some(d), v) => out.push(
                 text(

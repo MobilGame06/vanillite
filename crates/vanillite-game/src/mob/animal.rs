@@ -902,7 +902,40 @@ fn use_player_item(
             fill_held(ents, env, player, hand, ItemStack::new(id, 1));
         }
     } else {
-        use_item(ents, player, hand);
+        use_item_with_remainder(ents, env, player, hand);
+    }
+}
+
+/// `Mob.usePlayerItem`: one item used up, then the stack's `use_remainder`
+/// (`UseRemainder.convertIntoRemainder`): it replaces an emptied stack, else goes to the
+/// inventory or is dropped (`handleExtraItemsCreatedOnUse`).
+fn use_item_with_remainder(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, hand: Hand) {
+    if infinite(ents, player) {
+        return;
+    }
+    let i = hand_index(ents, player, hand);
+    let mut extra = None;
+    if let Some(p) = ents.player_mut(player)
+        && let Some(s) = p.inventory.get_mut(i)
+    {
+        let remainder = crate::consumable::use_remainder(s);
+        let before = s.count;
+        s.shrink(1);
+        if let Some(rest) = remainder.filter(|_| s.count < before) {
+            if s.is_empty() {
+                *s = rest;
+            } else {
+                extra = Some(rest);
+            }
+        }
+        if let Some(rest) = &mut extra
+            && p.inventory.add(None, rest, false)
+        {
+            extra = None;
+        }
+    }
+    if let Some(rest) = extra.filter(|r| !r.is_empty()) {
+        crate::player::items::drop_from_player(ents, env, player, rest, false);
     }
 }
 

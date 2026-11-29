@@ -299,6 +299,21 @@ fn summon_vexes(t: &mut Tick<'_, '_>) {
             vanillite_abi::spawn_reason::MOB_SUMMONED,
             owner_uuid.unwrap_or(0),
         );
+        // The vex joins the evoker's team (`addPlayerToTeam`).
+        if let Some(from) = owner_uuid {
+            t.cx.actions.push(crate::mob::WorldAction::ConvertTeam {
+                from,
+                to: uuid,
+                leave: false,
+            });
+        }
+        let centre = Vec3::new(
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.5,
+            f64::from(pos.z) + 0.5,
+        );
+        let event = crate::level::game_event::events().entity_place;
+        crate::mob::living::post_game_event(t, event, centre, None);
     }
 }
 
@@ -403,6 +418,8 @@ fn fang(t: &mut Tick<'_, '_>, x: f64, z: f64, min_y: f64, max_y: f64, angle: f32
     };
     let at = Vec3::new(x, f64::from(pos.y) + top, z);
     missile::spawn_from(t, at, Vec3::ZERO, rot, d);
+    let event = crate::level::game_event::events().entity_place;
+    crate::mob::living::post_game_event(t, event, at, None);
 }
 
 /// `EvokerWololoSpellGoal.canUse`: a blue sheep within 16 blocks.

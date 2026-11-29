@@ -1,7 +1,8 @@
 //! The adapter of one connection: chained steps, the connection state of each half and the
 //! cache of translated shared packets.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::{Result, State, Version};
 use vanillite_protocol::SharedPacket;
@@ -39,12 +40,20 @@ pub(crate) struct Ctx<'a> {
     newer: &'a [Box<dyn ClientboundStep>],
     /// Packets the step sends after the translated one, in its older version.
     extra: &'a std::cell::RefCell<Vec<Vec<u8>>>,
+    /// Serverbound packets the step answers in the client's place, in its newer version.
+    replies: &'a std::cell::RefCell<Vec<Vec<u8>>>,
 }
 
 impl Ctx<'_> {
     /// Sends `body` (in the step's older version) after the packet being translated.
     pub(crate) fn emit(&self, body: Vec<u8>) {
         self.extra.borrow_mut().push(body);
+    }
+
+    /// Sends `body` (serverbound, in the step's newer version) to the server as if the client
+    /// had: for packets the server waits for that the older client never sends.
+    pub(crate) fn reply(&self, body: Vec<u8>) {
+        self.replies.borrow_mut().push(body);
     }
 
     /// The type of an entity the client knows, in the numbering of the step's newer version.
@@ -70,6 +79,24 @@ pub(crate) trait ServerboundStep: Send + std::fmt::Debug {
     ) -> Result<bool>;
 }
 
+/// Serverbound packets the clientbound half made in the client's place: the index of the step
+/// that made each (it is in that step's newer version) and the body. The serverbound half sends
+/// them on; `wake` tells the reader that some are waiting.
+#[derive(Default)]
+struct Replies {
+    queue: Mutex<VecDeque<(usize, Vec<u8>)>>,
+    wake: Mutex<Option<Box<dyn Fn() + Send>>>,
+}
+
+impl std::fmt::Debug for Replies {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Replies").finish_non_exhaustive()
+    }
+}
+
+/// Most replies that may wait (each answers a server packet; the server sends few of them).
+const MAX_REPLIES: usize = 256;
+
 /// Both halves of a new connection's adapter.
 #[derive(Debug)]
 pub struct Adapter {
@@ -82,7 +109,7 @@ impl Adapter {
     pub(crate) fn new(version: Version, state: State) -> Self {
         let mut cbs = Vec::new();
         let mut sbs = Vec::new();
-        for t in crate::STEPS {
+        for t in crate::LEGACY_STEPS.iter().chain(crate::STEPS) {
             if t.protocol >= version.protocol {
                 let (cb, sb) = crate::step::open(t);
                 cbs.push(cb);
@@ -94,10 +121,12 @@ impl Adapter {
         let (cb, sb) = crate::v26_2::open(!cbs.is_empty());
         cbs.push(cb);
         sbs.push(sb);
+        let replies = Arc::new(Replies::default());
         Self {
             serverbound: ServerboundHalf {
                 version,
                 state,
+                replies: Arc::clone(&replies),
                 steps: sbs,
                 bufs: [Vec::new(), Vec::new()],
                 last: 0,
@@ -113,6 +142,8 @@ impl Adapter {
                 bufs: [Vec::new(), Vec::new()],
                 entities: HashMap::new(),
                 extra: std::cell::RefCell::new(Vec::new()),
+                replies,
+                replied: std::cell::RefCell::new(Vec::new()),
                 pending: std::collections::VecDeque::new(),
                 held: Vec::new(),
             },
@@ -134,6 +165,8 @@ fn packet_id(body: &[u8]) -> Result<i32> {
 pub struct ServerboundHalf {
     version: Version,
     state: State,
+    /// What the clientbound half answered in the client's place.
+    replies: Arc<Replies>,
     /// Oldest step first.
     steps: Vec<Box<dyn ServerboundStep>>,
     bufs: [Vec<u8>; 2],
@@ -178,11 +211,50 @@ impl ServerboundHalf {
         }
     }
 
-    /// The next packet a translation added, if any. Call before reading the next packet.
+    /// The next packet a translation added or the clientbound half answered in the client's
+    /// place, if any. Call before reading the next packet.
     pub fn pending(&mut self) -> Option<&[u8]> {
-        self.held = self.pending.pop_front()?;
-        self.last = HELD;
-        Some(self.translated())
+        if let Some(p) = self.pending.pop_front() {
+            self.held = p;
+            self.last = HELD;
+            return Some(self.translated());
+        }
+        loop {
+            let (step, body) = self
+                .replies
+                .queue
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front()?;
+            match self.run(step.saturating_add(1), &body) {
+                Ok(true) => {
+                    let main = self.translated().to_vec();
+                    // Packets the translation added follow the reply.
+                    while let Some((from, extra)) = self.deferred.pop() {
+                        if self.run(from, &extra).unwrap_or(false) {
+                            let t = self.translated().to_vec();
+                            self.pending.push_back(t);
+                        }
+                    }
+                    self.held = main;
+                    self.last = HELD;
+                    return Some(self.translated());
+                }
+                Ok(false) => {}
+                Err(e) => log::debug!("multiversion: dropped an untranslatable reply: {e}"),
+            }
+        }
+    }
+
+    /// Calls `wake` whenever the clientbound half answered a server packet in the client's
+    /// place: the reader then takes the answer from [`pending`](Self::pending). The reader
+    /// must be woken for it, because the client sends nothing the answer could follow.
+    pub fn on_reply(&self, wake: impl Fn() + Send + 'static) {
+        *self
+            .replies
+            .wake
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Box::new(wake));
     }
 
     /// Runs `body` through the steps from `from`; the result is [`translated`](Self::translated).
@@ -231,6 +303,30 @@ impl ServerboundHalf {
 /// [`ServerboundHalf::last`]: the translation is in `held`.
 const HELD: usize = 2;
 
+/// Hands the replies step `k` made to the serverbound half and wakes its reader.
+fn queue_replies(replied: &std::cell::RefCell<Vec<Vec<u8>>>, replies: &Replies, k: usize) {
+    let mut replied = replied.borrow_mut();
+    if replied.is_empty() {
+        return;
+    }
+    {
+        let mut queue = replies.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        for body in replied.drain(..) {
+            if queue.len() < MAX_REPLIES {
+                queue.push_back((k, body));
+            }
+        }
+    }
+    if let Some(wake) = replies
+        .wake
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+    {
+        wake();
+    }
+}
+
 /// Translates what the server sends.
 #[derive(Debug)]
 pub struct ClientboundHalf {
@@ -243,6 +339,10 @@ pub struct ClientboundHalf {
     entities: HashMap<i32, i32>,
     /// Packets steps sent in addition, with the index of the step that sent them.
     extra: std::cell::RefCell<Vec<Vec<u8>>>,
+    /// Shared with the serverbound half.
+    replies: Arc<Replies>,
+    /// Replies of the step being run.
+    replied: std::cell::RefCell<Vec<Vec<u8>>>,
     /// Translated additional packets not yet taken ([`Self::pending`]).
     pending: std::collections::VecDeque<Vec<u8>>,
     /// The last packet [`Self::pending`] returned.
@@ -281,12 +381,14 @@ impl ClientboundHalf {
                     entities: &self.entities,
                     newer,
                     extra: &self.extra,
+                    replies: &self.replied,
                 };
                 let mut output = Vec::with_capacity(input.len());
                 kept = step.translate(state, &input, &mut output, &ctx)?;
                 for e in self.extra.borrow_mut().drain(..).rev() {
                     queue.push((k, e));
                 }
+                queue_replies(&self.replied, &self.replies, k);
                 if !kept {
                     break;
                 }
@@ -366,12 +468,14 @@ impl ClientboundHalf {
                     entities: &self.entities,
                     newer,
                     extra: &self.extra,
+                    replies: &self.replied,
                 };
                 output.clear();
                 kept = step.translate(state, input, output, &ctx)?;
                 for e in self.extra.borrow_mut().drain(..).rev() {
                     extra.push((k, e));
                 }
+                queue_replies(&self.replied, &self.replies, k);
                 if !kept {
                     break;
                 }

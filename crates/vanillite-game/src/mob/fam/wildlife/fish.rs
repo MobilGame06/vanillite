@@ -578,6 +578,17 @@ pub(super) fn puffer_ai_step(t: &mut Tick<'_, '_>) {
             add_effect(t.ents, id, MobEffect::POISON, 60 * puff, 0, Some(me));
             if !is_player {
                 crate::mob::kinds::play_sound(t, "minecraft:entity.puffer_fish.sting", 1.0, 1.0);
+            } else if !t.mob_ref().silent {
+                // `ClientboundGameEventPacket.PUFFER_FISH_STING` to the stung player.
+                t.env.out.push(crate::survival::Effect::To {
+                    player: id,
+                    packet: vanillite_protocol::SharedPacket::of(
+                        &vanillite_protocol::packets::play::clientbound::GameEvent {
+                            event: 9,
+                            param: 0.0,
+                        },
+                    ),
+                });
             }
         }
     }

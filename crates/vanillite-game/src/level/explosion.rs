@@ -64,6 +64,8 @@ pub enum BlockResistance {
     /// `SimpleExplosionDamageCalculator` with `immune_blocks` (an enchantment's `explode`):
     /// only the blocks of [`CustomExplosion::immune`] resist.
     Immune,
+    /// `PrimedTnt.USED_PORTAL_DAMAGE_CALCULATOR`: nether portal blocks do not break.
+    UsedPortal,
 }
 
 /// The parts of an enchantment's `explode` effect beyond [`ExplosionStyle`]: the immune
@@ -654,7 +656,9 @@ impl Level {
         // `ExplosionDamageCalculator.getBlockExplosionResistance`.
         let rail_protected = override_resistance == BlockResistance::TntMinecart
             && (crate::block::is_rail(state.block())
-                || crate::block::is_rail(self.block(pos.offset(0, 1, 0)).block()));
+                || crate::block::is_rail(self.block(pos.offset(0, 1, 0)).block()))
+            || override_resistance == BlockResistance::UsedPortal
+                && state.block() == vanillite_data::block::ids::NETHER_PORTAL;
         let loss = if override_resistance == BlockResistance::Immune {
             self.custom_explosion
                 .as_ref()
@@ -779,6 +783,12 @@ impl Level {
             if is_boat
                 && !self.settings.mob_griefing
                 && indirect.is_some_and(|i| self.entities.mob(i).is_some())
+            {
+                continue;
+            }
+            // `Warden.ignoreExplosion`: not while it digs or emerges.
+            if kind == entity_ids::WARDEN
+                && crate::mob::boss::warden::is_digging_or_emerging(&self.entities, id)
             {
                 continue;
             }
@@ -1379,13 +1389,17 @@ impl Cube {
     const UNKNOWN: f32 = f32::NEG_INFINITY;
 
     /// The cube's corner and side around `center`; `None` for radii too large for one and for
-    /// rail protection (a block's loss depends on the one above it there, and it hides blocks).
+    /// rail and portal protection (a block's loss depends on the one above it there, and it hides
+    /// blocks).
     fn geometry(
         center: Vec3,
         radius: f32,
         override_resistance: BlockResistance,
     ) -> Option<(BlockPos, i32)> {
-        if override_resistance == BlockResistance::TntMinecart {
+        if matches!(
+            override_resistance,
+            BlockResistance::TntMinecart | BlockResistance::UsedPortal
+        ) {
             return None;
         }
         // The longest ray: power `radius * 1.3`, 0.225 per 0.3-block step, plus the block

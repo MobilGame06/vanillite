@@ -443,6 +443,7 @@ impl Level {
                 fall_distance: crate::mob::entity_nbt::get_double(&nbt, "fall_distance")
                     .unwrap_or(0.0),
                 stuck: vanillite_base::Vec3::ZERO,
+                used_portal: false,
             };
             self.entities.spawn_primed_tnt(new, data)
         };
@@ -831,9 +832,9 @@ impl Level {
         let ents = &self.entities;
         let holder = ents.store.get(*ents.leashes.get(&id)?)?;
         if holder.kind() == ids::LEASH_KNOT
-            && let Some(&pos) = ents.knots.get(holder.kind_row())
+            && let Some(k) = ents.knots.get(holder.kind_row())
         {
-            return Some(crate::mob::LeashRef::Knot(pos));
+            return Some(crate::mob::LeashRef::Knot(k.pos));
         }
         Some(crate::mob::LeashRef::Entity(holder.uuid()))
     }

@@ -14,12 +14,14 @@
 //! - `meta.json`: `format`, `seed`, `day_time`, `game_time`, `weather`, `difficulty`; written
 //!   again every minute, on a mark and at the end with `ticks` (so far), `ended`, `marked`,
 //!   `marks` (`[{"tick":t,"note":"..."}]`, `/vanillite session mark [<note>]`, #374; the note is
-//!   not in the packets) and `activity` (counts of what the players did, and its `score`: what
-//!   the nightly replay picks sessions by; idle ticks add nothing);
+//!   not in the packets), `activity` (counts of what the Java players did, and its `score`: what
+//!   the nightly replay picks sessions by; idle ticks and Bedrock players add nothing) and
+//!   `bedrock_players` (their anonymous ids);
 //! - `packets.jsonl`, one entry per line, `tick` counting from 0 at the snapshot:
 //!   - `{"tick":0,"join":"p0","pos":[x,y,z],"rot":[yaw,pitch],"game_mode":"survival",
-//!     "food":20,"inventory":[[slot,"minecraft:stone",64],...]}` (Vanilla `Inventory` slots;
-//!     item components are not kept);
+//!     "food":20,"inventory":[[slot,"minecraft:stone",64],...],"edition":"java"}` (Vanilla
+//!     `Inventory` slots; item components are not kept; `edition` is `bedrock` for a player of
+//!     the Bedrock frontend or with a Floodgate UUID, #434);
 //!   - `{"tick":3,"player":"p0","packet":"use_item_on","data":"<hex body>"}`, with
 //!     `"target"` for packets that name an entity (`attack`, `interact`, `player_command`,
 //!     `pick_item_from_entity`, `spectator_action`): the anonymous id of a recorded player,
@@ -39,6 +41,10 @@
 //!   world thread only takes shared references to the chunks; the background thread encodes
 //!   and writes them into `checkpoints/<tick>.tmp/` and renames that when done. Chunks outside
 //!   it come from the session's `world/` in the replay.
+//!
+//! Bedrock players (#434) are recorded like Java players (the frontend's translated packets),
+//! but their inputs are not a Java client's: the parity replay leaves them out
+//! ([`bedrock_players`] also finds them in recordings without `edition`).
 //!
 //! Players get anonymous ids in join order (`p0`, `p1`, ..., a new one per join); names,
 //! addresses and UUIDs are not written. Left out: chat and other commands, signs, books, plugin
@@ -102,6 +108,8 @@ struct Session {
     tick: u64,
     /// Recorded players: entity, network id, anonymous id.
     players: Vec<(EntityId, i32, String)>,
+    /// The anonymous ids of the recorded Bedrock players.
+    bedrock: Vec<String>,
     joins: u32,
     /// `meta.json` without its closing brace and what is written again.
     meta_head: String,
@@ -259,6 +267,70 @@ fn counts(player: &PlayerData) -> bool {
     !player.connection.chunks.is_memory_connection()
 }
 
+/// Whether a player plays Bedrock Edition (#434): a remote virtual connection of the Bedrock
+/// frontend, or a Floodgate-style UUID (`00000000-0000-0000-<XUID>`, Bedrock players behind
+/// a proxy).
+fn is_bedrock(uuid: u128, player: &PlayerData) -> bool {
+    (player.connection.is_virtual && !player.connection.chunks.is_memory_connection())
+        || (uuid >> 64 == 0 && uuid != 0)
+}
+
+/// Moves a player sends before its move packets tell its edition ([`bedrock_players`]).
+const EDITION_MOVES: u32 = 200;
+
+/// The anonymous ids of the Bedrock players of a session's `packets.jsonl` text (#434): those
+/// whose join says `"edition":"bedrock"`, and those whose moves show the Bedrock frontend (a
+/// recording without `edition`, or a Bedrock player the server could not tell): at least
+/// [`EDITION_MOVES`] `move_player_pos_rot` and no `move_player_pos` or
+/// `move_player_status_only` (the frontend sends `move_player_pos_rot` every tick, or
+/// `move_player_rot` while riding), where a Java client sends `move_player_pos` while it walks
+/// without turning and at least every second while it stands.
+pub fn bedrock_players(packets: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    // Per player: `move_player_pos_rot`s, whether a Java client's move came.
+    let mut moves: Vec<(String, u32, bool)> = Vec::new();
+    for line in packets.lines() {
+        let join = line.contains("\"join\"");
+        if !join && !line.contains("\"packet\":\"move_player_") {
+            continue;
+        }
+        let Ok(entry) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        if join {
+            if let Some(name) = entry["join"].as_str()
+                && entry["edition"].as_str() == Some("bedrock")
+                && !out.iter().any(|n| n == name)
+            {
+                out.push(name.to_owned());
+            }
+            continue;
+        }
+        let (Some(player), Some(packet)) = (entry["player"].as_str(), entry["packet"].as_str())
+        else {
+            continue;
+        };
+        let i = match moves.iter().position(|m| m.0 == player) {
+            Some(i) => i,
+            None => {
+                moves.push((player.to_owned(), 0, false));
+                moves.len() - 1
+            }
+        };
+        match packet {
+            "move_player_pos_rot" => moves[i].1 += 1,
+            "move_player_pos" | "move_player_status_only" => moves[i].2 = true,
+            _ => {}
+        }
+    }
+    for (name, rotated, other) in moves {
+        if !other && rotated >= EDITION_MOVES && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
 impl SessionRecording {
     /// Records sessions into `dir`, or nothing; a checkpoint every `checkpoint_minutes` (0:
     /// none).
@@ -327,7 +399,12 @@ impl SessionRecording {
                 players,
                 "{}{{\"name\":\"{anonymous}\",{}}}",
                 if players.is_empty() { "" } else { "," },
-                player_fields(entity.pos(), entity.rot(), player)
+                player_fields(
+                    entity.pos(),
+                    entity.rot(),
+                    player,
+                    session.bedrock.contains(anonymous)
+                )
             );
         }
         let head = format!(
@@ -423,12 +500,16 @@ impl SessionRecording {
             };
             let anonymous = format!("p{}", session.joins);
             session.joins += 1;
+            let bedrock = is_bedrock(entity.uuid(), player);
             let line = format!(
                 "{{\"tick\":{},\"join\":\"{anonymous}\",{}}}",
                 session.tick,
-                player_fields(entity.pos(), entity.rot(), player)
+                player_fields(entity.pos(), entity.rot(), player, bedrock)
             );
             session.write(&line);
+            if bedrock {
+                session.bedrock.push(anonymous.clone());
+            }
             session.players.push((id, entity.network_id().0, anonymous));
             player.connection.recorded = Some(Vec::new());
         }
@@ -450,6 +531,8 @@ impl SessionRecording {
         else {
             return;
         };
+        // What Bedrock players do does not make a session worth replaying against Java.
+        let java = !session.bedrock.contains(&anonymous);
         for packet in packets.drain(..) {
             let command = match &packet {
                 ServerboundPlay::ChatCommand(p) => Some(p.command.as_str()),
@@ -458,7 +541,9 @@ impl SessionRecording {
             };
             if let Some(command) = command {
                 if let Some(command) = session.anonymous_command(command, entities) {
-                    session.activity.commands += 1;
+                    if java {
+                        session.activity.commands += 1;
+                    }
                     let line = format!(
                         "{{\"tick\":{},\"player\":\"{anonymous}\",\"command\":{}}}",
                         session.tick,
@@ -479,11 +564,15 @@ impl SessionRecording {
                 continue;
             }
             let mut body = r.take_rest().to_vec();
-            session.activity.count(name);
-            if matches!(
-                name,
-                "move_player_pos" | "move_player_pos_rot" | "move_vehicle"
-            ) {
+            if java {
+                session.activity.count(name);
+            }
+            if java
+                && matches!(
+                    name,
+                    "move_player_pos" | "move_player_pos_rot" | "move_vehicle"
+                )
+            {
                 session.moved(&anonymous, &body);
             }
             let mut target = None;
@@ -622,6 +711,7 @@ impl Session {
             out: BufWriter::new(file),
             tick: 0,
             players: Vec::new(),
+            bedrock: Vec::new(),
             joins: 0,
             meta_head,
             marks: Vec::new(),
@@ -652,7 +742,8 @@ impl Session {
         let _ = writeln!(
             meta,
             "],\"activity\":{{\"score\":{},\"digging\":{},\"block_uses\":{},\"item_uses\":{},\
-             \"entities\":{},\"inventory\":{},\"commands\":{},\"moving_ticks\":{}}}}}",
+             \"entities\":{},\"inventory\":{},\"commands\":{},\"moving_ticks\":{}}},\
+             \"bedrock_players\":{}}}",
             a.score(),
             a.digging,
             a.block_uses,
@@ -660,7 +751,8 @@ impl Session {
             a.entities,
             a.inventory,
             a.commands,
-            a.moving_ticks
+            a.moving_ticks,
+            serde_json::Value::from(self.bedrock.clone())
         );
         let tmp = self.dir.join("meta.json.tmp");
         if let Err(e) = std::fs::write(&tmp, meta)
@@ -791,11 +883,12 @@ impl Session {
 }
 
 /// The state of a player as a join entry and a checkpoint keep it: `"pos"`, `"rot"`,
-/// `"game_mode"`, `"food"` and `"inventory"`.
+/// `"game_mode"`, `"food"`, `"inventory"` and `"edition"` (`java` or `bedrock`).
 fn player_fields(
     pos: vanillite_base::Vec3,
     rot: vanillite_world::entity::Rotation,
     player: &PlayerData,
+    bedrock: bool,
 ) -> String {
     let mut inventory = String::new();
     for slot in 0..=vanillite_game::inventory::OFFHAND {
@@ -812,7 +905,7 @@ fn player_fields(
     }
     format!(
         "\"pos\":[{},{},{}],\"rot\":[{},{}],\"game_mode\":\"{}\",\"food\":{},\
-         \"inventory\":[{inventory}]",
+         \"inventory\":[{inventory}],\"edition\":\"{}\"",
         json_f64(pos.x),
         json_f64(pos.y),
         json_f64(pos.z),
@@ -820,6 +913,7 @@ fn player_fields(
         json_f64(f64::from(rot.x_rot)),
         player.game_mode.name(),
         player.survival.food.food_level,
+        if bedrock { "bedrock" } else { "java" },
     )
 }
 

@@ -282,6 +282,8 @@ pub fn handle_start_jump(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, s
     }
     let s = sound(m, "dash");
     crate::mob::combat::mob_sound(ents, env, id, s);
+    let event = crate::level::game_event::events().entity_action;
+    crate::mob::animal::entity_game_event(ents, env, id, event, Some(id));
     if let Some(m) = ents.mob_mut(id) {
         let n = nautilus_mut(m);
         n.dash = true;

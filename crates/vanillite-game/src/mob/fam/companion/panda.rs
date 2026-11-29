@@ -245,6 +245,11 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
             set(t, SITTING, false);
         }
     }
+    if t.mob_ref().target.is_none() {
+        let s = st_mut(t.mob());
+        s.got_bamboo = false;
+        s.did_bite = false;
+    }
     let unhappy = st(t.mob_ref()).unhappy;
     if unhappy > 0 {
         if let Some(o) = t.mob_ref().target.and_then(|id| t.other(id)) {
@@ -389,26 +394,26 @@ fn handle_eating(t: &mut Tick<'_, '_>) {
 /// Pandas need no work in `aiStep` beyond their tick.
 pub fn ai_step(_t: &mut Tick<'_, '_>) {}
 
-/// `Panda.doHurtTarget`: a peaceful panda bites once and forgets.
+/// `Panda.doHurtTarget`: a peaceful panda bites once (`didBite`); its hurt-by goal lets go
+/// of the target at its next check ([`hurt_by_can_continue`]).
 pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
     if kind_gene(t.mob_ref()) != gene::AGGRESSIVE {
-        // `didBite`: the hurt-by goal ends with the target.
-        let m = t.mob();
-        let running = m
-            .targets
-            .slots
-            .iter()
-            .position(|s| s.running && matches!(s.goal, G::HurtBy { .. }));
-        if let Some(i) = running {
-            m.targets.slots[i].running = false;
-        }
+        st_mut(t.mob()).did_bite = true;
     }
     let r = crate::mob::combat::base_mob_attack(t, target);
     crate::mob::kinds::play_sound(t, "minecraft:entity.panda.bite", 1.0, 1.0);
-    if kind_gene(t.mob_ref()) != gene::AGGRESSIVE {
-        t.mob().target = None;
-    }
     Some(r)
+}
+
+/// `PandaHurtByTargetGoal.canContinueToUse`: after bamboo or a bite the panda forgets its
+/// target; `None` leaves the goal's own check.
+pub fn hurt_by_can_continue(t: &mut Tick<'_, '_>) -> Option<bool> {
+    let s = st(t.mob_ref());
+    if !s.got_bamboo && !s.did_bite {
+        return None;
+    }
+    t.mob().target = None;
+    Some(false)
 }
 
 /// `hurtServer`: a hurt panda stands up.
@@ -485,7 +490,13 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     let (baby, age, in_love, sitting) =
         (m.baby, m.age, m.in_love, st(m).panda_flags & SITTING != 0);
-    if baby && !m.age_locked {
+    let (age_locked, in_water) = (m.age_locked, m.fluids.in_water());
+    if m.target.is_some()
+        && let Some(m) = ix.ents.mob_mut(ix.target)
+    {
+        st_mut(m).got_bamboo = true;
+    }
+    if baby && !age_locked {
         consume(ix);
         if let Some(m) = ix.ents.mob_mut(ix.target) {
             // `ageUp((int)(-getAge() / 20 * 0.1F), true)`.
@@ -504,7 +515,6 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         super::event(ix, 18);
         return Interaction::Success;
     }
-    let in_water = m.fluids.in_water();
     if sitting || in_water {
         return Interaction::Pass;
     }

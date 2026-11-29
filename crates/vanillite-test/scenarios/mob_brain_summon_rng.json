@@ -1,0 +1,99 @@
+{
+ "description": "Brain mobs and their random at creation (#428, gap T-04): /summon with NBT merges the given tags without the saved Brain, so the sensors draw their start delays once (LivingEntity constructor), with and without NBT; the warden's AngerManagement.conversionDelay comes from a thread-local random, not the warden's. Wardens, camels and hoglins from the harness and from /summon.",
+ "tier": "fast",
+ "time": 6000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   31,
+   -50,
+   31
+  ]
+ ],
+ "ticks": 20,
+ "entities": [
+  {
+   "name": "w1",
+   "type": "minecraft:warden",
+   "pos": [
+    4.5,
+    -60,
+    4.5
+   ],
+   "seed": 5,
+   "finalize": false
+  },
+  {
+   "name": "w2",
+   "type": "minecraft:warden",
+   "pos": [
+    4.5,
+    -60,
+    12.5
+   ],
+   "seed": 6
+  },
+  {
+   "name": "c1",
+   "type": "minecraft:camel",
+   "pos": [
+    12.5,
+    -60,
+    4.5
+   ],
+   "seed": 7,
+   "finalize": false
+  },
+  {
+   "name": "h1",
+   "type": "minecraft:hoglin",
+   "pos": [
+    20.5,
+    -60,
+    4.5
+   ],
+   "seed": 8,
+   "finalize": false
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:warden 4.5 -60 26.5"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:camel 12.5 -60 26.5"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:hoglin 20.5 -60 26.5"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:warden 4.5 -60 20.5 {PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:camel 12.5 -60 20.5 {PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:hoglin 20.5 -60 20.5 {PersistenceRequired:1b}"
+  }
+ ]
+}

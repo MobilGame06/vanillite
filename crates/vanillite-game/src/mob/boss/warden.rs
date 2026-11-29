@@ -173,7 +173,12 @@ fn with_memories<R>(
 /// `registerGoals`: the warden has no goals; its brain is built here (`makeBrain`).
 pub fn register_goals(m: &mut MobData) {
     m.nav.can_float = true;
-    let delay = m.random.next_int_bounded(3);
+    // `AngerManagement.conversionDelay`: from `RandomSource.createThreadLocalInstance()`, not
+    // the warden's random.
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as i64);
+    let delay = vanillite_base::random::LegacyRandom::new(seed).next_int_bounded(3);
     ai::make_brain(m);
     if let Some(s) = m.boss.warden_mut() {
         s.anger = AngerManagement::new(delay);
@@ -194,18 +199,44 @@ pub(crate) fn is_digging_or_emerging(ents: &Entities, id: EntityId) -> bool {
 
 /// `canTargetEntity(entity)`: a living entity that is not creative or spectating, not an
 /// armour stand or a warden, alive.
-pub fn can_target_entity(ents: &Entities, entity: Option<EntityId>) -> bool {
+pub fn can_target_entity(
+    ents: &Entities,
+    env: &Env<'_>,
+    warden: EntityId,
+    entity: Option<EntityId>,
+) -> bool {
+    can_target_untagged(ents, env.border, entity)
+        && entity.is_some_and(|e| !crate::mob::attack::is_allied(ents, env, warden, e))
+}
+
+/// [`can_target_entity`] without the team part (`isAlliedTo`): living, no creative or
+/// spectator player, no warden or armor stand, not invulnerable, alive and with its box
+/// inside the world border.
+fn can_target_untagged(
+    ents: &Entities,
+    border: Option<&crate::level::border::WorldBorder>,
+    entity: Option<EntityId>,
+) -> bool {
     let Some(entity) = entity else {
         return false;
     };
+    let inside = || {
+        let Some(e) = ents.store.get(entity) else {
+            return false;
+        };
+        let b = e.aabb();
+        border.is_none_or(|w| w.is_box_within_bounds(b.min_x, b.min_z, b.max_x, b.max_z))
+    };
     if let Some(p) = ents.player(entity) {
         return !p.survival.is_dead_or_dying()
-            && matches!(p.game_mode, GameMode::Survival | GameMode::Adventure);
+            && matches!(p.game_mode, GameMode::Survival | GameMode::Adventure)
+            && inside();
     }
     !crate::mob::entity_nbt::is_invulnerable(ents, entity)
         && ents
             .mob(entity)
             .is_some_and(|m| m.is_alive() && !matches!(m.kind, Kind::Warden | Kind::ArmorStand))
+        && inside()
 }
 
 /// `getTarget()`: the attack target memory.
@@ -220,13 +251,18 @@ fn anger_level(ents: &Entities, id: EntityId, mem: &Memories) -> AngerLevel {
 }
 
 /// `getEntityAngryAt()`.
-pub fn entity_angry_at(ents: &Entities, id: EntityId, mem: &Memories) -> Option<EntityId> {
+pub fn entity_angry_at(
+    ents: &Entities,
+    env: &Env<'_>,
+    id: EntityId,
+    mem: &Memories,
+) -> Option<EntityId> {
     if !anger_level(ents, id, mem).is_angry() {
         return None;
     }
     state(ents, id)?
         .anger
-        .top_suspect(|e| can_target_entity(ents, Some(e)))
+        .top_suspect(|e| can_target_entity(ents, env, id, Some(e)))
 }
 
 /// `getVoicePitch`.
@@ -308,7 +344,7 @@ pub fn increase_anger_at(
     play_listening: bool,
 ) {
     let no_ai = ents.mob(id).is_none_or(|m| m.no_ai);
-    if no_ai || !can_target_entity(ents, entity) {
+    if no_ai || !can_target_entity(ents, env, id, entity) {
         return;
     }
     let Some(entity) = entity else { return };
@@ -341,8 +377,15 @@ fn play_listening_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, me
 }
 
 /// `WardenAi.setDisturbanceLocation`.
-pub fn set_disturbance_location(ents: &Entities, id: EntityId, mem: &mut Memories, pos: BlockPos) {
-    if entity_angry_at(ents, id, mem).is_some() || mem.has(M::AttackTarget) {
+pub fn set_disturbance_location(
+    ents: &Entities,
+    env: &Env<'_>,
+    id: EntityId,
+    mem: &mut Memories,
+    pos: BlockPos,
+) {
+    let inside = env.border.is_none_or(|b| b.is_block_within_bounds(pos));
+    if !inside || entity_angry_at(ents, env, id, mem).is_some() || mem.has(M::AttackTarget) {
         return;
     }
     set_dig_cooldown(mem);
@@ -364,6 +407,7 @@ pub fn set_disturbance_location(ents: &Entities, id: EntityId, mem: &mut Memorie
 /// 260 ticks, refreshed when less than 200 are left).
 pub fn apply_darkness_around(
     ents: &mut Entities,
+    env: Option<&Env<'_>>,
     position: Vec3,
     source: Option<EntityId>,
     radius: f64,
@@ -385,6 +429,12 @@ pub fn apply_darkness_around(
             continue;
         };
         if position.distance_to_sqr(e.pos()) >= radius * radius {
+            continue;
+        }
+        // `source.isAlliedTo(player)`.
+        if let (Some(src), Some(env)) = (source, env)
+            && crate::mob::attack::is_allied(ents, env, src, id)
+        {
             continue;
         }
         let refresh = p.survival.effects.get(darkness.effect).is_none_or(|have| {
@@ -483,7 +533,7 @@ fn on_receive_vibration(
             let owner_pos = ents.store.get(owner).map(|e| e.pos());
             if owner_pos.is_some_and(|o| o.distance_to_sqr(my_pos) < 30.0 * 30.0) {
                 if mem.has(M::RecentProjectile) {
-                    if can_target_entity(ents, Some(owner))
+                    if can_target_entity(ents, env, id, Some(owner))
                         && let Some(o) = owner_pos
                     {
                         suspicious = BlockPos::containing(o.x, o.y, o.z);
@@ -498,10 +548,12 @@ fn on_receive_vibration(
             increase_anger_at(ents, env, id, mem, source, DEFAULT_ANGER, true);
         }
         if !anger_level(ents, id, mem).is_angry() {
-            let active = state(ents, id)
-                .and_then(|s| s.anger.top_suspect(|e| can_target_entity(ents, Some(e))));
+            let active = state(ents, id).and_then(|s| {
+                s.anger
+                    .top_suspect(|e| can_target_entity(ents, env, id, Some(e)))
+            });
             if owner.is_some() || active.is_none() || active == source {
-                set_disturbance_location(ents, id, mem, suspicious);
+                set_disturbance_location(ents, env, id, mem, suspicious);
             }
         }
     });
@@ -539,12 +591,21 @@ pub(crate) fn handle_game_event(
         .brain
         .as_deref()
         .is_some_and(|b| b.has(M::VibrationCooldown));
-    if m.no_ai || m.is_dead_or_dying() || cooldown || is_digging_or_emerging(ents, id) {
+    if m.no_ai
+        || m.is_dead_or_dying()
+        || cooldown
+        || is_digging_or_emerging(ents, id)
+        || !level
+            .border
+            .is_block_within_bounds(BlockPos::containing(source.x, source.y, source.z))
+    {
         return;
     }
     if let Some(src) = context.source {
         let living = ents.player(src).is_some() || ents.mob(src).is_some();
-        if living && !can_target_entity(ents, Some(src)) {
+        // The team part (`isAlliedTo`) needs the scoreboard, which the level's game event
+        // dispatch has not: `onReceiveVibration` checks it before the anger.
+        if living && !can_target_untagged(ents, Some(&level.border), Some(src)) {
             return;
         }
     }
@@ -611,10 +672,10 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
     let network_id = t.core().network_id().0;
     if (tick_count.wrapping_add(network_id)) % 120 == 0 {
         let pos = t.pos();
-        apply_darkness_around(t.ents, pos, Some(id), DARKNESS_RADIUS);
+        apply_darkness_around(t.ents, Some(t.env), pos, Some(id), DARKNESS_RADIUS);
     }
     if tick_count % 20 == 0 {
-        tick_anger(t.ents, id);
+        tick_anger(t.ents, t.env, id);
         sync_client_anger(t);
     }
     // `WardenAi.updateActivity`.
@@ -629,31 +690,32 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
         A::Sniff,
         A::Idle,
     ]);
-    let attack = target(brain);
+    // `getTarget` is `asValidTarget(ATTACK_TARGET)` with `canAttack` = `canTargetEntity`: a
+    // target killed in this tick or an allied attacker is no target.
+    let attack = target(brain).filter(|&e| can_target_entity(t.ents, t.env, t.id, Some(e)));
     if crate::mob::brain::target_changed(t, attack) {
         t.mob().target = attack;
     }
 }
 
 /// `angerManagement.tick(level, canTargetEntity)`.
-fn tick_anger(ents: &mut Entities, id: EntityId) {
+fn tick_anger(ents: &mut Entities, env: &Env<'_>, id: EntityId) {
     let Some(mut anger) = state_mut(ents, id).map(|s| std::mem::take(&mut s.anger)) else {
         return;
     };
     let ents_ref: &Entities = ents;
     anger.tick(
+        // `level.getEntity(uuid)`: any entity of the level.
         |uuid| {
             ents_ref
-                .players
-                .iter()
-                .map(|(pid, _)| pid)
-                .find(|&pid| ents_ref.store.get(pid).is_some_and(|e| e.uuid() == uuid))
-                .map(|pid| (pid, true))
+                .store
+                .by_uuid(uuid)
+                .map(|e| (e, ents_ref.player(e).is_some()))
         },
         |e| {
             if ents_ref.store.get(e).is_none() {
                 SuspectState::Gone { keep: true }
-            } else if can_target_entity(ents_ref, Some(e)) {
+            } else if can_target_entity(ents_ref, env, id, Some(e)) {
                 SuspectState::Valid
             } else {
                 SuspectState::Invalid
@@ -706,7 +768,7 @@ pub fn do_push(t: &mut Tick<'_, '_>, other: EntityId) {
         mem.set_with_expiry(M::TouchCooldown, MemValue::Unit, 20);
         increase_anger_at(ents, env, id, mem, Some(other), DEFAULT_ANGER, true);
         if let Some(p) = other_pos {
-            set_disturbance_location(ents, id, mem, BlockPos::containing(p.x, p.y, p.z));
+            set_disturbance_location(ents, env, id, mem, BlockPos::containing(p.x, p.y, p.z));
         }
     });
 }

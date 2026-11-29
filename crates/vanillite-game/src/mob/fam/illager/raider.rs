@@ -247,8 +247,10 @@ pub fn register_vindicator(m: &mut MobData) {
         4,
         fam(Goal::Target {
             inner: super::super::super::common::CommonGoal::nearest(0, true, |t, id| {
-                // `target.attackable()`: any living entity.
-                t.ents.player(id).is_some() || t.ents.mob(id).is_some()
+                // `target.attackable()`: any living entity but its allies (`isAlliedTo` of
+                // `TargetingConditions.forCombat`).
+                (t.ents.player(id).is_some() || t.ents.mob(id).is_some())
+                    && !crate::mob::attack::is_allied(t.ents, t.env, t.id, id)
             }),
             gate: Gate::Johnny,
         }),

@@ -923,6 +923,9 @@ pub fn move_to_entity(t: &mut Tick<'_, '_>, target: Vec3, reach: i32, speed: f64
 fn move_to_entity_here(t: &mut Tick<'_, '_>, target: Vec3, reach: i32, speed: f64) -> bool {
     let block = BlockPos::containing(target.x, target.y, target.z);
     let climber = t.mob_ref().nav.kind == NavKind::WallClimber;
+    // `WallClimberNavigation.moveTo(entity, speed)` searches with reach range 0 (the plain
+    // `moveTo(entity, speed)` with 1; only `MeleeAttackGoal` passes 0 itself).
+    let reach = if climber && reach == 1 { 0 } else { reach };
     let want = Want::Move {
         speed,
         climb: climber.then_some(block),

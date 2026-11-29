@@ -1528,7 +1528,8 @@ write_if_changed /usr/local/bin/vanillite-bench-auto 755 <<'EOF'
 #   idle IO) in /opt/vanillite-bench-auto/src and then works through its steps: every scenario
 #   of `cargo xtask bench list` on every server one by one, then startup, dense, flight, farm
 #   and redstone again under the 1c1g profile (#222), then `cargo xtask loadtest --steps
-#   1000,2000,5000`. Everything holds the shared benchmark lock (`vanillite-bench lock`): a
+#   1000,2000,5000`. Scenarios that scatter on this VM (spread, weak) run 3 times each, the
+#   median counts (`bench --repeat`, #436). Everything holds the shared benchmark lock (`vanillite-bench lock`): a
 #   build or step starts only when the lock is free and nobody waits for it, a build stops as
 #   soon as someone waits, and after a step the run yields to a waiting run and resumes later.
 # - run [--force]: starts a tick now (--force: a new run even when this code was benchmarked).
@@ -1556,6 +1557,10 @@ loadtest_steps=1000,2000,5000
 # Weak hardware (#222): these scenarios again under the 1c1g profile, kept apart from the rest.
 weak_limits=1c1g
 weak_scenarios=" startup dense flight farm redstone "
+# Scenarios whose runs scatter on this VM (#436): measured 3 times, the median counts and a
+# spread over 30 % marks the result unreliable (`cargo xtask bench --repeat`).
+repeat_scenarios=" spread weak "
+repeat_runs=3
 
 export HOME=$home/home RUSTUP_HOME=$home/rustup CARGO_HOME=$home/cargo
 export PATH=$home/shim:$home/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -1736,6 +1741,10 @@ while :; do
         if [ "$kind" = weak ]; then
             limits=(--limits "$weak_limits")
             steps_dir=$dir/steps-$weak_limits
+        fi
+        # (only where the run's xtask knows --repeat)
+        if [[ $repeat_scenarios == *" $name "* ]] && grep -q -- '"--repeat"' "$src/xtask/src/bench.rs"; then
+            limits+=(--repeat "$repeat_runs")
         fi
         log=$dir/logs/$kind-$name-$server.log
         xtask bench "$name" --servers "$server" "${limits[@]}" > "$log" 2>&1

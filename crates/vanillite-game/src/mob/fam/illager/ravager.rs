@@ -89,8 +89,15 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
 }
 
 /// `Ravager.roar`: hurts and throws back everything around it.
+/// `Ravager.hasLineOfSight`: it sees nothing while stunned or roaring.
+pub fn sight_blocked(m: &MobData) -> bool {
+    m.kind == Kind::Ravager && (st(m).stunned_tick > 0 || st(m).roar_tick > 0)
+}
+
 fn roar(t: &mut Tick<'_, '_>) {
     let area = t.aabb().inflate(4.0, 4.0, 4.0);
+    // `ROAR_TARGET_WITHOUT_GRIEFING`: no armor stands without `mobGriefing`.
+    let griefing = t.env.rules.bool(Rule::MOB_GRIEFING);
     let mut ids = std::mem::take(&mut t.cx.ids);
     ids.clear();
     t.ents.store.for_each_in(&area, false, |id| ids.push(id));
@@ -100,9 +107,11 @@ fn roar(t: &mut Tick<'_, '_>) {
         .filter(|&id| {
             id != t.id
                 && (t.ents.player(id).is_some()
-                    || t.ents
-                        .mob(id)
-                        .is_some_and(|m| m.is_alive() && m.kind != Kind::Ravager))
+                    || t.ents.mob(id).is_some_and(|m| {
+                        m.is_alive()
+                            && m.kind != Kind::Ravager
+                            && (griefing || m.kind != Kind::ArmorStand)
+                    }))
         })
         .collect();
     t.cx.ids = ids;
@@ -121,6 +130,13 @@ fn roar(t: &mut Tick<'_, '_>) {
         }
     }
     let id = t.id;
+    let at = t.pos();
+    crate::survival::game_event(
+        t.env.out,
+        crate::level::game_event::events().entity_action,
+        at,
+        Some(id),
+    );
     living::entity_event(t, id, 69);
 }
 

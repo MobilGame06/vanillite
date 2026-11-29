@@ -16,6 +16,29 @@ use crate::mob::boss::special::{SpecialData, is_special_kind};
 use crate::mob::projectile::ArrowData;
 use crate::player::PlayerData;
 
+/// A leash knot (`LeashFenceKnotEntity`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KnotData {
+    /// The fence block (`BlockAttachedEntity.pos`).
+    pub pos: BlockPos,
+    /// Whether a lead was ever tied to it: only then does losing its last lead discard it
+    /// (`notifyLeasheeRemoved`); a summoned knot stays.
+    pub held: bool,
+    /// `ticksSinceLastCheck`.
+    pub since_check: i32,
+}
+
+impl KnotData {
+    /// A new knot on the fence at `pos`.
+    pub fn new(pos: BlockPos) -> KnotData {
+        KnotData {
+            pos,
+            held: false,
+            since_check: 0,
+        }
+    }
+}
+
 /// The kind data of a `falling_block` (`FallingBlockEntity`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct FallingBlockData {
@@ -80,6 +103,9 @@ pub struct PrimedTntData {
     pub fall_distance: f64,
     /// `stuckSpeedMultiplier`: cobweb or powder snow slow the next move.
     pub stuck: Vec3,
+    /// `usedPortal`: it came through a portal (not saved), so its explosion spares nether
+    /// portal blocks.
+    pub used_portal: bool,
 }
 
 /// The key of the plugins' persistent data in an entity's NBT (Paper's `BukkitValues`).
@@ -164,8 +190,8 @@ pub struct Entities {
     departed: FxHashMap<EntityId, (u128, i64)>,
     /// Boat kind data (every type of [`crate::vehicle::BoatKind`]).
     pub boats: Dense<crate::vehicle::BoatData>,
-    /// Leash knot kind data (their position block).
-    pub knots: Dense<BlockPos>,
+    /// Leash knot kind data.
+    pub knots: Dense<KnotData>,
     /// Projectile kind data besides arrows (every type of [`crate::mob::missile::MissileKind`]).
     pub missiles: Dense<crate::mob::missile::MissileData>,
     /// Minecart kind data (every type of [`crate::minecart::MinecartKind`]).

@@ -11,6 +11,11 @@
 //! far that the region would exceed [`LARGE_REGION`] blocks is cut before that tick (a replay
 //! that observes more is too slow and too big for the recorder).
 //!
+//! Bedrock players (#434, [`bedrock_players`]) are left out like the other players of a
+//! scenario with `only`: their inputs come from the Bedrock frontend, not from a Java client,
+//! so Vanilla cannot judge them. The scenario lists them in `bedrock_players`; one without
+//! Java players is no scenario ([`ONLY_BEDROCK`]).
+//!
 //! Segments (#392): a recording with checkpoints (`checkpoints/<tick>/`, written by the server
 //! every few minutes) splits into segments, each from one checkpoint to the next, that replay
 //! independently ([`Start`], [`segment`]): the segment's world is the session's snapshot with
@@ -18,6 +23,7 @@
 //! after a divergence starts the rest of a segment the same way from Vanilla's state at the
 //! divergent tick (`"checkpoint"` of the Vanilla recorder).
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -39,19 +45,32 @@ pub const LARGE_REGION: i64 = 1_000_000;
 /// Packets whose body starts with the position of the player or its vehicle (three doubles).
 const MOVES: &[&str] = &["move_player_pos", "move_player_pos_rot", "move_vehicle"];
 
-/// The anonymous ids of the players that joined in the recording in `dir`.
+/// The start of the error of a recording whose players are all Bedrock players.
+pub const ONLY_BEDROCK: &str = "only Bedrock players";
+
+/// The anonymous ids of the Java players that joined in the recording in `dir` (not the
+/// Bedrock players, #434).
 pub fn players(dir: &Path) -> Vec<String> {
     let text = std::fs::read_to_string(dir.join("packets.jsonl")).unwrap_or_default();
+    let bedrock = vanillite_server::bedrock_players(&text);
     let mut out: Vec<String> = Vec::new();
     for line in text.lines().filter(|l| l.contains("\"join\"")) {
         if let Ok(entry) = serde_json::from_str::<Value>(line)
             && let Some(name) = entry["join"].as_str()
             && !out.iter().any(|n| n == name)
+            && !bedrock.iter().any(|n| n == name)
         {
             out.push(name.to_owned());
         }
     }
     out
+}
+
+/// The anonymous ids of the Bedrock players of the recording in `dir` (#434): marked so in
+/// their join, or recognised by their moves in a recording from before the mark.
+pub fn bedrock_players(dir: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(dir.join("packets.jsonl")).unwrap_or_default();
+    vanillite_server::bedrock_players(&text)
 }
 
 /// Whether the scenario of a session was cut ([`LARGE_REGION`]).
@@ -230,10 +249,13 @@ pub fn scenario_from(
     max_ticks: Option<u32>,
     only: Option<&str>,
 ) -> Result<Value, String> {
-    let left_out = |player: &str| only.is_some_and(|o| o != player);
     let read = |name: &str| {
         std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{}: {e}", dir.display()))
     };
+    let packets = read("packets.jsonl")?;
+    let bedrock = vanillite_server::bedrock_players(&packets);
+    let left_out =
+        |player: &str| only.is_some_and(|o| o != player) || bedrock.iter().any(|b| b == player);
     let meta: Value = serde_json::from_str(&read("meta.json")?)
         .map_err(|e| format!("{}/meta.json: {e}", dir.display()))?;
     let state = start.state.as_ref().unwrap_or(&Value::Null);
@@ -298,7 +320,7 @@ pub fn scenario_from(
             "inventory": player["inventory"],
         }));
     }
-    for (n, line) in read("packets.jsonl")?.lines().enumerate() {
+    for (n, line) in packets.lines().enumerate() {
         let Ok(entry) = serde_json::from_str::<Value>(line) else {
             // The last line of a session that is still running may be incomplete.
             continue;
@@ -379,6 +401,12 @@ pub fn scenario_from(
         }
     }
     if entities.is_empty() {
+        if !bedrock.is_empty() && only.is_none_or(|o| bedrock.iter().any(|b| b == o)) {
+            return Err(format!(
+                "{ONLY_BEDROCK} ({}): not compared with Java Vanilla",
+                bedrock.join(", ")
+            ));
+        }
         return Err(format!("{}: no player joined", dir.display()));
     }
     let mut ticks = match end {
@@ -419,13 +447,20 @@ pub fn scenario_from(
         };
         name = format!("{name} from recording tick {} on {what}", start.tick);
     }
-    let description = match cut {
+    let mut description = match cut {
         Some(t) => format!(
             "Session replay of the recording {name} (#152), cut before tick {t}: the players \
              went farther than the region holds."
         ),
         None => format!("Session replay of the recording {name} (#152)."),
     };
+    if !bedrock.is_empty() {
+        let _ = write!(
+            description,
+            " Bedrock players left out (not Java clients, #434): {}.",
+            bedrock.join(", ")
+        );
+    }
     Ok(json!({
         "description": description,
         "world": {
@@ -451,6 +486,7 @@ pub fn scenario_from(
         "client_tick_end": false,
         "entities": entities,
         "actions": actions,
+        "bedrock_players": bedrock,
     }))
 }
 

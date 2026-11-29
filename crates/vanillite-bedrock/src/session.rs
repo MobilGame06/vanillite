@@ -1121,7 +1121,10 @@ impl Session {
         let eye = i.position.map(f64::from);
         let feet = [eye[0], eye[1] - EYE, eye[2]];
         if let Some((tid, target)) = w.pending_teleport {
-            let near = feet.iter().zip(target).all(|(a, b)| (a - b).abs() < 1.0);
+            // Only a position at the target confirms: a looser match takes a client that has
+            // not seen a small correction yet as arrived, and its next move fails again. Java
+            // sends an unconfirmed teleport again after 20 ticks.
+            let near = feet.iter().zip(target).all(|(a, b)| (a - b).abs() < 0.1);
             if !(i.has(input::HANDLED_TELEPORT) || near) {
                 self.java_send(&psb::ClientTickEnd);
                 return;
@@ -1890,6 +1893,7 @@ impl Session {
             w.spawned = true;
             w.early_chunks = FxHashSet::default();
             self.send(id::PLAY_STATUS, &bp::play_status(status::PLAYER_SPAWN));
+            self.send_own_box();
         }
     }
 

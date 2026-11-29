@@ -42,7 +42,7 @@ through the built-in Bedrock frontend.
   worlds keep working, and both convert into each other at any time.
 - **Native plugins.** Plugins are shared libraries written against a stable C ABI, with a safe
   Rust SDK. They can replace whole systems such as the world generator.
-- **More clients.** Java clients from 1.20.5 to 26.2 through the multi-version layer, Bedrock
+- **More clients.** Java clients from 1.20 to 26.2 through the multi-version layer, Bedrock
   Edition through the built-in frontend, and a Velocity-compatible proxy.
 
 ### Measured
@@ -264,7 +264,7 @@ Vanillite.
   default) with Xbox Live login translates Bedrock clients into Java connections inside the
   server. Bedrock players get a name prefix (`.` by default) and a UUID derived from their
   XUID.
-- **Older Java clients** (`multiversion.versions`): 1.20.5 to 26.2 by default, translated to
+- **Older Java clients** (`multiversion.versions`): 1.20 to 26.2 by default, translated to
   26.3 and back; clients of the server's own version pay nothing.
 - **vanillite-proxy**: a Velocity-compatible proxy (modern, BungeeCord or no forwarding, server
   switches without reconnect, fallback when a server goes down, the BungeeCord plugin channel,

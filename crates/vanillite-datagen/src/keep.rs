@@ -5,7 +5,9 @@
 //! - `blocks.json`: every block with its first and default state and its properties;
 //! - `entities.json`: every entity type with its category and size;
 //! - `synchronized.json`: the entries of every synchronised data-driven registry in the
-//!   version's built-in data pack (what a client of that version knows by name).
+//!   version's built-in data pack (what a client of that version knows by name);
+//! - `registry_data.json` (versions before 1.20.5, which know no data packs on the network):
+//!   the data of those entries, which the server must send them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -55,7 +57,88 @@ pub fn keep(x: &Extracted, out: &Path) -> Result<()> {
         &out.join("synchronized.json"),
         &synchronized(&x.inner_jar, &dynamic)?,
     )?;
+    let packets = read_json(&out.join("packets.json"))?;
+    let known_packs = packets["configuration"]["clientbound"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|p| p == "minecraft:select_known_packs"));
+    if !known_packs {
+        write(
+            &out.join("registry_data.json"),
+            &registry_data(&x.inner_jar, &dynamic)?,
+        )?;
+    }
     Ok(())
+}
+
+/// The built-in data of the synchronised registries' entries (one line per entry), for a
+/// version that receives them all from the server. Biomes keep only what the client reads.
+fn registry_data(inner_jar: &Path, dynamic: &Value) -> Result<String> {
+    use std::io::Read as _;
+    let registries: Vec<&str> = dynamic["synchronized"]
+        .as_array()
+        .ok_or("dynamic_registries.json: no synchronized list")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let file =
+        std::fs::File::open(inner_jar).map_err(|e| format!("{}: {e}", inner_jar.display()))?;
+    let mut zip =
+        zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", inner_jar.display()))?;
+    let names: Vec<String> = zip
+        .file_names()
+        .filter_map(|n| n.ok().map(|n| n.into_owned()))
+        .collect();
+    let mut out: BTreeMap<String, BTreeMap<String, Value>> = BTreeMap::new();
+    for name in names {
+        let Some(rest) = name
+            .strip_prefix("data/minecraft/")
+            .and_then(|r| r.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        for r in &registries {
+            let path = r.trim_start_matches("minecraft:");
+            let Some(entry) = rest.strip_prefix(path).and_then(|e| e.strip_prefix('/')) else {
+                continue;
+            };
+            let mut text = String::new();
+            zip.by_name(&name)
+                .map_err(|e| format!("{name}: {e}"))?
+                .read_to_string(&mut text)
+                .map_err(|e| format!("{name}: {e}"))?;
+            let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+            if *r == "minecraft:worldgen/biome"
+                && let Some(o) = v.as_object_mut()
+            {
+                o.retain(|k, _| {
+                    matches!(
+                        k.as_str(),
+                        "has_precipitation"
+                            | "temperature"
+                            | "temperature_modifier"
+                            | "downfall"
+                            | "effects"
+                    )
+                });
+            }
+            out.entry((*r).to_owned())
+                .or_default()
+                .insert(format!("minecraft:{entry}"), v);
+        }
+    }
+    let mut lines = Vec::new();
+    for (r, entries) in &out {
+        let body: Vec<String> = entries
+            .iter()
+            .map(|(k, v)| format!("{}:{v}", Value::from(k.as_str())))
+            .collect();
+        lines.push(format!(
+            "{}:{{\n{}\n}}",
+            Value::from(r.as_str()),
+            body.join(",\n")
+        ));
+    }
+    Ok(format!("{{\n{}\n}}\n", lines.join(",\n")))
 }
 
 fn pretty(v: &Value) -> Result<String> {

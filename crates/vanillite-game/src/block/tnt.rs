@@ -181,6 +181,7 @@ pub(crate) fn spawn_primed(
             explosion_power: DEFAULT_POWER,
             fall_distance: 0.0,
             stuck: Vec3::ZERO,
+            used_portal: false,
         },
     );
     let parent = owner
@@ -447,12 +448,22 @@ fn explode(level: &mut Level, id: EntityId, pos: Vec3, data: PrimedTntData) {
     };
     let height = f64::from(entity_ids::TNT.info().height);
     let center = Vec3::new(pos.x, pos.y + height * 0.0625, pos.z);
-    level.explode(
+    // `USED_PORTAL_DAMAGE_CALCULATOR` after a portal.
+    let style = crate::level::explosion::ExplosionStyle {
+        resistance: if data.used_portal {
+            crate::level::explosion::BlockResistance::UsedPortal
+        } else {
+            crate::level::explosion::BlockResistance::Default
+        },
+        ..Default::default()
+    };
+    level.explode_with(
         Some(id),
         data.owner,
         center,
         data.explosion_power,
         interaction,
+        style,
     );
 }
 

@@ -1,0 +1,102 @@
+{
+ "description": "A skeleton with AI on a spider with NoAI in a boat (#438, gap T-09): nobody steers the spider (Mob.getControllingPassenger needs AI), so the skeleton strolls and shoots with its own navigation without extra random position searches. Cut at tick 24: from tick 25 its own motion while riding differs (gap T-11).",
+ "tier": "fast",
+ "time": 18000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   24,
+   -50,
+   24
+  ]
+ ],
+ "ticks": 24,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    24
+   ],
+   "to": [
+    24,
+    -57,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    24,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -57,
+    24
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "entities": [
+  {
+   "name": "steve",
+   "type": "minecraft:player",
+   "pos": [
+    12.5,
+    -60.0,
+    20.5
+   ],
+   "rot": [
+    180,
+    0
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 18.5 -60 14.5 {Passengers:[{id:\"minecraft:spider\",NoAI:1b,PersistenceRequired:1b,Passengers:[{id:\"minecraft:skeleton\",PersistenceRequired:1b,equipment:{mainhand:{id:\"minecraft:bow\",count:1}}}]}]}"
+  }
+ ]
+}

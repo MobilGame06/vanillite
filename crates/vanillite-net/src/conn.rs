@@ -127,6 +127,8 @@ pub(crate) struct Conn {
     memory: bool,
     /// Translates the packets of a client of an older version (multi-version layer).
     adapter: Option<vanillite_multiversion::ServerboundHalf>,
+    /// Wakes the read loop when the adapter answered a packet in the client's place.
+    adapter_wake: Option<Arc<tokio::sync::Notify>>,
     packet_rate: PacketRate,
     /// When the connection entered play, and the player's name.
     joined: Option<(Instant, String)>,
@@ -159,6 +161,15 @@ macro_rules! deliver {
             Verdict::Drop => {}
         }
     }};
+}
+
+/// Resolves when the multi-version layer answered a packet in the client's place; never
+/// without an adapter.
+async fn adapter_ready(wake: Option<&tokio::sync::Notify>) {
+    match wake {
+        Some(wake) => wake.notified().await,
+        None => std::future::pending().await,
+    }
 }
 
 /// Resolves when a plugin fed a packet into the connection; never without an injector.
@@ -240,6 +251,7 @@ impl Conn {
             guard,
             memory: false,
             adapter: None,
+            adapter_wake: None,
             packet_rate: PacketRate {
                 second: now,
                 received: 0,
@@ -504,6 +516,7 @@ impl Conn {
                 }
                 () = tokio::time::sleep_until(wake) => self.tick()?,
                 () = injected_ready(self.injected.as_deref()) => {}
+                () = adapter_ready(self.adapter_wake.as_deref()) => {}
             }
         }
     }
@@ -611,6 +624,10 @@ impl Conn {
                         .adapter(hs.protocol_version, State::Login)
                 {
                     let (serverbound, clientbound) = adapter.split();
+                    let wake = Arc::new(tokio::sync::Notify::new());
+                    let notify = Arc::clone(&wake);
+                    serverbound.on_reply(move || notify.notify_one());
+                    self.adapter_wake = Some(wake);
                     self.adapter = Some(serverbound);
                     self.out.control(Out::Adapter(Box::new(clientbound)));
                 } else if hs.protocol_version != vanillite_protocol::PROTOCOL_VERSION {

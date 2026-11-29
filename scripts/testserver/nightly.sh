@@ -5,7 +5,7 @@
 # Every step gets a time limit; its output goes to <out dir>/<name>.log and one line per step
 # to <out dir>/summary.md. All steps together must end before 03:00 Europe/Berlin, when the
 # benchmark suite starts on vanillite-test (same Proxmox host). Add new heavy nightly tests
-# (soak, session replay, ...) as steps here.
+# (soak, ...) as steps here.
 set -uo pipefail
 out=${1:?usage: nightly.sh <out dir> <commit>}
 commit=${2:-unknown}
@@ -69,7 +69,9 @@ step worldgen-sweep 30 cargo xtask worldgen sweep --seed "$(($(date -u +%s) / 86
 # Complex real-world worlds (#244): the corpus of crates/vanillite-test/parity-worlds.toml
 # (downloads and upgraded copies cached in ~/.cache/vanillite/parity-worlds/, Vanilla's runs in
 # the bulk store), every world tick by tick against Vanilla. Results next to the sweep's.
-step parity-worlds 40 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 25
+# A recorder change re-records every world in Vanilla: about 52 minutes of recordings and runs
+# on 2 JVMs, so the scenarios get 30 minutes; the rest is preparation (#439).
+step parity-worlds 45 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 30
 [ -f target/parity-worlds/summary.md ] && cp target/parity-worlds/summary.md "$out/parity-worlds.md"
 [ -d target/parity-worlds ] && cp -r target/parity-worlds "$out/parity-worlds"
 
@@ -78,9 +80,9 @@ step parity-worlds 40 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 25
 step light-sweep 20 cargo xtask light sweep --seed "$(($(date -u +%s) / 86400 + 500000))" --seeds 4
 [ -f target/light-sweep/summary.md ] && cp target/light-sweep/summary.md "$out/light-sweep.md"
 
-# Session replays (#152, #257): the recordings of the players on vanillite-test 30001 that no
-# nightly replayed yet, against Vanilla.
-step session-replay 50 env VANILLITE_PARITY_PROFILE=release-fast bash scripts/testserver/replay-recordings.sh "$HOME/recordings" "$out"
+# Session replays (#152, #257) are no nightly step: the replay worker (#392,
+# replay-worker.sh) replays the recordings outside the nightly window. As a step one long
+# recording overran its 50 minutes, was killed and left no time for the steps below (#415).
 
 # Coverage of Vanilla's code by the parity scenarios (#257, #267): every scenario on the pinned
 # jar under JaCoCo, two 2 GiB recorders (the host has 6 GiB). Each night's gameplay and
@@ -107,8 +109,12 @@ weak=$(ls -d target/loadtest-weak/2* 2> /dev/null | tail -n 1)
 # recorded once per golden key, so only a new jar, harness or scenario costs its recording.
 soak=$(($(minutes_left) / 2))
 [ "$soak" -gt 45 ] && soak=45
-step parity-soak $((soak + 10)) cargo xtask parity soak --minutes "$soak"
-[ -d target/parity-soak ] && cp -r target/parity-soak "$out/parity-soak"
+if [ "$soak" -ge 5 ]; then
+    step parity-soak $((soak + 10)) cargo xtask parity soak --minutes "$soak"
+    [ -d target/parity-soak ] && cp -r target/parity-soak "$out/parity-soak"
+else
+    echo "| parity-soak | skipped (no time left) | 0 |" >> "$out/summary.md"
+fi
 
 # Fluid fuzzer (#372): random water and lava in real (Vanilla-prepared, cached in
 # ~/.cache/vanillite/parity-fluids/) and synthetic terrain, all three profiles against Vanilla;
@@ -138,9 +144,6 @@ if [ -f "$out/worldgen-sweep.md" ]; then
 fi
 if [ -f "$out/light-sweep.md" ]; then
     { echo; echo "## light sweep"; sed '1d' "$out/light-sweep.md"; } >> "$out/summary.md"
-fi
-if [ -f "$out/session-replay/summary.md" ]; then
-    { echo; echo "## session replay"; sed '1d' "$out/session-replay/summary.md"; } >> "$out/summary.md"
 fi
 if [ -f "$out/parity-worlds.md" ]; then
     { echo; echo "## parity worlds"; sed '1d' "$out/parity-worlds.md"; } >> "$out/summary.md"
