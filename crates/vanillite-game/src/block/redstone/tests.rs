@@ -230,36 +230,114 @@ fn alternate_current_bench() {
 fn wire_lines_bench() {
     use crate::level::NEIGHBOR_STEPS;
 
-    const LINES: i32 = 93;
     const ROUNDS: u32 = 200;
     let y = -60;
     let mut level = flat_level();
-    for line in 0..LINES {
-        for x in 1..=15 {
+    // 3 × 31 lines like the benchmark, inside the player's view distance (no synchronous
+    // loads, so reads take the fast path).
+    let starts: Vec<BlockPos> = (0..31)
+        .flat_map(|row| (0..3).map(move |u| BlockPos::new(-40 + 20 * u, y, -31 + 2 * row)))
+        .collect();
+    for start in &starts {
+        for dx in 1..=15 {
             place(
                 &mut level,
-                BlockPos::new(x, y, line * 2),
+                start.offset(dx, 0, 0),
                 ids::REDSTONE_WIRE.default_state(),
             );
         }
     }
+    assert!(level.chunks.reads_are_pure());
+    let rounds = std::env::var("ROUNDS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(ROUNDS);
     let steps = NEIGHBOR_STEPS.with(|s| s.get());
     let start = std::time::Instant::now();
-    for _ in 0..ROUNDS {
+    for _ in 0..rounds {
         for (source, first) in [
             (ids::REDSTONE_BLOCK.default_state(), 15),
             (BlockState::AIR, 0),
         ] {
-            for line in 0..LINES {
-                place(&mut level, BlockPos::new(0, y, line * 2), source);
+            for start in &starts {
+                place(&mut level, *start, source);
             }
-            assert_eq!(power(&level, BlockPos::new(1, y, 0)), first);
+            assert_eq!(power(&level, starts[0].offset(1, 0, 0)), first);
         }
     }
-    let switches = ROUNDS * 2;
+    let switches = rounds * 2;
     println!(
         "{:?} and {} neighbour/shape update steps per switch",
         start.elapsed() / switches,
         (NEIGHBOR_STEPS.with(|s| s.get()) - steps) / u64::from(switches)
+    );
+}
+
+/// Measures the whole `redstone` server benchmark contraption: 93 observer clocks, each driving
+/// a 15-dust line into a sticky piston that moves a block, ticked like the world tick. Prints
+/// the mean and the worst tick. `cargo test -p vanillite-game --release -- --ignored
+/// redstone_clocks_bench --nocapture`.
+#[test]
+#[ignore]
+fn redstone_clocks_bench() {
+    use crate::level::NEIGHBOR_STEPS;
+
+    let y = -60;
+    let mut level = flat_level();
+    let units: Vec<BlockPos> = (0..31)
+        .flat_map(|row| (0..3).map(move |u| BlockPos::new(-46 + 20 * u, y, -31 + 2 * row)))
+        .collect();
+    for unit in &units {
+        for dx in 2..=16 {
+            place(
+                &mut level,
+                unit.offset(dx, 0, 0),
+                ids::REDSTONE_WIRE.default_state(),
+            );
+        }
+        place(
+            &mut level,
+            unit.offset(17, 0, 0),
+            ids::STICKY_PISTON.default_state().set("facing", "up"),
+        );
+        place(
+            &mut level,
+            unit.offset(17, 1, 0),
+            ids::STONE.default_state(),
+        );
+    }
+    for unit in &units {
+        let observer = ids::OBSERVER.default_state();
+        place(&mut level, *unit, observer.set("facing", "east"));
+        place(
+            &mut level,
+            unit.offset(1, 0, 0),
+            observer.set("facing", "west"),
+        );
+    }
+    for _ in 0..20 {
+        tick(&mut level);
+    }
+    assert!(level.chunks.reads_are_pure());
+    let ticks = std::env::var("TICKS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(600u32);
+    let steps = NEIGHBOR_STEPS.with(|s| s.get());
+    let mut worst = std::time::Duration::ZERO;
+    let start = std::time::Instant::now();
+    let mut lit = 0;
+    for _ in 0..ticks {
+        let tick_start = std::time::Instant::now();
+        tick(&mut level);
+        worst = worst.max(tick_start.elapsed());
+        lit += i32::from(power(&level, units[0].offset(2, 0, 0)) > 0);
+    }
+    assert!(lit > 0, "the clocks run");
+    println!(
+        "mean tick {:?}, worst tick {:?}, {} neighbour/shape update steps per tick",
+        start.elapsed() / ticks,
+        worst,
+        (NEIGHBOR_STEPS.with(|s| s.get()) - steps) / u64::from(ticks)
     );
 }

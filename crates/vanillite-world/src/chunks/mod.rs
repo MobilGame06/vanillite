@@ -3197,14 +3197,7 @@ impl Chunks {
     /// `ChunkAccess.incrementInhabitedTime` of a full chunk. Like Vanilla it does not mark the
     /// chunk unsaved.
     pub fn increment_inhabited_time(&mut self, pos: ChunkPos) {
-        if let Some(holder) = self.holders.map_mut().get_mut(&pos)
-            && holder
-                .chunk
-                .as_ref()
-                .is_some_and(|c| c.status == ChunkStatus::Full)
-        {
-            holder.inhabited = holder.inhabited.saturating_add(1);
-        }
+        self.holders.add_inhabited(pos);
     }
 
     /// The block state at `pos`, `None` outside full chunks and the build height. This is
@@ -3408,9 +3401,7 @@ impl Chunks {
     }
 
     fn mark_dirty(&mut self, chunk: ChunkPos) {
-        if let Some(holder) = self.holders.map_mut().get_mut(&chunk) {
-            holder.touch(chunk, &mut self.changed);
-        }
+        self.holders.touch(chunk, &mut self.changed);
     }
 
     /// `getBlockTicks().copyAreaFrom(blockTicks, area, offset)` within this world: the block

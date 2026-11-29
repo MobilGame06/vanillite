@@ -1,7 +1,7 @@
 //! Redstone wire (`RedstoneWireBlock` with `DefaultRedstoneWireEvaluator`).
 
 use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, ids};
+use vanillite_data::block::{BlockState, flags, ids};
 use vanillite_worldgen::behaviour::{self as shared, HORIZONTAL, PosExt, StateExt};
 
 use crate::block::{Interaction, UseContext, drops};
@@ -83,8 +83,13 @@ pub(super) fn neighbor_changed(
     _: vanillite_data::block::BlockId,
     _: bool,
 ) {
-    if level.can_survive(state, pos) {
-        update_power_strength(level, pos, state);
+    let neighbourhood = Neighbourhood::of(level, pos);
+    let survives = match neighbourhood {
+        Some(n) => n.survives,
+        None => level.can_survive(state, pos),
+    };
+    if survives {
+        update_power_strength_with(level, pos, state, neighbourhood);
     } else {
         drops::drop_resources(level, pos, state, None);
         level.remove_block(pos, false);
@@ -135,7 +140,21 @@ pub(super) fn use_without_item(
 /// it changed, the wire and its six neighbours update their neighbours in the iteration order
 /// of Java's `HashSet<BlockPos>` (the locational order of Vanilla redstone).
 fn update_power_strength(level: &mut Level, pos: BlockPos, state: BlockState) {
-    let target = calculate_target_strength(level, pos);
+    let neighbourhood = Neighbourhood::of(level, pos);
+    update_power_strength_with(level, pos, state, neighbourhood);
+}
+
+/// [`update_power_strength`] with the neighbourhood of `pos` if reads are pure.
+fn update_power_strength_with(
+    level: &mut Level,
+    pos: BlockPos,
+    state: BlockState,
+    neighbourhood: Option<Neighbourhood>,
+) {
+    let target = match neighbourhood {
+        Some(n) => n.target_strength(level, pos),
+        None => calculate_target_strength(level, pos),
+    };
     if wire_power(state) == target {
         return;
     }
@@ -178,6 +197,132 @@ fn incoming_wire_signal(level: &Level, pos: BlockPos) -> i32 {
         }
     }
     (wire - 1).max(0)
+}
+
+/// What decides a wire's power apart from the powers of other wires: the signal of the blocks
+/// around it ([`Level::wire_block_signal`]), whether wire survives there, and which of the
+/// positions [`incoming_wire_signal`] reads hold wire. Wires emit nothing to
+/// `wire_block_signal`, are no conductors and give no support, so none of this changes while
+/// only wire states change: during a wire cascade it is read once per position and then taken
+/// from the level's [`crate::level::redstone_memo`] instead of from about twenty blocks per
+/// update.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Neighbourhood {
+    block_signal: u8,
+    survives: bool,
+    /// Bit `3 * i + k` for the `i`-th of [`HORIZONTAL`]: the neighbour (`k` 0), the block above
+    /// it (1) or below it (2) holds wire and counts for the incoming wire signal.
+    wires: u16,
+}
+
+impl Neighbourhood {
+    /// The neighbourhood of `pos`, from the memo if it is still valid; `None` while block reads
+    /// have side effects (`unknown` tickets of synchronous loads), when the exact Vanilla reads
+    /// must run.
+    fn of(level: &mut Level, pos: BlockPos) -> Option<Neighbourhood> {
+        if !level.chunks.reads_are_pure() {
+            return None;
+        }
+        let key = level.chunks.view().read_key();
+        if let Some(packed) = level.redstone_memo.wire(key, pos) {
+            let n = Neighbourhood::unpack(packed);
+            debug_assert_eq!(n, Neighbourhood::read(level, pos), "{pos:?}");
+            return Some(n);
+        }
+        let n = Neighbourhood::read(level, pos);
+        // Signals of blocks with a block entity (comparators, trapped chests) change without
+        // a block change, so a neighbourhood that may read one is not kept.
+        if !reads_block_entity(level, pos) {
+            level.redstone_memo.put_wire(key, pos, n.pack());
+        }
+        Some(n)
+    }
+
+    /// The neighbourhood in 31 bits for the memo; never 0.
+    fn pack(self) -> u32 {
+        1 << 30
+            | u32::from(self.block_signal)
+            | u32::from(self.survives) << 4
+            | u32::from(self.wires) << 8
+    }
+
+    /// [`Self::pack`] reversed.
+    fn unpack(packed: u32) -> Neighbourhood {
+        Neighbourhood {
+            block_signal: (packed & 15) as u8,
+            survives: packed & 16 != 0,
+            wires: (packed >> 8) as u16 & 0xFFF,
+        }
+    }
+
+    /// Reads the neighbourhood of `pos` from the level.
+    fn read(level: &mut Level, pos: BlockPos) -> Neighbourhood {
+        let block_signal = level.wire_block_signal(pos) as u8;
+        let survives = level.can_survive(ids::REDSTONE_WIRE.default_state(), pos);
+        let mut wires = 0;
+        let above_conducts = Level::is_redstone_conductor(level.block(pos.above()));
+        for (i, direction) in HORIZONTAL.into_iter().enumerate() {
+            let neighbour = pos.relative(direction);
+            let state = level.block(neighbour);
+            let mut bit = |p: BlockPos, k: usize| {
+                if level.block(p).is(ids::REDSTONE_WIRE) {
+                    wires |= 1 << (3 * i + k);
+                }
+            };
+            bit(neighbour, 0);
+            let conducts = Level::is_redstone_conductor(state);
+            if conducts && !above_conducts {
+                bit(neighbour.above(), 1);
+            } else if !conducts {
+                bit(neighbour.below(), 2);
+            }
+        }
+        Neighbourhood {
+            block_signal,
+            survives,
+            wires,
+        }
+    }
+
+    /// `calculateTargetStrength` with this neighbourhood: only the wires are read.
+    fn target_strength(self, level: &Level, pos: BlockPos) -> i32 {
+        let block_signal = i32::from(self.block_signal);
+        if block_signal == 15 {
+            return block_signal;
+        }
+        let mut wire = 0;
+        let mut wires = self.wires;
+        while wires != 0 {
+            let bit = wires.trailing_zeros() as usize;
+            wires &= wires - 1;
+            let neighbour = pos.relative(HORIZONTAL[bit / 3]);
+            let p = match bit % 3 {
+                0 => neighbour,
+                1 => neighbour.above(),
+                _ => neighbour.below(),
+            };
+            let state = level.block(p);
+            debug_assert!(state.is(ids::REDSTONE_WIRE), "{p:?}");
+            wire = wire.max(i32::from(shared::wire_properties().power.index(state)));
+        }
+        block_signal.max((wire - 1).max(0))
+    }
+}
+
+/// Whether [`Level::wire_block_signal`] at `pos` may read a block with a block entity: one of
+/// the six neighbours, or a neighbour of a conductor among them.
+fn reads_block_entity(level: &Level, pos: BlockPos) -> bool {
+    DIRECTIONS.into_iter().any(|direction| {
+        let neighbour = pos.relative(direction);
+        let state = level.block(neighbour);
+        state.has(flags::HAS_BLOCK_ENTITY)
+            || (Level::is_redstone_conductor(state)
+                && DIRECTIONS.into_iter().any(|d| {
+                    level
+                        .block(neighbour.relative(d))
+                        .has(flags::HAS_BLOCK_ENTITY)
+                }))
+    })
 }
 
 /// `getWireSignal`.

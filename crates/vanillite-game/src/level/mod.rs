@@ -24,6 +24,7 @@ mod neighbors;
 pub mod particle_options;
 pub mod particles;
 pub mod place;
+pub(crate) mod redstone_memo;
 #[cfg(test)]
 pub(crate) use neighbors::STEPS as NEIGHBOR_STEPS;
 pub mod signal;
@@ -517,6 +518,8 @@ pub struct Level {
     handling_tick: bool,
     /// `RedstoneWireBlock.shouldSignal`: `false` while a wire computes its power.
     wire_signals: bool,
+    /// What redstone wire cascades read again and again ([`redstone_memo`]).
+    pub(crate) redstone_memo: redstone_memo::RedstoneMemo,
     /// `RedstoneTorchBlock.RECENT_TOGGLES` of this level: torch positions and when they turned
     /// off, oldest first.
     pub(crate) torch_toggles: Vec<(BlockPos, i64)>,
@@ -674,6 +677,7 @@ impl Level {
             pistons: crate::block::piston::Scratch::default(),
             handling_tick: false,
             wire_signals: true,
+            redstone_memo: redstone_memo::RedstoneMemo::default(),
             torch_toggles: Vec::new(),
             chunk_scratch: Vec::new(),
             visibility_scratch: Vec::new(),
@@ -1439,9 +1443,17 @@ impl Level {
         // `getChunkAt(pos)` loads the chunk.
         self.load_chunk(pos.chunk());
         // `LevelChunk.setBlockState`.
+        let before = self.chunks.view().read_key();
         let Some(old) = self.chunks.set_block(pos, state.0).map(BlockState) else {
             return false;
         };
+        let after = self.chunks.view().read_key();
+        let wire = vanillite_data::block::ids::REDSTONE_WIRE;
+        if old.is(wire) && state.is(wire) {
+            self.redstone_memo.wire_changed(before, after);
+        } else {
+            self.redstone_memo.block_changed(before, after, pos);
+        }
         let new_block = state.block();
         let block_changed = old.block() != new_block;
         let moved = flags & update::MOVE_BY_PISTON != 0;
