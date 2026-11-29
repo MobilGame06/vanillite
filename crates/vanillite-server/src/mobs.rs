@@ -147,6 +147,8 @@ pub(crate) struct WorldMobs {
     deferred_actions: u64,
     /// A `/vanillite profile` runs this tick (set by the world).
     pub(crate) profiling: bool,
+    /// Less than two cores ([`crate::budget::Budget::scarce`]): path searches stay inline.
+    pub(crate) scarce: bool,
     /// The entity times of the running or last profile.
     entity_profile: Option<crate::profiler::EntityProfile>,
 }
@@ -198,6 +200,7 @@ impl WorldMobs {
             traders: None,
             trader_data: None,
             profiling: false,
+            scarce: false,
             entity_profile: None,
         }
     }
@@ -809,6 +812,14 @@ impl WorldMobs {
             self.seed,
             level.climate().map(|c| c.sea_level),
         );
+        // `performance.mobs.parallel-pathfinding`: with one core or one tick thread the
+        // searches run inline.
+        let path_threads = survival
+            .compute
+            .as_ref()
+            .map_or(1, crate::compute::Compute::phase_threads);
+        self.cx.paths.enabled =
+            self.settings.parallel_pathfinding && path_threads > 1 && !self.scarce;
         self.cx.begin_tick(env, self.settings, has_players);
         // `PiglinAi.angerNearbyPiglins` of the block uses and breaks of the players' packets.
         let anger = std::mem::take(&mut level.output().piglin_anger);
@@ -1118,6 +1129,21 @@ impl WorldMobs {
             }
         }
         self.cx.ai_throttled = false;
+        // The parallel path phase: the searches queued by the entities' tick run against the
+        // world as it is now; each mob takes its path at its next tick.
+        if !self.cx.paths.is_empty() {
+            let view = level.view();
+            let (requests, lanes) = self.cx.paths.lanes(path_threads);
+            match &survival.compute {
+                Some(compute) => compute.parts(lanes, 1, |_, part| {
+                    for lane in part {
+                        lane.run(requests, &view);
+                    }
+                }),
+                None => lanes.iter_mut().for_each(|lane| lane.run(requests, &view)),
+            }
+            self.cx.paths.deliver();
+        }
         if let Some(profile) = &mut profile {
             profile.finish();
         }
@@ -1601,6 +1627,7 @@ fn settings(rules: &WorldRules) -> MobSettings {
     let spawning = &rules.spawning;
     MobSettings {
         path_nodes_per_tick: rules.mobs.path_nodes_per_tick,
+        parallel_pathfinding: rules.mobs.parallel_pathfinding,
         activation: activation_settings(rules),
         max_entity_collisions: match rules.collisions.max_entity_collisions {
             VanillaOr::Vanilla => None,

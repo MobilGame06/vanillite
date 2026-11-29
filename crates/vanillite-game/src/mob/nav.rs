@@ -135,6 +135,9 @@ pub struct Navigation {
     pub can_path_below_surface: bool,
     /// The navigation does not tick (a bee pollinating).
     pub paused: bool,
+    /// A `moveTo` waits for the parallel path phase (`performance.mobs.parallel-pathfinding`,
+    /// [`PathQueue`]); `stop` and a newer path cancel it.
+    move_queued: bool,
 }
 
 impl Navigation {
@@ -170,6 +173,7 @@ impl Navigation {
             stands_on_lava: false,
             can_path_below_surface: false,
             paused: false,
+            move_queued: false,
         }
     }
 
@@ -195,6 +199,14 @@ impl Navigation {
     /// `stop`.
     pub fn stop(&mut self) {
         self.path = None;
+        self.move_queued = false;
+    }
+
+    /// The path of a found search becomes the navigation's (`createPath` keeps its target).
+    fn took_path(&mut self, path: &Path, reach_range: i32) {
+        self.target_pos = Some(path.target);
+        self.reach_range = reach_range;
+        self.reset_stuck_timeout();
     }
 
     /// `getTargetPos`.
@@ -345,9 +357,39 @@ fn path_mob(t: &Tick<'_, '_>) -> PathMob {
     }
 }
 
+/// What the caller of a path search does with the path.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Want {
+    /// It needs the path now: the search runs inline.
+    Inline,
+    /// It asks again for the path (`createPath` in `canUse`): with parallel path finding the
+    /// search is queued and its result answers the next request with about the same targets.
+    Answer,
+    /// It moves along the path (`moveTo`): with parallel path finding the search is queued and
+    /// the path is taken at the mob's next tick ([`take_moved_path`]); a wall climber without
+    /// a path climbs straight to `climb`.
+    Move { speed: f64, climb: Option<BlockPos> },
+}
+
+/// The outcome of a path request.
+enum Found {
+    Path(Option<Path>),
+    /// The search waits for the parallel path phase.
+    Queued,
+}
+
+impl Found {
+    fn path(self) -> Option<Path> {
+        match self {
+            Found::Path(p) => p,
+            Found::Queued => None,
+        }
+    }
+}
+
 /// `PathNavigation.createPath(targets, radiusOffset, above, reachRange, maxPathLength)`.
-fn create_path(t: &mut Tick<'_, '_>, target: BlockPos, reach_range: i32) -> Option<Path> {
-    create_path_limited(t, &[target], reach_range, None)
+fn create_path(t: &mut Tick<'_, '_>, target: BlockPos, reach_range: i32, want: Want) -> Found {
+    create_path_limited(t, &[target], reach_range, None, want)
 }
 
 /// `createPath(targets, reachRange)`: a path to the closest reachable of `targets` (no
@@ -357,7 +399,7 @@ pub fn create_path_to_any(
     targets: &[BlockPos],
     reach_range: i32,
 ) -> Option<Path> {
-    t.as_nav_owner(|t| create_path_limited(t, targets, reach_range, None))
+    t.as_nav_owner(|t| create_path_limited(t, targets, reach_range, None, Want::Inline).path())
 }
 
 /// `createPath(pos, reachRange, maxPathLength)`: a path to `target` of at most
@@ -368,7 +410,16 @@ pub fn create_path_within(
     reach_range: i32,
     max_path_length: f32,
 ) -> Option<Path> {
-    t.as_nav_owner(|t| create_path_limited(t, &[target], reach_range, Some(max_path_length)))
+    t.as_nav_owner(|t| {
+        create_path_limited(
+            t,
+            &[target],
+            reach_range,
+            Some(max_path_length),
+            Want::Inline,
+        )
+        .path()
+    })
 }
 
 fn create_path_limited(
@@ -376,12 +427,13 @@ fn create_path_limited(
     targets: &[BlockPos],
     reach_range: i32,
     max_path_length: Option<f32>,
-) -> Option<Path> {
+    want: Want,
+) -> Found {
     if targets.is_empty() || t.mob_ref().nav.kind == NavKind::None {
-        return None;
+        return Found::Path(None);
     }
     if t.pos().y < f64::from(t.level.min_y()) || !can_update_path(t) {
-        return None;
+        return Found::Path(None);
     }
     {
         let nav = &t.mob_ref().nav;
@@ -389,11 +441,18 @@ fn create_path_limited(
             && !p.is_done()
             && nav.target_pos.is_some_and(|tp| targets.contains(&tp))
         {
-            return Some(p.clone());
+            return Found::Path(Some(p.clone()));
         }
     }
+    let defer = want != Want::Inline && t.cx.paths.enabled;
+    if defer
+        && want == Want::Answer
+        && let Some(found) = take_answer(t, targets, reach_range, max_path_length)
+    {
+        return found;
+    }
     if t.cx.path_budget == 0 {
-        return None;
+        return Found::Path(None);
     }
     let mob = path_mob(t);
     let m = t.mob_ref();
@@ -410,6 +469,10 @@ fn create_path_limited(
         malus: super::kinds::mob_malus(m),
         min_y: t.level.min_y(),
     };
+    if defer {
+        queue(t, mob, targets, search, max_path_length, want);
+        return Found::Queued;
+    }
     let mut random = m.random.clone();
     let path =
         t.cx.finder
@@ -420,12 +483,308 @@ fn create_path_limited(
         t.cx.path_budget = t.cx.path_budget.saturating_sub(visited);
     }
     if let Some(p) = &path {
-        let nav = &mut t.mob().nav;
-        nav.target_pos = Some(p.target);
-        nav.reach_range = reach_range;
-        nav.reset_stuck_timeout();
+        t.mob().nav.took_path(p, reach_range);
     }
-    path
+    Found::Path(path)
+}
+
+/// Queues a search for the parallel path phase. A limited node budget is charged with the
+/// search's node limit now; [`PathQueue::deliver`] carries what it did not use over.
+fn queue(
+    t: &mut Tick<'_, '_>,
+    mob: PathMob,
+    targets: &[BlockPos],
+    search: Search<'static>,
+    max_path_length: Option<f32>,
+    want: Want,
+) {
+    let reserved = if t.cx.path_budget == u64::MAX {
+        None
+    } else {
+        let limit = u64::try_from(search.max_visited_nodes).unwrap_or(0);
+        t.cx.path_budget = t.cx.path_budget.saturating_sub(limit);
+        Some(limit)
+    };
+    let at = t.game_time();
+    let random = t.mob_ref().random.clone();
+    let paths = &mut t.cx.paths;
+    paths.ticket = paths.ticket.wrapping_add(1);
+    let ticket = paths.ticket;
+    paths.requests.push(PathRequest {
+        owner: t.id,
+        ticket,
+        moving: matches!(want, Want::Move { .. }),
+        mob,
+        targets: targets.to_vec(),
+        search,
+        random,
+        reserved,
+    });
+    paths.now = at;
+    let reach_range = search.reach_range;
+    let d = paths.pending.entry(t.id).or_default();
+    match want {
+        Want::Move { speed, climb } => {
+            d.moving = Some(PendingMove {
+                ticket,
+                at,
+                speed,
+                reach_range,
+                climb,
+                result: None,
+            });
+        }
+        Want::Answer | Want::Inline => {
+            d.answer = Some(PendingAnswer {
+                ticket,
+                at,
+                targets: targets.to_vec(),
+                reach_range,
+                max_path_length,
+                result: None,
+            });
+        }
+    }
+    if matches!(want, Want::Move { .. }) {
+        t.mob().nav.move_queued = true;
+    }
+}
+
+/// Ticks a computed answer stays usable, long enough for a goal that is only evaluated on
+/// the active ticks of the dynamic activation.
+const ANSWER_TICKS: i64 = 40;
+
+/// The queued answer to a request like this one: its path if computed (targets within two
+/// blocks of the asked ones), or [`Found::Queued`] while a search for the same request of this
+/// tick waits. `None`: a new search is needed.
+fn take_answer(
+    t: &mut Tick<'_, '_>,
+    targets: &[BlockPos],
+    reach_range: i32,
+    max_path_length: Option<f32>,
+) -> Option<Found> {
+    let now = t.game_time();
+    let d = t.cx.paths.pending.get_mut(&t.id)?;
+    let a = d.answer.as_ref()?;
+    let close = a.reach_range == reach_range
+        && a.max_path_length == max_path_length
+        && a.targets.len() == targets.len()
+        && a.targets.iter().zip(targets).all(|(a, b)| {
+            (a.x - b.x).abs() <= 2 && (a.y - b.y).abs() <= 2 && (a.z - b.z).abs() <= 2
+        });
+    if !close || now - a.at > ANSWER_TICKS {
+        d.answer = None;
+        return None;
+    }
+    if a.result.is_none() {
+        return (a.at == now && a.targets == targets).then_some(Found::Queued);
+    }
+    let path = d.answer.take().and_then(|a| a.result).flatten();
+    if let Some(p) = &path {
+        t.mob().nav.took_path(p, reach_range);
+    }
+    Some(Found::Path(path))
+}
+
+/// The start of a mob's tick: the path of a `moveTo` whose search ran in the last parallel
+/// path phase becomes the navigation's path, as `moveTo` would have set it.
+pub fn take_moved_path(t: &mut Tick<'_, '_>) {
+    if !t.mob_ref().nav.move_queued {
+        return;
+    }
+    let now = t.game_time();
+    let Some(d) = t.cx.paths.pending.get_mut(&t.id) else {
+        t.mob().nav.move_queued = false;
+        return;
+    };
+    if d.moving
+        .as_ref()
+        .is_some_and(|m| m.result.is_none() && now - m.at <= ANSWER_TICKS)
+    {
+        return;
+    }
+    let moving = d.moving.take();
+    let nav = &mut t.mob().nav;
+    nav.move_queued = false;
+    let Some(m) = moving.filter(|m| now - m.at <= ANSWER_TICKS) else {
+        return;
+    };
+    let path = m.result.flatten();
+    match &path {
+        Some(p) => nav.took_path(p, m.reach_range),
+        None => {
+            if let Some(block) = m.climb {
+                nav.path_to_position = Some(block);
+                nav.speed_modifier = m.speed;
+                return;
+            }
+        }
+    }
+    set_moved_path(t, path, m.speed);
+}
+
+/// The searches of `performance.mobs.parallel-pathfinding` of one world: queued during the
+/// entities' tick, computed in parallel lanes against the world after it, and delivered to
+/// the mobs in the order they asked. Each search is a pure function of the world and the
+/// request, so the paths do not depend on the number of lanes.
+#[derive(Debug, Default)]
+pub struct PathQueue {
+    /// Searches are queued (the rule is on and the tick phases have more than one thread).
+    pub enabled: bool,
+    requests: Vec<PathRequest>,
+    lanes: Vec<PathLane>,
+    /// The lanes of the running phase.
+    used: usize,
+    ticket: u32,
+    /// Reserved nodes the searches did not use, for the next tick's budget.
+    carry: u64,
+    /// The waiting searches and their results by the mob whose navigation asked.
+    pending: vanillite_base::hash::FxHashMap<vanillite_world::entity::EntityId, Deferred>,
+    /// The game time of the newest request.
+    now: i64,
+    /// Phases run, for the periodic sweep of old entries.
+    phases: u32,
+}
+
+/// One queued search.
+#[derive(Debug)]
+pub struct PathRequest {
+    /// The mob whose navigation asked.
+    owner: vanillite_world::entity::EntityId,
+    ticket: u32,
+    moving: bool,
+    mob: PathMob,
+    targets: Vec<BlockPos>,
+    search: Search<'static>,
+    random: vanillite_base::random::LegacyRandom,
+    /// Nodes charged to the budget (`None`: unlimited).
+    reserved: Option<u64>,
+}
+
+/// A thread's share of the searches: every `stride`th request from `first`, with its own
+/// path finder.
+#[derive(Debug, Default)]
+pub struct PathLane {
+    finder: path::PathFinder,
+    first: usize,
+    stride: usize,
+    /// The path and the visited nodes per request of the lane, in order.
+    results: Vec<(Option<Path>, u64)>,
+}
+
+impl PathLane {
+    /// Runs the lane's searches against `blocks` (a pure read view).
+    pub fn run(&mut self, requests: &[PathRequest], blocks: &dyn super::physics::Blocks) {
+        self.results.clear();
+        for r in requests.iter().skip(self.first).step_by(self.stride.max(1)) {
+            let mut random = r.random.clone();
+            let path = self
+                .finder
+                .find_path(blocks, &r.mob, &r.targets, r.search, &mut random);
+            self.results.push((path, self.finder.take_visited()));
+        }
+    }
+}
+
+impl PathQueue {
+    /// Whether searches wait for the phase.
+    pub fn is_empty(&self) -> bool {
+        self.requests.is_empty()
+    }
+
+    /// The queued searches and up to `threads` lanes to run them in.
+    pub fn lanes(&mut self, threads: usize) -> (&[PathRequest], &mut [PathLane]) {
+        let n = threads.clamp(1, self.requests.len().max(1));
+        if self.lanes.len() < n {
+            self.lanes.resize_with(n, PathLane::default);
+        }
+        for (i, lane) in self.lanes[..n].iter_mut().enumerate() {
+            lane.first = i;
+            lane.stride = n;
+        }
+        self.used = n;
+        (&self.requests, &mut self.lanes[..n])
+    }
+
+    /// Hands the computed paths to the mobs that asked, in request order; results of
+    /// requests a newer one replaced are dropped.
+    pub fn deliver(&mut self) {
+        let n = self.used.max(1);
+        let lanes = n.min(self.lanes.len());
+        let mut results: Vec<_> = self.lanes[..lanes]
+            .iter_mut()
+            .map(|l| std::mem::take(&mut l.results).into_iter())
+            .collect();
+        for (i, r) in self.requests.drain(..).enumerate() {
+            let Some((path, visited)) = results.get_mut(i % n).and_then(Iterator::next) else {
+                continue;
+            };
+            if let Some(reserved) = r.reserved {
+                self.carry = self.carry.saturating_add(reserved.saturating_sub(visited));
+            }
+            let Some(d) = self.pending.get_mut(&r.owner) else {
+                continue;
+            };
+            if r.moving {
+                if let Some(m) = &mut d.moving
+                    && m.ticket == r.ticket
+                {
+                    m.result = Some(path);
+                }
+            } else if let Some(a) = &mut d.answer
+                && a.ticket == r.ticket
+            {
+                a.result = Some(path);
+            }
+        }
+        self.used = 0;
+        self.phases = self.phases.wrapping_add(1);
+        if self.phases.is_multiple_of(64) {
+            // Entries of mobs that are gone or never asked again.
+            let now = self.now;
+            let fresh = |at: i64| now - at <= ANSWER_TICKS;
+            self.pending.retain(|_, d| {
+                d.moving.as_ref().is_some_and(|m| fresh(m.at))
+                    || d.answer.as_ref().is_some_and(|a| fresh(a.at))
+            });
+        }
+    }
+
+    /// The unused reserved nodes of the last phase (taken once).
+    pub fn take_carry(&mut self) -> u64 {
+        std::mem::take(&mut self.carry)
+    }
+}
+
+/// The deferred searches of one navigation.
+#[derive(Debug, Default)]
+struct Deferred {
+    moving: Option<PendingMove>,
+    answer: Option<PendingAnswer>,
+}
+
+/// A `moveTo` whose search waits for the parallel path phase.
+#[derive(Debug)]
+struct PendingMove {
+    ticket: u32,
+    /// Game time of the request.
+    at: i64,
+    speed: f64,
+    reach_range: i32,
+    climb: Option<BlockPos>,
+    /// The search's path once delivered (`Some(None)`: none found).
+    result: Option<Option<Path>>,
+}
+
+/// A `createPath` whose answer waits for the parallel path phase.
+#[derive(Debug)]
+struct PendingAnswer {
+    ticket: u32,
+    at: i64,
+    targets: Vec<BlockPos>,
+    reach_range: i32,
+    max_path_length: Option<f32>,
+    result: Option<Option<Path>>,
 }
 
 /// `GroundPathNavigation.findSurfacePosition`.
@@ -463,18 +822,33 @@ pub fn is_solid(state: BlockState) -> bool {
 /// `getNavigation().createPath(pos, reachRange)`: ground navigation paths to the surface of
 /// the column.
 pub fn create_path_to(t: &mut Tick<'_, '_>, pos: BlockPos, reach_range: i32) -> Option<Path> {
-    t.as_nav_owner(|t| create_path_to_here(t, pos, reach_range))
+    t.as_nav_owner(|t| create_path_to_here(t, pos, reach_range, Want::Inline).path())
+}
+
+/// `createPath(pos, reachRange)` of `MeleeAttackGoal.canUse`: with parallel path finding
+/// `None` while the search waits (the goal asks again).
+pub fn request_path_to(
+    t: &mut Tick<'_, '_>,
+    pos: BlockPos,
+    reach_range: i32,
+) -> Option<Option<Path>> {
+    t.as_nav_owner(
+        |t| match create_path_to_here(t, pos, reach_range, Want::Answer) {
+            Found::Path(p) => Some(p),
+            Found::Queued => None,
+        },
+    )
 }
 
 /// `createPath(pos, reachRange)` of the mob's own navigation.
-fn create_path_to_here(t: &mut Tick<'_, '_>, pos: BlockPos, reach_range: i32) -> Option<Path> {
+fn create_path_to_here(t: &mut Tick<'_, '_>, pos: BlockPos, reach_range: i32, want: Want) -> Found {
     let nav = &t.mob_ref().nav;
     if nav.kind == NavKind::None {
-        return None;
+        return Found::Path(None);
     }
     let target = if nav.is_ground() {
         if !t.level.is_loaded(pos) {
-            return None;
+            return Found::Path(None);
         }
         if nav.kind == NavKind::WallClimber {
             t.mob().nav.path_to_position = Some(pos);
@@ -487,7 +861,7 @@ fn create_path_to_here(t: &mut Tick<'_, '_>, pos: BlockPos, reach_range: i32) ->
     } else {
         pos
     };
-    create_path(t, target, reach_range)
+    create_path(t, target, reach_range, want)
 }
 
 /// `getNavigation().moveTo(path, speedModifier)`.
@@ -495,8 +869,13 @@ pub fn move_to_path(t: &mut Tick<'_, '_>, path: Option<Path>, speed: f64) -> boo
     t.as_nav_owner(|t| move_to_path_here(t, path, speed))
 }
 
-/// `moveTo(path, speedModifier)` of the mob's own navigation.
+/// `moveTo(path, speedModifier)` of the mob's own navigation: replaces a queued `moveTo`.
 fn move_to_path_here(t: &mut Tick<'_, '_>, path: Option<Path>, speed: f64) -> bool {
+    t.mob().nav.move_queued = false;
+    set_moved_path(t, path, speed)
+}
+
+fn set_moved_path(t: &mut Tick<'_, '_>, path: Option<Path>, speed: f64) -> bool {
     let Some(new) = path else {
         t.mob().nav.path = None;
         return false;
@@ -526,8 +905,12 @@ fn move_to_path_here(t: &mut Tick<'_, '_>, path: Option<Path>, speed: f64) -> bo
 /// `getNavigation().moveTo(x, y, z, speedModifier)`.
 pub fn move_to_pos(t: &mut Tick<'_, '_>, pos: Vec3, speed: f64) -> bool {
     t.as_nav_owner(|t| {
-        let path = create_path_to_here(t, BlockPos::containing(pos.x, pos.y, pos.z), 1);
-        move_to_path_here(t, path, speed)
+        let block = BlockPos::containing(pos.x, pos.y, pos.z);
+        let want = Want::Move { speed, climb: None };
+        match create_path_to_here(t, block, 1, want) {
+            Found::Path(path) => move_to_path_here(t, path, speed),
+            Found::Queued => true,
+        }
     })
 }
 
@@ -539,7 +922,15 @@ pub fn move_to_entity(t: &mut Tick<'_, '_>, target: Vec3, reach: i32, speed: f64
 
 fn move_to_entity_here(t: &mut Tick<'_, '_>, target: Vec3, reach: i32, speed: f64) -> bool {
     let block = BlockPos::containing(target.x, target.y, target.z);
-    let path = create_path_to_here(t, block, reach);
+    let climber = t.mob_ref().nav.kind == NavKind::WallClimber;
+    let want = Want::Move {
+        speed,
+        climb: climber.then_some(block),
+    };
+    let path = match create_path_to_here(t, block, reach, want) {
+        Found::Path(path) => path,
+        Found::Queued => return true,
+    };
     if path.is_none() && t.mob_ref().nav.kind == NavKind::WallClimber {
         let nav = &mut t.mob().nav;
         nav.path_to_position = Some(block);
@@ -608,7 +999,7 @@ fn recompute_path(t: &mut Tick<'_, '_>) {
     };
     let reach = t.mob_ref().nav.reach_range;
     t.mob().nav.path = None;
-    let path = create_path_to_here(t, target, reach);
+    let path = create_path_to_here(t, target, reach, Want::Inline).path();
     let nav = &mut t.mob().nav;
     nav.path = path;
     nav.time_last_recompute = time;
@@ -688,7 +1079,7 @@ pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
             };
             let reach = t.mob_ref().nav.reach_range;
             t.mob().nav.path = None;
-            let path = create_path_to_here(&mut t, target, reach);
+            let path = create_path_to_here(&mut t, target, reach, Want::Inline).path();
             let nav = &mut t.mob().nav;
             nav.path = path;
             nav.time_last_recompute = time;
@@ -1475,4 +1866,104 @@ pub fn tick_body_rotation(t: &mut Tick<'_, '_>) {
         }
     }
     t.core_mut().set_rot(rot);
+}
+
+#[cfg(test)]
+mod tests {
+    use vanillite_base::Aabb;
+    use vanillite_base::random::{LegacyRandom, RandomSource};
+    use vanillite_base::slot_map::{RawKey, SlotKey};
+    use vanillite_data::block::ids;
+
+    use super::*;
+    use crate::mob::physics::Blocks;
+
+    /// Stone below y 64 with pillars and walls of up to three blocks.
+    struct Pillars;
+
+    impl Blocks for Pillars {
+        fn state(&self, pos: BlockPos) -> BlockState {
+            let h = (pos.x.wrapping_mul(73_856_093) ^ pos.z.wrapping_mul(19_349_663)) & 15;
+            if pos.y < 64 || (h < 3 && pos.y < 64 + h + 1) {
+                ids::STONE.default_state()
+            } else {
+                BlockState::AIR
+            }
+        }
+
+        fn read_epoch(&self) -> Option<(u64, u64)> {
+            Some((1, 0))
+        }
+    }
+
+    /// The deferred searches give the paths of inline searches, whatever the number of lanes.
+    #[test]
+    fn lanes_give_the_inline_paths() {
+        let mut random = LegacyRandom::new(328);
+        let requests: Vec<PathRequest> = (0..60_u32)
+            .map(|i| {
+                let coord = |r: &mut LegacyRandom| f64::from(r.next_int_bounded(40) - 20) + 0.5;
+                let pos = Vec3::new(coord(&mut random), 64.0, coord(&mut random));
+                let aabb = Aabb::new(
+                    pos.x - 0.3,
+                    pos.y,
+                    pos.z - 0.3,
+                    pos.x + 0.3,
+                    pos.y + 1.95,
+                    pos.z + 0.3,
+                );
+                let target = BlockPos::new(
+                    random.next_int_bounded(40) - 20,
+                    64,
+                    random.next_int_bounded(40) - 20,
+                );
+                PathRequest {
+                    owner: vanillite_world::entity::EntityId::from_raw(
+                        RawKey::from_bits(1 << 32 | 1).expect("live key"),
+                    ),
+                    ticket: i,
+                    moving: i % 2 == 0,
+                    mob: PathMob::walking(pos, aabb, 0.6, 1.95),
+                    targets: vec![target],
+                    search: Search {
+                        max_path_length: 35.0,
+                        reach_range: 0,
+                        max_visited_nodes: 560,
+                        malus: &[],
+                        min_y: -64,
+                    },
+                    random: LegacyRandom::new(i64::from(i)),
+                    reserved: None,
+                }
+            })
+            .collect();
+        let inline: Vec<(Option<Path>, u64)> = requests
+            .iter()
+            .map(|r| {
+                let mut finder = path::PathFinder::new();
+                let mut random = r.random.clone();
+                let path = finder.find_path(&Pillars, &r.mob, &r.targets, r.search, &mut random);
+                (path, finder.take_visited())
+            })
+            .collect();
+        assert!(inline.iter().filter(|(p, _)| p.is_some()).count() > 40);
+        let mut queue = PathQueue {
+            requests,
+            ..PathQueue::default()
+        };
+        for threads in [1, 3, 4] {
+            let (requests, lanes) = queue.lanes(threads);
+            for lane in lanes.iter_mut() {
+                lane.run(requests, &Pillars);
+            }
+            let n = lanes.len();
+            for (i, expected) in inline.iter().enumerate() {
+                assert_eq!(
+                    &lanes[i % n].results[i / n],
+                    expected,
+                    "{threads} lanes, {i}"
+                );
+            }
+        }
+    }
 }

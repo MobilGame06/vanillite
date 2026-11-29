@@ -734,6 +734,9 @@ pub fn day_sky_factor(ticks: i64) -> f32 {
 pub struct MobSettings {
     /// Path finding nodes all mobs of a world may visit per tick; `0` = unlimited (Vanilla).
     pub path_nodes_per_tick: u32,
+    /// Path searches run in the parallel path phase after the entities' tick
+    /// ([`nav::PathQueue`]); off by default (Vanilla).
+    pub parallel_pathfinding: bool,
     /// The activation range (`performance.activation-range.*`); off by default (Vanilla).
     pub activation: activation::ActivationSettings,
     /// Entities a mob pushes per tick; `None` = all (Vanilla).
@@ -758,6 +761,7 @@ impl Default for MobSettings {
     fn default() -> Self {
         MobSettings {
             path_nodes_per_tick: 0,
+            parallel_pathfinding: false,
             activation: activation::ActivationSettings::default(),
             max_entity_collisions: None,
             arrow_despawn_ticks: 1200,
@@ -1078,6 +1082,8 @@ impl WorldAction {
 #[derive(Debug, Default)]
 pub struct MobContext {
     pub finder: path::PathFinder,
+    /// The path searches queued for the parallel path phase.
+    pub paths: nav::PathQueue,
     pub boxes: Vec<Aabb>,
     /// `movementThisTick` of the mob that ticks: the moves of `Entity.move`, for the blocks
     /// on their way (`applyEffectsFromBlocks`).
@@ -1135,7 +1141,8 @@ impl MobContext {
         self.path_budget = if settings.path_nodes_per_tick == 0 {
             u64::MAX
         } else {
-            u64::from(settings.path_nodes_per_tick)
+            let base = u64::from(settings.path_nodes_per_tick);
+            base + self.paths.take_carry().min(base)
         };
     }
 }
@@ -1687,6 +1694,7 @@ pub fn tick(
     if t.mob_ref().removed {
         return;
     }
+    nav::take_moved_path(&mut t);
     t.mob().tick_count += 1;
     // `Entity.rideTick` of a passenger: no motion of its own before the tick, and
     // `LivingEntity.rideTick` resets the fall distance after it.

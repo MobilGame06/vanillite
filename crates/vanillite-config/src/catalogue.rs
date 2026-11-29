@@ -653,6 +653,16 @@ rules! {
             /// budget fail and are retried later. 0 = unlimited (Vanilla).
             path_nodes_per_tick: u32 = "path-nodes-per-tick", Performance,
                 range = [0, 10_000_000], vanilla = 0, performance = 50_000;
+            /// Path searches of mobs run in parallel on the compute threads after the entities
+            /// have ticked, against the world as it is then; each mob gets its path at its next
+            /// tick, in the order the mobs asked. Saves most of the path finding time on the
+            /// world thread with many hunting mobs. On less than two cores or with one tick
+            /// thread the searches run inline as in Vanilla. The node budget counts each queued search at its node
+            /// limit; nodes it did not use are added to the next tick's budget. Deviation:
+            /// mobs start a new path one tick (50 ms) later, a melee attack starts when its
+            /// path is there, and a path move counts as started before its search ran.
+            parallel_pathfinding: bool = "parallel-pathfinding", Performance, vanilla = false,
+                performance = true;
             /// Multiplies the scan interval of the sensors of brain mobs (villagers, piglins,
             /// axolotls, goats, frogs, wardens, ...): with 2 they look for players, items,
             /// food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain
