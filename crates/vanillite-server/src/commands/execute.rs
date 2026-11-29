@@ -878,6 +878,7 @@ fn summon_one(
                 _ => 0.0,
             },
             stuck: vanillite_base::Vec3::ZERO,
+            used_portal: false,
         };
         entities.spawn_primed_tnt(new, data)
     } else {

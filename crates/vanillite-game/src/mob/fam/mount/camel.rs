@@ -240,6 +240,14 @@ pub fn sit_down(t: &mut Tick<'_, '_>) {
     let now = t.game_time();
     camel_mut(t.mob()).last_pose_change_tick = -now;
     apply_pose(t);
+    own_game_event(t);
+}
+
+/// `gameEvent(ENTITY_ACTION)` of the ticking camel.
+fn own_game_event(t: &mut Tick<'_, '_>) {
+    let (pos, id) = (t.pos(), t.id);
+    let event = crate::level::game_event::events().entity_action;
+    crate::survival::game_event(t.env.out, event, pos, Some(id));
 }
 
 /// `standUp`.
@@ -252,6 +260,7 @@ pub fn stand_up(t: &mut Tick<'_, '_>) {
     let now = t.game_time();
     camel_mut(t.mob()).last_pose_change_tick = now;
     apply_pose(t);
+    own_game_event(t);
 }
 
 /// `standUpInstantly` (from outside a tick: when hurt).
@@ -267,6 +276,8 @@ pub fn stand_up_instantly(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) 
         e.set_dims(dims);
         e.mark_data_dirty();
     }
+    let event = crate::level::game_event::events().entity_action;
+    crate::mob::animal::entity_game_event(ents, env, id, event, Some(id));
 }
 
 /// `canCamelChangePose`: the box at the other pose is free of blocks.
@@ -384,6 +395,8 @@ pub fn handle_start_jump(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, s
     }
     let s = sound(m, "dash");
     crate::mob::combat::mob_sound(ents, env, id, s);
+    let event = crate::level::game_event::events().entity_action;
+    crate::mob::animal::entity_game_event(ents, env, id, event, Some(id));
     if let Some(m) = ents.mob_mut(id) {
         let c = camel_mut(m);
         c.dash = true;

@@ -214,9 +214,33 @@ pub fn tick_death(t: &mut Tick<'_, '_>) -> bool {
     true
 }
 
-/// `tearDown`: the death sound and the creaking is discarded (the crumble particles are not
-/// sent).
+/// `tearDown`: crumble particles of pale oak wood and an awake creaking heart, the death
+/// sound, and the creaking is discarded.
 fn tear_down(t: &mut Tick<'_, '_>) {
+    let b = t.aabb();
+    let centre = Vec3::new(
+        (b.min_x + b.max_x) / 2.0,
+        (b.min_y + b.max_y) / 2.0,
+        (b.min_z + b.max_z) / 2.0,
+    );
+    let spread = Vec3::new(
+        (b.max_x - b.min_x) * 0.3,
+        (b.max_y - b.min_y) * 0.3,
+        (b.max_z - b.min_z) * 0.3,
+    );
+    let heart = vanillite_data::block::ids::CREAKING_HEART.default_state();
+    let heart = heart.with("creaking_heart_state", "awake").unwrap_or(heart);
+    for (state, count) in [
+        (
+            vanillite_data::block::ids::PALE_OAK_WOOD.default_state(),
+            100,
+        ),
+        (heart, 10),
+    ] {
+        let mut particle = crate::level::particles::simple("minecraft:block_crumble");
+        vanillite_protocol::codec::write_varint(&mut particle.options, i32::from(state.0));
+        t.cx.send_particles(particle, centre, count, spread, 0.0);
+    }
     let sound = crate::mob::kinds::death_sound(t.mob_ref());
     let id = t.id;
     crate::mob::combat::mob_sound(t.ents, t.env, id, sound);
@@ -342,6 +366,7 @@ fn activate(t: &mut Tick<'_, '_>, player: EntityId) {
     c.active = true;
     t.mob().target = Some(player);
     super::ai::set_attack_target(t.mob(), Some(player));
+    action_event(t);
     super::make_sound(t, "minecraft:entity.creaking.activate");
     t.core_mut().mark_data_dirty();
 }
@@ -353,8 +378,20 @@ fn deactivate(t: &mut Tick<'_, '_>) {
     c.active = false;
     t.mob().target = None;
     super::ai::set_attack_target(t.mob(), None);
+    action_event(t);
     super::make_sound(t, "minecraft:entity.creaking.deactivate");
     t.core_mut().mark_data_dirty();
+}
+
+/// `gameEvent(ENTITY_ACTION)` of the ticking creaking.
+fn action_event(t: &mut Tick<'_, '_>) {
+    let (pos, id) = (t.pos(), t.id);
+    crate::survival::game_event(
+        t.env.out,
+        crate::level::game_event::events().entity_action,
+        pos,
+        Some(id),
+    );
 }
 
 /// `customServerAiStep`: the brain.

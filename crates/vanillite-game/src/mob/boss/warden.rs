@@ -679,7 +679,9 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
         A::Sniff,
         A::Idle,
     ]);
-    let attack = target(brain);
+    // `getTarget` is `asValidTarget(ATTACK_TARGET)` with `canAttack` = `canTargetEntity`: a
+    // target killed in this tick or an allied attacker is no target.
+    let attack = target(brain).filter(|&e| can_target_entity(t.ents, t.env, t.id, Some(e)));
     if crate::mob::brain::target_changed(t, attack) {
         t.mob().target = attack;
     }

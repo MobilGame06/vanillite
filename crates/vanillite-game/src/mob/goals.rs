@@ -1140,6 +1140,12 @@ pub(crate) fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         // `PandaLookAtPlayerGoal.canUse`: the chance and the search, then `canPerformAction`.
         return can_use_goal(t, g) && super::fam::companion::panda::can_perform(t);
     }
+    if matches!(g, Goal::FollowParent { .. })
+        && super::fam::companion::fox::is_defending(t.mob_ref())
+    {
+        // `FoxFollowParentGoal.canUse`.
+        return false;
+    }
     if matches!(g, Goal::Melee { .. }) {
         match t.mob_ref().kind {
             // `BeeAttackGoal`: only an angry bee that has not stung yet.
@@ -1152,6 +1158,10 @@ pub(crate) fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             // the 20 tick throttle does not move while it sits, eats or rolls).
             Kind::Panda => {
                 return super::fam::companion::panda::can_perform(t) && can_use_goal(t, g);
+            }
+            // `SpiderAttackGoal.canUse`: not while it carries a passenger.
+            Kind::Spider | Kind::CaveSpider => {
+                return can_use_goal(t, g) && t.ents.riding.passengers_of(t.id).is_empty();
             }
             _ => {}
         }
@@ -1478,6 +1488,12 @@ pub(crate) fn can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
     {
         return r;
     }
+    if matches!(g, Goal::FollowParent { .. })
+        && super::fam::companion::fox::is_defending(t.mob_ref())
+    {
+        // `FoxFollowParentGoal.canContinueToUse`.
+        return false;
+    }
     if matches!(g, Goal::LookAtPlayer { .. }) && t.mob_ref().kind == Kind::Fox {
         // `FoxLookAtPlayerGoal.canContinueToUse`.
         return can_continue_goal(t, g) && super::fam::companion::fox::can_look(t.mob_ref());
@@ -1644,6 +1660,20 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
         // `FoxMeleeAttackGoal.start`.
         super::fam::companion::fox::melee_start(t);
     }
+    if t.mob_ref().kind == Kind::Fox {
+        match g {
+            // `FoxFollowParentGoal.start`.
+            Goal::FollowParent { .. } => super::fam::companion::fox::clear_states(t),
+            // `FoxBreedGoal.start`: both parents.
+            Goal::Breed { partner, .. } => {
+                super::fam::companion::fox::clear_states(t);
+                if let Some(p) = *partner {
+                    super::fam::companion::fox::clear_states_of(t.ents, p);
+                }
+            }
+            _ => {}
+        }
+    }
     match g {
         Goal::Fam(f) => super::fam::goal_start(t, f),
         Goal::Common(c) => super::common::start(t, c),
@@ -1801,6 +1831,7 @@ fn alert_others(t: &mut Tick<'_, '_>, by: EntityId) {
     let mut ids = std::mem::take(&mut t.cx.ids);
     ids.clear();
     t.ents.store.for_each_in(&area, false, |id| ids.push(id));
+    let mut bee_sees = None;
     for &id in &ids {
         if id == t.id {
             continue;
@@ -1815,7 +1846,10 @@ fn alert_others(t: &mut Tick<'_, '_>, by: EntityId) {
             && (kind != Kind::Panda
                 || t.ents
                     .mob(id)
-                    .is_some_and(crate::mob::fam::companion::panda::is_aggressive));
+                    .is_some_and(crate::mob::fam::companion::panda::is_aggressive))
+            && !crate::mob::attack::is_allied(t.ents, t.env, id, by)
+            // `BeeHurtByOtherGoal.alertOther`: only while the hurt bee sees the attacker.
+            && (kind != Kind::Bee || *bee_sees.get_or_insert_with(|| has_line_of_sight(t, by)));
         if alerted
             && target_event(
                 t.ents,
@@ -2166,6 +2200,9 @@ fn bow_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
         let fwd = if *backwards { -0.5 } else { 0.5 };
         let right = if *clockwise { 0.5 } else { -0.5 };
         t.move_ctl().strafe(fwd, right);
+        if let Some(vehicle) = super::controlled_mob_vehicle(t.ents, t.id) {
+            kinds::look_at_entity_as(t, vehicle, o, 30.0, 30.0);
+        }
         kinds::look_at_entity(t, o, 30.0, 30.0);
     } else {
         t.mob()

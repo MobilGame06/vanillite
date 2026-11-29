@@ -1,0 +1,198 @@
+{
+ "description": "HurtByTargetGoal.alertOthers of bees (#438, gap A-32): a bee hurt by a player it cannot see (shut in stone) alerts no other bee (BeeHurtByOtherGoal.alertOther checks the hurt bee's line of sight); one hurt in the open alerts the others, except a bee in the player's team (!isAlliedTo(lastHurtByMob)).",
+ "tier": "fast",
+ "time": 6000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   24,
+   -50,
+   24
+  ]
+ ],
+ "ticks": 80,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -54,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    24
+   ],
+   "to": [
+    24,
+    -54,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -54,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    24,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -54,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    2,
+    -60,
+    2
+   ],
+   "to": [
+    6,
+    -56,
+    6
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    3,
+    -59,
+    3
+   ],
+   "to": [
+    5,
+    -57,
+    5
+   ],
+   "block": "minecraft:air"
+  }
+ ],
+ "entities": [
+  {
+   "name": "steve",
+   "type": "minecraft:player",
+   "pos": [
+    12.5,
+    -60.0,
+    18.5
+   ],
+   "rot": [
+    180,
+    0
+   ]
+  },
+  {
+   "name": "b1",
+   "type": "minecraft:bee",
+   "pos": [
+    4.5,
+    -59.0,
+    4.5
+   ],
+   "seed": 31,
+   "finalize": false
+  },
+  {
+   "name": "c1",
+   "type": "minecraft:bee",
+   "pos": [
+    12.5,
+    -59.0,
+    12.5
+   ],
+   "seed": 32,
+   "finalize": false
+  },
+  {
+   "name": "c2",
+   "type": "minecraft:bee",
+   "pos": [
+    17.5,
+    -59.0,
+    12.5
+   ],
+   "seed": 33,
+   "finalize": false
+  },
+  {
+   "name": "c3",
+   "type": "minecraft:bee",
+   "pos": [
+    8.5,
+    -59.0,
+    12.5
+   ],
+   "seed": 34,
+   "finalize": false
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team add bt"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join bt steve"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join bt @e[type=minecraft:bee,x=8.5,y=-59,z=12.5,distance=..0.5]"
+  },
+  {
+   "tick": 3,
+   "op": "hurt",
+   "entity": "b1",
+   "by": "steve",
+   "amount": 1
+  },
+  {
+   "tick": 30,
+   "op": "hurt",
+   "entity": "c1",
+   "by": "steve",
+   "amount": 1
+  }
+ ]
+}

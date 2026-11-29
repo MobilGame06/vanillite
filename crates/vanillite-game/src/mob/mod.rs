@@ -881,10 +881,11 @@ pub enum WorldAction {
     /// `levelEvent(event, pos, data)`.
     LevelEvent(i32, BlockPos, i32),
     /// `convertCommon`'s team: the converted mob (UUID `to`) joins the team of the mob it was
-    /// (`from`), which leaves it.
+    /// (`from`), which leaves it (`leave`); without `leave` (an evoker's vexes) `from` stays.
     ConvertTeam {
         from: u128,
         to: u128,
+        leave: bool,
     },
     /// `globalLevelEvent(event, pos, data)` (the `global_sound_events` rule decides who hears
     /// it).
@@ -1763,7 +1764,34 @@ pub fn tick(
     living::tick(&mut t);
     if passenger && t.exists() && t.ents.vehicle_of(id).is_some() {
         t.mob().fall_distance = 0.0;
+        // `AbstractSkeleton.rideTick`: a skeleton steering a `PathfinderMob` turns its body
+        // with it.
+        let kind = t.mob_ref().kind;
+        let skeleton = kind == Kind::Skeleton || fam::undead::skeletons::is_skeleton(kind);
+        if skeleton
+            && let Some(body) = controlled_mob_vehicle(t.ents, id)
+                .and_then(|v| t.ents.mob(v))
+                .filter(|v| is_pathfinder_mob(v.kind))
+                .map(|v| v.y_body_rot)
+        {
+            t.mob().y_body_rot = body;
+        }
     }
+}
+
+/// Whether mobs of `kind` are `PathfinderMob`s (every mob but the ghast, the slimes and
+/// cubes, the phantom, the bat and the ender dragon).
+pub fn is_pathfinder_mob(kind: Kind) -> bool {
+    !matches!(
+        kind,
+        Kind::Ghast
+            | Kind::Slime
+            | Kind::MagmaCube
+            | Kind::SulfurCube
+            | Kind::Phantom
+            | Kind::Bat
+            | Kind::EnderDragon
+    )
 }
 
 /// The tick of an inactive mob that thinks (`performance.activation-range`, the goal

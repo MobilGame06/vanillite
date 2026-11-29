@@ -1318,8 +1318,8 @@ impl WorldMobs {
                 WorldAction::LevelEvent(event, pos, data) => {
                     level.level_event(None, event, pos, data);
                 }
-                WorldAction::ConvertTeam { from, to } => {
-                    crate::scoreboard::convert_team(global, from, to)
+                WorldAction::ConvertTeam { from, to, leave } => {
+                    crate::scoreboard::convert_team(global, from, to, leave)
                 }
                 WorldAction::SetDoorOpen(pos, open, source) => {
                     vanillite_game::block::redstone::set_door_open(level, pos, open, source);
