@@ -156,8 +156,7 @@ pub(crate) struct GameSystems {
 }
 
 /// Registry tags: registry name → tag id → resolved entry ids.
-pub(crate) type RegistryTags =
-    std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<String>>>;
+pub(crate) type RegistryTags = vanillite_datapack::Tags;
 
 impl std::fmt::Debug for GameSystems {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -234,8 +233,8 @@ impl GameSystems {
     }
 
     /// Replaces the registry tags.
-    pub(crate) fn set_tags(&self, tags: RegistryTags) {
-        *self.tags.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(tags);
+    pub(crate) fn set_tags(&self, tags: Arc<RegistryTags>) {
+        *self.tags.write().unwrap_or_else(PoisonError::into_inner) = tags;
     }
 
     /// Whether `entry` is in `#tag` of `registry`.

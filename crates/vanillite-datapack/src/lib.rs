@@ -16,7 +16,7 @@ pub mod vanilla;
 use std::fmt;
 use std::path::PathBuf;
 
-pub use loader::{DynamicRegistry, Entry, LoadedPacks, OpenedPack, load, load_opened};
+pub use loader::{DynamicRegistry, Entry, LoadedPacks, OpenedPack, Tags, load, load_opened};
 
 /// Errors of fetching and loading data packs.
 #[derive(Debug)]
