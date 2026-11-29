@@ -738,6 +738,13 @@ pub(super) fn merge_block_entity_nbt(
     let old = level.block_entity_nbt(pos).ok_or(status::NOT_FOUND)?;
     let mut merged = old.clone();
     crate::commands::merge_compound(&mut merged, nbt);
+    // A foreign key (Bukkit's persistent data) is the plugin's whole value: it replaces the old
+    // one, so a removed persistent data key goes; an empty compound removes the key.
+    for (key, value) in nbt.iter() {
+        if vanillite_game::level::block_entity::foreign_key(key) {
+            merged.insert(key, value.clone());
+        }
+    }
     if merged == old || level.load_block_entity_nbt(pos, &merged) {
         Ok(())
     } else {
