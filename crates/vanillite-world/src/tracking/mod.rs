@@ -32,6 +32,11 @@ pub trait EntityTracker: Send {
         &[]
     }
 
+    /// Appends the network ids of the entities `viewer` saw at the last update. A player that
+    /// leaves its level without a dimension change (a respawn) keeps its client's entities, so
+    /// the server removes them first (`ChunkMap.removeEntity` → `TrackedEntity.removePlayer`).
+    fn seen_of(&self, viewer: EntityId, out: &mut Vec<NetworkId>);
+
     /// Gives back what the tracker keeps for its capacity (the world has been empty for a
     /// while); the next update must work as before.
     fn release_memory(&mut self) {}

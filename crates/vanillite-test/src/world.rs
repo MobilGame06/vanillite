@@ -83,6 +83,12 @@ pub trait ScenarioWorld {
     /// load meanwhile).
     fn settle_light(&mut self) {}
 
+    /// The scoreboard and the command storage as `score ...` and `storage ...` lines
+    /// (`"scores"` scenarios, see [`crate::scenario`]), in any order.
+    fn scores(&self, out: &mut Vec<String>) {
+        let _ = out;
+    }
+
     /// The block entities inside `min..=max` as `x,y,z <canonical nbt>` (`"block_entities"`
     /// scenarios, [`crate::trace::canonical_nbt`] of `saveWithFullMetadata`), in any order.
     fn block_entities(&self, min: BlockPos, max: BlockPos, out: &mut Vec<String>) {

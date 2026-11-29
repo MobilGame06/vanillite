@@ -66,7 +66,28 @@ struct World {
     /// Where the scripted player stands (`player`; relative for schematics); `None` = the
     /// default spot, `Some(None)` = no player (`player = "none"`).
     player: Option<Option<[f64; 3]>>,
+    /// A command or data pack world (`commands`, #352): it runs on the server with all
+    /// dimensions, with its data packs and command saved data, frames hold the scoreboard and
+    /// the command storage, and the activation fuzzer runs it once per seed of `fuzz`.
+    commands: bool,
+    /// The seeds of the activation fuzzer (`fuzz`; default [`FUZZ_SEEDS`] for command worlds).
+    fuzz: Vec<u64>,
+    /// Activations per fuzz run (`fuzz_events`, default [`FUZZ_EVENTS`]).
+    fuzz_events: u32,
+    /// The folder with `pack.mcmeta` inside a data pack's zip (`pack_path`; default the
+    /// shallowest one).
+    pack_path: Option<String>,
 }
+
+/// The fuzz seeds of a command world without `fuzz`.
+const FUZZ_SEEDS: &[u64] = &[1, 2];
+/// Activations per fuzz run.
+const FUZZ_EVENTS: u32 = 24;
+/// How far around the region the fuzzer looks for things to activate.
+const FUZZ_REACH: i32 = 32;
+/// The largest region a command world's command blocks may span (x and z) before the region
+/// is cut to their densest part.
+const COMMAND_REGION: i32 = 96;
 
 /// `cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only]
 /// [<name>...]`.
@@ -138,10 +159,26 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
                         &classpath,
                     )
                     .and_then(|p| {
-                        let text = serde_json::to_string_pretty(&scenario(w, &p, ticks))
-                            .map_err(|e| e.to_string())?;
-                        let file = scenarios.join(format!("{}.json", w.name));
-                        std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))
+                        let base = scenario(w, &p, ticks);
+                        let write = |name: &str, s: &Value| {
+                            let text =
+                                serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
+                            let file = scenarios.join(format!("{name}.json"));
+                            std::fs::write(&file, text)
+                                .map_err(|e| format!("{}: {e}", file.display()))
+                        };
+                        write(&w.name, &base)?;
+                        for &seed in &w.fuzz {
+                            if let Some((name, s, log)) = fuzz_scenario(w, &p, &base, seed) {
+                                write(&name, &s)?;
+                                let file = out.join("fuzz").join(format!("{name}.md"));
+                                std::fs::create_dir_all(out.join("fuzz"))
+                                    .map_err(|e| e.to_string())?;
+                                std::fs::write(&file, log)
+                                    .map_err(|e| format!("{}: {e}", file.display()))?;
+                            }
+                        }
+                        Ok(())
                     });
                     let (status, ok) = match result {
                         Ok(()) => (format!("{:.0} s", started.elapsed().as_secs_f64()), true),
@@ -254,6 +291,27 @@ fn read_manifest(path: &Path) -> Result<Vec<World>> {
                 .map(|x| if x == "zip" { "world".to_owned() } else { x })
                 .ok_or(format!("world {name}: set format"))?,
         };
+        let commands = format == "datapack"
+            || e.get("commands")
+                .and_then(toml::Value::as_bool)
+                .unwrap_or(false);
+        let fuzz = match e.get("fuzz") {
+            None if commands => FUZZ_SEEDS.to_vec(),
+            None => Vec::new(),
+            Some(v) => v
+                .as_array()
+                .ok_or(format!("world {name}: fuzz is a list of seeds"))?
+                .iter()
+                .map(|s| {
+                    s.as_integer()
+                        .and_then(|s| u64::try_from(s).ok())
+                        .ok_or(format!("world {name}: fuzz seeds are numbers"))
+                })
+                .collect::<Result<Vec<_>>>()?,
+        };
+        if !fuzz.is_empty() && !commands {
+            return Err(format!("world {name}: fuzz needs commands = true"));
+        }
         let json = |k: &str| -> Result<Vec<Value>> {
             e.get(k)
                 .and_then(toml::Value::as_array)
@@ -324,6 +382,14 @@ fn read_manifest(path: &Path) -> Result<Vec<World>> {
                     }
                 }
             },
+            commands,
+            fuzz,
+            fuzz_events: e
+                .get("fuzz_events")
+                .and_then(toml::Value::as_integer)
+                .and_then(|t| u32::try_from(t).ok())
+                .unwrap_or(FUZZ_EVENTS),
+            pack_path: s("pack_path"),
             format,
             url,
             name,
@@ -349,6 +415,53 @@ struct Prepared {
     buttons: Vec<BlockPos3>,
     /// A world's player (or else spawn) position: the default region is around it.
     focus: Option<BlockPos3>,
+    /// The world folder (with `level.dat`) of a command world.
+    level: Option<PathBuf>,
+    /// What a player could start a command world's logic with (`WorldPrep scan`).
+    scan: Scan,
+}
+
+/// The output of `WorldPrep scan`.
+#[derive(Default)]
+struct Scan {
+    /// Position, kind (`impulse`, `chain`, `repeating`), `auto`, an air block next to it.
+    command_blocks: Vec<(BlockPos3, String, bool, Option<BlockPos3>)>,
+    buttons: Vec<BlockPos3>,
+    levers: Vec<BlockPos3>,
+    plates: Vec<BlockPos3>,
+    signs: Vec<BlockPos3>,
+    triggers: Vec<String>,
+}
+
+impl Scan {
+    fn parse(text: &str) -> Scan {
+        let mut scan = Scan::default();
+        for line in text.lines() {
+            let parts: Vec<&str> = line.split(' ').collect();
+            let at = |i: usize| -> Option<BlockPos3> {
+                Some([
+                    parts.get(i)?.parse().ok()?,
+                    parts.get(i + 1)?.parse().ok()?,
+                    parts.get(i + 2)?.parse().ok()?,
+                ])
+            };
+            match (parts[0], at(1)) {
+                ("command_block", Some(p)) => scan.command_blocks.push((
+                    p,
+                    parts.get(4).copied().unwrap_or("impulse").to_owned(),
+                    parts.get(5) == Some(&"1"),
+                    at(6),
+                )),
+                ("button", Some(p)) => scan.buttons.push(p),
+                ("lever", Some(p)) => scan.levers.push(p),
+                ("plate", Some(p)) => scan.plates.push(p),
+                ("sign", Some(p)) => scan.signs.push(p),
+                ("trigger", _) if parts.len() == 2 => scan.triggers.push(parts[1].to_owned()),
+                _ => {}
+            }
+        }
+        scan
+    }
 }
 
 type BlockPos3 = [i32; 3];
@@ -404,7 +517,7 @@ fn prepare(
 ) -> Result<Prepared> {
     let downloads = dir.join("download");
     std::fs::create_dir_all(&downloads).map_err(|e| format!("{}: {e}", downloads.display()))?;
-    let ext = if w.format == "world" {
+    let ext = if w.format == "world" || w.format == "datapack" {
         "zip"
     } else {
         w.format.as_str()
@@ -442,12 +555,17 @@ fn prepare(
             std::fs::write(&marker, v.to_string())
                 .map_err(|e| format!("{}: {e}", marker.display()))?;
         }
+        let snapshot = PathBuf::from(v["snapshot"].as_str().unwrap_or_default());
+        let (level, scan) = scan_commands(w, &prepared, &snapshot, &mut v, work_dir, classpath)?;
+        std::fs::write(&marker, v.to_string()).map_err(|e| format!("{}: {e}", marker.display()))?;
         return Ok(Prepared {
-            snapshot: PathBuf::from(v["snapshot"].as_str().unwrap_or_default()),
+            snapshot,
             pasted,
             levers: serde_json::from_value(v["levers"].clone()).unwrap_or_default(),
             buttons: serde_json::from_value(v["buttons"].clone()).unwrap_or_default(),
             focus: serde_json::from_value(v["focus"].clone()).ok(),
+            level,
+            scan,
         });
     }
     // Earlier preparations (other versions or files) go.
@@ -470,7 +588,12 @@ fn prepare(
     let mut buttons_at = Vec::new();
     let mut focus = None;
     let mut commands = vec!["tick freeze".to_owned()];
-    if w.format == "world" {
+    if w.format == "datapack" {
+        // A void world around the origin; the pack comes after the preparation, so its load
+        // functions first run in the scenario.
+        focus = Some([0, 1, 0]);
+        commands.extend(forceload([0, 0], [0, 0]));
+    } else if w.format == "world" {
         unpack_world(&file, w.world_path.as_deref(), &world)?;
         let text = world_prep(
             work_dir,
@@ -552,14 +675,22 @@ fn prepare(
     for leftover in ["libraries", "versions", "logs"] {
         remove_dir(&run_dir.join(leftover))?;
     }
+    if w.format == "datapack" {
+        unpack_pack(
+            &file,
+            w.pack_path.as_deref(),
+            &world.join("datapacks").join(&w.name),
+        )?;
+    }
     let snapshot = std::fs::canonicalize(&snapshot).map_err(|e| e.to_string())?;
-    let v = json!({
+    let mut v = json!({
         "snapshot": snapshot.to_string_lossy(),
         "pasted": pasted,
         "levers": levers,
         "buttons": buttons_at,
         "focus": focus,
     });
+    let (level, scan) = scan_commands(w, &prepared, &snapshot, &mut v, work_dir, classpath)?;
     std::fs::write(&marker, v.to_string()).map_err(|e| format!("{}: {e}", marker.display()))?;
     Ok(Prepared {
         snapshot,
@@ -567,6 +698,8 @@ fn prepare(
         levers,
         buttons: buttons_at,
         focus,
+        level,
+        scan,
     })
 }
 
@@ -576,6 +709,337 @@ fn buttons(text: &str, origin: BlockPos3) -> Vec<BlockPos3> {
         .into_iter()
         .map(|(p, _)| [p[0] + origin[0], p[1] + origin[1], p[2] + origin[2]])
         .collect()
+}
+
+/// The world folder and the scan of a command world (`WorldPrep scan`, kept in the marker
+/// `v`); nothing for other worlds.
+fn scan_commands(
+    w: &World,
+    prepared: &Path,
+    snapshot: &Path,
+    v: &mut Value,
+    work_dir: &Path,
+    classpath: &str,
+) -> Result<(Option<PathBuf>, Scan)> {
+    if !w.commands {
+        return Ok((None, Scan::default()));
+    }
+    let level = std::fs::canonicalize(prepared.join("run/world")).map_err(|e| e.to_string())?;
+    if v.get("scan").and_then(Value::as_str).is_none() {
+        v["scan"] = json!(world_prep(
+            work_dir,
+            classpath,
+            &[Path::new("scan"), snapshot, &level]
+        )?);
+    }
+    let mut scan = Scan::parse(v["scan"].as_str().unwrap_or_default());
+    if w.format == "world" && v.get("refreshed").is_none() {
+        // Vanilla's `--forceUpgrade` leaves some entity chunks of old worlds as they were (its
+        // entity loads fix them at runtime, Vanillite's do not): the observed area is loaded
+        // and saved once more, so every record there is of this version.
+        let focus: Option<BlockPos3> = serde_json::from_value(v["focus"].clone()).ok();
+        let [min, max] = region_of(w, None, focus, &scan);
+        let mut commands = vec!["tick freeze".to_owned()];
+        commands.extend(forceload(
+            [min[0] >> 4, min[2] >> 4],
+            [max[0] >> 4, max[2] >> 4],
+        ));
+        let run_dir = prepared.join("run");
+        std::fs::write(run_dir.join("server.properties"), properties(free_port()?))
+            .map_err(|e| e.to_string())?;
+        vanilla_session(
+            work_dir,
+            &run_dir,
+            false,
+            &commands,
+            &prepared.join("refresh.log"),
+        )?;
+        for leftover in ["libraries", "versions", "logs"] {
+            remove_dir(&run_dir.join(leftover))?;
+        }
+        v["refreshed"] = json!(true);
+    }
+    // The trigger objectives the data packs' functions add (they may not exist yet).
+    let mut files = Vec::new();
+    list_files(&level.join("datapacks"), ".mcfunction", &mut files);
+    for file in files {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        for line in text.lines() {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            if let Some(i) = words
+                .windows(3)
+                .position(|w| w == ["scoreboard", "objectives", "add"])
+                && words.get(i + 4) == Some(&"trigger")
+                && let Some(name) = words.get(i + 3)
+                && !name.contains('$')
+                && !scan.triggers.iter().any(|t| t == name)
+            {
+                scan.triggers.push((*name).to_owned());
+            }
+        }
+    }
+    scan.triggers.sort();
+    Ok((Some(level), scan))
+}
+
+/// The files below `dir` whose names end with `suffix`, sorted.
+fn list_files(dir: &Path, suffix: &str, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            list_files(&path, suffix, out);
+        } else if path.to_string_lossy().ends_with(suffix) {
+            out.push(path);
+        }
+    }
+}
+
+/// Unpacks the data pack (the folder with `pack.mcmeta`, or `pack_path`) of a zip into `to`.
+fn unpack_pack(zip: &Path, pack_path: Option<&str>, to: &Path) -> Result<()> {
+    let file = std::fs::File::open(zip).map_err(|e| format!("{}: {e}", zip.display()))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", zip.display()))?;
+    let prefix = match pack_path {
+        Some(p) => format!("{}/", p.trim_end_matches('/')),
+        None => {
+            let mut best: Option<String> = None;
+            for i in 0..archive.len() {
+                let name = archive
+                    .by_index(i)
+                    .map_err(|e| e.to_string())?
+                    .name()
+                    .map_err(|e| e.to_string())?
+                    .into_owned();
+                if let Some(dir) = name.strip_suffix("pack.mcmeta")
+                    && (dir.is_empty() || dir.ends_with('/'))
+                    && best.as_ref().is_none_or(|b| dir.len() < b.len())
+                {
+                    best = Some(dir.to_owned());
+                }
+            }
+            best.ok_or(format!("{}: no pack.mcmeta", zip.display()))?
+        }
+    };
+    let prefix = if prefix == "/" { String::new() } else { prefix };
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let Some(path) = entry.enclosed_name() else {
+            continue;
+        };
+        let Ok(rel) = path.strip_prefix(&prefix) else {
+            continue;
+        };
+        if rel.as_os_str().is_empty() || entry.is_dir() {
+            continue;
+        }
+        let target = to.join(rel);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut out =
+            std::fs::File::create(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| format!("{}: {e}", target.display()))?;
+    }
+    if !to.join("pack.mcmeta").is_file() {
+        return Err(format!("{}: no pack.mcmeta under {prefix}", zip.display()));
+    }
+    Ok(())
+}
+
+/// The region of a command world: its command blocks and 2 blocks around them, cut to the
+/// [`COMMAND_REGION`] square with the most of them when they spread further.
+fn command_region(scan: &Scan) -> Option<[BlockPos3; 2]> {
+    let all: Vec<BlockPos3> = scan.command_blocks.iter().map(|c| c.0).collect();
+    let bounds = |ps: &[BlockPos3]| -> Option<[BlockPos3; 2]> {
+        let mut min = *ps.first()?;
+        let mut max = min;
+        for p in ps {
+            for i in 0..3 {
+                min[i] = min[i].min(p[i]);
+                max[i] = max[i].max(p[i]);
+            }
+        }
+        Some([
+            [min[0] - 2, (min[1] - 2).max(-64), min[2] - 2],
+            [max[0] + 2, (max[1] + 2).min(319), max[2] + 2],
+        ])
+    };
+    let [min, max] = bounds(&all)?;
+    if max[0] - min[0] < COMMAND_REGION && max[2] - min[2] < COMMAND_REGION {
+        return Some([min, max]);
+    }
+    // The densest square: around the command block with the most others near it.
+    let half = COMMAND_REGION / 2 - 2;
+    let near = |c: &BlockPos3| {
+        all.iter()
+            .filter(|p| (p[0] - c[0]).abs() <= half && (p[2] - c[2]).abs() <= half)
+            .count()
+    };
+    let centre = all
+        .iter()
+        .max_by_key(|c| (near(c), std::cmp::Reverse(**c)))?;
+    let kept: Vec<BlockPos3> = all
+        .iter()
+        .copied()
+        .filter(|p| (p[0] - centre[0]).abs() <= half && (p[2] - centre[2]).abs() <= half)
+        .collect();
+    bounds(&kept)
+}
+
+/// SplitMix64: the fuzzer's random, the same sequence on every machine.
+struct Mix(u64);
+
+impl Mix {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+}
+
+/// The activation fuzzer (#352): `events` activations at random ticks of a command world, from
+/// `seed`, of what a player could start its logic with near the region (within
+/// [`FUZZ_REACH`]): a button, lever or click sign is used (the player is teleported onto it
+/// the tick before, within reach), a pressure plate gets the player, an impulse or unpowered
+/// repeating command block gets a redstone block on an air block next to it for a few ticks,
+/// a trigger objective is triggered by every player, or the player walks into a spot near a
+/// command block. Returns the actions and one readable line per activation.
+fn fuzz_actions(
+    scan: &Scan,
+    region: [BlockPos3; 2],
+    ticks: u32,
+    seed: u64,
+    events: u32,
+    player: bool,
+) -> (Vec<Value>, Vec<String>) {
+    let near = |p: &BlockPos3| {
+        (0..3).all(|i| {
+            let reach = if i == 1 { 16 } else { FUZZ_REACH };
+            p[i] >= region[0][i] - reach && p[i] <= region[1][i] + reach
+        })
+    };
+    let pick = |v: &[BlockPos3]| -> Vec<BlockPos3> { v.iter().copied().filter(near).collect() };
+    let buttons = pick(&scan.buttons);
+    let levers = pick(&scan.levers);
+    let plates = pick(&scan.plates);
+    let signs = pick(&scan.signs);
+    let powered: Vec<(BlockPos3, BlockPos3)> = scan
+        .command_blocks
+        .iter()
+        .filter(|c| near(&c.0) && c.1 != "chain" && !c.2)
+        .filter_map(|c| c.3.map(|air| (c.0, air)))
+        .collect();
+    let spots: Vec<BlockPos3> = scan
+        .command_blocks
+        .iter()
+        .filter(|c| near(&c.0))
+        .filter_map(|c| c.3)
+        .collect();
+    // The kinds there is something for: 0 use, 1 plate, 2 power, 3 trigger, 4 walk.
+    let mut kinds = Vec::new();
+    if player && !(buttons.is_empty() && levers.is_empty() && signs.is_empty()) {
+        kinds.push(0);
+    }
+    if player && !plates.is_empty() {
+        kinds.push(1);
+    }
+    if !powered.is_empty() {
+        kinds.push(2);
+    }
+    if player && !scan.triggers.is_empty() {
+        kinds.push(3);
+    }
+    if player && !spots.is_empty() {
+        kinds.push(4);
+    }
+    let mut actions = Vec::new();
+    let mut log = Vec::new();
+    if kinds.is_empty() {
+        return (actions, log);
+    }
+    let mut rng = Mix(seed ^ 0x5EED_0352);
+    let (first, last) = (20, (ticks * 3 / 4).max(21));
+    let mut at: Vec<u32> = (0..events)
+        .map(|_| first + (rng.next() % u64::from(last - first)) as u32)
+        .collect();
+    at.sort_unstable();
+    // At least two ticks apart: a use goes to the server as a packet in its tick, after the
+    // teleport of the tick before (Vanilla's recorder uses at once), and nothing else may
+    // move the player in between.
+    let mut kept: Vec<u32> = Vec::new();
+    for t in at {
+        if kept.last().is_none_or(|l| t >= l + 2) {
+            kept.push(t);
+        }
+    }
+    let at = kept;
+    let tp = |tick: u32, p: [f64; 3]| {
+        json!({"tick": tick, "op": "command",
+               "command": format!("tp @a {} {} {}", p[0], p[1], p[2])})
+    };
+    let centre = |p: &BlockPos3| {
+        [
+            f64::from(p[0]) + 0.5,
+            f64::from(p[1]),
+            f64::from(p[2]) + 0.5,
+        ]
+    };
+    for tick in at {
+        match kinds[rng.below(kinds.len())] {
+            0 => {
+                let usable: Vec<(&str, BlockPos3)> = buttons
+                    .iter()
+                    .map(|p| ("button", *p))
+                    .chain(levers.iter().map(|p| ("lever", *p)))
+                    .chain(signs.iter().map(|p| ("sign", *p)))
+                    .collect();
+                let (what, p) = usable[rng.below(usable.len())];
+                actions.push(tp(tick - 1, centre(&p)));
+                actions.push(json!({"tick": tick, "op": "use", "entity": "player", "pos": p}));
+                log.push(format!("tick {tick}: use the {what} at {p:?}"));
+            }
+            1 => {
+                let p = plates[rng.below(plates.len())];
+                actions.push(tp(tick, centre(&p)));
+                log.push(format!("tick {tick}: step on the pressure plate at {p:?}"));
+            }
+            2 => {
+                let (block, air) = powered[rng.below(powered.len())];
+                let hold = 2 + rng.below(19) as u32;
+                actions.push(json!({"tick": tick, "op": "place", "pos": air,
+                                    "block": "minecraft:redstone_block"}));
+                actions.push(json!({"tick": tick + hold, "op": "place", "pos": air,
+                                    "block": "minecraft:air"}));
+                log.push(format!(
+                    "tick {tick}: power the command block at {block:?} from {air:?} for {hold} ticks"
+                ));
+            }
+            3 => {
+                let objective = &scan.triggers[rng.below(scan.triggers.len())];
+                actions.push(json!({"tick": tick, "op": "command",
+                                    "command": format!("execute as @a run trigger {objective}")}));
+                log.push(format!("tick {tick}: trigger {objective}"));
+            }
+            _ => {
+                let p = spots[rng.below(spots.len())];
+                actions.push(tp(tick, centre(&p)));
+                log.push(format!("tick {tick}: walk to {p:?}"));
+            }
+        }
+    }
+    actions.sort_by_key(|a| a["tick"].as_u64().unwrap_or(0));
+    (actions, log)
 }
 
 /// `/forceload add` commands for the chunks `min..=max` and [`PREPARE_MARGIN`] around them,
@@ -842,10 +1306,15 @@ pub(crate) fn vanilla_server(
     Ok(())
 }
 
-/// The soak scenario of a prepared world. Schematic positions in actions and entities are
-/// relative to the pasted corner.
-fn scenario(w: &World, p: &Prepared, ticks: Option<u32>) -> Value {
-    let region = match (w.region, p.pasted) {
+/// The observed region: the manifest's, a schematic's box and [`REGION_MARGIN`] around it, a
+/// command world's command blocks ([`command_region`]), or the box around the focus.
+fn region_of(
+    w: &World,
+    pasted: Option<[BlockPos3; 2]>,
+    focus: Option<BlockPos3>,
+    scan: &Scan,
+) -> [BlockPos3; 2] {
+    match (w.region, pasted) {
         (Some(r), _) => r,
         (None, Some([min, max])) => [
             [
@@ -859,14 +1328,64 @@ fn scenario(w: &World, p: &Prepared, ticks: Option<u32>) -> Value {
                 max[2] + REGION_MARGIN,
             ],
         ],
-        (None, None) => {
-            let f = p.focus.unwrap_or([0, 64, 0]);
-            [
-                [f[0] - 24, (f[1] - 8).max(-64), f[2] - 24],
-                [f[0] + 24, (f[1] + 16).min(319), f[2] + 24],
-            ]
-        }
-    };
+        (None, None) => match command_region(scan) {
+            Some(r) if w.commands => r,
+            _ => {
+                let f = focus.unwrap_or([0, 64, 0]);
+                [
+                    [f[0] - 24, (f[1] - 8).max(-64), f[2] - 24],
+                    [f[0] + 24, (f[1] + 16).min(319), f[2] + 24],
+                ]
+            }
+        },
+    }
+}
+
+/// The fuzz run `seed` of a command world's scenario `base` (#352): its name
+/// (`<world>_fuzz<seed>`), the scenario with the activations instead of the world's actions
+/// (the player's effects stay), and the activation sequence for people (`fuzz/<name>.md`, with
+/// how to replay it). `None` when there is nothing to activate.
+fn fuzz_scenario(
+    w: &World,
+    p: &Prepared,
+    base: &Value,
+    seed: u64,
+) -> Option<(String, Value, String)> {
+    let region: [BlockPos3; 2] = serde_json::from_value(base["region"].clone()).ok()?;
+    let ticks = u32::try_from(base["ticks"].as_u64()?).ok()?;
+    let player = base["entities"]
+        .as_array()
+        .is_some_and(|e| e.iter().any(|e| e["name"] == "player"));
+    let (actions, log) = fuzz_actions(&p.scan, region, ticks, seed, w.fuzz_events, player);
+    if actions.is_empty() {
+        return None;
+    }
+    let name = format!("{}_fuzz{seed}", w.name);
+    let mut s = base.clone();
+    // The world's own actions (the player's effects, start commands) stay.
+    let mut all: Vec<Value> = base["actions"].as_array().cloned().unwrap_or_default();
+    all.extend(actions);
+    all.sort_by_key(|a| a["tick"].as_u64().unwrap_or(0));
+    s["actions"] = Value::Array(all);
+    s["description"] = json!(format!(
+        "{} (activation fuzzer, seed {seed}: {} activations)",
+        base["description"].as_str().unwrap_or_default(),
+        log.len()
+    ));
+    let text = format!(
+        "# {name}\n\nActivation fuzzer (#352) of `{}`, seed {seed}; replay with `cargo xtask \
+         parity worlds {}` (the sequence is the same on every run).\n\n{}\n",
+        w.name,
+        w.name,
+        log.iter().map(|l| format!("- {l}\n")).collect::<String>()
+    );
+    Some((name, s, text))
+}
+
+/// The soak scenario of a prepared world. Schematic positions in actions and entities are
+/// relative to the pasted corner.
+fn scenario(w: &World, p: &Prepared, ticks: Option<u32>) -> Value {
+    let region = region_of(w, p.pasted, p.focus, &p.scan);
     let origin = p.pasted.map_or([0, 0, 0], |b| b[0]);
     let shift = |v: &Value| -> Value {
         let mut v = v.clone();
@@ -911,6 +1430,13 @@ fn scenario(w: &World, p: &Prepared, ticks: Option<u32>) -> Value {
         "ticks": ticks.or(w.ticks).unwrap_or(TICKS),
         "block_entities": true,
     });
+    if let Some(level) = &p.level {
+        // A command or data pack world (#352): the server with all dimensions, the world's data
+        // packs and command saved data, frames with the scoreboard and the command storage.
+        s["dimensions"] = json!(true);
+        s["scores"] = json!(true);
+        s["world"]["level"] = json!(level.to_string_lossy());
+    }
     // The scripted player (survival; the server moves it like Vanilla's mock player): by default
     // at a world's saved player position, or on a barrier block next to a schematic's minimum
     // corner, out of the observed region but in its forced chunks.
@@ -944,6 +1470,11 @@ fn scenario(w: &World, p: &Prepared, ticks: Option<u32>) -> Value {
     };
     if let Some(at) = platform {
         s["setup"] = json!([{"op": "set", "pos": at, "block": "minecraft:barrier"}]);
+    }
+    if w.format == "datapack" && player.is_some() {
+        // A data pack's void world: the player stands on stone at the origin.
+        s["setup"] = json!([{"op": "fill", "from": [-2, 0, -2], "to": [2, 0, 2],
+                             "block": "minecraft:stone"}]);
     }
     let mut entities: Vec<Value> = w.entities.iter().map(shift).collect();
     let has_player = entities.iter().any(|e| e["type"] == "minecraft:player");
@@ -988,8 +1519,14 @@ fn scenario(w: &World, p: &Prepared, ticks: Option<u32>) -> Value {
         let mut actions: Vec<Value> = ["minecraft:resistance", "minecraft:fire_resistance"]
             .into_iter()
             .map(|effect| {
-                json!({"tick": 1, "op": "effect", "entity": "player", "effect": effect,
-                       "duration": duration, "amplifier": 4})
+                if p.level.is_some() {
+                    // The server harness of command worlds gives effects by command.
+                    json!({"tick": 1, "op": "command",
+                           "command": format!("effect give @a {effect} infinite 4 true")})
+                } else {
+                    json!({"tick": 1, "op": "effect", "entity": "player", "effect": effect,
+                           "duration": duration, "amplifier": 4})
+                }
             })
             .collect();
         if let Some(Value::Array(rest)) = s.get_mut("actions").map(Value::take) {

@@ -2,7 +2,7 @@
 
 use vanillite_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
 
-use super::{CommandId, DataOp, ModifyOp, ModifySource, TagOp, level, suggest};
+use super::{CommandId, ComputeType, DataOp, ModifyOp, ModifySource, TagOp, level, suggest};
 
 fn entity() -> ArgumentType {
     ArgumentType::Entity {
@@ -37,22 +37,40 @@ fn providers(
         )))
 }
 
-/// `LootContextSources.addContextSources` with the float and integer providers.
-fn compute(id: CommandId) -> Builder<CommandId> {
+/// `LootContextSources.addContextSources` with the float and integer providers; `scale` adds
+/// the optional `<scale>` of `/compute float`.
+fn compute(id: impl Fn(ComputeType) -> CommandId, scale: bool) -> Builder<CommandId> {
+    let float = id(ComputeType::Float);
+    let integer = id(ComputeType::Integer);
     let providers = |node: Builder<CommandId>| {
-        node.then(
-            literal("float")
-                .then(argument("provider", ArgumentType::ContextFloatProvider).executes(id)),
-        )
-        .then(
+        let mut float_provider =
+            argument("provider", ArgumentType::ContextFloatProvider).executes(float);
+        if scale {
+            float_provider = float_provider.then(
+                argument(
+                    "scale",
+                    ArgumentType::Float {
+                        min: None,
+                        max: None,
+                    },
+                )
+                .executes(float),
+            );
+        }
+        node.then(literal("float").then(float_provider)).then(
             literal("integer")
-                .then(argument("provider", ArgumentType::ContextIntProvider).executes(id)),
+                .then(argument("provider", ArgumentType::ContextIntProvider).executes(integer)),
         )
     };
     literal("compute")
         .then(providers(literal("default")))
         .then(literal("block").then(providers(argument("computePos", ArgumentType::BlockPos))))
         .then(literal("entity").then(providers(argument("computeTarget", entity()))))
+}
+
+/// `ComputeCommand.register`.
+pub(super) fn register_compute(d: &mut Dispatcher<CommandId>) {
+    d.register(compute(CommandId::Compute, true).requires(level::GAMEMASTERS));
 }
 
 /// The sources of one `data modify` operation, in Vanilla's order: `from` and `string` of
@@ -75,7 +93,10 @@ fn modify_sources(node: Builder<CommandId>, op: ModifyOp) -> Builder<CommandId> 
                 ),
         )
     }))
-    .then(compute(data(DataOp::Modify(op, ModifySource::Compute))))
+    .then(compute(
+        |ty| data(DataOp::Modify(op, ModifySource::Compute(ty))),
+        false,
+    ))
     .then(
         literal("value").then(
             argument("value", ArgumentType::NbtTag)

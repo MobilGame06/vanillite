@@ -506,12 +506,13 @@ impl FamilyHooks for Hooks {
         matches!(kind, Kind::ZombieHorse | Kind::Cat | Kind::Ocelot)
     }
 
-    fn requires_custom_persistence(m: &MobData) -> bool {
-        // `Cat`/`Ocelot.removeWhenFarAway`: only strays older than two minutes despawn.
+    fn remove_when_far_away_mob(m: &MobData, _dist_sqr: f64) -> bool {
+        // `Cat`/`Ocelot.removeWhenFarAway`: only strays older than two minutes despawn (they
+        // still count for the mob caps).
         match m.kind {
-            Kind::Cat => m.tame || m.tick_count <= 2400,
-            Kind::Ocelot => st(m).trusting || m.tick_count <= 2400,
-            _ => false,
+            Kind::Cat => !m.tame && m.tick_count > 2400,
+            Kind::Ocelot => !st(m).trusting && m.tick_count > 2400,
+            k => Self::remove_when_far_away(k),
         }
     }
 

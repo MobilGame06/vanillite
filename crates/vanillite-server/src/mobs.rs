@@ -158,6 +158,16 @@ pub(crate) struct ItemTick {
 }
 
 impl WorldMobs {
+    /// [`crate::world::ServerWorld::fresh_custom_spawners`]; the siege keeps no counter.
+    pub(crate) fn fresh_custom_spawners(&mut self) {
+        self.phantoms = Default::default();
+        self.patrols = Default::default();
+        self.cats = spawn::CatSpawner::default();
+        if let Some(t) = &mut self.traders {
+            t.tick_delay = 1200;
+        }
+    }
+
     pub(crate) fn new(table: Option<Arc<SpawnTable>>, seed: i64, rules: &WorldRules) -> WorldMobs {
         WorldMobs {
             fight: None,
@@ -556,7 +566,6 @@ impl WorldMobs {
         &mut self,
         level: &mut Level,
         global: &Global,
-        dimension: &str,
         spawn_point: Option<BlockPos>,
         tiles: Option<&vanillite_game::level::tiles::TileRun<'_>>,
         phases: &vanillite_game::level::tiles::Phases<'_>,
@@ -565,7 +574,6 @@ impl WorldMobs {
         let Some(table) = self.table.clone() else {
             return;
         };
-        let roll_siege = day_time(global) == Some(18000);
         let state = &global.level;
         let rules = state.rules().clone();
         let difficulty = state.difficulty();
@@ -618,20 +626,41 @@ impl WorldMobs {
             }
             None => spawn::tick(level, &table, &mut self.spawner, &input, phases),
         }
-        // `tickChunks`: the custom spawners only run with `doMobSpawning`.
-        if dimension == "minecraft:overworld" && rules.bool(Rule::SPAWN_MOBS) {
-            self.custom_spawners(
-                level,
-                &table,
-                &rules,
-                input.spawn_enemies,
-                difficulty,
-                env,
-                &players,
-                roll_siege,
-                input.thunder.clock_time,
-            );
+    }
+
+    /// `tickChunks` after the random ticks: the custom spawners of the overworld, only with
+    /// `doMobSpawning`.
+    pub(crate) fn custom_spawn(&mut self, level: &mut Level, global: &Global, dimension: &str) {
+        let state = &global.level;
+        let rules = state.rules().clone();
+        if dimension != "minecraft:overworld" || !rules.bool(Rule::SPAWN_MOBS) {
+            return;
         }
+        let Some(table) = self.table.clone() else {
+            return;
+        };
+        let env = level.spawner_env.env;
+        let roll_siege = day_time(global) == Some(18000);
+        let difficulty = state.difficulty();
+        let players: Vec<(EntityId, Vec3)> = level
+            .entities
+            .players
+            .iter()
+            .filter(|(_, p)| p.game_mode != GameMode::Spectator && !p.survival.removed)
+            .filter_map(|(id, _)| level.entities.store.get(id).map(|e| (id, e.pos())))
+            .collect();
+        let spawn_enemies = difficulty != Difficulty::Peaceful && rules.bool(Rule::SPAWN_MONSTERS);
+        self.custom_spawners(
+            level,
+            &table,
+            &rules,
+            spawn_enemies,
+            difficulty,
+            env,
+            &players,
+            roll_siege,
+            overworld_clock_time(global),
+        );
     }
 
     /// `tickCustomSpawners`: phantoms, patrols, cats and zombie sieges.

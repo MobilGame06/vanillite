@@ -18,7 +18,7 @@ use serde_json::Value;
 use vanillite_base::ChunkPos;
 use vanillite_base::random::RandomSource;
 use vanillite_base::scratch::ScratchPool;
-use vanillite_chunk::{BiomeId, Biomes, HeightmapKind, PalettedContainer, facts};
+use vanillite_chunk::{BiomeId, Biomes, DensePool, HeightmapKind, PalettedContainer, facts};
 use vanillite_data::block::{BlockId, BlockState};
 use vanillite_datapack::LoadedPacks;
 
@@ -137,7 +137,10 @@ impl NeighbourBiomes {
             let (dx, dz) = (i as i32 % 3 - 1, i as i32 / 3 - 1);
             let c = chunk(dx, dz);
             min_section = c.min_y() >> 4;
-            c.sections().iter().map(|s| s.biomes().clone()).collect()
+            c.biome_sections()
+                .iter()
+                .map(|s| s.biomes().clone())
+                .collect()
         });
         Self {
             min_section,
@@ -203,6 +206,10 @@ pub struct TerrainJob {
     pub structures: ReferencedStarts,
 }
 
+/// Most chunks of a world whose blocks are dense at once (between the terrain stage and full,
+/// up to 8 KiB per section that is not only air); further chunks keep paletted blocks.
+const DENSE_CHUNKS: usize = 256;
+
 /// Vanilla's `NoiseBasedChunkGenerator` with its `RandomState` for one dimension and seed.
 #[derive(Debug)]
 pub struct TerrainGenerator {
@@ -228,6 +235,9 @@ pub struct TerrainGenerator {
     carver_plans: CarverPlans,
     /// The buffers of the terrain jobs, reused from job to job ([`Self::release_scratch`]).
     terrain_scratch: ScratchPool<TerrainScratch>,
+    /// The dense block arrays of the chunks between the terrain stage and full
+    /// ([`ProtoChunk::end_terrain`]).
+    dense_pool: Arc<DensePool>,
     /// The interpolation corners on chunk borders, kept for the neighbours (#291).
     corners: Arc<CornerCache>,
     /// Carvers per biome id.
@@ -632,6 +642,13 @@ impl TerrainGenerator {
             carvers,
             carver_plans: CarverPlans::default(),
             terrain_scratch: ScratchPool::default(),
+            // `VANILLITE_DENSE_CHUNKS=<n>` changes the cap (0: no chunk stays dense; A/B).
+            dense_pool: DensePool::new(
+                std::env::var("VANILLITE_DENSE_CHUNKS")
+                    .ok()
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(DENSE_CHUNKS),
+            ),
             corners: Arc::default(),
             biome_carvers,
             carver_climates: ClimateCache::new(),
@@ -1181,6 +1198,7 @@ impl TerrainGenerator {
     /// Drops the reused job buffers (they are made again by the next job): for idle times.
     pub fn release_scratch(&self) {
         self.terrain_scratch.release();
+        self.dense_pool.release_memory();
         self.corners.clear();
         self.material.release_scratch();
     }
@@ -1304,9 +1322,9 @@ impl TerrainGenerator {
         if let Some((_, hook)) = hook.as_mut() {
             hook(TerrainStep::Carvers, chunk);
         }
-        chunk.end_dense(dense);
         observe(TerrainStep::Carvers, chunk, dense);
-        chunk.end_dense(dense);
+        // The blocks stay dense until the chunk is full, if the pool has room.
+        chunk.end_terrain(dense, &self.dense_pool);
     }
 
     /// `doFill`: the final density over the chunk volume, turned into blocks by the aquifer.

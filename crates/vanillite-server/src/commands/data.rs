@@ -120,6 +120,38 @@ pub(crate) fn read(target: &DataTarget, env: &Env<'_>) -> Result<Compound, Comma
     })
 }
 
+/// The tags `path` selects in the data of `target` ([`read`], then [`nbt_ops::get`]); a command
+/// storage is read in place, without a copy of all its data.
+pub(crate) fn read_path(
+    target: &DataTarget,
+    path: &NbtPath,
+    env: &Env<'_>,
+) -> Result<Vec<Tag>, CommandError> {
+    match target {
+        DataTarget::Storage(id) => {
+            let storage = env.global.systems.storage();
+            let empty = Compound::new();
+            let mut found = nbt_ops::get_in(path, storage.get(id).unwrap_or(&empty))?;
+            found.iter_mut().for_each(Tag::positive_zeros);
+            Ok(found)
+        }
+        _ => nbt_ops::get(path, &Tag::Compound(read(target, env)?)),
+    }
+}
+
+/// [`read`] for a change: a command storage's data is taken out (put it back with [`write`]),
+/// the others are copied.
+pub(crate) fn take(target: &DataTarget, env: &Env<'_>) -> Result<Compound, CommandError> {
+    match target {
+        DataTarget::Storage(id) => {
+            let mut c = env.global.systems.storage().take(id);
+            c.positive_zeros();
+            Ok(c)
+        }
+        _ => read(target, env),
+    }
+}
+
 /// The keys in the order `BlockEntity.saveWithFullMetadata` puts them into its `HashMap`
 /// (`saveAdditional`, then `components`, `id`, `x`, `y`, `z`), which decides the order of
 /// keys that share a hash bucket in `/data get`.
@@ -181,17 +213,6 @@ pub(crate) fn read_source(
 ) -> Result<Compound, CommandError> {
     let t = target(args, "source", source, env)?;
     read(&t, env)
-}
-
-/// `DataCommands.getSingleTag`.
-pub(crate) fn single_tag(path: &NbtPath, root: &Tag) -> Result<Tag, CommandError> {
-    let mut found = nbt_ops::get(path, root)?;
-    if found.len() != 1 {
-        return Err(CommandError::new("commands.data.get.multiple", vec![]));
-    }
-    found
-        .pop()
-        .ok_or_else(|| CommandError::new("commands.data.get.multiple", vec![]))
 }
 
 /// `Entity.saveWithoutId` for the data the server keeps for every entity, with the kind's own

@@ -45,6 +45,9 @@ fn biome_hash(generator: &TerrainGenerator, chunk: &ProtoChunk) -> i64 {
 
 /// Differences between a chunk and a golden snapshot, as readable lines.
 fn compare(chunk: &ProtoChunk, golden: &Value) -> Vec<String> {
+    let mut packed = chunk.clone();
+    packed.pack_blocks();
+    let chunk = &packed;
     let mut diffs = Vec::new();
     for (index, (section, expected)) in chunk
         .sections()
@@ -278,9 +281,12 @@ fn slot_chunk(neighbours_first: bool) {
     );
 
     let expected = case["carvers"]["sections"].as_array().unwrap();
-    let sections = target[0].chunk.sections();
-    assert_eq!(sections.len(), expected.len());
-    for (index, (section, expected)) in sections.iter().zip(expected).enumerate() {
+    // The chunk keeps its blocks dense until it is full (#291 D).
+    let chunk = &target[0].chunk;
+    assert!(chunk.is_dense());
+    assert_eq!(chunk.section_count(), expected.len());
+    for (index, expected) in expected.iter().enumerate() {
+        let section = chunk.section_blocks(index);
         let mut hash = 0_i64;
         for y in 0..16 {
             for z in 0..16 {

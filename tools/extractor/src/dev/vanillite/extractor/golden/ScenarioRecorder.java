@@ -258,6 +258,51 @@ public final class ScenarioRecorder {
     return record(scenario, null);
   }
 
+  /** The saved data of a world that command logic keeps ({@code world.level}, #352). */
+  private static final List<String> LEVEL_DATA =
+      List.of("scoreboard.dat", "custom_boss_events.dat", "game_rules.dat", "scheduled_events.dat");
+
+  /**
+   * Copies the data packs and the command saved data (scoreboard, boss bars, game rules,
+   * scheduled functions, every namespace's command storage) of the world folder {@code level}
+   * into the scenario world {@code to} before the server starts.
+   */
+  private static void installLevel(Path level, Path to) throws IOException {
+    Path packs = level.resolve("datapacks");
+    if (Files.isDirectory(packs)) {
+      try (Stream<Path> files = Files.walk(packs)) {
+        for (Path from : files.toList()) {
+          Path target = to.resolve("datapacks").resolve(packs.relativize(from).toString());
+          if (Files.isDirectory(from)) {
+            Files.createDirectories(target);
+          } else {
+            Files.copy(from, target);
+          }
+        }
+      }
+    }
+    Path data = level.resolve("data");
+    if (!Files.isDirectory(data)) {
+      return;
+    }
+    try (var namespaces = Files.list(data)) {
+      for (Path ns : (Iterable<Path>) namespaces::iterator) {
+        List<String> files = new ArrayList<>(List.of("command_storage.dat"));
+        if (ns.getFileName().toString().equals("minecraft")) {
+          files.addAll(LEVEL_DATA);
+        }
+        for (String f : files) {
+          Path from = ns.resolve(f);
+          if (Files.isRegularFile(from)) {
+            Path target = to.resolve("data").resolve(ns.getFileName().toString()).resolve(f);
+            Files.createDirectories(target.getParent());
+            Files.copy(from, target);
+          }
+        }
+      }
+    }
+  }
+
   static String record(JsonObject scenario, Path scenarioDir) throws Exception {
     return record(scenario, scenarioDir, null);
   }
@@ -302,6 +347,13 @@ public final class ScenarioRecorder {
           copyTree(snapshot.resolve(folder), overworld.resolve(folder));
         }
       }
+    }
+    if (world.has("level")) {
+      // `world.level` (#352): the snapshot world's data packs and command saved data.
+      if (!dimensions) {
+        throw new IllegalArgumentException("world.level needs \"dimensions\"");
+      }
+      installLevel(Path.of(world.get("level").getAsString()), dir.resolve("world"));
     }
     Path datapack = null;
     if (scenario.has("datapack")) {
@@ -412,6 +464,18 @@ public final class ScenarioRecorder {
 
       timeAndDifficulty(server, level, scenario);
       entities = new ScenarioEntities(server, server.overworld());
+      if (dimensions && snapshot != null && snapshotEntities) {
+        // The snapshot's entities took the first ids while their chunks loaded: new entities
+        // count on from the highest, like the server's level (an id taken twice would hide
+        // one of the two from the level's entity lookup).
+        int highest = 0;
+        for (ServerLevel l : server.getAllLevels()) {
+          for (Entity e : l.getAllEntities()) {
+            highest = Math.max(highest, e.getId());
+          }
+        }
+        entities.continueIds(highest);
+      }
       entities.loadingPlayers = dimensions;
       entities.clientTickEnd =
           !scenario.has("client_tick_end") || scenario.get("client_tick_end").getAsBoolean();
@@ -458,6 +522,7 @@ public final class ScenarioRecorder {
       trace.clientView = clientView;
       trace.blockEntities =
           scenario.has("block_entities") && scenario.get("block_entities").getAsBoolean();
+      trace.scores = scenario.has("scores") && scenario.get("scores").getAsBoolean();
       boolean feedback = scenario.has("feedback") && scenario.get("feedback").getAsBoolean();
       entities.clientAttributes =
           scenario.has("client_attributes") && scenario.get("client_attributes").getAsBoolean();
@@ -467,6 +532,9 @@ public final class ScenarioRecorder {
       int ticks = scenario.get("ticks").getAsInt();
       Map<ServerLevel, Area> playerAreas = new java.util.IdentityHashMap<>();
       JsonArray actions = scenario.has("actions") ? scenario.getAsJsonArray("actions") : null;
+      if (stream != null && warmUp) {
+        freshCustomSpawners(server);
+      }
       for (int tick = 1; tick <= ticks; tick++) {
         for (int i = 0; i < specs.size(); i++) {
           JsonObject spec = specs.get(i).getAsJsonObject();
@@ -609,6 +677,32 @@ public final class ScenarioRecorder {
     server.command(
         "difficulty "
             + (scenario.has("difficulty") ? scenario.get("difficulty").getAsString() : "normal"));
+  }
+
+  /**
+   * The overworld's custom spawners (phantoms, patrols, cats, wandering traders) as before their
+   * first tick: the warm-up ticks of a soak run with dimensions ran them a number of times that
+   * depends on how fast the machine loads the chunks (#373); Vanillite's start fresh with the
+   * scenario.
+   */
+  private static void freshCustomSpawners(ParityServer server) throws Exception {
+    java.lang.reflect.Field list = ServerLevel.class.getDeclaredField("customSpawners");
+    list.setAccessible(true);
+    for (Object spawner : (List<?>) list.get(server.overworld())) {
+      String counter =
+          spawner instanceof net.minecraft.world.entity.npc.wanderingtrader.WanderingTraderSpawner
+              ? "tickDelay"
+              : "nextTick";
+      java.lang.reflect.Field f;
+      try {
+        f = spawner.getClass().getDeclaredField(counter);
+      } catch (NoSuchFieldException e) {
+        // `VillageSiege` keeps no counter across days.
+        continue;
+      }
+      f.setAccessible(true);
+      f.setInt(spawner, counter.equals("tickDelay") ? 1200 : 0);
+    }
   }
 
   /**
@@ -989,6 +1083,11 @@ public final class ScenarioRecorder {
     boolean clientView;
     /** Frames hold the block entities of the region ({@code "block_entities"}, #244). */
     boolean blockEntities;
+    /** Frames hold the scoreboard and the command storage ({@code "scores"}, #352). */
+    boolean scores;
+    /** The time before a command block's last output, as the trace writes it. */
+    private static final java.util.regex.Pattern LAST_OUTPUT_TIME =
+        java.util.regex.Pattern.compile("\"text\":\"\\[\\d\\d:\\d\\d:\\d\\d\\] \"");
     /** The feedback of the commands before the frame's tick ({@code "feedback"}). */
     final List<String> feedback = new ArrayList<>();
 
@@ -1114,6 +1213,9 @@ public final class ScenarioRecorder {
       if (blockEntities) {
         blockEntities(sb, level);
       }
+      if (scores) {
+        scores(sb, level.getServer());
+      }
       if (names.hasEntities() || levelRng) {
         sb.append(",\"level_rng\":").append(ScenarioEntities.state(level.getRandom()));
       }
@@ -1139,6 +1241,55 @@ public final class ScenarioRecorder {
     }
 
     /**
+     * The scoreboard and the command storage, sorted: {@code "score <objective> <holder>
+     * <value>"} ({@code " unlocked"} for an enabled score; a UUID holder is {@code @uuid}: new
+     * entities' UUIDs are random) and {@code "storage <id> <nbt>"} ({@link #canonical}).
+     */
+    private static void scores(StringBuilder sb, net.minecraft.server.MinecraftServer server) {
+      List<String> out = new ArrayList<>();
+      net.minecraft.world.scores.Scoreboard board = server.getScoreboard();
+      for (net.minecraft.world.scores.ScoreHolder holder : board.getTrackedPlayers()) {
+        String name = holder.getScoreboardName();
+        if (name.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+          name = "@uuid";
+        }
+        for (var e : board.listPlayerScores(holder).object2IntEntrySet()) {
+          net.minecraft.world.scores.ReadOnlyScoreInfo info =
+              board.getPlayerScoreInfo(holder, e.getKey());
+          out.add("score " + e.getKey().getName() + " " + name + " " + e.getIntValue()
+              + (info != null && !info.isLocked() ? " unlocked" : ""));
+        }
+      }
+      net.minecraft.world.level.storage.CommandStorage storage = server.getCommandStorage();
+      // Vanilla loads a namespace's storage when a command first reads it: every saved one is
+      // listed, like Vanillite's (all loaded with the world).
+      Path data = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("data");
+      if (Files.isDirectory(data)) {
+        try (Stream<Path> namespaces = Files.list(data)) {
+          for (Path ns : namespaces.toList()) {
+            if (Files.isRegularFile(ns.resolve("command_storage.dat"))) {
+              storage.get(net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                  ns.getFileName().toString(), "parity"));
+            }
+          }
+        } catch (IOException e) {
+          throw new java.io.UncheckedIOException(e);
+        }
+      }
+      storage.keys().forEach(id -> {
+        StringBuilder b = new StringBuilder("storage ").append(id).append(' ');
+        canonical(b, storage.get(id));
+        out.add(b.toString());
+      });
+      out.sort(null);
+      sb.append(",\"scores\":[");
+      for (int i = 0; i < out.size(); i++) {
+        sb.append(i == 0 ? "" : ",").append(new com.google.gson.JsonPrimitive(out.get(i)));
+      }
+      sb.append(']');
+    }
+
+    /**
      * The block entities of the region, sorted: {@code "x,y,z <nbt>"} with the canonical form
      * of {@code saveWithFullMetadata} ({@link #canonical}).
      */
@@ -1160,7 +1311,8 @@ public final class ScenarioRecorder {
             StringBuilder b = new StringBuilder();
             b.append(p.getX()).append(',').append(p.getY()).append(',').append(p.getZ()).append(' ');
             canonical(b, e.getValue().saveWithFullMetadata(level.registryAccess()));
-            out.add(b.toString());
+            // A command block's last output starts with the wall clock time (#352).
+            out.add(LAST_OUTPUT_TIME.matcher(b).replaceAll("\"text\":\"[time] \""));
           }
         }
       }

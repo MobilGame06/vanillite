@@ -49,56 +49,6 @@ fn resolve_index(index: i32, len: usize) -> Option<usize> {
         .flatten()
 }
 
-/// `getTag` of one node.
-fn get_node(node: &PathNode, parent: &Tag, out: &mut Vec<Tag>) {
-    match node {
-        PathNode::Child(name) => {
-            if let Tag::Compound(c) = parent
-                && let Some(v) = c.get(name)
-            {
-                out.push(v.clone());
-            }
-        }
-        PathNode::MatchObject(name, pattern) => {
-            if let Tag::Compound(c) = parent
-                && let Some(v @ Tag::Compound(child)) = c.get(name)
-                && compound_matches(pattern, child)
-            {
-                out.push(v.clone());
-            }
-        }
-        PathNode::AllElements => {
-            if let Some(e) = elements(parent) {
-                out.extend(e);
-            }
-        }
-        PathNode::Index(index) => {
-            if let Some(e) = elements(parent)
-                && let Some(i) = resolve_index(*index, e.len())
-                && let Some(v) = e.into_iter().nth(i)
-            {
-                out.push(v);
-            }
-        }
-        PathNode::MatchElement(pattern) => {
-            if let Tag::List(l) = parent {
-                out.extend(
-                    l.0.iter()
-                        .filter(|e| matches!(e, Tag::Compound(c) if compound_matches(pattern, c)))
-                        .cloned(),
-                );
-            }
-        }
-        PathNode::MatchRoot(pattern) => {
-            if let Tag::Compound(c) = parent
-                && compound_matches(pattern, c)
-            {
-                out.push(parent.clone());
-            }
-        }
-    }
-}
-
 /// The prefix of the path text up to a node (`createNotFoundException`).
 fn not_found(path: &NbtPath, node: usize) -> CommandError {
     CommandError::new(
@@ -147,23 +97,137 @@ fn prefix(path: &NbtPath, n: usize) -> String {
 
 /// `NbtPath.get`: the matches, or `arguments.nbtpath.nothing_found`.
 pub(crate) fn get(path: &NbtPath, root: &Tag) -> Result<Vec<Tag>, CommandError> {
-    let mut result = vec![root.clone()];
-    for (i, node) in path.nodes.iter().enumerate() {
-        let mut next = Vec::new();
-        for t in &result {
-            get_node(node, t, &mut next);
-        }
-        if next.is_empty() {
-            return Err(not_found(path, i.saturating_add(1)));
-        }
-        result = next;
-    }
-    Ok(result)
+    walk(path, Found::Ref(root))
+        .map(|found| found.iter().map(Found::to_tag).collect())
+        .map_err(|n| not_found(path, n.saturating_add(1)))
 }
 
-/// `NbtPath.countMatching`.
-pub(crate) fn count(path: &NbtPath, root: &Tag) -> usize {
-    get(path, root).map_or(0, |r| r.len())
+/// One match of a path walk: borrowed, or an element of an array (a number, which has no
+/// children).
+enum Found<'a> {
+    Root(&'a Compound),
+    Ref(&'a Tag),
+    Owned(Tag),
+}
+
+impl<'a> Found<'a> {
+    fn compound(&self) -> Option<&'a Compound> {
+        match *self {
+            Found::Root(c) => Some(c),
+            Found::Ref(Tag::Compound(c)) => Some(c),
+            _ => None,
+        }
+    }
+
+    fn tag(&self) -> Option<&'a Tag> {
+        match *self {
+            Found::Ref(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    fn to_tag(&self) -> Tag {
+        match self {
+            Found::Root(c) => Tag::Compound((*c).clone()),
+            Found::Ref(t) => (*t).clone(),
+            Found::Owned(t) => t.clone(),
+        }
+    }
+}
+
+/// `NbtPath.get` without copying what it walks through: the matches, or the index of the node
+/// that matched nothing.
+fn walk<'a>(path: &NbtPath, root: Found<'a>) -> Result<Vec<Found<'a>>, usize> {
+    let mut current = vec![root];
+    for (n, node) in path.nodes.iter().enumerate() {
+        let mut next = Vec::new();
+        for at in &current {
+            match node {
+                PathNode::Child(name) => {
+                    if let Some(v) = at.compound().and_then(|c| c.get(name)) {
+                        next.push(Found::Ref(v));
+                    }
+                }
+                PathNode::MatchObject(name, pattern) => {
+                    if let Some(v @ Tag::Compound(child)) = at.compound().and_then(|c| c.get(name))
+                        && compound_matches(pattern, child)
+                    {
+                        next.push(Found::Ref(v));
+                    }
+                }
+                PathNode::AllElements | PathNode::Index(_) => {
+                    let Some(tag) = at.tag() else { continue };
+                    let len = collection_len(tag).unwrap_or(0);
+                    let picked: Vec<usize> = match node {
+                        PathNode::Index(i) => resolve_index(*i, len).into_iter().collect(),
+                        _ => (0..len).collect(),
+                    };
+                    for i in picked {
+                        next.push(match tag {
+                            Tag::List(l) => Found::Ref(&l.0[i]),
+                            Tag::ByteArray(a) => Found::Owned(Tag::Byte(a[i])),
+                            Tag::IntArray(a) => Found::Owned(Tag::Int(a[i])),
+                            Tag::LongArray(a) => Found::Owned(Tag::Long(a[i])),
+                            _ => continue,
+                        });
+                    }
+                }
+                PathNode::MatchElement(pattern) => {
+                    if let Some(Tag::List(l)) = at.tag() {
+                        next.extend(
+                            l.0.iter()
+                                .filter(|e| {
+                                    matches!(e, Tag::Compound(c) if compound_matches(pattern, c))
+                                })
+                                .map(Found::Ref),
+                        );
+                    }
+                }
+                PathNode::MatchRoot(pattern) => {
+                    if let Some(c) = at.compound()
+                        && compound_matches(pattern, c)
+                    {
+                        next.push(match at {
+                            Found::Root(c) => Found::Root(c),
+                            Found::Ref(t) => Found::Ref(t),
+                            Found::Owned(t) => Found::Owned(t.clone()),
+                        });
+                    }
+                }
+            }
+        }
+        if next.is_empty() {
+            return Err(n);
+        }
+        current = next;
+    }
+    Ok(current)
+}
+
+/// [`get`] in a compound (a command storage read in place).
+pub(crate) fn get_in(path: &NbtPath, root: &Compound) -> Result<Vec<Tag>, CommandError> {
+    walk(path, Found::Root(root))
+        .map(|found| found.iter().map(Found::to_tag).collect())
+        .map_err(|n| not_found(path, n.saturating_add(1)))
+}
+
+/// The one tag `path` selects in `root` if it is numeric (`StoredNumberAccess.getNumericTag`:
+/// nothing for no or several matches).
+pub(crate) fn single_numeric(path: &NbtPath, root: &Compound) -> Option<Tag> {
+    let found = walk(path, Found::Root(root)).ok()?;
+    let [only] = found.as_slice() else {
+        return None;
+    };
+    let tag = match only {
+        Found::Ref(t) => (*t).clone(),
+        Found::Owned(t) => t.clone(),
+        Found::Root(_) => return None,
+    };
+    matches!(
+        tag,
+        Tag::Byte(_) | Tag::Short(_) | Tag::Int(_) | Tag::Long(_) | Tag::Float(_) | Tag::Double(_)
+    )
+    .then_some(tag)
 }
 
 /// `createPreferredParentTag` of a node.

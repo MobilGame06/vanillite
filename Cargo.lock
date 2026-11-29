@@ -2390,6 +2390,7 @@ version = "0.1.0-beta.4"
 dependencies = [
  "serde_json",
  "sha1",
+ "tokio",
  "toml",
  "vanillite-base",
  "vanillite-chunk",

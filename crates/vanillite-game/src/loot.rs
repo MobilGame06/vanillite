@@ -140,7 +140,31 @@ pub struct LootContext<'a> {
     /// The score of an entity in an objective for `entity_scores` (`None`: no score); without
     /// it the check fails.
     pub score: Option<&'a ScoreFn<'a>>,
+    /// The score of a holder name in an objective (`score` providers with a `fixed` name;
+    /// `None`: no score).
+    pub named_score: Option<&'a NamedScoreFn<'a>>,
+    /// The tag at a path of a command storage when the path selects exactly one numeric tag
+    /// (`StoredNumberAccess.getNumericTag`); without it storage providers take their fallback.
+    pub storage: Option<&'a StorageFn<'a>>,
+    /// `target_entity` (`compute entity`).
+    pub target_entity: Option<vanillite_world::entity::EntityId>,
+    /// `enchantment_level`.
+    pub enchantment_param: Option<i32>,
+    /// The level's value of a float environment attribute
+    /// ([`crate::environment::FLOAT_ATTRIBUTES`]) at a position, or its dimension value
+    /// without one; without level access attributes have their defaults.
+    pub environment: Option<&'a EnvironmentFn<'a>>,
 }
+
+/// The value of a float environment attribute (see [`LootContext`]).
+pub type EnvironmentFn<'a> = dyn Fn(u16, Option<Vec3>) -> f32 + 'a;
+
+/// The score of a holder name in an objective (see [`LootContext`]).
+pub type NamedScoreFn<'a> = dyn Fn(&str, &str) -> Option<i32> + 'a;
+
+/// The numeric tag at a path of a command storage (see [`LootContext`]).
+pub type StorageFn<'a> =
+    dyn Fn(&str, &vanillite_command::nbt_path::NbtPath) -> Option<vanillite_nbt::Tag> + 'a;
 
 /// The score of an entity in an objective (see [`LootContext`]).
 pub type ScoreFn<'a> = dyn Fn(vanillite_world::entity::EntityId, &str) -> Option<i32> + 'a;
@@ -210,6 +234,11 @@ impl LootContext<'_> {
             exploration_map: None,
             weather: None,
             score: None,
+            named_score: None,
+            storage: None,
+            target_entity: None,
+            enchantment_param: None,
+            environment: None,
         }
     }
 }
@@ -302,6 +331,12 @@ pub struct LootTables {
     /// Predicate and item modifier indices by id.
     predicate_ids: HashMap<String, u32>,
     modifier_ids: HashMap<String, u32>,
+    /// Named number providers (`data/<ns>/context_int_provider/`,
+    /// `context_float_provider/`), referenced by index, and their indices by id.
+    int_providers: Vec<IntProvider>,
+    float_providers: Vec<FloatProvider>,
+    int_ids: HashMap<String, u32>,
+    float_ids: HashMap<String, u32>,
     /// The JSON of the named predicates (advancement predicates refer to them by id).
     predicate_json: HashMap<String, Value>,
     /// Files that failed to parse, with the reason.
@@ -326,6 +361,8 @@ impl LootTables {
         let mut table_files = BTreeMap::new();
         let mut predicate_files = BTreeMap::new();
         let mut modifier_files = BTreeMap::new();
+        let mut int_files = BTreeMap::new();
+        let mut float_files = BTreeMap::new();
         for root in roots {
             let data = root.join("data");
             let Ok(dir) = std::fs::read_dir(&data) else {
@@ -354,12 +391,24 @@ impl LootTables {
                     &format!("{ns}:"),
                     &mut modifier_files,
                 );
+                collect_json(
+                    &path.join("context_int_provider"),
+                    &format!("{ns}:"),
+                    &mut int_files,
+                );
+                collect_json(
+                    &path.join("context_float_provider"),
+                    &format!("{ns}:"),
+                    &mut float_files,
+                );
             }
         }
-        let tables = LootTables::from_files(
+        let tables = LootTables::from_all(
             read_files(&table_files),
             read_files(&predicate_files),
             read_files(&modifier_files),
+            read_files(&int_files),
+            read_files(&float_files),
         );
         log::debug!(
             "loot tables: {} tables, {} predicates, {} item modifiers",
@@ -594,6 +643,8 @@ impl LootTables {
         Parser {
             predicates: &self.predicate_ids,
             modifiers: &self.modifier_ids,
+            ints: &self.int_ids,
+            floats: &self.float_ids,
             unsupported: Vec::new(),
         }
     }
@@ -684,6 +735,83 @@ impl LootTables {
             keep_empty: false,
         };
         Ok(eval.test(cond))
+    }
+
+    /// Whether a `context_int_provider` of the packs has this id.
+    pub fn has_int_provider(&self, id: &str) -> bool {
+        self.int_ids.contains_key(id)
+    }
+
+    /// Whether a `context_float_provider` of the packs has this id.
+    pub fn has_float_provider(&self, id: &str) -> bool {
+        self.float_ids.contains_key(id)
+    }
+
+    /// `getIntUnsafe` of a named int provider or an inline one (`/compute`, `data modify …
+    /// compute`): `Err` for a provider that does not parse, `Ok(Err(message))` for an
+    /// arithmetic failure.
+    pub fn compute_int(
+        &self,
+        id: Option<&str>,
+        inline: Option<&Value>,
+        ctx: &LootContext<'_>,
+        rng: &mut dyn LootRandom,
+    ) -> Result<Result<i32, String>, String> {
+        let provider = match (id, inline) {
+            (Some(id), _) => IntProvider::Ref(
+                *self
+                    .int_ids
+                    .get(id)
+                    .ok_or_else(|| format!("unknown context_int_provider {id}"))?,
+            ),
+            (None, Some(v)) => self.parser().int_provider(v)?,
+            (None, None) => return Err("no provider".to_owned()),
+        };
+        let mut out = Vec::new();
+        let mut eval = Eval {
+            tables: self,
+            ctx,
+            rng,
+            out: &mut out,
+            post: Vec::new(),
+            depth: 0,
+            allow_additional_cost: false,
+            keep_empty: false,
+        };
+        Ok(eval.int_unsafe(&provider).map_err(|e| e.0.into_string()))
+    }
+
+    /// `getFloatUnsafe` of a named float provider or an inline one (see
+    /// [`Self::compute_int`]); the value may be infinite or NaN.
+    pub fn compute_float(
+        &self,
+        id: Option<&str>,
+        inline: Option<&Value>,
+        ctx: &LootContext<'_>,
+        rng: &mut dyn LootRandom,
+    ) -> Result<Result<f32, String>, String> {
+        let provider = match (id, inline) {
+            (Some(id), _) => FloatProvider::Ref(
+                *self
+                    .float_ids
+                    .get(id)
+                    .ok_or_else(|| format!("unknown context_float_provider {id}"))?,
+            ),
+            (None, Some(v)) => self.parser().float_provider(v)?,
+            (None, None) => return Err("no provider".to_owned()),
+        };
+        let mut out = Vec::new();
+        let mut eval = Eval {
+            tables: self,
+            ctx,
+            rng,
+            out: &mut out,
+            post: Vec::new(),
+            depth: 0,
+            allow_additional_cost: false,
+            keep_empty: false,
+        };
+        Ok(eval.float_unsafe(&provider).map_err(|e| e.0.into_string()))
     }
 
     /// `LootItemFunction.apply` of a named item modifier or, with `inline`, of an inline one
@@ -805,10 +933,21 @@ impl LootTables {
     }
 
     /// Builds the set from parsed JSON files: `(id, file content or read error)`.
+    #[cfg(test)]
     fn from_files(
         tables: Vec<(String, Result<Value, String>)>,
         predicates: Vec<(String, Result<Value, String>)>,
         modifiers: Vec<(String, Result<Value, String>)>,
+    ) -> LootTables {
+        Self::from_all(tables, predicates, modifiers, Vec::new(), Vec::new())
+    }
+
+    fn from_all(
+        tables: Vec<(String, Result<Value, String>)>,
+        predicates: Vec<(String, Result<Value, String>)>,
+        modifiers: Vec<(String, Result<Value, String>)>,
+        ints: Vec<(String, Result<Value, String>)>,
+        floats: Vec<(String, Result<Value, String>)>,
     ) -> LootTables {
         let index = |files: &[(String, Result<Value, String>)]| -> HashMap<String, u32> {
             files
@@ -819,9 +958,13 @@ impl LootTables {
         };
         let predicate_ids = index(&predicates);
         let modifier_ids = index(&modifiers);
+        let int_ids = index(&ints);
+        let float_ids = index(&floats);
         let mut parser = Parser {
             predicates: &predicate_ids,
             modifiers: &modifier_ids,
+            ints: &int_ids,
+            floats: &float_ids,
             unsupported: Vec::new(),
         };
         let mut broken = Vec::new();
@@ -846,6 +989,33 @@ impl LootTables {
                 log::warn!("predicate {id}: {e}; it evaluates to false");
                 broken.push(format!("predicate {id}: {e}"));
                 Cond::Const(false)
+            }));
+        }
+        // A provider that fails to parse is an arithmetic failure where it is used.
+        let mut parsed_ints = Vec::with_capacity(ints.len());
+        for (id, json) in &ints {
+            let p = json
+                .as_ref()
+                .map_err(Clone::clone)
+                .and_then(|v| parser.int_provider(v));
+            note(&mut parser, id);
+            parsed_ints.push(p.unwrap_or_else(|e| {
+                log::warn!("context_int_provider {id}: {e}; it evaluates to 0");
+                broken.push(format!("context_int_provider {id}: {e}"));
+                IntProvider::Unsupported
+            }));
+        }
+        let mut parsed_floats = Vec::with_capacity(floats.len());
+        for (id, json) in &floats {
+            let p = json
+                .as_ref()
+                .map_err(Clone::clone)
+                .and_then(|v| parser.float_provider(v));
+            note(&mut parser, id);
+            parsed_floats.push(p.unwrap_or_else(|e| {
+                log::warn!("context_float_provider {id}: {e}; it evaluates to 0");
+                broken.push(format!("context_float_provider {id}: {e}"));
+                FloatProvider::Unsupported
             }));
         }
         let mut parsed_modifiers = Vec::with_capacity(modifiers.len());
@@ -939,6 +1109,10 @@ impl LootTables {
             modifiers: parsed_modifiers,
             predicate_ids,
             modifier_ids,
+            int_providers: parsed_ints,
+            float_providers: parsed_floats,
+            int_ids,
+            float_ids,
             predicate_json,
             broken,
             unsupported,
@@ -1132,9 +1306,11 @@ enum Cond {
         thundering: Option<bool>,
     },
     /// `int_value_check`: the value drawn, then tested.
-    IntValue(IntProvider, Bounds),
+    IntValue(IntProvider, IntRange),
+    /// `float_value_check`.
+    FloatValue(FloatProvider, FloatRange),
     /// `entity_scores` of `this` (the other targets have no entity here).
-    Scores(EntityTarget, Box<[(Box<str>, Bounds)]>),
+    Scores(EntityTarget, Box<[(Box<str>, IntRange)]>),
     /// `random_chance_with_enchanted_bonus`.
     EnchantedChance {
         enchantment: Box<str>,
@@ -1150,6 +1326,8 @@ enum EntityTarget {
     Attacker,
     DirectAttacker,
     AttackingPlayer,
+    TargetEntity,
+    InteractingEntity,
 }
 
 #[derive(Debug)]
@@ -1331,19 +1509,149 @@ enum Formula {
     BinomialWithBonusCount { extra: i32, probability: f32 },
 }
 
+/// A `ContextIntProvider` (`minecraft:context_int_provider_type`).
 #[derive(Debug)]
 enum IntProvider {
     Const(i32),
     Uniform(Box<(IntProvider, IntProvider)>),
     Binomial(Box<(IntProvider, FloatProvider)>),
-    /// `add`: the sum of the inputs, in order.
-    Sum(Box<[IntProvider]>),
+    /// `add`, `mul`, `avg`, `max`, `min` of the inputs, in order.
+    Aggregate(Aggregate, Box<[IntProvider]>),
+    /// `abs`, `negate`.
+    Unary(Unary, Box<IntProvider>),
+    /// `sub`, `div`, `mod`, `floor_div`, `floor_mod`, `pow` (`left`/`base`, `right`/`exponent`).
+    Binary(Binary, Box<(IntProvider, IntProvider)>),
+    FromFloat(Box<FloatProvider>),
+    /// `score`: the score of a holder, else the fallback.
+    Score(Box<(ScoreTarget, Box<str>, IntProvider)>),
+    /// `storage`: the numeric tag of a command storage path, else the fallback.
+    Storage(Box<(StoredNumber, IntProvider)>),
+    /// `conditional`: `on_true` if the condition holds, else `on_false`.
+    Conditional(Box<(Cond, IntProvider, IntProvider)>),
+    /// `number_dispatcher`: the value of the first case whose condition holds, else the default.
+    Dispatcher(Box<(Cases<IntProvider>, IntProvider)>),
+    /// `weighted_list`: the values with their weights and the total weight.
+    Weighted(Box<[(IntProvider, i32)]>, i32),
+    /// A named provider (index into [`LootTables::int_providers`]).
+    Ref(u32),
+    /// A named provider that failed to parse: an arithmetic failure.
+    Unsupported,
 }
 
+/// A `ContextFloatProvider` (`minecraft:context_float_provider_type`).
 #[derive(Debug)]
 enum FloatProvider {
     Const(f32),
     Uniform(Box<(FloatProvider, FloatProvider)>),
+    /// `add`, `mul`, `avg`, `max`, `min`, `length` of the inputs, in order.
+    Aggregate(Aggregate, Box<[FloatProvider]>),
+    /// `abs`, `negate`, `ceil`, `floor`, `round`, `truncate`, `sin`, `cos`, `sqrt`.
+    Unary(Unary, Box<FloatProvider>),
+    /// `sub`, `div`, `mod`, `pow`.
+    Binary(Binary, Box<(FloatProvider, FloatProvider)>),
+    FromInt(Box<IntProvider>),
+    Storage(Box<(StoredNumber, FloatProvider)>),
+    Conditional(Box<(Cond, FloatProvider, FloatProvider)>),
+    Dispatcher(Box<(Cases<FloatProvider>, FloatProvider)>),
+    Weighted(Box<[(FloatProvider, i32)]>, i32),
+    /// A named provider (index into [`LootTables::float_providers`]).
+    Ref(u32),
+    /// `enchantment_level`: the amount at the context's enchantment level (0 without one).
+    EnchantmentLevel(Box<crate::enchant::LevelBased>),
+    /// `environment_attribute`: an index into [`crate::environment::FLOAT_ATTRIBUTES`].
+    Environment(u16),
+    /// A named provider that failed to parse: an arithmetic failure.
+    Unsupported,
+}
+
+/// The cases of a `number_dispatcher`: a condition and its value each.
+type Cases<P> = Box<[(Cond, P)]>;
+
+/// The entries of a `weighted_list` with their weights, and the total weight.
+type WeightedEntries<T> = (Box<[(T, i32)]>, i32);
+
+/// The operation of an aggregate provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Aggregate {
+    Sum,
+    Product,
+    Average,
+    Max,
+    Min,
+    /// `length` (floats): the square root of the sum of squares.
+    Length,
+}
+
+/// The operation of a unary provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unary {
+    Abs,
+    Negate,
+    Ceil,
+    Floor,
+    Round,
+    Truncate,
+    Sin,
+    Cos,
+    Sqrt,
+}
+
+/// The operation of a binary provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Binary {
+    Sub,
+    Div,
+    Mod,
+    FloorDiv,
+    FloorMod,
+    Pow,
+}
+
+/// `ScoreboardNameProvider`: a fixed holder name or an entity of the context.
+#[derive(Debug)]
+enum ScoreTarget {
+    Fixed(Box<str>),
+    Entity(EntityTarget),
+}
+
+/// `StoredNumberAccess`: a command storage and a path in it.
+#[derive(Debug)]
+struct StoredNumber {
+    storage: Box<str>,
+    path: vanillite_command::nbt_path::NbtPath,
+}
+
+/// An arithmetic failure of a provider (`ArithmeticException` with its message): `getInt` and
+/// `getFloat` give 0, `/compute` reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Arith(Box<str>);
+
+impl Arith {
+    fn new(message: impl Into<Box<str>>) -> Arith {
+        Arith(message.into())
+    }
+
+    /// `ContextIntProvider.longToIntSafe`.
+    fn not_int(value: impl fmt::Display) -> Arith {
+        Arith::new(format!("Value {value} can't be safely converted to int"))
+    }
+}
+
+const OVERFLOW: &str = "integer overflow";
+const BY_ZERO: &str = "/ by zero";
+
+/// `IntRangePredicate`: one value or `{min, max}` of providers.
+#[derive(Debug)]
+enum IntRange {
+    Point(IntProvider),
+    Line(Option<IntProvider>, Option<IntProvider>),
+}
+
+/// `FloatRangePredicate`.
+#[derive(Debug)]
+enum FloatRange {
+    Point(FloatProvider),
+    Line(Option<FloatProvider>, Option<FloatProvider>),
 }
 
 impl Table {
@@ -1604,6 +1912,8 @@ fn state_value(v: &Value) -> Res<Box<str>> {
 struct Parser<'n> {
     predicates: &'n HashMap<String, u32>,
     modifiers: &'n HashMap<String, u32>,
+    ints: &'n HashMap<String, u32>,
+    floats: &'n HashMap<String, u32>,
     /// Unsupported features met since the last drain.
     unsupported: Vec<String>,
 }
@@ -1877,7 +2187,11 @@ impl Parser<'_> {
             },
             "minecraft:int_value_check" => Cond::IntValue(
                 self.int_provider(field(o, "value")?)?,
-                bounds(field(o, "test")?)?,
+                self.int_range(field(o, "test")?)?,
+            ),
+            "minecraft:float_value_check" => Cond::FloatValue(
+                self.float_provider(field(o, "value")?)?,
+                self.float_range(field(o, "test")?)?,
             ),
             "minecraft:entity_scores" => {
                 let target = match string(field(o, "entity")?)? {
@@ -1885,11 +2199,13 @@ impl Parser<'_> {
                     "attacker" => EntityTarget::Attacker,
                     "direct_attacker" => EntityTarget::DirectAttacker,
                     "attacking_player" => EntityTarget::AttackingPlayer,
+                    "target_entity" => EntityTarget::TargetEntity,
+                    "interacting_entity" => EntityTarget::InteractingEntity,
                     other => return Err(format!("unknown entity target {other}")),
                 };
                 let scores = object(field(o, "scores")?)?
                     .iter()
-                    .map(|(k, v)| Ok((Box::from(k.as_str()), bounds(v)?)))
+                    .map(|(k, v)| Ok((Box::from(k.as_str()), self.int_range(v)?)))
                     .collect::<Res<Box<[_]>>>()?;
                 Cond::Scores(target, scores)
             }
@@ -2338,48 +2654,337 @@ impl Parser<'_> {
         Ok(Func { condition, kind })
     }
 
+    /// A `ContextIntProviders.CODEC` holder: a number (`constant`), a typed object or the id of
+    /// a named provider.
     fn int_provider(&mut self, v: &Value) -> Res<IntProvider> {
         if v.is_number() {
             return Ok(IntProvider::Const(int(v)?));
         }
+        if let Value::String(name) = v {
+            let name = qualify(name);
+            return self
+                .ints
+                .get(&name)
+                .map(|&i| IntProvider::Ref(i))
+                .ok_or_else(|| format!("unknown context_int_provider {name}"));
+        }
         let o = object(v)?;
+        let one = |p: &mut Self, key: &str| p.int_provider(field(o, key)?).map(Box::new);
+        let two = |p: &mut Self, a: &str, b: &str| -> Res<Box<(IntProvider, IntProvider)>> {
+            Ok(Box::new((
+                p.int_provider(field(o, a)?)?,
+                p.int_provider(field(o, b)?)?,
+            )))
+        };
+        let fallback = |p: &mut Self| match o.get("fallback") {
+            Some(f) => p.int_provider(f),
+            None => Ok(IntProvider::Const(0)),
+        };
         Ok(match type_of(o)?.as_str() {
             "minecraft:constant" => IntProvider::Const(int(field(o, "value")?)?),
-            "minecraft:uniform" => IntProvider::Uniform(Box::new((
-                self.int_provider(field(o, "min")?)?,
-                self.int_provider(field(o, "max")?)?,
-            ))),
+            "minecraft:uniform" => IntProvider::Uniform(two(self, "min", "max")?),
             "minecraft:binomial" => IntProvider::Binomial(Box::new((
                 self.int_provider(field(o, "n")?)?,
                 self.float_provider(field(o, "p")?)?,
             ))),
-            "minecraft:add" => IntProvider::Sum(
-                field(o, "inputs")?
-                    .as_array()
-                    .ok_or("`inputs` is not a list")?
+            ty @ ("minecraft:add" | "minecraft:mul" | "minecraft:avg" | "minecraft:max"
+            | "minecraft:min") => {
+                let op = match ty {
+                    "minecraft:add" => Aggregate::Sum,
+                    "minecraft:mul" => Aggregate::Product,
+                    "minecraft:avg" => Aggregate::Average,
+                    "minecraft:max" => Aggregate::Max,
+                    _ => Aggregate::Min,
+                };
+                IntProvider::Aggregate(op, self.int_inputs(field(o, "inputs")?)?)
+            }
+            "minecraft:abs" => IntProvider::Unary(Unary::Abs, one(self, "input")?),
+            "minecraft:negate" => IntProvider::Unary(Unary::Negate, one(self, "input")?),
+            "minecraft:sub" => IntProvider::Binary(Binary::Sub, two(self, "left", "right")?),
+            "minecraft:div" => IntProvider::Binary(Binary::Div, two(self, "left", "right")?),
+            "minecraft:mod" => IntProvider::Binary(Binary::Mod, two(self, "left", "right")?),
+            "minecraft:floor_div" => {
+                IntProvider::Binary(Binary::FloorDiv, two(self, "left", "right")?)
+            }
+            "minecraft:floor_mod" => {
+                IntProvider::Binary(Binary::FloorMod, two(self, "left", "right")?)
+            }
+            "minecraft:pow" => IntProvider::Binary(Binary::Pow, two(self, "base", "exponent")?),
+            "minecraft:from_float" => {
+                IntProvider::FromFloat(Box::new(self.float_provider(field(o, "input")?)?))
+            }
+            "minecraft:score" => IntProvider::Score(Box::new((
+                score_target(field(o, "target")?)?,
+                string(field(o, "score")?)?.into(),
+                fallback(self)?,
+            ))),
+            "minecraft:storage" => {
+                IntProvider::Storage(Box::new((stored_number(o)?, fallback(self)?)))
+            }
+            "minecraft:conditional" => IntProvider::Conditional(Box::new((
+                self.cond(field(o, "condition")?)?,
+                self.int_provider(field(o, "on_true")?)?,
+                match o.get("on_false") {
+                    Some(f) => self.int_provider(f)?,
+                    None => IntProvider::Const(0),
+                },
+            ))),
+            "minecraft:number_dispatcher" => {
+                let cases = list(field(o, "cases")?)?
                     .iter()
-                    .map(|v| self.int_provider(v))
-                    .collect::<Res<Vec<_>>>()?
-                    .into(),
-            ),
+                    .map(|c| {
+                        let c = object(c)?;
+                        Ok((
+                            self.cond(field(c, "condition")?)?,
+                            self.int_provider(field(c, "value")?)?,
+                        ))
+                    })
+                    .collect::<Res<Box<[_]>>>()?;
+                let default = match o.get("default") {
+                    Some(d) => self.int_provider(d)?,
+                    None => IntProvider::Const(0),
+                };
+                IntProvider::Dispatcher(Box::new((cases, default)))
+            }
+            "minecraft:weighted_list" => {
+                let (entries, total) =
+                    weighted(field(o, "distribution")?, |v| self.int_provider(v))?;
+                IntProvider::Weighted(entries, total)
+            }
+            // No environment attribute converts to an int (`AttributeType.toInt`).
+            "minecraft:environment_attribute" => {
+                let attribute = string(field(o, "attribute")?)?;
+                return Err(format!("{attribute} cannot be converted to an int"));
+            }
             other => return Err(format!("unsupported int provider {other}")),
         })
     }
 
+    /// The `inputs` of an aggregate: a holder set (a list, one entry or a tag).
+    fn int_inputs(&mut self, v: &Value) -> Res<Box<[IntProvider]>> {
+        if v.as_str().is_some_and(|s| s.starts_with('#')) {
+            return Err(format!("unsupported provider tag {v}"));
+        }
+        let inputs = compact_list(v)
+            .into_iter()
+            .map(|v| self.int_provider(v))
+            .collect::<Res<Box<[_]>>>()?;
+        if inputs.is_empty() {
+            return Err("`inputs` is empty".to_owned());
+        }
+        Ok(inputs)
+    }
+
+    fn float_inputs(&mut self, v: &Value) -> Res<Box<[FloatProvider]>> {
+        if v.as_str().is_some_and(|s| s.starts_with('#')) {
+            return Err(format!("unsupported provider tag {v}"));
+        }
+        let inputs = compact_list(v)
+            .into_iter()
+            .map(|v| self.float_provider(v))
+            .collect::<Res<Box<[_]>>>()?;
+        if inputs.is_empty() {
+            return Err("`inputs` is empty".to_owned());
+        }
+        Ok(inputs)
+    }
+
+    /// A `ContextFloatProviders.CODEC` holder.
     fn float_provider(&mut self, v: &Value) -> Res<FloatProvider> {
         if v.is_number() {
             return Ok(FloatProvider::Const(float(v)?));
         }
+        if let Value::String(name) = v {
+            let name = qualify(name);
+            return self
+                .floats
+                .get(&name)
+                .map(|&i| FloatProvider::Ref(i))
+                .ok_or_else(|| format!("unknown context_float_provider {name}"));
+        }
         let o = object(v)?;
+        let one = |p: &mut Self, key: &str| p.float_provider(field(o, key)?).map(Box::new);
+        let two = |p: &mut Self, a: &str, b: &str| -> Res<Box<(FloatProvider, FloatProvider)>> {
+            Ok(Box::new((
+                p.float_provider(field(o, a)?)?,
+                p.float_provider(field(o, b)?)?,
+            )))
+        };
+        let mut unary =
+            |op| -> Res<FloatProvider> { Ok(FloatProvider::Unary(op, one(self, "input")?)) };
         Ok(match type_of(o)?.as_str() {
             "minecraft:constant" => FloatProvider::Const(float(field(o, "value")?)?),
-            "minecraft:uniform" => FloatProvider::Uniform(Box::new((
-                self.float_provider(field(o, "min")?)?,
-                self.float_provider(field(o, "max")?)?,
+            "minecraft:uniform" => FloatProvider::Uniform(two(self, "min", "max")?),
+            ty @ ("minecraft:add" | "minecraft:mul" | "minecraft:avg" | "minecraft:max"
+            | "minecraft:min" | "minecraft:length") => {
+                let op = match ty {
+                    "minecraft:add" => Aggregate::Sum,
+                    "minecraft:mul" => Aggregate::Product,
+                    "minecraft:avg" => Aggregate::Average,
+                    "minecraft:max" => Aggregate::Max,
+                    "minecraft:min" => Aggregate::Min,
+                    _ => Aggregate::Length,
+                };
+                FloatProvider::Aggregate(op, self.float_inputs(field(o, "inputs")?)?)
+            }
+            "minecraft:abs" => unary(Unary::Abs)?,
+            "minecraft:negate" => unary(Unary::Negate)?,
+            "minecraft:ceil" => unary(Unary::Ceil)?,
+            "minecraft:floor" => unary(Unary::Floor)?,
+            "minecraft:round" => unary(Unary::Round)?,
+            "minecraft:truncate" => unary(Unary::Truncate)?,
+            "minecraft:sin" => unary(Unary::Sin)?,
+            "minecraft:cos" => unary(Unary::Cos)?,
+            "minecraft:sqrt" => unary(Unary::Sqrt)?,
+            "minecraft:sub" => FloatProvider::Binary(Binary::Sub, two(self, "left", "right")?),
+            "minecraft:div" => FloatProvider::Binary(Binary::Div, two(self, "left", "right")?),
+            "minecraft:mod" => FloatProvider::Binary(Binary::Mod, two(self, "left", "right")?),
+            "minecraft:pow" => FloatProvider::Binary(Binary::Pow, two(self, "base", "exponent")?),
+            "minecraft:from_int" => {
+                FloatProvider::FromInt(Box::new(self.int_provider(field(o, "input")?)?))
+            }
+            "minecraft:storage" => FloatProvider::Storage(Box::new((
+                stored_number(o)?,
+                match o.get("fallback") {
+                    Some(f) => self.float_provider(f)?,
+                    None => FloatProvider::Const(0.0),
+                },
             ))),
+            "minecraft:conditional" => FloatProvider::Conditional(Box::new((
+                self.cond(field(o, "condition")?)?,
+                self.float_provider(field(o, "on_true")?)?,
+                match o.get("on_false") {
+                    Some(f) => self.float_provider(f)?,
+                    None => FloatProvider::Const(0.0),
+                },
+            ))),
+            "minecraft:number_dispatcher" => {
+                let cases = list(field(o, "cases")?)?
+                    .iter()
+                    .map(|c| {
+                        let c = object(c)?;
+                        Ok((
+                            self.cond(field(c, "condition")?)?,
+                            self.float_provider(field(c, "value")?)?,
+                        ))
+                    })
+                    .collect::<Res<Box<[_]>>>()?;
+                let default = match o.get("default") {
+                    Some(d) => self.float_provider(d)?,
+                    None => FloatProvider::Const(0.0),
+                };
+                FloatProvider::Dispatcher(Box::new((cases, default)))
+            }
+            "minecraft:weighted_list" => {
+                let (entries, total) =
+                    weighted(field(o, "distribution")?, |v| self.float_provider(v))?;
+                FloatProvider::Weighted(entries, total)
+            }
+            "minecraft:enchantment_level" => FloatProvider::EnchantmentLevel(Box::new(
+                crate::enchant::LevelBased::parse(field(o, "amount")?)
+                    .ok_or_else(|| format!("invalid level based value {}", o["amount"]))?,
+            )),
+            "minecraft:environment_attribute" => {
+                let attribute = string(field(o, "attribute")?)?;
+                FloatProvider::Environment(
+                    crate::environment::float_attribute(attribute)
+                        .ok_or_else(|| format!("{attribute} cannot be converted to a float"))?,
+                )
+            }
             other => return Err(format!("unsupported float provider {other}")),
         })
     }
+
+    /// `IntRangePredicate.CODEC`: a provider (one value) or `{min, max}` of providers.
+    fn int_range(&mut self, v: &Value) -> Res<IntRange> {
+        match v.as_object() {
+            Some(o) if !o.contains_key("type") => Ok(IntRange::Line(
+                o.get("min").map(|m| self.int_provider(m)).transpose()?,
+                o.get("max").map(|m| self.int_provider(m)).transpose()?,
+            )),
+            _ => Ok(IntRange::Point(self.int_provider(v)?)),
+        }
+    }
+
+    /// `FloatRangePredicate.CODEC`.
+    fn float_range(&mut self, v: &Value) -> Res<FloatRange> {
+        match v.as_object() {
+            Some(o) if !o.contains_key("type") => Ok(FloatRange::Line(
+                o.get("min").map(|m| self.float_provider(m)).transpose()?,
+                o.get("max").map(|m| self.float_provider(m)).transpose()?,
+            )),
+            _ => Ok(FloatRange::Point(self.float_provider(v)?)),
+        }
+    }
+}
+
+/// A list value.
+fn list(v: &Value) -> Res<&Vec<Value>> {
+    v.as_array()
+        .ok_or_else(|| format!("expected a list, got {v}"))
+}
+
+/// `ScoreboardNameProviders.CODEC`: an entity target name, `{type: fixed, name}` or
+/// `{type: context, target}`.
+fn score_target(v: &Value) -> Res<ScoreTarget> {
+    let target = |name: &str| -> Res<ScoreTarget> {
+        Ok(ScoreTarget::Entity(match name {
+            "this" => EntityTarget::This,
+            "attacker" => EntityTarget::Attacker,
+            "direct_attacker" => EntityTarget::DirectAttacker,
+            "attacking_player" => EntityTarget::AttackingPlayer,
+            "target_entity" => EntityTarget::TargetEntity,
+            "interacting_entity" => EntityTarget::InteractingEntity,
+            other => return Err(format!("unknown entity target {other}")),
+        }))
+    };
+    if let Value::String(name) = v {
+        return target(name);
+    }
+    let o = object(v)?;
+    match type_of(o)?.as_str() {
+        "minecraft:fixed" => Ok(ScoreTarget::Fixed(string(field(o, "name")?)?.into())),
+        "minecraft:context" => target(string(field(o, "target")?)?),
+        other => Err(format!("unknown score provider {other}")),
+    }
+}
+
+/// `StoredNumberAccess.MAP_CODEC`: `storage` and `path`.
+fn stored_number(o: &Map<String, Value>) -> Res<StoredNumber> {
+    let storage = qualify(string(field(o, "storage")?)?);
+    let text = string(field(o, "path")?)?;
+    let mut reader = vanillite_command::reader::StringReader::new(text);
+    let path = vanillite_command::nbt_path::parse(
+        &mut reader,
+        &vanillite_command::limits::Limits::default(),
+    )
+    .map_err(|e| format!("invalid path {text}: {e:?}"))?;
+    Ok(StoredNumber {
+        storage: storage.into(),
+        path,
+    })
+}
+
+/// `WeightedList.codec`: `[{data, weight}]` (at least one entry, weights not negative), with
+/// the total weight.
+fn weighted<T>(v: &Value, mut parse: impl FnMut(&Value) -> Res<T>) -> Res<WeightedEntries<T>> {
+    let mut total: i32 = 0;
+    let entries = list(v)?
+        .iter()
+        .map(|e| {
+            let e = object(e)?;
+            let weight = int(field(e, "weight")?)?;
+            if weight < 0 {
+                return Err(format!("negative weight {weight}"));
+            }
+            total = total.checked_add(weight).ok_or("the weights overflow")?;
+            Ok((parse(field(e, "data")?)?, weight))
+        })
+        .collect::<Res<Box<[_]>>>()?;
+    if entries.is_empty() {
+        return Err("the distribution is empty".to_owned());
+    }
+    Ok((entries, total))
 }
 
 /// The types of `minecraft:data_component_predicate_type` (component predicates with fields;
@@ -2821,6 +3426,7 @@ impl<'t> Eval<'t, '_> {
                     EntityTarget::Attacker => e.attacker,
                     EntityTarget::DirectAttacker => e.direct_attacker,
                     EntityTarget::AttackingPlayer => e.last_damage_player,
+                    EntityTarget::TargetEntity | EntityTarget::InteractingEntity => None,
                 };
                 p.test(facts.as_ref(), e.tags)
             }
@@ -2834,19 +3440,39 @@ impl<'t> Eval<'t, '_> {
             } => self.ctx.weather.is_some_and(|(rain, thunder)| {
                 raining.is_none_or(|r| r == rain) && thundering.is_none_or(|t| t == thunder)
             }),
-            Cond::IntValue(value, test) => {
-                let v = self.int(value);
-                test.matches(v)
-            }
+            // `IntRangePredicate.test(context, provider)`: a line without bounds does not draw.
+            Cond::IntValue(value, test) => match test {
+                IntRange::Line(None, None) => true,
+                _ => {
+                    let v = self.int(value);
+                    self.int_range_holds(test, v)
+                }
+            },
+            Cond::FloatValue(value, test) => match test {
+                FloatRange::Line(None, None) => true,
+                _ => {
+                    let v = self.float(value);
+                    self.float_range_holds(test, v)
+                }
+            },
             Cond::Scores(target, scores) => {
-                let (EntityTarget::This, Some(id), Some(score)) =
-                    (target, self.ctx.this_entity, self.ctx.score)
-                else {
+                let id = match target {
+                    EntityTarget::This => self.ctx.this_entity,
+                    EntityTarget::TargetEntity => self.ctx.target_entity,
+                    _ => None,
+                };
+                let (Some(id), Some(score)) = (id, self.ctx.score) else {
                     return false;
                 };
-                scores.iter().all(|(objective, range)| {
-                    score(id, objective).is_some_and(|v| range.matches(v))
-                })
+                for (objective, range) in scores.iter() {
+                    let Some(v) = score(id, objective) else {
+                        return false;
+                    };
+                    if !self.int_range_holds(range, v) {
+                        return false;
+                    }
+                }
+                true
             }
             Cond::DamageSource(p) => self.ctx.entity.is_some_and(|e| {
                 e.source
@@ -3411,15 +4037,39 @@ impl<'t> Eval<'t, '_> {
         }
     }
 
-    fn int(&mut self, p: &IntProvider) -> i32 {
-        match p {
+    /// `ContextIntProvider.getInt`: 0 on an arithmetic failure.
+    fn int(&mut self, p: &'t IntProvider) -> i32 {
+        self.int_unsafe(p).unwrap_or(0)
+    }
+
+    /// `ContextFloatProvider.getFloat`: 0 on an arithmetic failure or a value that is not
+    /// finite.
+    fn float(&mut self, p: &'t FloatProvider) -> f32 {
+        self.float_or_throw(p).unwrap_or(0.0)
+    }
+
+    /// `getFloatOrThrow`.
+    fn float_or_throw(&mut self, p: &'t FloatProvider) -> Result<f32, Arith> {
+        let v = self.float_unsafe(p)?;
+        if v.is_finite() {
+            Ok(v)
+        } else {
+            Err(Arith::new(format!("Invalid value: {}", java_float(v))))
+        }
+    }
+
+    /// `ContextIntProvider.getIntUnsafe`.
+    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+    fn int_unsafe(&mut self, p: &'t IntProvider) -> Result<i32, Arith> {
+        let long_to_int = |v: i64| i32::try_from(v).map_err(|_| Arith::not_int(v));
+        Ok(match p {
             IntProvider::Const(v) => *v,
             IntProvider::Uniform(range) => {
-                let min = self.int(&range.0);
-                let max = self.int(&range.1);
+                let min = self.int_unsafe(&range.0)?;
+                let max = self.int_unsafe(&range.1)?;
                 // `Mth.nextInt`.
                 if min >= max {
-                    return min;
+                    return Ok(min);
                 }
                 match max.checked_sub(min).and_then(|d| d.checked_add(1)) {
                     Some(bound) => self.rng.next_int(bound).wrapping_add(min),
@@ -3427,8 +4077,8 @@ impl<'t> Eval<'t, '_> {
                 }
             }
             IntProvider::Binomial(np) => {
-                let n = self.int(&np.0);
-                let p = self.float(&np.1);
+                let n = self.int_unsafe(&np.0)?;
+                let p = self.float_or_throw(&np.1)?;
                 let mut result = 0;
                 for _ in 0..n {
                     if self.rng.next_float() < p {
@@ -3437,18 +4087,182 @@ impl<'t> Eval<'t, '_> {
                 }
                 result
             }
-            IntProvider::Sum(inputs) => inputs
-                .iter()
-                .fold(0i32, |sum, p| sum.wrapping_add(self.int(p))),
-        }
+            IntProvider::Aggregate(op, inputs) => match op {
+                Aggregate::Sum | Aggregate::Product | Aggregate::Average => {
+                    let mut value: i64 = if *op == Aggregate::Product { 1 } else { 0 };
+                    let mut count: i64 = 0;
+                    for input in inputs {
+                        let v = i64::from(self.int_unsafe(input)?);
+                        value = if *op == Aggregate::Product {
+                            value.wrapping_mul(v)
+                        } else {
+                            value.wrapping_add(v)
+                        };
+                        count += 1;
+                    }
+                    if *op == Aggregate::Average {
+                        value /= count.max(1);
+                    }
+                    long_to_int(value)?
+                }
+                Aggregate::Max => {
+                    let mut value = i32::MIN;
+                    for input in inputs {
+                        value = value.max(self.int_unsafe(input)?);
+                    }
+                    value
+                }
+                Aggregate::Min | Aggregate::Length => {
+                    let mut value = i32::MAX;
+                    for input in inputs {
+                        value = value.min(self.int_unsafe(input)?);
+                    }
+                    value
+                }
+            },
+            IntProvider::Unary(op, input) => {
+                let v = self.int_unsafe(input)?;
+                match op {
+                    Unary::Abs => v.checked_abs().ok_or_else(|| {
+                        Arith::new("Overflow to represent absolute value of Integer.MIN_VALUE")
+                    })?,
+                    _ => v.checked_neg().ok_or_else(|| Arith::new(OVERFLOW))?,
+                }
+            }
+            IntProvider::Binary(op, operands) => {
+                let left = self.int_unsafe(&operands.0)?;
+                let right = self.int_unsafe(&operands.1)?;
+                match op {
+                    Binary::Sub => left
+                        .checked_sub(right)
+                        .ok_or_else(|| Arith::new(OVERFLOW))?,
+                    // Java's `/` and `%`: a zero divisor throws, `MIN_VALUE / -1` wraps.
+                    Binary::Div => {
+                        if right == 0 {
+                            return Err(Arith::new(BY_ZERO));
+                        }
+                        left.wrapping_div(right)
+                    }
+                    Binary::Mod => {
+                        if right == 0 {
+                            return Err(Arith::new(BY_ZERO));
+                        }
+                        left.wrapping_rem(right)
+                    }
+                    // `Math.floorDivExact`, `Math.floorMod`.
+                    Binary::FloorDiv => {
+                        if right == 0 {
+                            return Err(Arith::new(BY_ZERO));
+                        }
+                        if left == i32::MIN && right == -1 {
+                            return Err(Arith::new(OVERFLOW));
+                        }
+                        left.div_euclid(right) - i32::from(right < 0 && left.rem_euclid(right) != 0)
+                    }
+                    Binary::FloorMod => {
+                        if right == 0 {
+                            return Err(Arith::new(BY_ZERO));
+                        }
+                        let m = left.wrapping_rem(right);
+                        if m != 0 && ((m < 0) != (right < 0)) {
+                            m + right
+                        } else {
+                            m
+                        }
+                    }
+                    // `Math.powExact`.
+                    Binary::Pow => {
+                        if left == 0 && right == 0 {
+                            return Err(Arith::new("Result of 0 to the power of 0 is undefined"));
+                        }
+                        let exponent =
+                            u32::try_from(right).map_err(|_| Arith::new("negative exponent"))?;
+                        left.checked_pow(exponent)
+                            .ok_or_else(|| Arith::new(OVERFLOW))?
+                    }
+                }
+            }
+            // `floatToIntSafe`: finite, then `(int)(long)value`.
+            IntProvider::FromFloat(input) => {
+                let v = self.float_unsafe(input)?;
+                if !v.is_finite() {
+                    return Err(Arith::not_int(java_float(v)));
+                }
+                let long = v as i64;
+                i32::try_from(long).map_err(|_| Arith::not_int(java_float(v)))?
+            }
+            IntProvider::Score(score) => {
+                let (target, objective, fallback) = &**score;
+                match self.score_of(target, objective) {
+                    Some(v) => v,
+                    None => self.int_unsafe(fallback)?,
+                }
+            }
+            IntProvider::Storage(storage) => match self.stored(&storage.0) {
+                // `Number.intValue()`.
+                Some(tag) => match tag {
+                    vanillite_nbt::Tag::Byte(v) => i32::from(v),
+                    vanillite_nbt::Tag::Short(v) => i32::from(v),
+                    vanillite_nbt::Tag::Int(v) => v,
+                    vanillite_nbt::Tag::Long(v) => v as i32,
+                    vanillite_nbt::Tag::Float(v) => v as i32,
+                    vanillite_nbt::Tag::Double(v) => v as i32,
+                    _ => self.int_unsafe(&storage.1)?,
+                },
+                None => self.int_unsafe(&storage.1)?,
+            },
+            IntProvider::Conditional(c) => {
+                let (cond, on_true, on_false) = &**c;
+                if self.test(cond) {
+                    self.int_unsafe(on_true)?
+                } else {
+                    self.int_unsafe(on_false)?
+                }
+            }
+            IntProvider::Dispatcher(d) => {
+                let (cases, default) = &**d;
+                for (cond, value) in cases.iter() {
+                    if self.test(cond) {
+                        return self.int_unsafe(value);
+                    }
+                }
+                self.int_unsafe(default)?
+            }
+            IntProvider::Weighted(entries, total) => match self.pick_weighted(entries, *total) {
+                Some(value) => self.int_unsafe(value)?,
+                None => return Err(Arith::new("No values in distribution")),
+            },
+            IntProvider::Ref(i) => {
+                let tables = self.tables;
+                let Some(p) = usize::try_from(*i)
+                    .ok()
+                    .and_then(|i| tables.int_providers.get(i))
+                else {
+                    return Err(Arith::new("unknown provider"));
+                };
+                if !self.enter() {
+                    return Err(Arith::new("providers nested too deep"));
+                }
+                let v = self.int_unsafe(p);
+                self.depth -= 1;
+                v?
+            }
+            IntProvider::Unsupported => return Err(Arith::new("unsupported provider")),
+        })
     }
 
-    fn float(&mut self, p: &FloatProvider) -> f32 {
-        match p {
+    /// `ContextFloatProvider.getFloatUnsafe`.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::as_conversions
+    )]
+    fn float_unsafe(&mut self, p: &'t FloatProvider) -> Result<f32, Arith> {
+        Ok(match p {
             FloatProvider::Const(v) => *v,
             FloatProvider::Uniform(range) => {
-                let min = self.float(&range.0);
-                let max = self.float(&range.1);
+                let min = self.float_unsafe(&range.0)?;
+                let max = self.float_unsafe(&range.1)?;
                 // `Mth.nextFloat`.
                 if min >= max {
                     min
@@ -3456,7 +4270,228 @@ impl<'t> Eval<'t, '_> {
                     self.rng.next_float() * (max - min) + min
                 }
             }
+            FloatProvider::Aggregate(op, inputs) => {
+                let mut value = match op {
+                    Aggregate::Product => 1.0f32,
+                    Aggregate::Max => -f32::MAX,
+                    Aggregate::Min => f32::MAX,
+                    _ => 0.0,
+                };
+                let mut count = 0i32;
+                for input in inputs {
+                    let v = self.float_unsafe(input)?;
+                    value = match op {
+                        Aggregate::Sum | Aggregate::Average => value + v,
+                        Aggregate::Product => value * v,
+                        // `Math.max`/`Math.min` of floats: NaN wins.
+                        Aggregate::Max => java_max(value, v),
+                        Aggregate::Min => java_min(value, v),
+                        Aggregate::Length => value + v * v,
+                    };
+                    count += 1;
+                }
+                match op {
+                    Aggregate::Average => value / count as f32,
+                    Aggregate::Length => value.sqrt(),
+                    _ => value,
+                }
+            }
+            FloatProvider::Unary(op, input) => {
+                let v = self.float_unsafe(input)?;
+                match op {
+                    Unary::Abs => v.abs(),
+                    Unary::Negate => -v,
+                    // `Mth.ceil`: to an int.
+                    Unary::Ceil => (f64::from(v).ceil() as i32) as f32,
+                    Unary::Floor => f64::from(v).floor() as f32,
+                    // `Math.round(float)`: to an int, halves up.
+                    Unary::Round => (f64::from(v) + 0.5).floor() as i32 as f32,
+                    Unary::Truncate => {
+                        if v > 0.0 {
+                            f64::from(v).floor() as f32
+                        } else {
+                            f64::from(v).ceil() as f32
+                        }
+                    }
+                    Unary::Sin => vanillite_base::math::sin(f64::from(v)),
+                    Unary::Cos => vanillite_base::math::cos(f64::from(v)),
+                    Unary::Sqrt => f64::from(v).sqrt() as f32,
+                }
+            }
+            FloatProvider::Binary(op, operands) => match op {
+                Binary::Mod => {
+                    let right = self.float_unsafe(&operands.1)?;
+                    if right == 0.0 {
+                        f32::NAN
+                    } else {
+                        self.float_unsafe(&operands.0)? % right
+                    }
+                }
+                _ => {
+                    let left = self.float_unsafe(&operands.0)?;
+                    let right = self.float_unsafe(&operands.1)?;
+                    match op {
+                        Binary::Sub => left - right,
+                        Binary::Pow => {
+                            if left == 0.0 && right == 0.0 {
+                                f32::NAN
+                            } else {
+                                f64::from(left).powf(f64::from(right)) as f32
+                            }
+                        }
+                        _ => left / right,
+                    }
+                }
+            },
+            FloatProvider::FromInt(input) => self.int_unsafe(input)? as f32,
+            FloatProvider::Storage(storage) => match self.stored(&storage.0) {
+                // `Number.floatValue()`.
+                Some(tag) => match tag {
+                    vanillite_nbt::Tag::Byte(v) => f32::from(v),
+                    vanillite_nbt::Tag::Short(v) => f32::from(v),
+                    vanillite_nbt::Tag::Int(v) => v as f32,
+                    vanillite_nbt::Tag::Long(v) => v as f32,
+                    vanillite_nbt::Tag::Float(v) => v,
+                    vanillite_nbt::Tag::Double(v) => v as f32,
+                    _ => self.float_unsafe(&storage.1)?,
+                },
+                None => self.float_unsafe(&storage.1)?,
+            },
+            FloatProvider::Conditional(c) => {
+                let (cond, on_true, on_false) = &**c;
+                if self.test(cond) {
+                    self.float_unsafe(on_true)?
+                } else {
+                    self.float_unsafe(on_false)?
+                }
+            }
+            FloatProvider::Dispatcher(d) => {
+                let (cases, default) = &**d;
+                for (cond, value) in cases.iter() {
+                    if self.test(cond) {
+                        return self.float_unsafe(value);
+                    }
+                }
+                self.float_unsafe(default)?
+            }
+            FloatProvider::Weighted(entries, total) => match self.pick_weighted(entries, *total) {
+                Some(value) => self.float_unsafe(value)?,
+                None => return Err(Arith::new("No values in distribution")),
+            },
+            FloatProvider::Ref(i) => {
+                let tables = self.tables;
+                let Some(p) = usize::try_from(*i)
+                    .ok()
+                    .and_then(|i| tables.float_providers.get(i))
+                else {
+                    return Err(Arith::new("unknown provider"));
+                };
+                if !self.enter() {
+                    return Err(Arith::new("providers nested too deep"));
+                }
+                let v = self.float_unsafe(p);
+                self.depth -= 1;
+                v?
+            }
+            FloatProvider::Unsupported => return Err(Arith::new("unsupported provider")),
+            FloatProvider::EnchantmentLevel(amount) => {
+                amount.calculate(self.ctx.enchantment_param.unwrap_or(0))
+            }
+            // `EnvironmentAttributeReader.getValue(context, attribute)`.
+            FloatProvider::Environment(a) => {
+                let def = &crate::environment::FLOAT_ATTRIBUTES[usize::from(*a)];
+                match (def.positional, self.ctx.origin, self.ctx.environment) {
+                    (true, None, _) | (_, _, None) => def.default,
+                    (true, origin, Some(f)) => f(*a, origin),
+                    (false, _, Some(f)) => f(*a, None),
+                }
+            }
+        })
+    }
+
+    /// `WeightedList.getRandomOrThrow`: `nextInt(total)`, then the entry that weight falls
+    /// into (`None` for a total of 0).
+    fn pick_weighted<T>(&mut self, entries: &'t [(T, i32)], total: i32) -> Option<&'t T> {
+        if total <= 0 {
+            return None;
         }
+        let mut selection = self.rng.next_int(total);
+        for (value, weight) in entries {
+            if selection < *weight {
+                return Some(value);
+            }
+            selection -= weight;
+        }
+        None
+    }
+
+    /// The score of a `score` provider's holder, if it has one.
+    fn score_of(&self, target: &ScoreTarget, objective: &str) -> Option<i32> {
+        match target {
+            ScoreTarget::Fixed(name) => (self.ctx.named_score?)(name, objective),
+            ScoreTarget::Entity(EntityTarget::This) => {
+                (self.ctx.score?)(self.ctx.this_entity?, objective)
+            }
+            ScoreTarget::Entity(EntityTarget::TargetEntity) => {
+                (self.ctx.score?)(self.ctx.target_entity?, objective)
+            }
+            ScoreTarget::Entity(_) => None,
+        }
+    }
+
+    /// The numeric tag of a storage provider.
+    fn stored(&self, at: &StoredNumber) -> Option<vanillite_nbt::Tag> {
+        (self.ctx.storage?)(&at.storage, &at.path)
+    }
+
+    /// `IntRangePredicate.test(context, input)`: the input first, then `min` and `max`.
+    fn int_range_holds(&mut self, range: &'t IntRange, input: i32) -> bool {
+        match range {
+            IntRange::Point(p) => self.int(p) == input,
+            IntRange::Line(min, max) => {
+                min.as_ref().is_none_or(|m| input >= self.int(m))
+                    && max.as_ref().is_none_or(|m| input <= self.int(m))
+            }
+        }
+    }
+
+    fn float_range_holds(&mut self, range: &'t FloatRange, input: f32) -> bool {
+        match range {
+            FloatRange::Point(p) => self.float(p) == input,
+            FloatRange::Line(min, max) => {
+                min.as_ref().is_none_or(|m| input >= self.float(m))
+                    && max.as_ref().is_none_or(|m| input <= self.float(m))
+            }
+        }
+    }
+}
+
+/// `Float.toString` for the values arithmetic failures name.
+fn java_float(v: f32) -> String {
+    if v.is_nan() {
+        "NaN".to_owned()
+    } else if v.is_infinite() {
+        if v > 0.0 { "Infinity" } else { "-Infinity" }.to_owned()
+    } else {
+        format!("{v:?}")
+    }
+}
+
+/// `Math.max(float, float)`: NaN if either is NaN.
+fn java_max(a: f32, b: f32) -> f32 {
+    if a.is_nan() || b.is_nan() {
+        f32::NAN
+    } else {
+        a.max(b)
+    }
+}
+
+/// `Math.min(float, float)`.
+fn java_min(a: f32, b: f32) -> f32 {
+    if a.is_nan() || b.is_nan() {
+        f32::NAN
+    } else {
+        a.min(b)
     }
 }
 
@@ -3623,6 +4658,8 @@ fn standalone_parser<'n>(names: &'n HashMap<String, u32>) -> Parser<'n> {
     Parser {
         predicates: names,
         modifiers: names,
+        ints: names,
+        floats: names,
         unsupported: Vec::new(),
     }
 }

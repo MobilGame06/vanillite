@@ -918,6 +918,9 @@ fn references_match_vanilla() {
 /// Differences between a chunk and a `chunk.json` style snapshot (section hashes, the two
 /// worldgen heightmaps, post-processing marks).
 fn terrain_snapshot_diff(chunk: &ProtoChunk, golden: &Value, out: &mut Vec<String>, step: &str) {
+    let mut packed = chunk.clone();
+    packed.pack_blocks();
+    let chunk = &packed;
     for (index, (section, expected)) in chunk
         .sections()
         .iter()
@@ -978,6 +981,9 @@ fn section_hash(section: &vanillite_chunk::Section) -> i64 {
 
 /// Per section: number of post-processing marks and their hash.
 fn post_processing(chunk: &ProtoChunk) -> Vec<(i64, i64)> {
+    let mut packed = chunk.clone();
+    packed.pack_blocks();
+    let chunk = &packed;
     let mut lists = vec![(0_i64, 0_i64); chunk.sections().len()];
     for &(x, y, z) in chunk.post_processing() {
         let packed = ((x & 15) | ((y & 15) << 4) | ((z & 15) << 8)) as i16;
@@ -1198,6 +1204,9 @@ fn tick_hash<T>(ticks: &[ProtoTick<T>], name: impl Fn(&T) -> &str) -> (i64, i64)
 /// Differences of a decorated chunk to its golden entry (`feature.json` decoration format plus
 /// block entities with NBT).
 fn decorated_chunk_diff(chunk: &ProtoChunk, golden: &Value, out: &mut Vec<String>) {
+    let mut packed = chunk.clone();
+    packed.pack_blocks();
+    let chunk = &packed;
     let pos = chunk.pos();
     let at = format!("chunk [{}, {}]", pos.x, pos.z);
     for (index, (section, expected)) in chunk

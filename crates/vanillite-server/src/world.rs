@@ -335,6 +335,12 @@ impl ServerWorld {
         self.lent = lent;
     }
 
+    /// The custom spawners (phantoms, patrols, cats, wandering traders) as before their first
+    /// tick (parity scenarios after their warm-up ticks, #373).
+    pub fn fresh_custom_spawners(&mut self) {
+        self.mobs.fresh_custom_spawners();
+    }
+
     /// The game state of this world, mutably (block changes go through
     /// [`Level::set_block`]).
     pub fn level_mut(&mut self) -> &mut Level {
@@ -911,20 +917,15 @@ impl ServerWorld {
                 threads: compute.phase_threads(),
                 fork: &fork,
             };
-            self.mobs.spawn(
-                level,
-                ctx.global,
-                &self.dimension,
-                spawn_point,
-                tiles.as_ref(),
-                &phases,
-            );
+            self.mobs
+                .spawn(level, ctx.global, spawn_point, tiles.as_ref(), &phases);
             lap!(self, Spawning);
             match &tiles {
                 Some(run) => level.tick_chunks_tiled(&mut self.scratch, run, &phases),
                 None => level.tick_chunks(&mut self.scratch, &phases),
             }
             lap!(self, RandomTicks);
+            self.mobs.custom_spawn(level, ctx.global, &self.dimension);
         }
         self.updates.chunk_source_tick(level);
         lap!(self, Chunks);
@@ -944,6 +945,7 @@ impl ServerWorld {
             self.entity_travel(ctx);
             lap!(self, Entities);
             self.level.tick_block_entities();
+            crate::scoreboard::entities_destroyed(ctx.global, &mut self.level.entities);
             lap!(self, BlockEntities);
             // `GameTestTicker.tick` for this world's tests.
             crate::commands::gametest::tick(&mut crate::commands::Env {
@@ -1527,8 +1529,9 @@ impl ServerWorld {
                 vanillite_game::survival::rules::Difficulty::Hard => "hard",
             },
         };
-        let dir = self.level.chunks.info().dir.clone();
-        self.players.recording.start(&dir, &start);
+        self.players
+            .recording
+            .start(self.level.chunks.info(), &start);
     }
 
     /// Saves the world like Vanilla (`saveEverything`): the players always, the chunks and the

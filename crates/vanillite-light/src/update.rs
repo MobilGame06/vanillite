@@ -169,7 +169,7 @@ pub(crate) fn update(
         area,
         facts: LightFacts::get(),
         min_y: any.chunk.min_y(),
-        height: any.chunk.sections().len() as i32 * 16,
+        height: any.chunk.section_count() as i32 * 16,
         fill_below: has_sky && below_world_data,
         store: FxHashMap::default(),
         light: FxHashMap::default(),
@@ -318,9 +318,9 @@ impl<'a> Update<'a> {
                     complete = false;
                     continue;
                 };
-                let sections = chunk.chunk.sections();
-                store[0] |= sections.first().is_some_and(|s| !s.summary().is_empty());
-                store[1] |= sections.last().is_some_and(|s| !s.summary().is_empty());
+                let count = chunk.chunk.section_count();
+                store[0] |= count > 0 && !chunk.chunk.section_blocks(0).is_empty();
+                store[1] |= count > 0 && !chunk.chunk.section_blocks(count - 1).is_empty();
             }
         }
         if !complete && let Some(chunk) = self.chunk(pos) {
@@ -357,7 +357,7 @@ impl<'a> Update<'a> {
         if cell[1] >= self.height {
             return self.store(pos)[1].then_some(0);
         }
-        let section = &chunk.chunk.sections()[(cell[1] >> 4) as usize];
+        let section = chunk.chunk.section_blocks((cell[1] >> 4) as usize);
         Some(section.block(
             (cell[0] & 15) as u32,
             (cell[1] & 15) as u32,
@@ -398,7 +398,7 @@ impl<'a> Update<'a> {
         };
         let area = self.area;
         let chunk = &proto.chunk;
-        let sections = chunk.sections().len();
+        let sections = chunk.section_count();
         let light = chunk.light();
         let views: Vec<View<'_>> = (0..sections)
             .map(|section| view(light, Kind::Sky, section + 1))
@@ -442,7 +442,7 @@ impl<'a> Update<'a> {
                     // the column is open down to its bottom block.
                     let open = old == -16
                         || (old == 0 && column_changed[column] && light.sky_sources_reset(column));
-                    let bottom = chunk.sections()[0].block(x as u32, 0, z as u32);
+                    let bottom = chunk.section_blocks(0).block(x as u32, 0, z as u32);
                     let closed =
                         self.facts.edge_occluded(bottom, 0) && (!open || bottom_changed[column]);
                     if !closed {
@@ -534,8 +534,9 @@ impl<'a> Update<'a> {
             // Every kind of air is the same to light; the border layers are air.
             let blocks = usize::try_from(section)
                 .ok()
-                .and_then(|s| chunk.chunk.sections().get(s));
-            let empty = blocks.is_none_or(|b| b.summary().is_empty());
+                .filter(|&s| s < chunk.chunk.section_count())
+                .map(|s| chunk.chunk.section_blocks(s));
+            let empty = blocks.is_none_or(|b| b.is_empty());
             let layer = view(self.light_of(chunk), kind, (section + 1) as usize);
             let lowest = self.lowest.get(&chunk.pos);
             for wy in from[1]..=to[1] {
@@ -808,7 +809,7 @@ impl<'a> Update<'a> {
             return;
         };
         let highest = highest_filled_section(&chunk.chunk);
-        for section in 0..chunk.chunk.sections().len() {
+        for section in 0..chunk.chunk.section_count() {
             let above = highest.is_none_or(|highest| section > highest);
             let current = self.light_of(chunk);
             let absent = current.sky()[section + 1] == LightNibbles::Absent;

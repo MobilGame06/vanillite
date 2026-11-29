@@ -16,6 +16,7 @@ const OUR_COMMANDS: &[&str] = &[
     "damage",
     "effect",
     "clone",
+    "compute",
     "defaultgamemode",
     "difficulty",
     "fill",

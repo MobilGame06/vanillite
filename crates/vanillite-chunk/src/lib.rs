@@ -12,6 +12,7 @@
 pub mod bits;
 pub mod chunk;
 pub mod container;
+pub mod dense;
 pub mod facts;
 pub mod heightmap;
 pub mod layout;
@@ -27,6 +28,7 @@ mod test_support;
 
 pub use chunk::Chunk;
 pub use container::{Biomes, BlockStates, ContainerData, PalettedContainer, Strategy};
+pub use dense::{DenseBlocks, DensePool, SectionBlocks};
 pub use facts::{BiomeId, BlockStateId};
 pub use heightmap::{Heightmap, HeightmapKind, Heightmaps};
 pub use light::{ChunkLight, LightNibbles};

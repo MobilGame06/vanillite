@@ -367,6 +367,9 @@ fn tick_hash<T>(ticks: &[ProtoTick<T>], name: impl Fn(&T) -> &str) -> (i64, i64)
 
 /// Differences of a decorated chunk to its golden entry.
 fn chunk_diff(chunk: &ProtoChunk, golden: &Value, out: &mut Vec<String>) {
+    let mut packed = chunk.clone();
+    packed.pack_blocks();
+    let chunk = &packed;
     let pos = chunk.pos();
     let at = format!("chunk [{}, {}]", pos.x, pos.z);
     for (index, (section, expected)) in chunk

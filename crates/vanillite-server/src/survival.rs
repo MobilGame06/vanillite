@@ -322,7 +322,7 @@ fn noise_biome(chunks: &Chunks, qx: i32, qy: i32, qz: i32) -> u16 {
     let Some(chunk) = chunks.chunk(ChunkPos::new(qx >> 2, qz >> 2)) else {
         return 0;
     };
-    let sections = chunk.chunk.sections();
+    let sections = chunk.chunk.biome_sections();
     let min_quart = chunk.chunk.min_section() * 4;
     let count = i32::try_from(sections.len()).unwrap_or(0);
     let qy = qy.clamp(min_quart, min_quart + count * 4 - 1);

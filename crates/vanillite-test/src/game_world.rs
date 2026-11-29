@@ -145,14 +145,15 @@ const SNAPSHOT_MARGIN: i32 = 4;
 
 /// Puts the chunk and POI records of the snapshot's region files around the forced chunks
 /// into `store` (the entities stay out, see the scenario documentation).
-fn preload_snapshot(
+pub(crate) fn preload_snapshot(
     store: &MemoryStore,
     dir: &Path,
     forced: &[ChunkPos],
     entities: bool,
+    dimension: vanillite_chunk::store::DimensionId,
 ) -> Result<(), String> {
     use vanillite_chunk::store::{
-        ChunkStore, CompletionTarget, DimensionId, Priority, RecordKey, RecordMeta, StoreOp, Token,
+        ChunkStore, CompletionTarget, Priority, RecordKey, RecordMeta, StoreOp, Token,
     };
     if !dir.join("region").is_dir() {
         return Err(format!("{}: no region folder", dir.display()));
@@ -165,7 +166,6 @@ fn preload_snapshot(
     ) else {
         return Ok(());
     };
-    let dimension = DimensionId(0);
     let mut ops = Vec::new();
     // `world.entities`: the snapshot's entities too.
     let folders: &[(&str, u8)] = if entities {
@@ -708,7 +708,13 @@ impl GameWorld {
         vanillite_game::mob::set_parity_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
         let store = Arc::new(MemoryStore::default());
         if let Some(snapshot) = &spec.snapshot {
-            preload_snapshot(&store, snapshot, &spec.forced, spec.snapshot_entities)?;
+            preload_snapshot(
+                &store,
+                snapshot,
+                &spec.forced,
+                spec.snapshot_entities,
+                vanillite_chunk::store::DimensionId(0),
+            )?;
         }
         let (mut level, network_ids) = open_level(spec, Arc::clone(&store))?;
         let mut rules = GameRules::default();
@@ -2391,8 +2397,10 @@ impl ScenarioWorld for GameWorld {
         let level = &mut self.level;
         level.tick_block_entities();
         level.tick_entity_manager();
-        // Nobody watches: drop what would go to clients.
+        // Nobody watches: drop what would go to clients, and the destroyed entities (the
+        // scenario scoreboard keeps their scores).
         *level.output() = LevelOutput::default();
+        let _ = level.entities.take_destroyed();
         let mut changes = Vec::new();
         level.chunks.take_block_changes(&mut changes);
         // The light of this tick's changes is there when the next tick starts.
@@ -2902,11 +2910,45 @@ pub(crate) fn observe_block_entities(
                 if let Some(nbt) = level.block_entity_nbt(pos) {
                     let mut s = format!("{x},{y},{z} ");
                     crate::trace::canonical_nbt(&mut s, &vanillite_nbt::Tag::Compound(nbt));
-                    out.push(s);
+                    out.push(without_output_time(s));
                 }
             }
         }
     }
+}
+
+/// A command block's last output starts with the wall clock time (`[HH:mm:ss] `): the trace
+/// writes `[time] ` instead (`ScenarioRecorder.LAST_OUTPUT_TIME`, #352).
+fn without_output_time(s: String) -> String {
+    const START: &str = "\"text\":\"[";
+    if !s.contains(START) {
+        return s;
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s.as_str();
+    while let Some(i) = rest.find(START) {
+        let after = &rest.as_bytes()[i + START.len()..];
+        let is_time = after.len() >= 10
+            && after[..8].iter().enumerate().all(|(j, b)| {
+                if j % 3 == 2 {
+                    *b == b':'
+                } else {
+                    b.is_ascii_digit()
+                }
+            })
+            && &after[8..10] == b"] "
+            && after.get(10) == Some(&b'"');
+        if is_time {
+            out.push_str(&rest[..i]);
+            out.push_str("\"text\":\"[time] ");
+            rest = &rest[i + START.len() + 10..];
+        } else {
+            out.push_str(&rest[..i + START.len()]);
+            rest = &rest[i + START.len()..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 pub(crate) fn observe_ticks(

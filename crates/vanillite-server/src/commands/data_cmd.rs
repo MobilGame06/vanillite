@@ -74,6 +74,18 @@ impl Accessor {
         data::write(&self.target, env, data)
     }
 
+    /// [`data::take`]: the data to change (a storage's is taken out).
+    fn take(&self, env: &Env<'_>) -> Result<Compound, CommandError> {
+        data::take(&self.target, env)
+    }
+
+    /// Puts back what [`Self::take`] took when nothing is written (a storage's data).
+    fn restore(&self, env: &Env<'_>, data: Compound) {
+        if let DataTarget::Storage(id) = &self.target {
+            env.global.systems.storage().set(id.clone(), data);
+        }
+    }
+
     /// `getModifiedSuccess`: an entity is named as it is after the change (its new custom
     /// name).
     fn modified(&self, env: &Env<'_>) -> Component {
@@ -147,12 +159,18 @@ pub(crate) fn run_data(
             Ok(1)
         }
         DataOp::Get => {
-            let root = Tag::Compound(accessor.read(env)?);
             let Some(path) = args.nbt_path("path") else {
+                let root = Tag::Compound(accessor.read(env)?);
                 source.send_success(env.global, accessor.query(&root), false);
                 return Ok(1);
             };
-            let tag = data::single_tag(path, &root)?;
+            let mut found = data::read_path(&accessor.target, path, env)?;
+            if found.len() != 1 {
+                return Err(error("commands.data.get.multiple", vec![]));
+            }
+            let tag = found
+                .pop()
+                .ok_or_else(|| error("commands.data.get.multiple", vec![]))?;
             if let Some(scale) = args.double("scale") {
                 let Some(value) = number(&tag) else {
                     return Err(data::not_numeric(path));
@@ -175,40 +193,51 @@ pub(crate) fn run_data(
         }
         DataOp::Remove => {
             let path = path_arg(args, "path")?;
-            let mut root = Tag::Compound(accessor.read(env)?);
+            let mut root = Tag::Compound(accessor.take(env)?);
             let count = nbt_ops::remove(path, &mut root);
+            let Tag::Compound(c) = root else {
+                return Err(error("commands.data.merge.failed", vec![]));
+            };
             if count == 0 {
+                accessor.restore(env, c);
                 return Err(error("commands.data.merge.failed", vec![]));
             }
-            if let Tag::Compound(c) = root {
-                accessor.write(env, c)?;
-            }
+            accessor.write(env, c)?;
             source.send_success(env.global, accessor.modified(env), true);
             Ok(len_int(count))
         }
         DataOp::Modify(op, from) => {
             let values = modify_source(from, args, source, env)?;
             let path = path_arg(args, "targetPath")?;
-            let mut root = Tag::Compound(accessor.read(env)?);
-            let result = match op {
-                ModifyOp::Insert => {
-                    let index = *args.int("index").ok_or_else(|| missing("index"))?;
-                    insert(path, index, &mut root, &values)?
-                }
-                ModifyOp::Prepend => insert(path, 0, &mut root, &values)?,
-                ModifyOp::Append => insert(path, -1, &mut root, &values)?,
-                ModifyOp::Set => match values.last() {
-                    Some(value) => nbt_ops::set(path, &mut root, value)?,
-                    None => 0,
-                },
-                ModifyOp::Merge => merge_at(path, &mut root, &values)?,
-            };
-            if result == 0 {
+            let mut root = Tag::Compound(accessor.take(env)?);
+            let result = (|| -> Result<usize, CommandError> {
+                Ok(match op {
+                    ModifyOp::Insert => {
+                        let index = *args.int("index").ok_or_else(|| missing("index"))?;
+                        insert(path, index, &mut root, &values)?
+                    }
+                    ModifyOp::Prepend => insert(path, 0, &mut root, &values)?,
+                    ModifyOp::Append => insert(path, -1, &mut root, &values)?,
+                    ModifyOp::Set => match values.last() {
+                        Some(value) => nbt_ops::set(path, &mut root, value)?,
+                        None => 0,
+                    },
+                    ModifyOp::Merge => merge_at(path, &mut root, &values)?,
+                })
+            })();
+            let Tag::Compound(c) = root else {
                 return Err(error("commands.data.merge.failed", vec![]));
-            }
-            if let Tag::Compound(c) = root {
-                accessor.write(env, c)?;
-            }
+            };
+            let result = match result {
+                Ok(n) if n > 0 => n,
+                other => {
+                    accessor.restore(env, c);
+                    return Err(other
+                        .err()
+                        .unwrap_or_else(|| error("commands.data.merge.failed", vec![])));
+                }
+            };
+            accessor.write(env, c)?;
             source.send_success(env.global, accessor.modified(env), true);
             Ok(len_int(result))
         }
@@ -237,14 +266,13 @@ fn modify_source(
     from: ModifySource,
     args: &Args,
     source: &CommandSource,
-    env: &Env<'_>,
+    env: &mut Env<'_>,
 ) -> Result<Vec<Tag>, CommandError> {
     let read_source = || -> Result<Vec<Tag>, CommandError> {
         let accessor = Accessor::of(args, "source", source, env)?;
-        let root = Tag::Compound(accessor.read(env)?);
         match args.nbt_path("sourcePath") {
-            Some(path) => nbt_ops::get(path, &root),
-            None => Ok(vec![root]),
+            Some(path) => data::read_path(&accessor.target, path, env),
+            None => Ok(vec![Tag::Compound(accessor.read(env)?)]),
         }
     };
     match from {
@@ -266,8 +294,18 @@ fn modify_source(
         ModifySource::Value => Ok(vec![
             args.tag("value").ok_or_else(|| missing("value"))?.clone(),
         ]),
-        // Context providers (number providers over a loot context) do not exist yet.
-        ModifySource::Compute => Err(error("command.failed", vec![])),
+        // `getInt` / `getFloat` of the provider: 0 for an arithmetic failure (or a value that
+        // is not finite).
+        ModifySource::Compute(ty) => {
+            Ok(vec![
+                match super::compute_cmd::compute(ty, args, source, env)? {
+                    super::compute_cmd::Computed::Int(v) => Tag::Int(v.unwrap_or(0)),
+                    super::compute_cmd::Computed::Float(v) => {
+                        Tag::Float(v.ok().filter(|v| v.is_finite()).unwrap_or(0.0))
+                    }
+                },
+            ])
+        }
     }
 }
 

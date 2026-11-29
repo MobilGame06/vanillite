@@ -21,7 +21,8 @@ use vanillite_game::player::{Body, ChunkView, PlayerData, effective_view_distanc
 use vanillite_game::portal::{self, EntryPortal, PearlArrival, PortalKind, TravelRequest};
 use vanillite_game::survival::rules::Rule;
 use vanillite_protocol::packets::play::clientbound::{
-    Respawn, SetChunkCacheRadius, SetExperience, SetHeldSlot, SetSimulationDistance, relative,
+    RemoveEntities, Respawn, SetChunkCacheRadius, SetExperience, SetHeldSlot,
+    SetSimulationDistance, relative,
 };
 use vanillite_world::chunks::{FULL_LEVEL, TicketId};
 use vanillite_world::entity::{EntityFlags, EntityId, NetworkId, Rotation};
@@ -418,11 +419,11 @@ impl ServerWorld {
                 }
             } else if let Some(mut tag) = self.level.save_entity(p) {
                 tag.remove("Passengers");
-                self.level.entities.despawn(p);
+                self.level.entities.despawn_kept(p);
                 passengers.push(tag);
             }
         }
-        self.level.entities.despawn(id);
+        self.level.entities.despawn_kept(id);
         let traveller = EntityTraveller {
             nbt,
             width,
@@ -738,6 +739,18 @@ impl ServerWorld {
         if !keep_all {
             crate::players::drop_menus_on_leave(&mut self.level, id);
         }
+        // `removePlayerImmediately` → `ChunkMap.removeEntity`: the client keeps its entities
+        // when the dimension stays, so everything the old player saw leaves it before the
+        // respawn packet (else items out of range after the respawn stay as ghosts).
+        let mut seen = Vec::new();
+        self.tracker.seen_of(id, &mut seen);
+        if !seen.is_empty()
+            && let Some(player) = self.level.entities.player(id)
+        {
+            player.connection.sink.send(&RemoveEntities {
+                ids: vanillite_protocol::types::VarIntList(seen.into_iter().map(|n| n.0).collect()),
+            });
+        }
         self.send_away(ctx, id, target, Route::Respawn { keep_all }, false);
     }
 
@@ -829,7 +842,7 @@ impl ServerWorld {
         x_rot: f32,
     ) -> Option<vanillite_nbt::Compound> {
         let mut nbt = level.save_entity(id)?;
-        level.entities.despawn(id);
+        level.entities.despawn_kept(id);
         use vanillite_nbt::{List, Tag};
         nbt.insert(
             "Pos",

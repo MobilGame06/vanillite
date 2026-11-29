@@ -359,7 +359,11 @@ fn generate(
     let chunks = chunks
         .into_iter()
         .filter(|c| (x0..x0 + size).contains(&c.pos.x) && (z0..z0 + size).contains(&c.pos.z))
-        .map(|c| (c.pos, c))
+        .map(|mut c| {
+            // The runtime packs dense blocks when a chunk becomes full.
+            Arc::make_mut(&mut c).chunk.pack_blocks();
+            (c.pos, c)
+        })
         .collect();
     (chunks, trig_inputs)
 }

@@ -135,6 +135,9 @@ struct Snapshot {
 
 impl Snapshot {
     fn of(chunk: &ProtoChunk) -> Self {
+        let mut packed = chunk.clone();
+        packed.pack_blocks();
+        let chunk = &packed;
         let sections = chunk
             .sections()
             .iter()
@@ -609,14 +612,10 @@ fn slot_decoration_matches_vanilla() {
                 .and_then(|g| g.0.downcast_ref::<ProtoChunk>())
                 .expect("generation state")
                 .clone();
-            proto.set_sections(
-                chunk
-                    .chunk
-                    .sections()
-                    .iter()
-                    .map(|s| (**s).clone())
-                    .collect(),
-            );
+            let mut packed = chunk.chunk.clone();
+            packed.pack_blocks();
+            proto.set_dense(None);
+            proto.set_sections(packed.sections().iter().map(|s| (**s).clone()).collect());
             Snapshot::of(&proto).diff(
                 &Snapshot::from_golden(&list(&area["chunks"])[index]),
                 proto.pos(),

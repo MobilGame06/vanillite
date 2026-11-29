@@ -49,6 +49,11 @@ impl CommandStorage {
         self.entries.get(id)
     }
 
+    /// The compound of an id, taken out (an empty one if none); [`Self::set`] puts it back.
+    pub(crate) fn take(&mut self, id: &str) -> Compound {
+        self.entries.remove(id).unwrap_or_default()
+    }
+
     /// `set`: an empty compound removes the id.
     pub(crate) fn set(&mut self, id: String, data: Compound) {
         self.dirty.insert(split_id(&id).0.to_owned());
