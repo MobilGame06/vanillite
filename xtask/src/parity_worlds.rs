@@ -89,7 +89,7 @@ const FUZZ_REACH: i32 = 32;
 /// is cut to their densest part.
 const COMMAND_REGION: i32 = 96;
 
-/// `cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only]
+/// `cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only]
 /// [<name>...]`.
 pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
     let mut ticks = None;
@@ -107,7 +107,7 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
                         .map_err(|e| format!("--ticks: {e}"))?,
                 );
             }
-            "--jobs" | "--minutes" => {
+            "--jobs" | "--minutes" | "--heap" => {
                 let v = value(arg)?;
                 pass.push((*arg).to_owned());
                 pass.push(v.to_owned());

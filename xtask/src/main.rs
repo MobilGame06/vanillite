@@ -14,7 +14,7 @@
 //! cargo xtask parity replay <recording dir | port:name | port:latest>... [--ticks N]
 //! cargo xtask parity soak [--jobs N] [--minutes N] [<scenario>...]
 //! cargo xtask parity quick
-//! cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only] [<world>...]
+//! cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only] [<world>...]
 //! cargo xtask parity coverage [--jobs N] [--heap SIZE] [--fuzz-minutes N] [--report-only] [--history FILE] [<scenario>...]
 //! cargo xtask parity coverage --trend [FILE]
 //! cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
@@ -134,12 +134,14 @@ pub const USAGE: &str = "usage:
       their goldens, serial and parallel, on all cores (about a minute), and the stream
       identity check of 16 players on the real server (#284: every connection's packets with
       parallel tick phases equal the serial ones). The full fast tier runs on every land.
-  cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only] [<world>...]
+  cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only]
+                            [<world>...]
       Complex real-world worlds and schematics (redstone, farms, machines; #244) against
       Vanilla: the corpus crates/vanillite-test/parity-worlds.toml is downloaded into
       ~/.cache/vanillite/parity-worlds/ (SHA-256 checked), upgraded or pasted by the pinned
       Vanilla server, then run like soak scenarios (blocks, ticks, entities and block entities
-      per tick). Writes target/parity-worlds/summary.md and <world>.md. Runs nightly.
+      per tick). --heap sets each recorder JVM's -Xmx (default 4G). Writes
+      target/parity-worlds/summary.md and <world>.md. Runs nightly.
   cargo xtask parity coverage [--jobs N] [--heap SIZE] [--fuzz-minutes N] [--report-only]
                               [--history FILE] [<scenario>...]
   cargo xtask parity coverage --trend [FILE]
