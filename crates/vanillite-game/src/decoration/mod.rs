@@ -519,7 +519,7 @@ pub fn add_entity_packet(ents: &Entities, id: EntityId) -> Option<(i32, Vec3)> {
     if let Some(e) = ents.store.get(id)
         && e.kind() == vanillite_data::entity::ids::LEASH_KNOT
     {
-        return ents.knots.get(e.kind_row()).map(|&p| (0, block_vec(p)));
+        return ents.knots.get(e.kind_row()).map(|k| (0, block_vec(k.pos)));
     }
     match &ents.decor(id)?.data {
         DecorData::Frame(f) => Some((
