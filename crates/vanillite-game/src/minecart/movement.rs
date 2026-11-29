@@ -574,7 +574,7 @@ fn collide(c: &mut Cart<'_, '_>, aabb: Aabb, delta: Vec3) -> Vec3 {
         let ents = &*c.ents;
         let id = c.id;
         ents.store.for_each_in(&test, false, |o| {
-            if o == id || root_vehicle(ents, o) == root || !pushable(ents, o) {
+            if o == id || root_vehicle(ents, o) == root || !pushable(&c.level.chunks, ents, o) {
                 return;
             }
             if let Some(e) = ents.store.get(o) {
@@ -596,11 +596,11 @@ fn root_vehicle(ents: &Entities, id: EntityId) -> EntityId {
     root
 }
 
-/// `isPushable` of the entities minecarts meet: live mobs and players (not spectators),
-/// boats and minecarts.
-fn pushable(ents: &Entities, id: EntityId) -> bool {
+/// `isPushable` of the entities minecarts meet: mobs ([`crate::entities::mob_pushable`]),
+/// live players (not spectators), boats and minecarts.
+fn pushable(chunks: &vanillite_world::chunks::Chunks, ents: &Entities, id: EntityId) -> bool {
     if let Some(m) = ents.mob(id) {
-        return m.is_alive() && crate::decoration::stand::pushable(m);
+        return crate::entities::mob_pushable(chunks, ents, id, m);
     }
     if let Some(p) = ents.player(id) {
         return p.game_mode != vanillite_config::GameMode::Spectator
@@ -821,7 +821,7 @@ fn push_and_pickup_entities(c: &mut Cart<'_, '_>) {
     });
     if c.data().rideable() && v.x * v.x + v.z * v.z >= 0.01 {
         for &o in &near {
-            if !pushable(c.ents, o) {
+            if !pushable(&c.level.chunks, c.ents, o) {
                 continue;
             }
             let pick_up = c.ents.player(o).is_none()
@@ -838,7 +838,7 @@ fn push_and_pickup_entities(c: &mut Cart<'_, '_>) {
             } else if c.ents.minecart(o).is_some() {
                 push_by(c.ents, o, id);
             } else {
-                entity_push(c.ents, o, id);
+                entity_push(&c.level.chunks, c.ents, o, id);
             }
         }
     } else {
@@ -865,7 +865,12 @@ fn add_velocity(ents: &mut Entities, id: EntityId, x: f64, z: f64) {
 }
 
 /// `Entity.push(other)` of a mob, player or boat (`this`) by a minecart (`other`).
-fn entity_push(ents: &mut Entities, this: EntityId, other: EntityId) {
+fn entity_push(
+    chunks: &vanillite_world::chunks::Chunks,
+    ents: &mut Entities,
+    this: EntityId,
+    other: EntityId,
+) {
     if root_vehicle(ents, this) == root_vehicle(ents, other) {
         return;
     }
@@ -887,10 +892,10 @@ fn entity_push(ents: &mut Entities, this: EntityId, other: EntityId) {
     za *= pow;
     xa *= f64::from(0.05_f32);
     za *= f64::from(0.05_f32);
-    if ents.riding.passengers_of(this).is_empty() && pushable(ents, this) {
+    if ents.riding.passengers_of(this).is_empty() && pushable(chunks, ents, this) {
         add_velocity(ents, this, -xa, -za);
     }
-    if ents.riding.passengers_of(other).is_empty() && pushable(ents, other) {
+    if ents.riding.passengers_of(other).is_empty() && pushable(chunks, ents, other) {
         add_velocity(ents, other, xa, za);
     }
 }

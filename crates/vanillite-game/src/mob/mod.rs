@@ -1111,6 +1111,11 @@ pub struct MobContext {
     /// The ticking mob skips its goal and target selectors and its brain this tick (dynamic
     /// activation, [`activation::Decision::Throttled`]).
     pub ai_throttled: bool,
+    /// The range of `Sensor`'s targeting conditions: static in Vanilla, set to the follow
+    /// range of the last mob whose sensor ticked (`updateTargetingConditionRanges`), so a
+    /// brain tests visibility with that mob's range until its own sensors tick. Kept per
+    /// world: Vanilla also carries it from one dimension's tick into the next. `None` = 16.
+    pub sensor_range: Option<f64>,
 }
 
 impl MobContext {
@@ -1192,8 +1197,12 @@ pub fn is_lava(state: BlockState) -> bool {
             .contains(&f.info().fluid)
 }
 
-/// `getEyeHeight` of a mob: the type's eye height, scaled for babies.
+/// `getEyeHeight` of a mob: the type's eye height, scaled for babies; a sleeper's is that of
+/// `SLEEPING_DIMENSIONS` (not scaled).
 pub fn eye_height(mob: &MobData) -> f64 {
+    if mob.kind == Kind::Villager && fam::village::villager::is_sleeping(mob) {
+        return f64::from(0.2_f32);
+    }
     let eye = unscaled_eye_height(mob);
     // The `minecraft:scale` attribute scales the eye height with the dimensions.
     let scale = crate::effect::attribute_map::scale_of(&mob.effects.modifiers);

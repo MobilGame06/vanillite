@@ -462,7 +462,7 @@ pub fn tick_boat(
     tick_bubble_column(ents, env, id);
     paddle_sounds(level, ents, env, id);
     // Living entities pushed against a boat no player steers get in; the others are pushed.
-    board_nearby(ents, env, id, !controlled);
+    board_nearby(&level.chunks, ents, env, id, !controlled);
 }
 
 /// `AbstractBoat.tick`'s paddle sounds: each paddle in use plays `getPaddleSound` (water or
@@ -652,7 +652,13 @@ fn tick_bubble_column(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
 
 /// The pushable entities next to the boat: mobs board it when there is room (and
 /// `add_passengers`), else the boat and the mob push each other (`Entity.push(entity)`).
-fn board_nearby(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, add_passengers: bool) {
+fn board_nearby(
+    chunks: &vanillite_world::chunks::Chunks,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    id: EntityId,
+    add_passengers: bool,
+) {
     let Some(e) = ents.store.get(id) else {
         return;
     };
@@ -671,8 +677,8 @@ fn board_nearby(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, add_passen
         let Some(m) = ents.mob(o) else {
             continue;
         };
-        // `EntitySelector.pushableBy`: alive, pushable mobs (bats are not).
-        if !m.is_alive() || m.kind == crate::mob::Kind::Bat || ents.vehicle_of(o) == Some(id) {
+        // `EntitySelector.pushableBy`: pushable mobs.
+        if !crate::entities::mob_pushable(chunks, ents, o, m) || ents.vehicle_of(o) == Some(id) {
             continue;
         }
         let fits = ents.store.get(o).is_some_and(|e| e.dims().width < width);
@@ -986,9 +992,13 @@ fn can_be_picked(ents: &Entities, id: EntityId) -> bool {
 }
 
 /// `AbstractBoat.canCollideWith(other)` of a new boat: what it collides with
-/// (`canBeCollidedWith`: boats, minecarts, shulkers; or `isPushable`: living entities that are
-/// not spectators).
-pub(crate) fn blocks_boat(ents: &Entities, id: EntityId) -> bool {
+/// (`canBeCollidedWith`: boats, minecarts, shulkers; or `isPushable`: players that are not
+/// spectators, mobs as [`crate::entities::mob_pushable`] says).
+pub(crate) fn blocks_boat(
+    chunks: &vanillite_world::chunks::Chunks,
+    ents: &Entities,
+    id: EntityId,
+) -> bool {
     if let Some(p) = ents.player(id) {
         return p.game_mode != vanillite_config::GameMode::Spectator
             && !p.survival.is_dead_or_dying();
@@ -997,8 +1007,8 @@ pub(crate) fn blocks_boat(ents: &Entities, id: EntityId) -> bool {
         return false;
     };
     if let Some(m) = ents.mob(id) {
-        return m.is_alive()
-            && (m.kind == crate::mob::Kind::Shulker || crate::decoration::stand::pushable(m));
+        return (m.kind == crate::mob::Kind::Shulker && m.is_alive())
+            || crate::entities::mob_pushable(chunks, ents, id, m);
     }
     BoatKind::of(kind).is_some() || crate::minecart::MinecartKind::of(kind).is_some()
 }
@@ -1077,7 +1087,7 @@ pub fn use_boat_item(
     let mut collides = false;
     ents.store
         .for_each_in(&boat_box.inflate(1.0e-7, 1.0e-7, 1.0e-7), false, |o| {
-            if blocks_boat(ents, o) {
+            if blocks_boat(&level.chunks, ents, o) {
                 collides = true;
             }
         });

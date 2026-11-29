@@ -1240,7 +1240,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn before_tick(t: &mut Tick<'_, '_>) {
-        // `LivingEntity.tick`: out of a bed that is gone; sleepers look straight.
+        // `LivingEntity.tick`: out of a bed that is gone.
         if let Some(bed) = vs(t.mob_ref()).sleeping_pos {
             let kicked = std::mem::take(&mut vs_mut(t.mob()).kicked_out);
             let state = t.level.block(bed);
@@ -1249,11 +1249,6 @@ impl FamilyHooks for Hooks {
                 || crate::block::bed::sleep_height(t.level, state, bed).is_none()
             {
                 stop_sleeping(t);
-            } else {
-                let mut e = t.core_mut();
-                let mut rot = e.as_ref().rot();
-                rot.x_rot = 0.0;
-                e.set_rot(rot);
             }
         }
     }
@@ -1268,6 +1263,14 @@ impl FamilyHooks for Hooks {
     }
 
     fn after_tick(t: &mut Tick<'_, '_>) {
+        // The end of `LivingEntity.tick`: sleepers look straight, also one that fell asleep
+        // in this tick's `aiStep`.
+        if is_sleeping(t.mob_ref()) {
+            let mut e = t.core_mut();
+            let mut rot = e.as_ref().rot();
+            rot.x_rot = 0.0;
+            e.set_rot(rot);
+        }
         // `Villager.tick` after `super.tick()`.
         let s = state_mut(t.mob());
         if s.merchant.unhappy_counter > 0 {
