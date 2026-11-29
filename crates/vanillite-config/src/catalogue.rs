@@ -283,15 +283,15 @@ rules! {
             /// commands, signs, books and plugin messages are left out, and players get
             /// anonymous ids instead of their names, addresses and UUIDs. `/vanillite session
             /// mark [<note>]` marks the running session for checking; `meta.json` also counts
-            /// what the players did (activity score), by which the nightly replay of the test
-            /// servers picks sessions. For test servers.
+            /// what the players did (activity score), so busy sessions can be picked first. The
+            /// replay viewer (`replay-library`) plays recordings in game.
             session_recording: bool = "session-recording", Setting, restart = true,
                 vanilla = false;
             /// Folder of the session recordings, relative to the server folder: one folder per
             /// session (`<start time>/` with `world/`, `meta.json`, `packets.jsonl`).
             session_recording_dir: String = "session-recording-dir", Setting, restart = true,
                 vanilla = "recordings".to_owned();
-            /// Minutes between two checkpoints of a running session recording (#392): the
+            /// Minutes between two checkpoints of a running session recording: the
             /// chunks around the recorded players with their entities, and the players' state,
             /// written as Anvil into `checkpoints/<tick>/` in the background, so the replay can
             /// start a segment from each checkpoint. 0 turns them off.

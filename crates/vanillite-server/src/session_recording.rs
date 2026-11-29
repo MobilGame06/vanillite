@@ -1,4 +1,5 @@
-//! Session recording for parity replays (`debug.session-recording`, #152).
+//! Session recording (`debug.session-recording`): for `cargo xtask parity replay` and the
+//! replay viewer (`debug.replay-library`).
 //!
 //! A session runs from the first player that joins the overworld until the last one has left
 //! (test bots do not start or keep a session, but are recorded while one runs). At its start
@@ -13,15 +14,15 @@
 //!   in the background (verified like `vl world-format`), then the folder is renamed to `world/`;
 //! - `meta.json`: `format`, `seed`, `day_time`, `game_time`, `weather`, `difficulty`; written
 //!   again every minute, on a mark and at the end with `ticks` (so far), `ended`, `marked`,
-//!   `marks` (`[{"tick":t,"note":"..."}]`, `/vanillite session mark [<note>]`, #374; the note is
-//!   not in the packets), `activity` (counts of what the Java players did, and its `score`: what
-//!   the nightly replay picks sessions by; idle ticks and Bedrock players add nothing) and
+//!   `marks` (`[{"tick":t,"note":"..."}]`, `/vanillite session mark [<note>]`; the note is
+//!   not in the packets), `activity` (counts of what the Java players did, and its `score`, to pick
+//!   busy sessions first; idle ticks and Bedrock players add nothing) and
 //!   `bedrock_players` (their anonymous ids);
 //! - `packets.jsonl`, one entry per line, `tick` counting from 0 at the snapshot:
 //!   - `{"tick":0,"join":"p0","pos":[x,y,z],"rot":[yaw,pitch],"game_mode":"survival",
 //!     "food":20,"inventory":[[slot,"minecraft:stone",64],...],"edition":"java"}` (Vanilla
 //!     `Inventory` slots; item components are not kept; `edition` is `bedrock` for a player of
-//!     the Bedrock frontend or with a Floodgate UUID, #434);
+//!     the Bedrock frontend or with a Floodgate UUID);
 //!   - `{"tick":3,"player":"p0","packet":"use_item_on","data":"<hex body>"}`, with
 //!     `"target"` for packets that name an entity (`attack`, `interact`, `player_command`,
 //!     `pick_item_from_entity`, `spectator_action`): the anonymous id of a recorded player,
@@ -31,7 +32,7 @@
 //!     administration), with the names of online players replaced by their anonymous ids
 //!     (`none` for players that are not recorded);
 //!   - `{"tick":9,"leave":"p0"}` (left the server or the overworld);
-//! - `checkpoints/<tick>/` (`debug.session-checkpoint-minutes`, #392): every few minutes the
+//! - `checkpoints/<tick>/` (`debug.session-checkpoint-minutes`): every few minutes the
 //!   state before that tick's packets, from which the replay starts a segment of its own:
 //!   `world/` (`region/`, `entities/`, `poi/` in Anvil) with the full chunks within the view
 //!   distance of the recorded players, their block entities, entities and POI, and
@@ -42,8 +43,8 @@
 //!   and writes them into `checkpoints/<tick>.tmp/` and renames that when done. Chunks outside
 //!   it come from the session's `world/` in the replay.
 //!
-//! Bedrock players (#434) are recorded like Java players (the frontend's translated packets),
-//! but their inputs are not a Java client's: the parity replay leaves them out
+//! Bedrock players are recorded like Java players (the frontend's translated packets),
+//! but their inputs are not a Java client's: `cargo xtask parity replay` leaves them out
 //! ([`bedrock_players`] also finds them in recordings without `edition`).
 //!
 //! Players get anonymous ids in join order (`p0`, `p1`, ..., a new one per join); names,
@@ -121,7 +122,7 @@ struct Session {
     moved_tick: Option<u64>,
 }
 
-/// What the players of a session did (#374): the nightly replay prefers busy sessions.
+/// What the players of a session did: busy sessions can be picked first.
 #[derive(Default)]
 struct Activity {
     /// Digging and other `player_action`s.
@@ -267,7 +268,7 @@ fn counts(player: &PlayerData) -> bool {
     !player.connection.chunks.is_memory_connection()
 }
 
-/// Whether a player plays Bedrock Edition (#434): a remote virtual connection of the Bedrock
+/// Whether a player plays Bedrock Edition: a remote virtual connection of the Bedrock
 /// frontend, or a Floodgate-style UUID (`00000000-0000-0000-<XUID>`, Bedrock players behind
 /// a proxy).
 fn is_bedrock(uuid: u128, player: &PlayerData) -> bool {
@@ -278,7 +279,7 @@ fn is_bedrock(uuid: u128, player: &PlayerData) -> bool {
 /// Moves a player sends before its move packets tell its edition ([`bedrock_players`]).
 const EDITION_MOVES: u32 = 200;
 
-/// The anonymous ids of the Bedrock players of a session's `packets.jsonl` text (#434): those
+/// The anonymous ids of the Bedrock players of a session's `packets.jsonl` text: those
 /// whose join says `"edition":"bedrock"`, and those whose moves show the Bedrock frontend (a
 /// recording without `edition`, or a Bedrock player the server could not tell): at least
 /// [`EDITION_MOVES`] `move_player_pos_rot` and no `move_player_pos` or

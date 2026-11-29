@@ -1,4 +1,4 @@
-//! The viewers of the replay viewer (`debug.replay-library`, #444) watch in creative mode
+//! The viewers of the replay viewer (`debug.replay-library`) watch in creative mode
 //! but must not change anything: this guard sits in front of the plugin hooks of every world
 //! of the viewer server (`plugins::Hooks`) and cancels what a viewer does to a world (breaking,
 //! placing, using items, touching entities, dropping and picking up items, moving items,

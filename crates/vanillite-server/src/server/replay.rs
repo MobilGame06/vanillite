@@ -1,10 +1,10 @@
-//! The replay viewer (`debug.replay-library`, `/vanillite replay`, #386): plays a session
+//! The replay viewer (`debug.replay-library`, `/vanillite replay`): plays a session
 //! recording (`session_recording.rs`) again in a world of its own, so people can watch it.
 //!
 //! `load` copies the recording's world snapshot into the extra world `replay` (with the
 //! recorded seed, so chunks outside the snapshot generate as on the recorded server) and
 //! freezes the server's ticks; `play` lets them run. Every server tick then plays one recorded
-//! tick the way the parity replay does (`vanillite-test/src/session.rs`): the recorded players
+//! tick the way `cargo xtask parity replay` does (`vanillite-test/src/session.rs`): the recorded players
 //! join as in-process players (`p0`, `p1`, ... with default skins) at their tick with their
 //! recorded state, accept the server's teleports and send their recorded packets, and their
 //! commands run as `execute as <player> at <player> run ...`. The server computes everything
@@ -14,14 +14,14 @@
 //! `pause` and `speed` are the server's `tick freeze` and `tick rate`; `seek` forward sprints
 //! (`tick sprint`), back it loads the recording again and sprints from its start, then pauses.
 //! The library holds one folder per recording (`<port>-<start>/` with `world/`, `meta.json`,
-//! `packets.jsonl` and, written by the copy script, `info.json`: `source`, `start`, `players`,
+//! `packets.jsonl` and, optionally (from a tool that checked the recording against Vanilla), `info.json`: `source`, `start`, `players`,
 //! `ticks`, `packets`, `verdict`, `divergence_tick`, `marked`).
 //!
-//! Bedrock players (#434: `bedrock_players` of `meta.json`, or recognised by
+//! Bedrock players (`bedrock_players` of `meta.json`, or recognised by
 //! [`crate::session_recording::bedrock_players`]) replay their recorded packets like the
-//! others, but are shown as Bedrock players: the parity replay does not compare them.
+//! others, but are shown as Bedrock players: a comparison with Java Vanilla leaves them out.
 //!
-//! Viewers (#444) watch in creative mode and cannot change anything (`replay_guard.rs`).
+//! Viewers watch in creative mode and cannot change anything (`replay_guard.rs`).
 //! Their hotbar holds the control items (play/pause, slower, faster, back, forward, the
 //! divergence, follow a player, the recordings, info), which the viewer sets again every
 //! second with the state in their names and lore; the recordings menu lists the library with
@@ -46,7 +46,7 @@ const DIMENSION: &str = "minecraft:replay";
 const TAIL: u64 = 20;
 /// The eye height of a standing player.
 const EYE: f64 = 1.62;
-/// Ticks `seek divergence` stops before the first divergence the parity replay found.
+/// Ticks `seek divergence` stops before the first divergence a check found (`info.json`).
 const BEFORE_DIVERGENCE: u64 = 100;
 /// Recordings `list` shows.
 const LISTED: usize = 20;
@@ -55,7 +55,7 @@ const LISTED: usize = 20;
 #[derive(Default)]
 pub(crate) struct Viewer {
     state: State,
-    /// What each viewer sees of the viewer (#444), by UUID.
+    /// What each viewer sees of the viewer, by UUID.
     viewers: HashMap<u128, ViewerUi>,
     /// The positions of the viewers in the replay world while it loads again (seek back).
     keep: Vec<(String, [f64; 3])>,
@@ -72,7 +72,7 @@ struct ViewerUi {
     page: usize,
     /// The source server the recordings menu shows (`None`: all).
     source: Option<String>,
-    /// The recordings menu shows only recordings the parity replay found divergent.
+    /// The recordings menu shows only recordings a check found divergent.
     divergent: bool,
     /// The recorded player the viewer follows.
     follow: Option<String>,
@@ -526,7 +526,7 @@ impl Recording {
         self.entries.last().map_or(0, Entry::tick) + TAIL
     }
 
-    /// The recorded tick just before the first divergence, if the parity replay found one.
+    /// The recorded tick just before the first divergence, if a check found one.
     fn before_divergence(&self) -> Option<u64> {
         // Scenario ticks count from 1 at the snapshot.
         self.info.divergence.map(before_divergence)
@@ -1153,7 +1153,7 @@ impl Server {
         self.replay.state = State::Running(replay);
     }
 
-    /// Plays the recorded tick `replay.tick` (the parity replay's order: joins, the clients'
+    /// Plays the recorded tick `replay.tick` (the order of `cargo xtask parity replay`: joins, the clients'
     /// teleport answers and loaded reports, then the tick's commands and packets).
     fn replay_step(&mut self, replay: &mut Replay) {
         let tick = replay.tick;
@@ -1448,7 +1448,7 @@ fn client_side(
     }
 }
 
-/// The viewers' controls (#444): the hotbar, the menus, following a player.
+/// The viewers' controls: the hotbar, the menus, following a player.
 impl Server {
     /// The viewers online (everyone but the recorded players).
     fn ui_viewers(&self) -> Vec<PlayerEntry> {

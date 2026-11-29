@@ -1016,8 +1016,8 @@ fn debug(
     Ok(1)
 }
 
-/// `vanillite session [mark [<note>]]` (#374): the overworld's session recording, or marks
-/// its running session for checking (`mark` in `meta.json`, the nightly replays it first).
+/// `vanillite session [mark [<note>]]`: the overworld's session recording, or marks its
+/// running session for checking (`mark` in `meta.json`).
 fn session(
     mark: Option<String>,
     source: &CommandSource,
