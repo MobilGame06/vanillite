@@ -536,7 +536,11 @@ impl Engine {
                                 );
                                 return;
                             }
-                            next.extend(new);
+                            if next.is_empty() {
+                                next = new;
+                            } else {
+                                next.extend(new);
+                            }
                         }
                         Err(e) => {
                             handle_error(source, env, &e, mods.forked);
@@ -750,23 +754,26 @@ impl Engine {
         }
         let arguments = functions::arguments(command, args, source, env)?;
         let common = functions::function_sender(source);
-        let message = if let [only] = found.as_slice() {
-            Component::translatable_args(
-                "commands.function.scheduled.single",
-                vec![vanillite_protocol::text::Arg::String(only.id.to_string())],
-            )
-        } else {
-            Component::translatable(
-                "commands.function.scheduled.multiple",
-                vec![super::exec::format_list(
-                    found
-                        .iter()
-                        .map(|f| Component::text(f.id.to_string()))
-                        .collect(),
-                )],
-            )
-        };
-        source.send_success(env.global, message, true);
+        // A silent source (every function line) gets no message: it is not built.
+        if !source.silent {
+            let message = if let [only] = found.as_slice() {
+                Component::translatable_args(
+                    "commands.function.scheduled.single",
+                    vec![vanillite_protocol::text::Arg::String(only.id.to_string())],
+                )
+            } else {
+                Component::translatable(
+                    "commands.function.scheduled.multiple",
+                    vec![super::exec::format_list(
+                        found
+                            .iter()
+                            .map(|f| Component::text(f.id.to_string()))
+                            .collect(),
+                    )],
+                )
+            };
+            source.send_success(env.global, message, true);
+        }
         self.queue_functions(
             &found,
             arguments.as_ref(),

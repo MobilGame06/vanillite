@@ -199,6 +199,27 @@ impl<C> Context<C> {
     }
 }
 
+impl<C: Clone> Context<C> {
+    /// A copy to parse one more node into, with room for its node and argument (a plain clone
+    /// would grow both lists again).
+    fn branch(&self) -> Self {
+        let mut nodes = Vec::with_capacity(self.nodes.len().saturating_add(1));
+        nodes.extend_from_slice(&self.nodes);
+        let mut list = Vec::with_capacity(self.args.list.len().saturating_add(1));
+        list.extend(self.args.list.iter().cloned());
+        Self {
+            root: self.root,
+            nodes,
+            args: Args { list },
+            command: self.command.clone(),
+            child: self.child.clone(),
+            range: self.range,
+            modifier: self.modifier.clone(),
+            forks: self.forks,
+        }
+    }
+}
+
 /// The result of parsing: how far the input was understood and the errors of the children
 /// that failed there.
 #[derive(Debug, Clone)]
@@ -368,7 +389,7 @@ impl<C: Copy> Dispatcher<C> {
                 )],
             };
         }
-        let p = self.parse_nodes(Self::ROOT, &reader, &context, source, 0);
+        let p = self.parse_nodes(Self::ROOT, &reader, context, source, 0);
         ParseResults {
             input: input.to_owned(),
             context: p.context,
@@ -387,29 +408,31 @@ impl<C: Copy> Dispatcher<C> {
     }
 
     /// `getRelevantNodes`: the literal child matching the next word, else the argument
-    /// children.
-    fn relevant(&self, node: NodeId, reader: &StringReader<'_>) -> Vec<NodeId> {
+    /// children (`None` and all children: the caller skips those that are no argument).
+    fn relevant<'a>(
+        &'a self,
+        node: NodeId,
+        reader: &StringReader<'_>,
+    ) -> (Option<NodeId>, &'a [NodeId]) {
         let Some(n) = self.node(node) else {
-            return Vec::new();
+            return (None, &[]);
         };
         let word = reader.remaining().split(' ').next().unwrap_or("");
         for &c in &n.children {
             if let Some(NodeKind::Literal(l)) = self.node(c).map(|n| &n.kind)
                 && l == word
             {
-                return vec![c];
+                return (Some(c), &[]);
             }
         }
-        n.children
-            .iter()
-            .copied()
-            .filter(|c| {
-                matches!(
-                    self.node(*c).map(|n| &n.kind),
-                    Some(NodeKind::Argument { .. })
-                )
-            })
-            .collect()
+        (None, &n.children)
+    }
+
+    fn is_argument(&self, node: NodeId) -> bool {
+        matches!(
+            self.node(node).map(|n| &n.kind),
+            Some(NodeKind::Argument { .. })
+        )
     }
 
     fn parse_child(
@@ -438,6 +461,7 @@ impl<C: Copy> Dispatcher<C> {
                     .at(reader));
                 }
                 reader.set_cursor(start.saturating_add(l.len()));
+                separator(reader)?;
                 context.with_node(
                     child,
                     Range {
@@ -456,6 +480,7 @@ impl<C: Copy> Dispatcher<C> {
                     start,
                     end: reader.cursor(),
                 };
+                separator(reader)?;
                 context.args.put(ParsedArgument {
                     name: name.clone(),
                     node: child,
@@ -465,33 +490,72 @@ impl<C: Copy> Dispatcher<C> {
                 context.with_node(child, range);
             }
         }
-        if reader.can_read() && !reader.peek_is(' ') {
-            return Err(CommandError::new("command.expected.separator", vec![]).at(reader));
-        }
         Ok(())
     }
 
+    /// `parseNodes`. `so_far` goes to the last child that may take it (the others get a copy);
+    /// [`Self::parse_child`] leaves a context unchanged when the child fails.
     fn parse_nodes(
         &self,
         node: NodeId,
         original: &StringReader<'_>,
-        so_far: &Context<C>,
+        so_far: Context<C>,
         source: &dyn Source,
         depth: usize,
     ) -> Partial<C> {
         let mut errors = Vec::new();
-        let mut potentials: Vec<Partial<C>> = Vec::new();
-        for child in self.relevant(node, original) {
+        // The first of the potentials with the lowest (input left, has errors), as Brigadier's
+        // stable sort picks it.
+        let len = original.string().len();
+        let key = |p: &Partial<C>| (p.cursor < len, !p.errors.is_empty());
+        let mut best: Option<Partial<C>> = None;
+        let mut consider = |p: Partial<C>| {
+            if best.as_ref().is_none_or(|b| key(&p) < key(b)) {
+                best = Some(p);
+            }
+        };
+        let (literal, children) = self.relevant(node, original);
+        let single;
+        let (candidates, last) = match literal {
+            Some(c) => {
+                single = [c];
+                (&single[..], Some(0))
+            }
+            None => (
+                children,
+                children.iter().rposition(|c| self.is_argument(*c)),
+            ),
+        };
+        let mut so_far = Some(so_far);
+        for (i, &child) in candidates.iter().enumerate() {
+            if literal.is_none() && !self.is_argument(child) {
+                continue;
+            }
             let Some(child_node) = self.node(child) else {
                 continue;
             };
             if !source.meets(&child_node.requirement) {
                 continue;
             }
-            let mut context = so_far.clone();
+            // A redirect past the depth limit is an error after a successful parse, which
+            // needs `so_far` afterwards.
+            let take = last == Some(i)
+                && !(child_node.redirect.is_some() && depth >= self.limits.max_redirect_depth);
+            let mut context = match (take, so_far.take()) {
+                (true, Some(c)) => c,
+                (_, kept) => {
+                    let Some(kept) = kept else { continue };
+                    let copy = kept.branch();
+                    so_far = Some(kept);
+                    copy
+                }
+            };
             let mut reader = original.clone();
             if let Err(e) = self.parse_child(child, &mut reader, &mut context, source) {
                 errors.push((child, e));
+                if so_far.is_none() {
+                    so_far = Some(context);
+                }
                 continue;
             }
             context.command = child_node.command;
@@ -509,7 +573,7 @@ impl<C: Copy> Dispatcher<C> {
                     let parse = self.parse_nodes(
                         redirect,
                         &reader,
-                        &child_context,
+                        child_context,
                         source,
                         depth.saturating_add(1),
                     );
@@ -520,32 +584,36 @@ impl<C: Copy> Dispatcher<C> {
                         errors: parse.errors,
                     };
                 }
-                potentials.push(self.parse_nodes(
+                consider(self.parse_nodes(
                     child,
                     &reader,
-                    &context,
+                    context,
                     source,
                     depth.saturating_add(1),
                 ));
             } else {
-                potentials.push(Partial {
+                consider(Partial {
                     context,
                     cursor: reader.cursor(),
                     errors: Vec::new(),
                 });
             }
         }
-        if !potentials.is_empty() {
-            let len = original.string().len();
-            potentials.sort_by_key(|p| (p.cursor < len, !p.errors.is_empty()));
-            if let Some(best) = potentials.into_iter().next() {
-                return best;
-            }
+        if let Some(best) = best {
+            return best;
         }
         Partial {
-            context: so_far.clone(),
+            context: so_far.unwrap_or_else(|| Context::new(node, original.cursor())),
             cursor: original.cursor(),
             errors,
         }
     }
+}
+
+/// The separator after a node: the end of the input or a space.
+fn separator(reader: &StringReader<'_>) -> Result<(), CommandError> {
+    if reader.can_read() && !reader.peek_is(' ') {
+        return Err(CommandError::new("command.expected.separator", vec![]).at(reader));
+    }
+    Ok(())
 }

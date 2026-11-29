@@ -93,9 +93,10 @@ impl CommandStorage {
             };
             for (path, tag) in contents.iter() {
                 if let Tag::Compound(c) = tag {
-                    storage
-                        .entries
-                        .insert(format!("{namespace}:{path}"), c.clone());
+                    // Kept free of `-0.0` (see `data::take`).
+                    let mut c = c.clone();
+                    c.positive_zeros();
+                    storage.entries.insert(format!("{namespace}:{path}"), c);
                 }
             }
         }

@@ -149,19 +149,25 @@ pub(crate) fn run_data(
             if nbt_ops::depth_of(&Tag::Compound(nbt.clone()), 0) {
                 return Err(error("arguments.nbtpath.too_deep", vec![]));
             }
+            let mut nbt = nbt.clone();
+            nbt.positive_zeros();
             let mut result = old.clone();
-            merge_compound(&mut result, nbt);
+            merge_compound(&mut result, &nbt);
             if result == old {
                 return Err(error("commands.data.merge.failed", vec![]));
             }
             accessor.write(env, result)?;
-            source.send_success(env.global, accessor.modified(env), true);
+            if !source.silent {
+                source.send_success(env.global, accessor.modified(env), true);
+            }
             Ok(1)
         }
         DataOp::Get => {
             let Some(path) = args.nbt_path("path") else {
                 let root = Tag::Compound(accessor.read(env)?);
-                source.send_success(env.global, accessor.query(&root), false);
+                if !source.silent {
+                    source.send_success(env.global, accessor.query(&root), false);
+                }
                 return Ok(1);
             };
             let mut found = data::read_path(&accessor.target, path, env)?;
@@ -176,7 +182,9 @@ pub(crate) fn run_data(
                     return Err(data::not_numeric(path));
                 };
                 let result = floor_int(value * scale);
-                source.send_success(env.global, accessor.got(path, *scale, result), false);
+                if !source.silent {
+                    source.send_success(env.global, accessor.got(path, *scale, result), false);
+                }
                 return Ok(result);
             }
             let result = match &tag {
@@ -188,7 +196,9 @@ pub(crate) fn run_data(
                 Tag::LongArray(a) => len_int(a.len()),
                 other => floor_int(number(other).unwrap_or(0.0)),
             };
-            source.send_success(env.global, accessor.query(&tag), false);
+            if !source.silent {
+                source.send_success(env.global, accessor.query(&tag), false);
+            }
             Ok(result)
         }
         DataOp::Remove => {
@@ -203,11 +213,14 @@ pub(crate) fn run_data(
                 return Err(error("commands.data.merge.failed", vec![]));
             }
             accessor.write(env, c)?;
-            source.send_success(env.global, accessor.modified(env), true);
+            if !source.silent {
+                source.send_success(env.global, accessor.modified(env), true);
+            }
             Ok(len_int(count))
         }
         DataOp::Modify(op, from) => {
-            let values = modify_source(from, args, source, env)?;
+            let mut values = modify_source(from, args, source, env)?;
+            values.iter_mut().for_each(Tag::positive_zeros);
             let path = path_arg(args, "targetPath")?;
             let mut root = Tag::Compound(accessor.take(env)?);
             let result = (|| -> Result<usize, CommandError> {
@@ -238,7 +251,9 @@ pub(crate) fn run_data(
                 }
             };
             accessor.write(env, c)?;
-            source.send_success(env.global, accessor.modified(env), true);
+            if !source.silent {
+                source.send_success(env.global, accessor.modified(env), true);
+            }
             Ok(len_int(result))
         }
     }

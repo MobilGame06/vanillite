@@ -15,15 +15,26 @@ pub(crate) use vanillite_game::item_nbt::compare_nbt as matches;
 /// `compareNbt` of two compounds.
 pub(crate) use vanillite_game::item_nbt::compare_compounds as compound_matches;
 
-/// The elements of a collection tag (lists and arrays).
-fn elements(tag: &Tag) -> Option<Vec<Tag>> {
-    Some(match tag {
-        Tag::List(l) => l.0.clone(),
-        Tag::ByteArray(a) => a.iter().map(|v| Tag::Byte(*v)).collect(),
-        Tag::IntArray(a) => a.iter().map(|v| Tag::Int(*v)).collect(),
-        Tag::LongArray(a) => a.iter().map(|v| Tag::Long(*v)).collect(),
-        _ => return None,
-    })
+/// Whether element `i` of a collection tag (lists and arrays) equals `value`.
+fn element_is(tag: &Tag, i: usize, value: &Tag) -> bool {
+    match tag {
+        Tag::List(l) => l.0.get(i) == Some(value),
+        Tag::ByteArray(a) => a.get(i).is_some_and(|v| *value == Tag::Byte(*v)),
+        Tag::IntArray(a) => a.get(i).is_some_and(|v| *value == Tag::Int(*v)),
+        Tag::LongArray(a) => a.get(i).is_some_and(|v| *value == Tag::Long(*v)),
+        _ => false,
+    }
+}
+
+/// How many elements of a collection tag equal `value`.
+fn count_equal(tag: &Tag, value: &Tag) -> usize {
+    match tag {
+        Tag::List(l) => l.0.iter().filter(|e| *e == value).count(),
+        Tag::ByteArray(a) => a.iter().filter(|v| *value == Tag::Byte(**v)).count(),
+        Tag::IntArray(a) => a.iter().filter(|v| *value == Tag::Int(**v)).count(),
+        Tag::LongArray(a) => a.iter().filter(|v| *value == Tag::Long(**v)).count(),
+        _ => 0,
+    }
 }
 
 fn collection_len(tag: &Tag) -> Option<usize> {
@@ -414,9 +425,9 @@ fn set_node(node: &PathNode, parent: &mut Tag, value: &Tag) -> usize {
     match node {
         PathNode::Child(name) => {
             if let Tag::Compound(c) = parent {
-                let old = c.get(name).cloned();
+                let changed = c.get(name) != Some(value);
                 c.insert(name.clone(), value.clone());
-                return usize::from(old.as_ref() != Some(value));
+                return usize::from(changed);
             }
             0
         }
@@ -428,11 +439,7 @@ fn set_node(node: &PathNode, parent: &mut Tag, value: &Tag) -> usize {
             if len == 0 {
                 return usize::from(push_element(parent, value));
             }
-            let same = elements(parent)
-                .unwrap_or_default()
-                .iter()
-                .filter(|e| *e == value)
-                .count();
+            let same = count_equal(parent, value);
             let changed = len.saturating_sub(same);
             if changed == 0 {
                 return 0;
@@ -469,11 +476,11 @@ fn set_node(node: &PathNode, parent: &mut Tag, value: &Tag) -> usize {
             let Some(i) = resolve_index(*index, len) else {
                 return 0;
             };
-            let old = elements(parent).and_then(|e| e.into_iter().nth(i));
+            let same = element_is(parent, i, value);
             if !set_element(parent, i, value) {
                 return 0;
             }
-            usize::from(old.as_ref() != Some(value))
+            usize::from(!same)
         }
         PathNode::MatchElement(pattern) => {
             let Tag::List(l) = parent else {

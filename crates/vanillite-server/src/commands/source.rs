@@ -110,7 +110,7 @@ pub(crate) struct CommandSource {
     /// Rotation (`y_rot`, `x_rot`).
     pub(crate) rot: (f32, f32),
     /// The entity it runs as.
-    pub(crate) entity: Option<SourceEntity>,
+    pub(crate) entity: Option<Arc<SourceEntity>>,
     /// `anchored`.
     pub(crate) anchor: Anchor,
     /// No feedback at all (`withSuppressedOutput`).
@@ -454,7 +454,7 @@ impl CommandSource {
             world,
             pos,
             rot,
-            entity,
+            entity: entity.map(Arc::new),
             anchor: Anchor::Feet,
             silent: false,
             callback: Callback::Empty,

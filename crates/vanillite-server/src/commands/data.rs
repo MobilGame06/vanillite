@@ -140,14 +140,11 @@ pub(crate) fn read_path(
 }
 
 /// [`read`] for a change: a command storage's data is taken out (put it back with [`write`]),
-/// the others are copied.
+/// the others are copied. A storage never holds a `-0.0` (every value is turned positive on
+/// its way in), so it is taken as it is.
 pub(crate) fn take(target: &DataTarget, env: &Env<'_>) -> Result<Compound, CommandError> {
     match target {
-        DataTarget::Storage(id) => {
-            let mut c = env.global.systems.storage().take(id);
-            c.positive_zeros();
-            Ok(c)
-        }
+        DataTarget::Storage(id) => Ok(env.global.systems.storage().take(id)),
         _ => read(target, env),
     }
 }
@@ -320,16 +317,19 @@ fn e_kind_is_item(entities: &Entities, id: EntityId) -> bool {
 pub(crate) fn store_number(
     target: &DataTarget,
     path: &NbtPath,
-    tag: Tag,
+    mut tag: Tag,
     env: &mut Env<'_>,
 ) -> Result<(), CommandError> {
-    let data = read(target, env)?;
-    let mut root = Tag::Compound(data);
-    nbt_ops::set(path, &mut root, &tag)?;
-    if let Tag::Compound(c) = root {
+    tag.positive_zeros();
+    let mut root = Tag::Compound(take(target, env)?);
+    let result = nbt_ops::set(path, &mut root, &tag);
+    // A storage's data was taken out: it goes back also when the path fails.
+    if let Tag::Compound(c) = root
+        && (result.is_ok() || matches!(target, DataTarget::Storage(_)))
+    {
         write(target, env, c)?;
     }
-    Ok(())
+    result.map(|_| ())
 }
 
 /// The error of a value that is no number (`commands.data.get.invalid`).
