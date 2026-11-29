@@ -750,9 +750,8 @@ impl Level {
                         crate::block::creaking_heart::remove_protector(self, pos, None);
                     }
                     if let BlockEntity::Furnace(_) = entity {
-                        for xp in crate::block::furnace::pop_experience(self, pos) {
-                            self.award_experience(crate::block::furnace::center(pos), xp);
-                        }
+                        let at = crate::block::furnace::center(pos);
+                        crate::block::furnace::award_experience(self, pos, at);
                     }
                 }
             }

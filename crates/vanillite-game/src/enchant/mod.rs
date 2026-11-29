@@ -602,14 +602,13 @@ impl Enchanting {
             .is_some_and(|e| e.supported.binary_search(&stack.item).is_ok())
     }
 
-    /// `Enchantment.isPrimaryItem`.
+    /// `Enchantment.isPrimaryItem`: supported and, if there are primary items, one of them.
     pub fn is_primary(&self, id: u32, stack: &ItemStack) -> bool {
         self.get(id).is_some_and(|e| {
-            e.primary
-                .as_ref()
-                .unwrap_or(&e.supported)
-                .binary_search(&stack.item)
-                .is_ok()
+            e.supported.binary_search(&stack.item).is_ok()
+                && e.primary
+                    .as_ref()
+                    .is_none_or(|p| p.binary_search(&stack.item).is_ok())
         })
     }
 

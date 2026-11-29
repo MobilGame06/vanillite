@@ -366,7 +366,13 @@ fn release_occupant(
         .get("id")
         .and_then(Tag::as_str)
         .and_then(EntityTypeId::by_name)?;
-    if kind != entity_ids::BEE {
+    let inhabitor = match crate::player::play::game_data() {
+        Some(d) => {
+            crate::predicate::EntityTags::entity_in_tag(&*d, kind, "minecraft:beehive_inhabitors")
+        }
+        None => kind == entity_ids::BEE,
+    };
+    if !inhabitor {
         return None;
     }
     let mut tag = occupant.entity_data.clone();
@@ -655,9 +661,17 @@ pub fn release_bees_and_reset_honey_level(
     empty_all_living(level, pos, state, player, status);
 }
 
-/// `dropHoneycomb`: `minecraft:harvest/beehive` gives three honeycombs.
-pub fn drop_honeycomb(level: &mut Level, pos: BlockPos) {
-    super::drops::pop_resource(level, pos, ItemStack::new(items::HONEYCOMB.0, 3));
+/// `dropHoneycomb`: the drops of `minecraft:harvest/beehive` (three honeycombs; without the
+/// table, unit tests, those three).
+pub fn drop_honeycomb(level: &mut Level, pos: BlockPos, state: BlockState) {
+    const TABLE: &str = "minecraft:harvest/beehive";
+    if !crate::player::play::game_data().is_some_and(|d| d.loot.has_table(TABLE)) {
+        super::drops::pop_resource(level, pos, ItemStack::new(items::HONEYCOMB.0, 3));
+        return;
+    }
+    for stack in super::interact::interact_loot(level, TABLE, state) {
+        super::drops::pop_resource(level, pos, stack);
+    }
 }
 
 /// `BeehiveBlock.useItemOn`: shears take honeycombs, glass bottles honey from a full hive;
@@ -679,7 +693,7 @@ fn use_item_on(
             .map_or(Vec3::ZERO, |e| e.pos());
         let item = crate::item::item_id(stack);
         if item == items::SHEARS {
-            drop_honeycomb(level, pos);
+            drop_honeycomb(level, pos, state);
             let sound = sound_id("block.beehive.shear");
             level.play_sound(
                 None,

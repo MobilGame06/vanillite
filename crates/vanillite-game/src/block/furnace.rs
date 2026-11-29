@@ -145,15 +145,7 @@ impl Furnace {
             let Some(recipe) = recipes.cooking.iter().find(|r| r.id == id) else {
                 continue;
             };
-            #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
-            let value = count as f32 * recipe.experience;
-            #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
-            let mut reward = value.floor() as i32;
-            let frac = value - value.floor();
-            if frac != 0.0 && random() < frac {
-                reward += 1;
-            }
-            out.push(reward);
+            out.push(experience_reward(count, recipe.experience, random));
         }
     }
 
@@ -434,6 +426,40 @@ pub fn pop_experience(level: &mut Level, pos: BlockPos) -> Vec<i32> {
     let mut random = || level.random().next_float();
     f.take_experience(&data.recipes, &mut random, &mut out);
     out
+}
+
+/// `createExperience`'s reward: `floor(amount × value)`, one more by chance of the fraction.
+fn experience_reward(count: i32, experience: f32, random: &mut dyn FnMut() -> f32) -> i32 {
+    #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
+    let value = count as f32 * experience;
+    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+    let mut reward = value.floor() as i32;
+    let frac = value - value.floor();
+    if frac != 0.0 && random() < frac {
+        reward += 1;
+    }
+    reward
+}
+
+/// `getRecipesToAwardAndPopExperience(level, at)`: per used recipe its reward (the level's
+/// random) and then its orbs (`ExperienceOrb.award`), in turn.
+pub fn award_experience(level: &mut Level, pos: BlockPos, at: Vec3) {
+    let Some(data) = crate::player::play::game_data() else {
+        return;
+    };
+    let used = match level.block_entity_mut(pos) {
+        Some(BlockEntity::Furnace(f)) => std::mem::take(&mut f.recipes_used),
+        _ => return,
+    };
+    for (id, count) in used {
+        let Some(recipe) = data.recipes.cooking.iter().find(|r| r.id == id) else {
+            continue;
+        };
+        let reward = experience_reward(count, recipe.experience, &mut || {
+            level.random().next_float()
+        });
+        level.award_experience(at, reward);
+    }
 }
 
 /// The centre of a block.

@@ -1853,6 +1853,7 @@ fn environment(
         }
     };
     env.has_sky_light = facts.has_sky_light;
+    env.has_fixed_time = facts.has_fixed_time;
     env.has_ceiling = facts.has_ceiling;
     env.ambient_light = facts.ambient_light;
     env.monster_block_light_limit = facts.monster_block_light_limit;

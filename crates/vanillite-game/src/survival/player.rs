@@ -1159,8 +1159,19 @@ impl Survival {
             #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             out.push((CriteriaKind::Health, health.ceil() as i32));
         }
-        // TODO(#27): the armour value of the equipment; it is 0 until armour exists.
-        let armor = 0;
+        // `getArmorValue`: `Mth.floor` of the armour attribute with the equipment's modifiers.
+        let base =
+            crate::effect::attribute::Attribute::ARMOR.base_of(vanillite_data::entity::ids::PLAYER);
+        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+        let armor = self
+            .effects
+            .modifiers
+            .value_with(
+                &self.equipment_modifiers,
+                crate::effect::attribute::Attribute::ARMOR,
+                base,
+            )
+            .floor() as i32;
         for (kind, value, last) in [
             (CriteriaKind::Food, self.food.food_level, &mut r.food),
             (CriteriaKind::Air, self.air, &mut r.air),

@@ -162,7 +162,7 @@ fn nbt_to_json(tag: &Tag) -> serde_json::Value {
 }
 
 /// The world as a lock's item predicate sees it: tags of the loaded data packs only.
-struct LockWorld;
+pub(crate) struct LockWorld;
 
 impl crate::advancements::predicate::World for LockWorld {
     fn dimension(&self) -> &str {

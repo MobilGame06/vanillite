@@ -120,6 +120,7 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
                     .and_then(|r| r.id_of(id))
                     .and_then(|i| u32::try_from(i).ok())
             },
+            None,
         );
         crate::player::play::install_game_data(Arc::new(GameData {
             trades,

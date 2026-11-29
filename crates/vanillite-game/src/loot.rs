@@ -441,8 +441,8 @@ pub type ExploreFn<'a> = dyn Fn(&ExplorationMap, Vec3) -> Option<ItemStack> + 'a
 /// The arguments of `exploration_map` (`ExplorationMapFunction`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExplorationMap {
-    /// `destination`: a structure tag id without `#`.
-    pub destination: String,
+    /// `destination`: the structure holder set (ids and `#tag`s).
+    pub destination: Vec<String>,
     /// `decoration`: a map decoration type id.
     pub decoration: String,
     /// `zoom`.
@@ -3296,10 +3296,16 @@ impl Parser<'_> {
                         format!("minecraft:{s}")
                     }
                 };
-                let destination = o.get("destination").and_then(Value::as_str).map_or_else(
-                    || "minecraft:on_treasure_maps".to_owned(),
-                    |s| with_ns(s.trim_start_matches('#')),
-                );
+                // `RegistryCodecs.holderSet(STRUCTURE)`, required: an id, a `#tag` or a list.
+                let one = |s: &str| match s.strip_prefix('#') {
+                    Some(t) => format!("#{}", with_ns(t)),
+                    None => with_ns(s),
+                };
+                let destination: Vec<String> = match o.get("destination") {
+                    Some(Value::String(s)) => vec![one(s)],
+                    Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(one).collect(),
+                    _ => return Err("exploration_map without destination".into()),
+                };
                 let decoration = o
                     .get("decoration")
                     .and_then(Value::as_str)
@@ -5228,18 +5234,8 @@ impl<'t> Eval<'t, '_> {
                 if let (Some(origin), Some(explore)) = (self.ctx.origin, self.ctx.exploration_map)
                     && let Some(map) = explore(request, origin)
                 {
-                    if stack.item == items::MAP.0 {
-                        *stack = map;
-                    } else {
-                        for id in [
-                            vanillite_protocol::components::ids::MAP_ID,
-                            vanillite_protocol::components::ids::MAP_DECORATIONS,
-                        ] {
-                            if let Some(value) = map.component(id) {
-                                stack.set_component(id, value.into());
-                            }
-                        }
-                    }
+                    // `applyNewSavedData` + `addTargetDecoration` on the stack itself.
+                    crate::map::take_exploration_map(stack, &map);
                 }
             }
             FuncKind::SetItem(item) => {
@@ -6253,6 +6249,14 @@ fn standalone_parser<'n>(names: &'n HashMap<String, u32>) -> Parser<'n> {
     }
 }
 
+/// The parser of `tables` (its named entries), or one without names.
+fn names_parser(tables: Option<&LootTables>) -> Parser<'_> {
+    match tables {
+        Some(t) => t.parser(),
+        None => standalone_parser(no_names()),
+    }
+}
+
 /// The empty name map of [`standalone_parser`].
 fn no_names() -> &'static HashMap<String, u32> {
     static EMPTY: std::sync::OnceLock<HashMap<String, u32>> = std::sync::OnceLock::new();
@@ -6317,7 +6321,16 @@ impl<'a> LootEval<'a> {
 impl LootFunction {
     /// Parses a modifier object, a list of them or (failing) a reference.
     pub fn parse(v: &Value, what: &str) -> Result<LootFunction, String> {
-        let mut parser = standalone_parser(no_names());
+        Self::parse_in(v, what, None)
+    }
+
+    /// [`Self::parse`] resolving references to the named entries of `tables`.
+    pub fn parse_in(
+        v: &Value,
+        what: &str,
+        tables: Option<&LootTables>,
+    ) -> Result<LootFunction, String> {
+        let mut parser = names_parser(tables);
         let f = parser.func(v);
         note_unsupported(&mut parser, what);
         f.map(LootFunction)
@@ -6334,7 +6347,16 @@ impl LootFunction {
 impl LootCondition {
     /// Parses a condition object.
     pub fn parse(v: &Value, what: &str) -> Result<LootCondition, String> {
-        let mut parser = standalone_parser(no_names());
+        Self::parse_in(v, what, None)
+    }
+
+    /// [`Self::parse`] resolving references to the named entries of `tables`.
+    pub fn parse_in(
+        v: &Value,
+        what: &str,
+        tables: Option<&LootTables>,
+    ) -> Result<LootCondition, String> {
+        let mut parser = names_parser(tables);
         let c = parser.cond(v);
         note_unsupported(&mut parser, what);
         c.map(LootCondition)
@@ -6355,7 +6377,12 @@ impl LootInt {
 
     /// Parses a number or a provider object.
     pub fn parse(v: &Value) -> Result<LootInt, String> {
-        standalone_parser(no_names()).int_provider(v).map(LootInt)
+        Self::parse_in(v, None)
+    }
+
+    /// [`Self::parse`] resolving `context_int_provider` ids of `tables`.
+    pub fn parse_in(v: &Value, tables: Option<&LootTables>) -> Result<LootInt, String> {
+        names_parser(tables).int_provider(v).map(LootInt)
     }
 
     /// `getInt(context)`.
@@ -6373,9 +6400,12 @@ impl LootFloat {
 
     /// Parses a number or a provider object.
     pub fn parse(v: &Value) -> Result<LootFloat, String> {
-        standalone_parser(no_names())
-            .float_provider(v)
-            .map(LootFloat)
+        Self::parse_in(v, None)
+    }
+
+    /// [`Self::parse`] resolving `context_float_provider` ids of `tables`.
+    pub fn parse_in(v: &Value, tables: Option<&LootTables>) -> Result<LootFloat, String> {
+        names_parser(tables).float_provider(v).map(LootFloat)
     }
 
     /// `getFloat(context)`.

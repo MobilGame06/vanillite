@@ -273,6 +273,7 @@ fn monsters_near(level: &Level, player: EntityId, pos: BlockPos) -> bool {
         center.z + 8.0,
     );
     let uuid = level.entities.store.get(player).map(|e| e.uuid());
+    let game_time = level.game_time();
     let mut found = false;
     level.entities.store.for_each_in(&area, false, |id| {
         if found {
@@ -285,11 +286,16 @@ fn monsters_near(level: &Level, player: EntityId, pos: BlockPos) -> bool {
         if !MONSTERS.contains(&name) {
             return;
         }
+        // `ZombifiedPiglin.isPreventingPlayerRest` → `isAngryAt(player)`: angry at it, or
+        // with `universal_anger` angry without a target (the player can be attacked: it is
+        // in survival here).
         found = name != "minecraft:zombified_piglin"
-            || level
-                .entities
-                .mob(id)
-                .is_some_and(|m| m.anger_target.is_some() && m.anger_target == uuid);
+            || level.entities.mob(id).is_some_and(|m| {
+                (m.anger_target.is_some() && m.anger_target == uuid)
+                    || (level.settings.universal_anger
+                        && crate::mob::common::is_angry(m, game_time)
+                        && m.anger_target.is_none())
+            });
     });
     found
 }

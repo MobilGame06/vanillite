@@ -48,12 +48,17 @@ impl Ingredient {
     }
 }
 
+/// A `DataComponentPatch` entry: the type and its wire value, `None` for a removal.
+type PatchEntry = (u16, Option<Box<[u8]>>);
+
 /// `TransmuteResult`: the item to turn the input into (`None` keeps the input's item), the
 /// count and the result's own components.
 #[derive(Clone, Debug)]
 pub struct TransmuteResult {
     item: Option<u16>,
     count: i32,
+    /// The result's own components, applied over the input's (`!` removals as `None`).
+    components: Option<Box<[PatchEntry]>>,
 }
 
 /// A crafting recipe kind.
@@ -230,12 +235,55 @@ pub struct Brewing {
     pub id: String,
     /// The bottle item.
     pub input: Ingredient,
-    /// The bottle's potion (`minecraft:potion` id), if the recipe requires one.
-    pub input_potion: Option<u16>,
+    /// The bottle's `potion_contents` predicate (`PotionIngredient.potions`).
+    pub input_potion: PotionMatch,
     /// The reagent.
     pub reagent: Ingredient,
+    /// The reagent's `potion_contents` predicate.
+    pub reagent_potion: PotionMatch,
     /// The result (with its `potion_contents`).
     pub output: ItemStack,
+}
+
+/// `PotionIngredient.potions`: an optional `PotionsPredicate` on the stack's `potion_contents`.
+#[derive(Clone, Debug)]
+pub enum PotionMatch {
+    /// No predicate.
+    Any,
+    /// `{"potions": "<id>"}`: exactly this potion (the form Vanilla's recipes use).
+    One(u16),
+    /// Any other form (lists, tags, `effects`).
+    Predicate(Box<crate::advancements::predicate::ItemPredicate>),
+}
+
+impl PotionMatch {
+    fn parse(v: Option<&Value>) -> Result<PotionMatch, String> {
+        let Some(v) = v else {
+            return Ok(PotionMatch::Any);
+        };
+        if let Some(obj) = v.as_object()
+            && obj.len() == 1
+            && let Some(Value::String(p)) = obj.get("potions")
+            && !p.starts_with('#')
+        {
+            return POTION
+                .id(p)
+                .map(PotionMatch::One)
+                .ok_or_else(|| format!("unknown potion {p}"));
+        }
+        let json = serde_json::json!({ "predicates": { "minecraft:potion_contents": v } });
+        crate::advancements::predicate::ItemPredicate::parse(&json)
+            .map(|p| PotionMatch::Predicate(Box::new(p)))
+            .map_err(|e| format!("bad potion_contents: {e}"))
+    }
+
+    fn test(&self, stack: &ItemStack) -> bool {
+        match self {
+            PotionMatch::Any => true,
+            PotionMatch::One(p) => potion_of(stack) == Some(*p),
+            PotionMatch::Predicate(p) => p.test(stack, &crate::block::lock::LockWorld),
+        }
+    }
 }
 
 /// The potion of a stack's `potion_contents` (`PotionContents.potion`).
@@ -616,6 +664,7 @@ impl Recipes {
                     Value::String(s) => TransmuteResult {
                         item: Some(item_id(s)?),
                         count: 1,
+                        components: None,
                     },
                     v => TransmuteResult {
                         item: v
@@ -624,6 +673,7 @@ impl Recipes {
                             .map(item_id)
                             .transpose()?,
                         count: count_of(v),
+                        components: transmute_components(v)?,
                     },
                 };
                 self.crafting.push(crafting(Crafting::Transmute {
@@ -778,44 +828,15 @@ impl Recipes {
             )),
             "brewing" => {
                 let input = json.get("input").ok_or("no input")?;
-                let input_potion = input
-                    .get("potion_contents")
-                    .and_then(|p| p.get("potions"))
-                    .and_then(Value::as_str)
-                    .map(|p| POTION.id(p).ok_or_else(|| format!("unknown potion {p}")))
-                    .transpose()?;
-                let output = json.get("output").ok_or("no output")?;
-                let mut out = ItemStack::new(
-                    item_id(
-                        output
-                            .get("id")
-                            .and_then(Value::as_str)
-                            .ok_or("no output id")?,
-                    )?,
-                    count_of(output),
-                );
-                if let Some(potion) = output
-                    .get("components")
-                    .and_then(|c| c.get("minecraft:potion_contents"))
-                    .and_then(|p| p.get("potion"))
-                    .and_then(Value::as_str)
-                {
-                    let id = POTION
-                        .id(potion)
-                        .ok_or_else(|| format!("unknown potion {potion}"))?;
-                    out.set_component(components::POTION_CONTENTS, potion_contents(id));
-                }
+                let reagent = json.get("reagent").ok_or("no reagent")?;
                 self.brewing.push(Brewing {
                     id: id.to_owned(),
                     input: ingredient(input.get("item").ok_or("no input item")?, tag)?,
-                    input_potion,
-                    reagent: ingredient(
-                        json.get("reagent")
-                            .and_then(|r| r.get("item"))
-                            .ok_or("no reagent")?,
-                        tag,
-                    )?,
-                    output: out,
+                    input_potion: PotionMatch::parse(input.get("potion_contents"))?,
+                    reagent: ingredient(reagent.get("item").ok_or("no reagent item")?, tag)?,
+                    reagent_potion: PotionMatch::parse(reagent.get("potion_contents"))?,
+                    // `ItemStackTemplate.create()`.
+                    output: result(json.get("output").ok_or("no output")?)?,
                 });
             }
             other => return Err(format!("unknown recipe type {other}")),
@@ -1064,16 +1085,17 @@ impl Recipes {
         if bottle.is_empty() || reagent.is_empty() {
             return None;
         }
-        let potion = potion_of(bottle);
         self.brewing.iter().find(|r| {
             r.input.test(bottle)
+                && r.input_potion.test(bottle)
                 && r.reagent.test(reagent)
-                && r.input_potion.is_none_or(|p| Some(p) == potion)
+                && r.reagent_potion.test(reagent)
         })
     }
 
     /// `PotionBrewing.isIngredient`: whether any recipe takes `stack` as its reagent.
     pub fn is_brewing_reagent(&self, stack: &ItemStack) -> bool {
+        // The `brewing_reagent` property set: the reagent items only.
         self.brewing.iter().any(|r| r.reagent.test(stack))
     }
 
@@ -1914,6 +1936,7 @@ fn transmute_result(json: &Value) -> Result<TransmuteResult, String> {
         Value::String(s) => TransmuteResult {
             item: Some(item_id(s)?),
             count: 1,
+            components: None,
         },
         v => TransmuteResult {
             item: v
@@ -1922,6 +1945,7 @@ fn transmute_result(json: &Value) -> Result<TransmuteResult, String> {
                 .map(item_id)
                 .transpose()?,
             count: count_of(v),
+            components: transmute_components(v)?,
         },
     })
 }
@@ -1969,6 +1993,13 @@ fn transmute(result: &TransmuteResult, input: &ItemStack, extra: i32) -> ItemSta
     let mut out = input.clone();
     out.item = item;
     out.count = result.count.saturating_add(extra);
+    // `ItemStackTemplate.apply`: the result's own components over the input's.
+    for (t, v) in result.components.iter().flat_map(|c| c.iter()) {
+        match v {
+            Some(wire) => out.set_component(*t, wire.clone()),
+            None => out.remove_component(*t),
+        }
+    }
     out
 }
 
@@ -2083,11 +2114,45 @@ fn result(v: &Value) -> Result<ItemStack, String> {
                         bytes.into_boxed_slice(),
                     );
                 }
-                other => return Err(format!("unsupported result component {other}")),
+                other => result_component(&mut stack, other, value)?,
             }
         }
     }
     Ok(stack)
+}
+
+/// One entry of a result's `DataComponentPatch` (`!name` removes a default component).
+fn result_component(stack: &mut ItemStack, key: &str, value: &Value) -> Result<(), String> {
+    match patch_entry(key, value)? {
+        (t, None) => stack.remove_component(t),
+        (t, Some(wire)) => stack.set_component(t, wire),
+    }
+    Ok(())
+}
+
+/// A `DataComponentPatch` entry: the type and its wire value, `None` for a removal.
+fn patch_entry(key: &str, value: &Value) -> Result<PatchEntry, String> {
+    use vanillite_protocol::components_nbt as conv;
+    let unknown = || format!("unknown component {key}");
+    if let Some(name) = key.strip_prefix('!') {
+        return Ok((conv::type_by_name(name).ok_or_else(unknown)?, None));
+    }
+    let t = conv::type_by_name(key).ok_or_else(unknown)?;
+    let wire = crate::item_nbt::component_from_nbt(t, &crate::trading::data::json_to_nbt(value))
+        .ok_or_else(|| format!("unsupported result component {key}"))?;
+    Ok((t, Some(wire)))
+}
+
+/// The `components` of a `TransmuteResult` (`DataComponentPatch`), `None` without any.
+fn transmute_components(v: &Value) -> Result<Option<Box<[PatchEntry]>>, String> {
+    let Some(Value::Object(comps)) = v.get("components") else {
+        return Ok(None);
+    };
+    let list = comps
+        .iter()
+        .map(|(k, v)| patch_entry(k, v))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((!list.is_empty()).then(|| list.into_boxed_slice()))
 }
 
 /// `ShapedRecipePattern` from its key and pattern rows, shrunk to the used area.

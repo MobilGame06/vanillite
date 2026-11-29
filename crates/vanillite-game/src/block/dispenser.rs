@@ -1134,7 +1134,7 @@ fn shear_beehive(level: &mut Level, pos: BlockPos) -> bool {
         1.0,
         1.0,
     );
-    super::beehive::drop_honeycomb(level, pos);
+    super::beehive::drop_honeycomb(level, pos, state);
     reset_honey_level(level, pos, state);
     level.game_event_at(None, events().shear, pos);
     true

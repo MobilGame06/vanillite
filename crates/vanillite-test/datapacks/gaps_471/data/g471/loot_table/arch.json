@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:archaeology",
+  "pools": [
+    {
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "condition": {
+                "type": "minecraft:match_tool",
+                "predicate": {
+                  "items": "minecraft:brush"
+                }
+              },
+              "name": "minecraft:diamond"
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:coal"
+            }
+          ]
+        }
+      ],
+      "rolls": 1
+    }
+  ]
+}

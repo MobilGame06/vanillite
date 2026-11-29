@@ -352,6 +352,9 @@ fn environment_facts(
     facts.has_sky_light = field("has_skylight")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    facts.has_fixed_time = field("has_fixed_time")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     #[allow(clippy::cast_possible_truncation)]
     {
         facts.ambient_light = field("ambient_light")
@@ -417,6 +420,7 @@ fn vanilla_environment(kind: &str) -> DimensionFacts {
         has_ceiling: false,
         has_ender_dragon_fight: false,
         has_sky_light: true,
+        has_fixed_time: false,
         ambient_light: 0.0,
         monster_block_light_limit: 0,
         monster_light_test: (0, 7),
@@ -433,6 +437,7 @@ fn vanilla_environment(kind: &str) -> DimensionFacts {
     match kind {
         "minecraft:the_nether" => DimensionFacts {
             has_sky_light: false,
+            has_fixed_time: true,
             ambient_light: 0.1,
             monster_block_light_limit: 15,
             monster_light_test: (7, 7),
@@ -444,6 +449,7 @@ fn vanilla_environment(kind: &str) -> DimensionFacts {
             ..overworld
         },
         "minecraft:the_end" => DimensionFacts {
+            has_fixed_time: true,
             ambient_light: 0.25,
             monster_light_test: (15, 15),
             nether_portal_spawns_piglins: false,

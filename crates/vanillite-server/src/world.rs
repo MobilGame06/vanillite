@@ -1355,15 +1355,18 @@ impl ServerWorld {
         };
         let clock = global.dimensions.default_clock(self.id);
         if advance_time && let Some(clock) = clock {
+            // `modifyClock` sends the clock whatever the marker did; a skip a plugin
+            // cancelled changes nothing.
             let moved = if global.plugins.wants(vanillite_abi::event::TIME_SKIP) {
-                self.time_skip(global, clock)
+                self.time_skip(global, clock) == vanillite_game::survival::clock::MoveResult::Moved
             } else {
                 global
                     .level
                     .clocks()
-                    .move_to_marker(clock, "minecraft:wake_up_from_sleep")
+                    .move_to_marker(clock, "minecraft:wake_up_from_sleep");
+                true
             };
-            if moved == vanillite_game::survival::clock::MoveResult::Moved {
+            if moved {
                 crate::survival::broadcast_time(
                     global,
                     &crate::survival::clock_update(&global.level, clock),

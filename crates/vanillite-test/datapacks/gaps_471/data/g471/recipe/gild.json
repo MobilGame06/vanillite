@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_transmute",
+  "category": "equipment",
+  "input": "minecraft:iron_sword",
+  "material": "minecraft:gold_ingot",
+  "result": {
+    "components": {
+      "minecraft:custom_name": "Gilded"
+    },
+    "id": "minecraft:golden_sword"
+  }
+}

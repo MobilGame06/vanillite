@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:brewing",
+  "input": {
+    "item": "minecraft:potion",
+    "potion_contents": {
+      "potions": ["minecraft:thick", "minecraft:mundane"]
+    }
+  },
+  "output": {
+    "components": {
+      "minecraft:custom_name": "Lucky",
+      "minecraft:potion_contents": {
+        "potion": "minecraft:luck"
+      }
+    },
+    "id": "minecraft:potion"
+  },
+  "reagent": {
+    "item": "minecraft:stick"
+  }
+}

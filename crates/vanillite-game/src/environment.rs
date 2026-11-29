@@ -1139,7 +1139,9 @@ impl EnvironmentAttributes {
                 .get(usize::from(attribute))
                 .map(|a| a.name)
                 == Some("minecraft:gameplay/bees_stay_in_hive")
-            && (rain_level - thunder >= 1.0 || thunder >= 1.0)
+            // `WeatherAttributes.addLayer`: a boolean's state-change lerp is `ofStep(0)`, so
+            // any rain or thunder sets it.
+            && (rain_level - thunder > 0.0 || thunder > 0.0)
         {
             value = Discrete::Bool(true);
         }

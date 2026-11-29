@@ -4,12 +4,11 @@
 
 use vanillite_base::BlockPos;
 use vanillite_data::block::BlockState;
-use vanillite_data::item::ids as items;
 use vanillite_nbt::{Compound, Tag};
 use vanillite_protocol::text::Component;
 use vanillite_worldgen::behaviour::StateExt;
 
-use crate::item::{self, ItemStack};
+use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level};
 
 /// `LevelEvent.SOUND_BREWING_STAND_BREW`.
@@ -69,51 +68,51 @@ pub fn is_potion_input(stack: &ItemStack) -> bool {
 }
 
 /// `BrewingStandMenu.FuelSlot.mayPlaceItem`: the `brewing_fuel` component (patched, removed or
-/// the item's: blaze powder).
+/// the item's default: blaze powder).
 pub fn is_fuel(stack: &ItemStack) -> bool {
     use vanillite_protocol::components::ids::BREWING_FUEL;
-    match item::patched(stack, BREWING_FUEL) {
-        item::Patched::Value(_) => !stack.is_empty(),
-        item::Patched::Removed => false,
-        item::Patched::Default => item::item_id(stack) == items::BLAZE_POWDER,
-    }
+    crate::item_nbt::effective_component(stack, BREWING_FUEL).is_some()
+        || default_fuel_unknown(stack)
 }
 
-/// `getUses` and `getSpeedMultiplier` of a fuel's `brewing_fuel`: numbers, or
-/// `context_int_provider` and `context_float_provider` ids (`brewing/uses_default`: 20).
+/// Blaze powder where the item defaults cannot be converted (no registries: unit tests).
+fn default_fuel_unknown(stack: &ItemStack) -> bool {
+    use vanillite_protocol::components::ids::BREWING_FUEL;
+    !vanillite_protocol::item::registries_installed()
+        && crate::item::item_id(stack) == vanillite_data::item::ids::BLAZE_POWDER
+        && !stack.patch().is_some_and(|p| p.is_removed(BREWING_FUEL))
+}
+
+/// `getUses` and `getSpeedMultiplier` of a fuel's `brewing_fuel` (the stack's or the item's
+/// default): numbers, or `context_int_provider` and `context_float_provider` ids
+/// (`brewing/uses_default`: 20, `brewing/speed_default`: 1).
 fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32) {
     use vanillite_protocol::components::ids::BREWING_FUEL;
-    let item::Patched::Value(v) = item::patched(stack, BREWING_FUEL) else {
-        // Blaze powder's default `brewing_fuel`: `uses` is `brewing/uses_default`.
-        let provider = crate::player::play::game_data().and_then(|d| {
-            d.compostables
-                .get("minecraft:brewing/uses_default")
-                .cloned()
-        });
-        let uses = match provider {
-            Some(p) => {
-                let state = level.block(pos);
-                p.get(state, level.random())
-            }
-            None => FUEL_USES,
+    let Some(v) = crate::item_nbt::effective_component(stack, BREWING_FUEL) else {
+        return if default_fuel_unknown(stack) {
+            (FUEL_USES, 1.0)
+        } else {
+            (0, 1.0)
         };
-        return (uses, 1.0);
     };
+    let v: &[u8] = &v;
     let mut r = vanillite_protocol::codec::Reader::new(v);
     let uses = crate::recipe::read_resolvable(&mut r, false);
     let speed = crate::recipe::read_resolvable(&mut r, true);
     let uses = match uses {
-        Some(serde_json::Value::String(id)) => {
-            let provider =
-                crate::player::play::game_data().and_then(|d| d.compostables.get(&id).cloned());
-            match provider {
+        Some(serde_json::Value::String(id)) => match crate::player::play::game_data() {
+            // Without data (unit tests): blaze powder's default.
+            None => FUEL_USES,
+            Some(d) => match d.compostables.get(&id).cloned() {
                 Some(p) => {
                     let state = level.block(pos);
                     p.get(state, level.random())
                 }
+                // Data without the provider registry (unit tests): Vanilla's default.
+                None if id == "minecraft:brewing/uses_default" => FUEL_USES,
                 None => 0,
-            }
-        }
+            },
+        },
         Some(n) => n.as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0),
         None => 0,
     };
