@@ -184,6 +184,7 @@ pub mod container_type {
 pub mod action {
     pub const START_BREAK: i32 = 0;
     pub const ABORT_BREAK: i32 = 1;
+    pub const STOP_SLEEPING: i32 = 6;
     pub const RESPAWN: i32 = 7;
     pub const CRACK_BREAK: i32 = 18;
     pub const PREDICT_DESTROY_BLOCK: i32 = 26;
@@ -205,6 +206,24 @@ pub mod level_event {
 pub mod actor_event {
     pub const HURT: u8 = 2;
     pub const DEATH: u8 = 3;
+    pub const TAME_FAILED: u8 = 6;
+    pub const TAME_SUCCEEDED: u8 = 7;
+    pub const SHAKE_WETNESS: u8 = 8;
+    pub const EAT_GRASS: u8 = 10;
+    pub const LOVE_PARTICLES: u8 = 21;
+    pub const VILLAGER_ANGRY: u8 = 22;
+    pub const VILLAGER_HAPPY: u8 = 23;
+    pub const WITCH_HAT_MAGIC: u8 = 24;
+    pub const FIREWORK_EXPLODE: u8 = 25;
+    pub const TALISMAN_ACTIVATE: u8 = 65;
+}
+
+/// `animate` actions.
+pub mod animate {
+    pub const SWING_ARM: u8 = 1;
+    pub const WAKE_UP: u8 = 3;
+    pub const CRITICAL_HIT: u8 = 4;
+    pub const MAGIC_CRITICAL_HIT: u8 = 5;
 }
 
 /// `play_status` values.
@@ -235,8 +254,12 @@ pub mod input {
     pub const RIGHT: u32 = 13;
     pub const UP_LEFT: u32 = 14;
     pub const UP_RIGHT: u32 = 15;
+    pub const START_SWIMMING: u32 = 29;
     pub const START_JUMPING: u32 = 31;
+    pub const START_GLIDING: u32 = 32;
+    pub const STOP_GLIDING: u32 = 33;
     pub const HANDLED_TELEPORT: u32 = 37;
+    pub const MISSED_SWING: u32 = 39;
     pub const START_FLYING: u32 = 42;
     pub const STOP_FLYING: u32 = 43;
     pub const CLIENT_PREDICTED_VEHICLE: u32 = 45;
@@ -253,6 +276,16 @@ pub mod meta {
     pub const FLAGS: u32 = 0;
     pub const COLOR: u32 = 3;
     pub const NAME: u32 = 4;
+    pub const OWNER: u32 = 5;
+    pub const PLAYER_FLAGS: u32 = 26;
+    pub const BED_POSITION: u32 = 28;
+    /// The flags 64 and up (`FLAGS_TWO` bit = flag - 64).
+    pub const FLAGS_TWO: u32 = 92;
+    pub const FLAG_USING_ITEM: u32 = 4;
+    pub const FLAG2_BLOCKING: u32 = 72 - 64;
+    pub const FLAG2_SLEEPING: u32 = 76 - 64;
+    /// `PLAYER_FLAGS` bit 1: the player sleeps in the bed at `BED_POSITION`.
+    pub const PLAYER_FLAG_SLEEP: u8 = 2;
     pub const EFFECT_COLOR: u32 = 8;
     pub const MARK_VARIANT: u32 = 43;
     pub const FLAG_RIDING: u32 = 2;
@@ -329,6 +362,13 @@ impl Metadata {
     pub fn int(mut self, key: u32, v: i32) -> Self {
         self.entry(key, 2);
         io::write_vari32(&mut self.data, v);
+        self
+    }
+
+    /// A block position entry.
+    pub fn block_pos(mut self, key: u32, v: [i32; 3]) -> Self {
+        self.entry(key, 6);
+        io::write_block_pos(&mut self.data, v);
         self
     }
 

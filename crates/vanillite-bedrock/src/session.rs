@@ -172,6 +172,12 @@ struct Entity {
     /// Block position and Java 3D direction of hanging entities (paintings, item frames).
     block: [i32; 3],
     direction: u8,
+    /// Java `Pose` id.
+    pose: u8,
+    /// The bed of a sleeping entity.
+    bed: Option<[i32; 3]>,
+    /// Java living entity flags (using an item, off hand).
+    using: u8,
 }
 
 /// The player's world on the Java side, after the Java `login`.
@@ -234,6 +240,12 @@ struct World {
     frames: FxHashMap<[i32; 3], i32>,
     /// Lecterns holding a book: hitting one takes the book, as on Bedrock.
     lecterns: FxHashSet<[i32; 3]>,
+    /// The entity data state of the own player (it is not in `entities`).
+    me: Entity,
+    /// The hand raising a shield while sneaking (Bedrock blocks by sneaking).
+    blocking: Option<psb::Hand>,
+    /// The own player's `max_health` attribute.
+    max_health: f32,
 }
 
 /// The layout of a Java dimension (`dim_type`: its dimension type name).
@@ -369,6 +381,11 @@ pub(crate) struct Session {
     next_head: u64,
     /// The player hit a lectern to take its book; its menu closes at once.
     taking_book: bool,
+    /// The client swung its arm (`animate` or a missed swing) since the last tick.
+    swing_pending: bool,
+    /// The client used an item, a block or an entity, or dropped an item in this tick: its
+    /// swing is no punch (the Java server swings for those itself).
+    interacted: bool,
     /// Soft enums of server-suggested command arguments, asked for one per tick.
     probes: Vec<crate::commands::Probe>,
     next_probe: usize,
@@ -470,6 +487,8 @@ impl Session {
             records: FxHashMap::default(),
             probes: Vec::new(),
             taking_book: false,
+            swing_pending: false,
+            interacted: false,
             heads: heads::Heads::default(),
             next_head: 0,
             next_probe: 0,
@@ -804,6 +823,12 @@ impl Session {
                     if std::mem::take(&mut self.inventory_resync) {
                         self.send_inventory();
                     }
+                }
+                self.flush_swing(input.has(input::MISSED_SWING));
+            }
+            (Phase::Playing, id::ANIMATE) => {
+                if body.first() == Some(&bp::animate::SWING_ARM) {
+                    self.swing_pending = true;
                 }
             }
             (Phase::Playing, id::ITEM_STACK_REQUEST) => self.stack_requests(body)?,
@@ -1141,12 +1166,29 @@ impl Session {
             w.sprinting = false;
             commands.push(psb::PlayerAction::StopSprinting);
         }
+        let was_flying = w.flying;
         if i.has(input::START_FLYING) {
             w.flying = true;
         }
         if i.has(input::STOP_FLYING) {
             w.flying = false;
         }
+        // Bedrock can start and stop gliding in one tick: only a start that stays counts.
+        // Java stops gliding on its own.
+        let glide = i.has(input::START_GLIDING) && !i.has(input::STOP_GLIDING);
+        if glide {
+            // Java does not glide while flying.
+            w.flying = false;
+            commands.push(psb::PlayerAction::StartFallFlying);
+        }
+        let flying = (w.flying != was_flying).then_some(w.flying);
+        let sneak = if i.has(input::START_SNEAKING) {
+            Some(true)
+        } else if i.has(input::STOP_SNEAKING) {
+            Some(false)
+        } else {
+            None
+        };
         let jumping = i.has(input::JUMP_DOWN) || i.has(input::START_JUMPING);
         let entity_id = w.java_id;
         let flags = psb::MoveFlags {
@@ -1157,6 +1199,14 @@ impl Session {
         if keys != w.input {
             w.input = keys;
             self.java_send(&psb::PlayerInput(keys));
+        }
+        if let Some(flying) = flying {
+            self.java_send(&psb::PlayerAbilitiesServerbound {
+                flags: if flying { 2 } else { 0 },
+            });
+        }
+        if let Some(sneak) = sneak {
+            self.shield_on_sneak(sneak);
         }
         for action in commands {
             self.java_send(&psb::PlayerCommand {
@@ -1344,6 +1394,13 @@ impl Session {
             ClientboundPlay::Login(l) => self.java_join(&l),
             ClientboundPlay::PlayerPosition(p) => self.teleport(&p),
             ClientboundPlay::KeepAlive(k) => self.java_send(&psb::KeepAlive { id: k.id }),
+            ClientboundPlay::Ping(p) => self.java_send(&psb::Pong { id: p.id }),
+            ClientboundPlay::CookieRequest(c) => {
+                self.java_send(&psb::CookieResponse {
+                    key: c.key,
+                    payload: None,
+                });
+            }
             ClientboundPlay::LevelChunkWithLight(c) => self.chunk(c.x, c.z, &c.data.0),
             ClientboundPlay::ChunkBatchFinished(_) => {
                 if let Some(w) = &mut self.world {
@@ -1654,6 +1711,12 @@ impl Session {
             merchant: None,
             frames: FxHashMap::default(),
             lecterns: FxHashSet::default(),
+            me: Entity {
+                kind: Kind::Player,
+                ..Entity::default()
+            },
+            blocking: None,
+            max_health: 20.0,
         });
     }
 

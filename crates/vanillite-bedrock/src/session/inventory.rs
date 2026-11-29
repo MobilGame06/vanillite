@@ -512,6 +512,8 @@ impl Session {
                 }
             },
             StackAction::Drop { count, src } => {
+                // Dropping swings on Java without a punch.
+                self.interacted = true;
                 let n = i32::from(count);
                 match t(&src)? {
                     Target::Cursor => {
