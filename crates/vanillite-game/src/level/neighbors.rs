@@ -146,8 +146,10 @@ impl Level {
         while !self.updater.stack.is_empty() || !self.updater.added_this_layer.is_empty() {
             // The collected updates go on the stack so that the first added runs first.
             let updater = &mut self.updater;
-            while let Some(added) = updater.added_this_layer.pop() {
-                updater.stack.push(added);
+            if !updater.added_this_layer.is_empty() {
+                updater
+                    .stack
+                    .extend(updater.added_this_layer.drain(..).rev());
             }
             while self.updater.added_this_layer.is_empty() {
                 let Some(top) = self.updater.stack.last_mut() else {
@@ -191,9 +193,20 @@ impl Level {
                 }
             }
             Some(Step::Neighbor { pos, source }) => {
-                // `NeighborUpdater.executeUpdate`.
+                // `NeighborUpdater.executeUpdate`. In wire cascades, blocks without
+                // `neighborChanged` (air, most blocks around wire) are remembered while reads
+                // are pure: the update does nothing, and the read it saves has no side effect.
+                let pure = source == ids::REDSTONE_WIRE && self.chunks.reads_are_pure();
+                let key = self.chunks.view().read_key();
+                if pure && self.redstone_memo.inert(key, pos) {
+                    return;
+                }
                 let state = self.block_loading(pos);
-                self.handle_neighbor_changed(state, pos, source, false);
+                match self.behaviours.get(state.block()).neighbor_changed {
+                    Some(f) => f(self, state, pos, source, false),
+                    None if pure => self.redstone_memo.put_inert(key, pos),
+                    None => {}
+                }
             }
             Some(Step::Full {
                 state,

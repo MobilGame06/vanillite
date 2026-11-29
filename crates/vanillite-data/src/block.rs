@@ -126,6 +126,31 @@ pub struct StateProperty {
     stride: u16,
     count: u16,
     property: u16,
+    /// `ceil(2^32 / stride)` and `ceil(2^32 / count)`: the index without a division (exact
+    /// for the 16-bit state ids, see [`div`]).
+    stride_magic: u32,
+    count_magic: u32,
+}
+
+/// `ceil(2^32 / d)` for a divisor `d` of at least 2, 0 for 1 ([`div`] then divides by 1).
+const fn magic(d: u16) -> u32 {
+    if d <= 1 {
+        0
+    } else {
+        ((1u64 << 32).div_ceil(d as u64)) as u32
+    }
+}
+
+/// `x / d` for `x` below 2^16 by multiplying with `magic(d)`: with `m = ceil(2^32 / d)` the
+/// error `m * d - 2^32` is below `d`, so `x * m / 2^32` stays below the next multiple of
+/// `1 / d` for every `x` below 2^16.
+#[inline]
+const fn div(x: u32, magic: u32) -> u32 {
+    if magic == 0 {
+        x
+    } else {
+        ((x as u64 * magic as u64) >> 32) as u32
+    }
 }
 
 impl StateProperty {
@@ -138,7 +163,16 @@ impl StateProperty {
             stride,
             count,
             property: u16::try_from(property).ok()?,
+            stride_magic: magic(stride),
+            count_magic: magic(count),
         })
+    }
+
+    /// `(state - first_state) / stride % count` without a division.
+    #[inline]
+    fn index_of(self, state: BlockState) -> u16 {
+        let quotient = div(u32::from(state.0 - self.first_state), self.stride_magic);
+        (quotient - div(quotient, self.count_magic) * u32::from(self.count)) as u16
     }
 
     /// The block the property belongs to.
@@ -160,7 +194,7 @@ impl StateProperty {
     #[inline]
     pub fn index(self, state: BlockState) -> u16 {
         debug_assert_eq!(state.block(), self.block);
-        (state.0 - self.first_state) / self.stride % self.count
+        self.index_of(state)
     }
 
     /// `state`, a state of [`Self::block`], with the value at `index` (`index` below the
@@ -168,7 +202,7 @@ impl StateProperty {
     #[inline]
     pub fn with_index(self, state: BlockState, index: u16) -> BlockState {
         debug_assert!(state.block() == self.block && index < self.count);
-        let old = (state.0 - self.first_state) / self.stride % self.count;
+        let old = self.index_of(state);
         BlockState(state.0 - old * self.stride + index * self.stride)
     }
 }
@@ -338,5 +372,33 @@ impl BlockState {
             let v = prop.values[usize::from(offset / stride % count)];
             (prop.name, v)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The division-free index matches the division for every property of every state.
+    #[test]
+    fn state_property_index_matches_division() {
+        for info in &BLOCKS {
+            let block = BlockState(info.first_state).block();
+            for &p in info.properties {
+                let property = StateProperty::of(block, PROPERTIES[usize::from(p)].name)
+                    .expect("own property");
+                for id in info.first_state..info.first_state + info.state_count {
+                    let state = BlockState(id);
+                    let expected = (id - info.first_state) / property.stride % property.count;
+                    assert_eq!(property.index(state), expected, "{} {id}", info.name);
+                }
+            }
+        }
+        for d in 1..=u16::MAX {
+            let m = magic(d);
+            for x in [0, 1, d - 1, d, u32::from(u16::MAX) as u16] {
+                assert_eq!(div(u32::from(x), m), u32::from(x / d), "{x} / {d}");
+            }
+        }
     }
 }

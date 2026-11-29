@@ -215,9 +215,11 @@ pub struct BlockBehaviour {
     pub random_tick: Option<TickFn>,
     /// `triggerEvent`.
     pub trigger_event: Option<EventFn>,
-    /// `getSignal`.
+    /// `getSignal`. Signals may read block states and block entities only: wire cascades
+    /// keep what they read of blocks without a block entity while no block changes
+    /// (the level's redstone memo).
     pub signal: Option<SignalFn>,
-    /// `getDirectSignal`.
+    /// `getDirectSignal`, read under the same rule as [`Self::signal`].
     pub direct_signal: Option<SignalFn>,
     /// `getAnalogOutputSignal`.
     pub analog_output: Option<AnalogFn>,

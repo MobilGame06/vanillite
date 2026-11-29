@@ -83,6 +83,28 @@ impl Holders {
         &mut self.map
     }
 
+    /// Marks the chunk unsaved ([`Holder::touch`]) without moving the epoch: the mark changes
+    /// no block, no chunk and not the set of full chunks, so read keys and the section pointers
+    /// threads cached stay valid (the sections live in the chunk, not in the holder).
+    pub(super) fn touch(&mut self, chunk: ChunkPos, changed: &mut Vec<ChunkPos>) {
+        if let Some(holder) = self.map.get_mut(&chunk) {
+            holder.touch(chunk, changed);
+        }
+    }
+
+    /// `incrementInhabitedTime` of a full chunk without moving the epoch, like
+    /// [`Holders::touch`]: the time is no block data.
+    pub(super) fn add_inhabited(&mut self, chunk: ChunkPos) {
+        if let Some(holder) = self.map.get_mut(&chunk)
+            && holder
+                .chunk
+                .as_ref()
+                .is_some_and(|c| c.status == ChunkStatus::Full)
+        {
+            holder.inhabited = holder.inhabited.saturating_add(1);
+        }
+    }
+
     /// The table's id and its epoch as it is (never frozen): two reads under the same pair
     /// see the same chunks and blocks.
     #[inline]
