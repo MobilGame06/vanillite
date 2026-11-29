@@ -301,6 +301,7 @@ impl WorldFactory {
                 ..self.save
             },
             blocking_tickets: self.harness,
+            vanilla_feature_order: rules.chunks.vanilla_feature_order,
         };
         let level_settings =
             crate::world_setup::level_settings(packs, &info, kind, &rules, &config.properties);

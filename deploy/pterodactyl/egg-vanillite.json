@@ -882,6 +882,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Chunks › Vanilla Feature Order",
+      "description": "Decorates neighbouring chunks in Vanilla's order (features of chunks that must become full by ticket level, then position), so trees and leaf litter at chunk borders come out as on a Vanilla server that generated the same chunks in the same order. The order depends on when players load chunks, so Vanilla itself differs between runs there. Costs a fifth to a third of the generation throughput: chunks wait for earlier neighbours. `false`: features run as soon as a chunk's neighbours are ready. Applies to every world. default: the profile's value (paper profile: false). vanillite.toml: performance.chunks.vanilla-feature-order.",
+      "env_variable": "VANILLITE_PERFORMANCE__CHUNKS__VANILLA_FEATURE_ORDER",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Region Threading › Enabled",
       "description": "Turns the tile region mode on: natural mob spawning and random ticks of a world are worked out per tile (a fixed square of chunks) on several cores. Faster when players are spread out; no gain for a crowd in one place. Deviation: these phases draw their random numbers per tile, so a seeded world differs from Vanilla (same rates), and a player's mob cap can be exceeded by one tick's spawns at a tile border. On in the performance profile; `false` keeps Vanilla's exact serial order at no cost. Applies to every world. default: the profile's value (paper profile: false). vanillite.toml: performance.region-threading.enabled.",
       "env_variable": "VANILLITE_PERFORMANCE__REGION_THREADING__ENABLED",

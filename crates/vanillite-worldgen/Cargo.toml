@@ -35,6 +35,8 @@ vanillite-base.workspace = true
 [dev-dependencies]
 # Reads Vanilla worlds in the comparison test.
 vanillite-storage.workspace = true
+# Generates chunks through the chunk runtime in the runtime generation test.
+vanillite-world.workspace = true
 
 [lints]
 workspace = true

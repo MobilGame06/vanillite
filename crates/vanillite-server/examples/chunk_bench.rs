@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! cargo run --profile release-fast -p vanillite-server --example chunk_bench -- \
-//!     --radius 16 --threads 4 [--tick-ms 50] [--pump] [--inline] [--seed N] [--dir /tmp/bench] \\
+//!     --radius 16 --threads 4 [--tick-ms 50] [--pump] [--inline] [--vanilla-order] [--seed N] [--dir /tmp/bench] \\
 //!     [--load] [--anti-xray] [--fly N]
 //! ```
 //!
@@ -15,6 +15,8 @@
 //! `--fly N` (with `--load`) then moves a view distance 10 player ticket `N` chunks along x
 //! through the saved terrain, one chunk at a time, and reports the chunks read per chunk moved
 //! and the chunks in memory (`--radius` must cover the flight and the view).
+//! `--vanilla-order` decorates in Vanilla's order (`performance.chunks.vanilla-feature-order`,
+//! on in the `vanilla` profile; off by default as in `paper`).
 //! `--inline` runs every job on the world thread at submission (the test-mode scheduler): one
 //! deterministic job order, for instruction counts (callgrind) that compare between builds.
 //! Output is one JSON object per phase on stdout.
@@ -194,6 +196,7 @@ struct Args {
     max_jobs: usize,
     pump: bool,
     inline: bool,
+    vanilla_order: bool,
     anti_xray: bool,
     fly: i32,
 }
@@ -208,6 +211,7 @@ fn args() -> Args {
         load: false,
         pump: false,
         inline: false,
+        vanilla_order: false,
         anti_xray: false,
         fly: 0,
         max_jobs: ChunkSettings::default().max_jobs,
@@ -225,6 +229,7 @@ fn args() -> Args {
             "--load" => a.load = true,
             "--pump" => a.pump = true,
             "--inline" => a.inline = true,
+            "--vanilla-order" => a.vanilla_order = true,
             "--anti-xray" => a.anti_xray = true,
             "--fly" => a.fly = value().parse().expect("fly"),
             other => panic!("unknown flag {other}"),
@@ -444,6 +449,7 @@ fn main() {
     let settings = ChunkSettings {
         view_distance: a.radius.clamp(2, 32),
         max_jobs: a.max_jobs,
+        vanilla_feature_order: a.vanilla_order,
         ..ChunkSettings::default()
     };
     let slots = ChunkSlots {
