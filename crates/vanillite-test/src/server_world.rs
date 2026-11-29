@@ -563,6 +563,9 @@ impl ServerWorld {
             }
             return Err(format!("the scenario regions do not become ticking: {why}"));
         }
+        // The warm-up ran the custom spawners; they start fresh like the recorder's.
+        let overworld = world_id(&world.server, OVERWORLD)?;
+        world.server.world(overworld).fresh_custom_spawners();
         // The scenario starts at game time 0 like the recorder's.
         world.server.set_game_time(0);
         world.seed_levels(false);
