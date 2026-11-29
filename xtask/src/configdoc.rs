@@ -59,9 +59,7 @@ pub fn render() -> String {
          (it is not written to the files): `SOULSHALE_` plus the key in upper case, `-` \
          becomes `_` and `.` becomes `__`, e.g. `SOULSHALE_MAX_PLAYERS=50` or \
          `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`. Empty variables are \
-         ignored. The variables of the former name, `VANILLITE_<KEY>`, still work when \
-         `SOULSHALE_<KEY>` is not set, and a `vanillite.toml` is renamed to `soulshale.toml` on \
-         the first start. `SOULSHALE_EULA=true` accepts the \
+         ignored. `SOULSHALE_EULA=true` accepts the \
          [Minecraft EULA](https://aka.ms/MinecraftEULA). `SOULSHALE_LOG` sets the log level \
          (`error` to `trace`, default `info`). The console shows colours (WARN yellow, ERROR \
          red, `§` colour codes of chat, plugin messages and command output) on a terminal and \
