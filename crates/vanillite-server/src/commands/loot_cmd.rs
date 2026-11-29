@@ -5,9 +5,11 @@ use vanillite_base::{BlockPos, Vec3};
 use vanillite_command::Args;
 use vanillite_command::error::{Arg as ErrArg, CommandError};
 use vanillite_command::game_values::{GameValue, InlineOrId};
+use vanillite_command::nbt_path::NbtPath;
 use vanillite_game::commands::{LootSource, LootTarget, LootTool};
 use vanillite_game::item::ItemStack;
 use vanillite_game::loot::{BlockLootContext, EntityLootContext, LootContext, LootRandom};
+use vanillite_nbt::Tag;
 use vanillite_protocol::text::{Arg, Component};
 use vanillite_world::entity::EntityId;
 
@@ -46,6 +48,8 @@ pub(crate) struct Params<'a> {
     pub(crate) this_entity: Option<EntityId>,
     pub(crate) tool: Option<&'a ItemStack>,
     pub(crate) entity: Option<&'a EntityLootContext<'a>>,
+    /// `BLOCK_STATE` (`compute block`).
+    pub(crate) block_state: Option<vanillite_data::block::BlockState>,
     /// The loot table's `random_sequence`: its random instead of the level's
     /// (`LootContext.Builder.create(randomSequence)`).
     pub(crate) sequence: Option<&'a str>,
@@ -78,9 +82,12 @@ pub(crate) fn with_context<R>(
     // Taken out while the level's random is borrowed for `f`.
     let entities = std::mem::take(&mut level.entities);
     let score = |id: EntityId, objective: &str| score_of(global, &entities, id, objective);
+    let named_score = |holder: &str, objective: &str| named_score(global, holder, objective);
+    let storage = |id: &str, path: &NbtPath| stored_number(global, id, path);
     let ctx = LootContext {
         origin: params.origin,
         this_entity: params.this_entity,
+        block_state: params.block_state,
         tool: params.tool,
         enchantment_level: &tool_level,
         item_in_tag: &item_in_tag,
@@ -90,6 +97,8 @@ pub(crate) fn with_context<R>(
         entity: params.entity,
         weather: Some((level.is_raining(), level.is_thundering())),
         score: Some(&score),
+        named_score: Some(&named_score),
+        storage: Some(&storage),
         ..LootContext::empty()
     };
     let result = match params.sequence {
@@ -150,6 +159,22 @@ fn score_of(
         .map(|s| s.value)
 }
 
+/// The score of a holder name in an objective (`score` providers with a `fixed` name).
+fn named_score(global: &crate::global::Global, holder: &str, objective: &str) -> Option<i32> {
+    global
+        .systems
+        .scoreboard()
+        .score(holder, objective)
+        .map(|s| s.value)
+}
+
+/// `StoredNumberAccess.getNumericTag`: the one numeric tag `path` selects in the command
+/// storage `id`.
+fn stored_number(global: &crate::global::Global, id: &str, path: &NbtPath) -> Option<Tag> {
+    let storage = global.systems.storage();
+    super::nbt_ops::single_numeric(path, storage.get(id)?)
+}
+
 /// `LootItemCondition.test` of a predicate argument (`ResourceOrIdArgument.lootPredicate`)
 /// with `this` as `THIS_ENTITY` at `origin` (`LootContextParamSets.COMMAND` and `SELECTOR`);
 /// `weather` is the level's (raining, thundering); `chunks` are the level's blocks for
@@ -182,6 +207,8 @@ pub(crate) fn test_predicate(
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
     let score = |id: EntityId, objective: &str| score_of(global, entities, id, objective);
+    let named_score = |holder: &str, objective: &str| named_score(global, holder, objective);
+    let storage = |id: &str, path: &NbtPath| stored_number(global, id, path);
     // `LocationCheck`: the block at the origin moved by the offset, if loaded.
     let at = BlockPos::containing(origin.x, origin.y, origin.z);
     let neighbour = |dx: i32, dy: i32, dz: i32| {
@@ -200,6 +227,8 @@ pub(crate) fn test_predicate(
         entity: entity.as_ref(),
         weather: Some(weather),
         score: Some(&score),
+        named_score: Some(&named_score),
+        storage: Some(&storage),
         ..LootContext::empty()
     };
     data.loot

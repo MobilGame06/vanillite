@@ -450,6 +450,24 @@ pub(crate) fn died(
     }
 }
 
+/// `Scoreboard.entityRemoved` of the entities destroyed since the last call (not players,
+/// which keep theirs): their scores are reset and they leave their team.
+pub(crate) fn entities_destroyed(
+    global: &crate::global::Global,
+    entities: &mut vanillite_game::entities::Entities,
+) {
+    let destroyed = entities.take_destroyed();
+    if destroyed.is_empty() {
+        return;
+    }
+    let mut board = global.systems.scoreboard();
+    for uuid in destroyed {
+        let holder = vanillite_protocol::types::Uuid(uuid).to_string();
+        board.reset_all(&holder);
+        board.leave_team(&holder);
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

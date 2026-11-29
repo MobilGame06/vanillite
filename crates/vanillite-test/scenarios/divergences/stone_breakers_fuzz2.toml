@@ -1,0 +1,3 @@
+tick = 178
+cause = "the scripted player (resistance V) loses 12.5 health in Vanilla after a teleport, not in Vanillite; cause not found"
+owner = "gameplay-developer #379"

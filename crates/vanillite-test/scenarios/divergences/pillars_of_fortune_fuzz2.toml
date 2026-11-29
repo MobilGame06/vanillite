@@ -1,0 +1,3 @@
+tick = 1
+cause = "not reproducible in Vanilla: the pack's load function force-loads a large area in tick 1, and when its chunks start random ticks (level random draws) depends on Vanilla's chunk threads"
+owner = "game-systems-developer #352 (recorder)"

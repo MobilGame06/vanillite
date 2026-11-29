@@ -523,7 +523,7 @@ impl Level {
     /// Removes entities created by a load that is given up.
     fn discard_loaded(&mut self, loaded: &[EntityId]) {
         for &id in loaded {
-            self.entities.despawn(id);
+            self.entities.despawn_kept(id);
             self.entity_nbt.remove(&id);
         }
     }
@@ -834,7 +834,7 @@ impl Level {
             })
             .collect();
         for id in ids {
-            self.entities.despawn(id);
+            self.entities.despawn_kept(id);
             self.entity_nbt.remove(&id);
         }
         self.parked_entities.remove(&chunk);

@@ -157,6 +157,10 @@ public final class WorldPrep {
       level(Path.of(args[1]));
       return;
     }
+    if (args.length == 3 && args[0].equals("scan")) {
+      scan(Path.of(args[1]), Path.of(args[2]));
+      return;
+    }
     if (args.length != 2) {
       throw new IllegalArgumentException("usage: WorldPrep <in> <out.nbt> | WorldPrep level <level.dat>");
     }
@@ -203,6 +207,163 @@ public final class WorldPrep {
     } else if (data.contains("SpawnX")) {
       System.out.println(
           "focus " + data.getIntOr("SpawnX", 0) + " " + data.getIntOr("SpawnY", 64) + " " + data.getIntOr("SpawnZ", 0));
+    }
+  }
+
+  /**
+   * {@code WorldPrep scan <dimension dir> <world dir>} (#352): what a player could start the
+   * command logic of an upgraded world with. Reads every chunk of {@code region/} and prints
+   * {@code command_block x y z <impulse|chain|repeating> <auto 0|1> <air neighbour x y z or
+   * ->}, {@code button x y z}, {@code lever x y z}, {@code plate x y z}, {@code sign x y z} (a
+   * sign with a {@code run_command} click event), then {@code trigger <objective>} for every
+   * trigger objective of the world's scoreboard.
+   */
+  private static void scan(Path dimension, Path world) throws Exception {
+    List<String> out = new ArrayList<>();
+    java.io.File[] files = dimension.resolve("region").toFile().listFiles();
+    if (files != null) {
+      java.util.Arrays.sort(files);
+      for (java.io.File f : files) {
+        if (f.getName().endsWith(".mca")) {
+          scanRegion(f.toPath(), out);
+        }
+      }
+    }
+    Path scoreboard = world.resolve("data/minecraft/scoreboard.dat");
+    if (Files.isRegularFile(scoreboard)) {
+      CompoundTag data =
+          NbtIo.readCompressed(scoreboard, NbtAccounter.unlimitedHeap()).getCompoundOrEmpty("data");
+      for (Tag t : data.getListOrEmpty("Objectives")) {
+        if (t instanceof CompoundTag o && o.getStringOr("CriteriaName", "").equals("trigger")) {
+          out.add("trigger " + o.getStringOr("Name", ""));
+        }
+      }
+    }
+    for (String line : out) {
+      System.out.println(line);
+    }
+  }
+
+  /** The chunks of one region file (Anvil: 4 KiB offset table, then sectors). */
+  private static void scanRegion(Path file, List<String> out) throws Exception {
+    byte[] bytes = Files.readAllBytes(file);
+    if (bytes.length < 8192) {
+      return;
+    }
+    java.nio.ByteBuffer buf = java.nio.ByteBuffer.wrap(bytes);
+    for (int i = 0; i < 1024; i++) {
+      int entry = buf.getInt(i * 4);
+      int sector = entry >>> 8;
+      if (sector < 2 || (long) sector * 4096 + 5 > bytes.length) {
+        continue;
+      }
+      int at = sector * 4096;
+      int length = buf.getInt(at);
+      int kind = bytes[at + 4] & 0x7f;
+      if (length < 1 || at + 4 + length > bytes.length || (bytes[at + 4] & 0x80) != 0) {
+        continue;
+      }
+      java.io.InputStream raw = new java.io.ByteArrayInputStream(bytes, at + 5, length - 1);
+      java.io.InputStream in =
+          switch (kind) {
+            case 1 -> new java.util.zip.GZIPInputStream(raw);
+            case 2 -> new java.util.zip.InflaterInputStream(raw);
+            case 3 -> raw;
+            default -> null;
+          };
+      if (in == null) {
+        continue;
+      }
+      CompoundTag chunk =
+          NbtIo.read(new java.io.DataInputStream(new java.io.BufferedInputStream(in)), NbtAccounter.unlimitedHeap());
+      scanChunk(chunk, out);
+    }
+  }
+
+  private static void scanChunk(CompoundTag chunk, List<String> out) {
+    int cx = chunk.getIntOr("xPos", 0);
+    int cz = chunk.getIntOr("zPos", 0);
+    Map<Long, String> names = new HashMap<>();
+    Map<Long, CompoundTag> entities = new HashMap<>();
+    for (Tag t : chunk.getListOrEmpty("block_entities")) {
+      if (t instanceof CompoundTag be) {
+        entities.put(key(be.getIntOr("x", 0), be.getIntOr("y", 0), be.getIntOr("z", 0)), be);
+      }
+    }
+    // The block names of every section, for the blocks of interest and the air next to
+    // command blocks.
+    List<long[]> found = new ArrayList<>();
+    for (Tag t : chunk.getListOrEmpty("sections")) {
+      if (!(t instanceof CompoundTag section)) {
+        continue;
+      }
+      int sy = section.getByteOr("Y", (byte) 0);
+      CompoundTag states = section.getCompoundOrEmpty("block_states");
+      ListTag palette = states.getListOrEmpty("palette");
+      long[] data = states.getLongArray("data").orElse(new long[0]);
+      int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(Math.max(1, palette.size() - 1)));
+      int perLong = 64 / bits;
+      for (int i = 0; i < 4096; i++) {
+        int index = 0;
+        if (palette.size() > 1 && data.length > i / perLong) {
+          index = (int) ((data[i / perLong] >>> ((i % perLong) * bits)) & ((1L << bits) - 1));
+        }
+        // 26.x writes the palette's states as `{id, properties}`, earlier versions as `Name`.
+        CompoundTag state = palette.getCompoundOrEmpty(index);
+        String name = state.getStringOr("id", state.getStringOr("Name", "minecraft:air"));
+        int x = cx * 16 + (i & 15);
+        int y = sy * 16 + (i >> 8);
+        int z = cz * 16 + ((i >> 4) & 15);
+        if (!name.equals("minecraft:air")) {
+          names.put(key(x, y, z), name);
+        }
+        if (name.endsWith("command_block")
+            || name.endsWith("_button")
+            || name.equals("minecraft:lever")
+            || name.endsWith("_pressure_plate")
+            || name.endsWith("_sign")) {
+          found.add(new long[] {x, y, z});
+        }
+      }
+    }
+    int[][] sides = {{0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+    for (long[] f : found) {
+      int x = (int) f[0];
+      int y = (int) f[1];
+      int z = (int) f[2];
+      String name = names.get(key(x, y, z));
+      String at = x + " " + y + " " + z;
+      if (name.endsWith("command_block")) {
+        String kind =
+            name.equals("minecraft:chain_command_block")
+                ? "chain"
+                : name.equals("minecraft:repeating_command_block") ? "repeating" : "impulse";
+        CompoundTag be = entities.get(key(x, y, z));
+        int auto = be != null && be.getByteOr("auto", (byte) 0) != 0 ? 1 : 0;
+        String air = "-";
+        for (int[] s : sides) {
+          int nx = x + s[0];
+          int ny = y + s[1];
+          int nz = z + s[2];
+          // Only inside this chunk, whose blocks are known.
+          if (nx >> 4 == cx && nz >> 4 == cz && ny >= -64 && ny < 320 && !names.containsKey(key(nx, ny, nz))) {
+            air = nx + " " + ny + " " + nz;
+            break;
+          }
+        }
+        out.add("command_block " + at + " " + kind + " " + auto + " " + air);
+      } else if (name.endsWith("_button")) {
+        out.add("button " + at);
+      } else if (name.equals("minecraft:lever")) {
+        out.add("lever " + at);
+      } else if (name.endsWith("_pressure_plate")) {
+        out.add("plate " + at);
+      } else {
+        CompoundTag be = entities.get(key(x, y, z));
+        if (be != null && be.toString().contains("run_command")) {
+          out.add("sign " + at);
+        }
+      }
     }
   }
 

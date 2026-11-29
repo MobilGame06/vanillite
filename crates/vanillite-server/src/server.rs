@@ -3016,6 +3016,10 @@ fn prepare_levels(worlds: &mut [ServerWorld]) {
     );
 }
 
+/// A score for the parity harness: objective, holder, value, locked.
+#[cfg(feature = "test-support")]
+pub type ScoreLine = (String, String, i32, bool);
+
 /// What the parity harness of `vanillite-test` drives (feature `test-support`): the tick loop
 /// without its clock, the worlds, and players without a network.
 #[cfg(feature = "test-support")]
@@ -3109,6 +3113,37 @@ impl Server {
             crate::commands::run_console_command_at(w, others, &global, &line, pos, sink);
         });
         std::mem::take(&mut feedback.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The scoreboard's scores (objective, holder, value, locked) and the command storage
+    /// (id, contents), for the parity harness's `"scores"` frames.
+    pub fn scores_and_storage(&self) -> (Vec<ScoreLine>, Vec<(String, vanillite_nbt::Compound)>) {
+        let scores = {
+            let board = self.global.systems.scoreboard();
+            board
+                .holders()
+                .flat_map(|holder| {
+                    board.scores_of(holder).into_iter().flat_map(move |scores| {
+                        scores.iter().map(move |(objective, score)| {
+                            (
+                                objective.clone(),
+                                holder.to_owned(),
+                                score.value,
+                                score.locked,
+                            )
+                        })
+                    })
+                })
+                .collect()
+        };
+        let storage = {
+            let storage = self.global.systems.storage();
+            storage
+                .keys()
+                .filter_map(|id| storage.get(id).map(|c| (id.clone(), c.clone())))
+                .collect()
+        };
+        (scores, storage)
     }
 
     /// Sets the game time of the server and every world (`setGameTime` of the overworld's

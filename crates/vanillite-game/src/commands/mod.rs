@@ -405,9 +405,16 @@ pub enum ModifySource {
     String,
     /// `compute (default|block <computePos>|entity <computeTarget>) (float|integer)
     /// <provider>`.
-    Compute,
+    Compute(ComputeType),
     /// `value <value>`.
     Value,
+}
+
+/// The value type of `compute`: `float <provider> [<scale>]` or `integer <provider>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ComputeType {
+    Float,
+    Integer,
 }
 
 /// The subcommands of `experience`.
@@ -946,6 +953,9 @@ pub enum CommandId {
     Clear,
     /// `data ...`.
     Data(DataOp),
+    /// `compute (default|block <computePos>|entity <computeTarget>) (float <provider>
+    /// [<scale>]|integer <provider>)`.
+    Compute(ComputeType),
     /// `datapack ...`.
     DataPack(DataPackOp),
     /// `reload`.
@@ -1103,6 +1113,7 @@ fn register_vanilla(d: &mut Dispatcher<CommandId>, version: &str) {
     entities::register_bossbar(d);
     items::register_clear(d);
     blocks::register_clone(d);
+    data::register_compute(d);
     entities::register_damage(d);
     data::register_data(d);
     server::register_datapack(d);

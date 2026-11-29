@@ -332,10 +332,32 @@ impl<C: Copy> Dispatcher<C> {
 
     /// Parses `input` from `start` on (suggestions skip a leading `/`).
     pub fn parse_from(&self, input: &str, start: usize, source: &dyn Source) -> ParseResults<C> {
+        self.parse_bounded(input, start, source, self.limits.max_command_length)
+    }
+
+    /// [`Dispatcher::parse_command`] of a data pack function's line: Vanilla bounds the length
+    /// of command lines only by the packets that carry them, so `max-command-length` does not
+    /// apply (the function loader has its own bound).
+    pub fn parse_function_line(
+        &self,
+        input: &str,
+        source: &dyn Source,
+    ) -> Result<Parsed<C>, CommandError> {
+        self.parse_bounded(input, 0, source, usize::MAX)
+            .finish(self)
+    }
+
+    fn parse_bounded(
+        &self,
+        input: &str,
+        start: usize,
+        source: &dyn Source,
+        max_length: usize,
+    ) -> ParseResults<C> {
         let mut reader = StringReader::new(input);
         reader.set_cursor(start);
         let context = Context::new(Self::ROOT, reader.cursor());
-        if input.len() > self.limits.max_command_length {
+        if input.len() > max_length {
             return ParseResults {
                 input: input.to_owned(),
                 context,

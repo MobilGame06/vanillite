@@ -332,6 +332,12 @@ impl vanillite_command::Source for CommandSource {
             "minecraft:loot_table" => return self.global.game().loot.contains(id),
             "minecraft:predicate" => return self.global.game().loot.has_predicate(id),
             "minecraft:item_modifier" => return self.global.game().loot.has_modifier(id),
+            "minecraft:context_int_provider" => {
+                return self.global.game().loot.has_int_provider(id);
+            }
+            "minecraft:context_float_provider" => {
+                return self.global.game().loot.has_float_provider(id);
+            }
             // Data packs define none in Vanilla, and named slot sources are not loaded.
             "minecraft:slot_source" => return false,
             _ => {}

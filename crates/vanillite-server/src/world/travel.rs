@@ -418,11 +418,11 @@ impl ServerWorld {
                 }
             } else if let Some(mut tag) = self.level.save_entity(p) {
                 tag.remove("Passengers");
-                self.level.entities.despawn(p);
+                self.level.entities.despawn_kept(p);
                 passengers.push(tag);
             }
         }
-        self.level.entities.despawn(id);
+        self.level.entities.despawn_kept(id);
         let traveller = EntityTraveller {
             nbt,
             width,
@@ -829,7 +829,7 @@ impl ServerWorld {
         x_rot: f32,
     ) -> Option<vanillite_nbt::Compound> {
         let mut nbt = level.save_entity(id)?;
-        level.entities.despawn(id);
+        level.entities.despawn_kept(id);
         use vanillite_nbt::{List, Tag};
         nbt.insert(
             "Pos",
