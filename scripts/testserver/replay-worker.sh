@@ -20,6 +20,12 @@ export VANILLITE_PARITY_PROFILE=release-fast
 # region (shrinking a divergence) went over the service's 5 GiB.
 export REPLAY_JOBS=${REPLAY_JOBS:-1} SHRINK_ROUNDS=${SHRINK_ROUNDS:-6}
 mkdir -p "$state/state/runs"
+# /tmp is a tmpfs: the recorders' world copies there count against the service's 5 GiB and a
+# killed run leaves them behind (#415, as in nightly.sh for #347). Temporary files go to disk.
+export TMPDIR=$HOME/tmp-replay
+rm -rf "$TMPDIR"
+mkdir -p "$TMPDIR"
+export JDK_JAVA_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
 
 rustup toolchain install --profile minimal > /dev/null 2>&1
 cargo build --locked -q -p xtask \
