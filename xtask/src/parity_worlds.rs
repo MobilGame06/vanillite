@@ -733,32 +733,6 @@ fn scan_commands(
         )?);
     }
     let mut scan = Scan::parse(v["scan"].as_str().unwrap_or_default());
-    if w.format == "world" && v.get("refreshed").is_none() {
-        // Vanilla's `--forceUpgrade` leaves some entity chunks of old worlds as they were (its
-        // entity loads fix them at runtime, Vanillite's do not): the observed area is loaded
-        // and saved once more, so every record there is of this version.
-        let focus: Option<BlockPos3> = serde_json::from_value(v["focus"].clone()).ok();
-        let [min, max] = region_of(w, None, focus, &scan);
-        let mut commands = vec!["tick freeze".to_owned()];
-        commands.extend(forceload(
-            [min[0] >> 4, min[2] >> 4],
-            [max[0] >> 4, max[2] >> 4],
-        ));
-        let run_dir = prepared.join("run");
-        std::fs::write(run_dir.join("server.properties"), properties(free_port()?))
-            .map_err(|e| e.to_string())?;
-        vanilla_session(
-            work_dir,
-            &run_dir,
-            false,
-            &commands,
-            &prepared.join("refresh.log"),
-        )?;
-        for leftover in ["libraries", "versions", "logs"] {
-            remove_dir(&run_dir.join(leftover))?;
-        }
-        v["refreshed"] = json!(true);
-    }
     // The trigger objectives the data packs' functions add (they may not exist yet).
     let mut files = Vec::new();
     list_files(&level.join("datapacks"), ".mcfunction", &mut files);
