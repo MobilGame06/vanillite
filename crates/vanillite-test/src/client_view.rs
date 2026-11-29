@@ -8,7 +8,7 @@
 //! - `add <type> <x> <y> <z>`: an entity appears (position rounded to 1/100 block);
 //!   `remove <type>`: it goes away (`?` for an entity the client never got).
 //! - `login <dimension>`, `respawn <dimension> <game mode> keep=<flags>`: the client's level
-//!   (both forget every entity).
+//!   (both forget every entity, a respawn only in another dimension).
 //! - `block <x> <y> <z> <state>`: a block change in view (`block_update` and
 //!   `section_blocks_update` alike; the last state per position and tick).
 //! - `game_event <id> <param>`, `level_event <id> <x> <y> <z> <data>`, `entity_event <type>
@@ -58,6 +58,8 @@ pub struct ClientView {
     with_attributes: bool,
     /// Whether the combat packets count (`client_combat`).
     with_combat: bool,
+    /// The dimension of the client's level (`login`, `respawn`).
+    dimension: Option<String>,
     /// The player's own network id (`login`).
     own_id: Option<i32>,
     /// The player's own attribute values by attribute name.
@@ -197,13 +199,20 @@ impl ClientView {
             cb::Login::ID => {
                 let p: cb::Login = decode(r)?;
                 self.entities.clear();
+                self.dimension = Some(p.spawn.dimension.to_string());
                 self.own_id = Some(p.entity_id);
                 self.attributes.clear();
                 events.push(format!("login {}", p.spawn.dimension));
             }
             cb::Respawn::ID => {
                 let p: cb::Respawn = decode(r)?;
-                self.entities.clear();
+                // `ClientPacketListener.handleRespawn` makes a new level (without entities)
+                // only for another dimension.
+                let dimension = p.spawn.dimension.to_string();
+                if self.dimension.as_ref() != Some(&dimension) {
+                    self.entities.clear();
+                }
+                self.dimension = Some(dimension);
                 // `KEEP_ATTRIBUTE_MODIFIERS` (bit 0) keeps the attributes.
                 if p.data_to_keep & 1 == 0 {
                     self.attributes.clear();
