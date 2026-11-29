@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -45,6 +46,8 @@ type session struct {
 	closed   bool
 	gameMode int32
 	dead     bool
+	// formCommand and formExpect: the plugin form step (-form-command, -form-expect).
+	formCommand, formExpect string
 }
 
 func newSession(conn *minecraft.Conn, p *problems, name string, in <-chan packet.Packet) *session {
@@ -337,6 +340,39 @@ func (s *session) run(idle time.Duration) {
 		{"chat", func() bool {
 			_ = s.conn.WritePacket(&packet.Text{TextType: packet.TextTypeChat, SourceName: s.name, Message: "strict client check"})
 			return s.wait("chat echo", 5*time.Second, is(func(t *packet.Text) bool { return strings.Contains(t.Message, "strict client check") }))
+		}},
+		{"plugin form", func() bool {
+			if s.formCommand == "" {
+				return true
+			}
+			var req *packet.ModalFormRequest
+			if !s.commandThen(s.formCommand, is(func(f *packet.ModalFormRequest) bool { req = f; return true })) {
+				return false
+			}
+			var form struct {
+				Type    string          `json:"type"`
+				Content json.RawMessage `json:"content"`
+			}
+			if err := json.Unmarshal(req.FormData, &form); err != nil {
+				s.p.add("plugin form: invalid JSON %q: %v", req.FormData, err)
+				return false
+			}
+			answer := "0"
+			switch form.Type {
+			case "modal":
+				answer = "true"
+			case "custom_form":
+				var elements []map[string]any
+				_ = json.Unmarshal(form.Content, &elements)
+				values := make([]any, len(elements))
+				for i, e := range elements {
+					values[i] = e["default"]
+				}
+				b, _ := json.Marshal(values)
+				answer = string(b)
+			}
+			_ = s.conn.WritePacket(&packet.ModalFormResponse{FormID: req.FormID, ResponseData: protocol.Option([]byte(answer))})
+			return s.wait("plugin form answer", 5*time.Second, is(func(t *packet.Text) bool { return strings.Contains(t.Message, s.formExpect) }))
 		}},
 		{"creative", func() bool {
 			return s.commandThen("gamemode creative", is(func(g *packet.SetPlayerGameType) bool { return g.GameType == 1 }))

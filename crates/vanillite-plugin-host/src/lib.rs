@@ -461,6 +461,16 @@ pub trait ServerAccess: Send + Sync {
     fn player_info(&self, _player: u128) -> Option<PlayerInfo> {
         None
     }
+    /// What the Bedrock frontend knows about a player who joined through it, as the JSON of
+    /// `bedrock_player`; `None` for Java players.
+    fn bedrock_player(&self, _player: u128) -> Option<String> {
+        None
+    }
+    /// Sends a Bedrock form's JSON to a player of the Bedrock frontend: the form id, or
+    /// `NOT_FOUND`, `INVALID_ARGUMENT` or `ERROR` (too many open forms).
+    fn bedrock_send_form(&self, _player: u128, _json: &str) -> Result<u32, Status> {
+        Err(vanillite_abi::status::NOT_FOUND)
+    }
     /// Changes or reads the Vanilla scoreboard; changes reach the players with the next
     /// scoreboard flush.
     fn scoreboard(&self, _op: ScoreboardOp<'_>) -> Result<ScoreReply, Status> {

@@ -53,7 +53,7 @@ use tokio::sync::mpsc;
 use vanillite_net::VirtualConnection;
 use vanillite_protocol::types::GameProfile;
 
-pub use forms::Forms;
+pub use forms::{BedrockPlayer, FormHandler, Forms, SendError};
 pub use raknet::Limits as RakNetLimits;
 pub use version::Version;
 

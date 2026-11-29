@@ -28,6 +28,8 @@ pub struct Global {
     pub access: Access,
     /// A handle to the server for work on other worlds and `/stop`; set once the server runs.
     pub handle: OnceLock<ServerHandle>,
+    /// The Bedrock frontend's forms and players; set once it runs.
+    pub(crate) bedrock: OnceLock<vanillite_bedrock::Forms>,
     /// The command tree; replaced (append-only) when plugins add commands after the start.
     pub(crate) commands: std::sync::RwLock<Arc<crate::commands::CommandDispatcher>>,
     /// `online-mode`.

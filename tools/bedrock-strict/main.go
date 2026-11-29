@@ -213,6 +213,8 @@ func main() {
 	duration := flag.Duration("duration", 10*time.Second, "time to walk around at the end of the session")
 	name := flag.String("name", "StrictBot", "player name")
 	dump := flag.String("dump", "", "check a session dump (VANILLITE_BEDROCK_DUMP) instead of joining")
+	formCommand := flag.String("form-command", "", "a command that makes a plugin send a form: the bot answers it (first button, yes, defaults)")
+	formExpect := flag.String("form-expect", "form answered", "the chat text the plugin sends for the answer (with -form-command)")
 	flag.Parse()
 
 	p := &problems{}
@@ -265,6 +267,7 @@ func main() {
 		}
 	}()
 	s := newSession(conn, p, *name, in)
+	s.formCommand, s.formExpect = *formCommand, *formExpect
 	spawned := time.Now()
 	s.run(*duration)
 	_ = conn.Close()
