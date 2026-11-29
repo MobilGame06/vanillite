@@ -1,6 +1,6 @@
 //! Soulshale's own commands (#250): `soulshale <sub>` (`ss`, also `soulshale:`): `version`,
 //! `status`, `tps`, `mspt`, `profile`, `chunks`, `entities`, `memory`, `reload config` and
-//! `debug`, `session [mark [<note>]]`. They cost nothing while nobody runs them: everything is read when asked, and what
+//! `debug`, `session [mark [<note>]]`, `tablist`. They cost nothing while nobody runs them: everything is read when asked, and what
 //! needs every world runs on the worlds between their ticks and answers a moment later.
 //!
 //! Texts are translatable (`soulshale.command.*`) with their English text as the fallback.
@@ -11,9 +11,10 @@ use std::time::{Duration, SystemTime};
 
 use soulshale_base::ChunkPos;
 use soulshale_command::error::CommandError;
-use soulshale_command::{Arg as ErrArg, Parsed, Requirement, Source as _};
+use soulshale_command::{Arg as ErrArg, GameValue, Parsed, Requirement, Source as _};
 use soulshale_data::entity::EntityTypeId;
 use soulshale_game::commands::{CommandId, SoulshaleOp};
+use soulshale_protocol::packets::play::clientbound::TabList;
 use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
 
 use super::Env;
@@ -130,6 +131,7 @@ pub(crate) fn run(
             session(Some(note.to_owned()), source, global)
         }
         SoulshaleOp::Replay => replay(parsed, source, global),
+        SoulshaleOp::TabListSet | SoulshaleOp::TabListClear => tab_list(op, parsed, source, env),
     }
 }
 
@@ -153,6 +155,7 @@ fn help_lines(source: &CommandSource) -> Vec<Component> {
             "debug" => " <player>",
             "session" => " [mark [<note>]]",
             "replay" => " [list|load|play|pause|speed|seek|follow|info|stop]",
+            "tablist" => " <targets> (set <header> <footer>|clear)",
             _ => "",
         };
         let command = format!("/soulshale {name}");
@@ -163,6 +166,60 @@ fn help_lines(source: &CommandSource) -> Vec<Component> {
         );
     }
     lines
+}
+
+/// `soulshale tablist <targets> set <header> <footer>` and `... clear`: sets (or empties) the
+/// player list header and footer of the targets. Nothing is kept: a player who joins later or
+/// switches servers behind a proxy sees none until the next command.
+fn tab_list(
+    op: SoulshaleOp,
+    parsed: &Parsed<CommandId>,
+    source: &CommandSource,
+    env: &mut Env<'_>,
+) -> Result<i32, CommandError> {
+    let missing = |name: &str| {
+        CommandError::new(
+            "command.exception",
+            vec![ErrArg::Str(format!("missing argument {name}"))],
+        )
+    };
+    let component = |name: &str| match parsed.args.game(name) {
+        Some(GameValue::Component(c)) => Ok(c),
+        _ => Err(missing(name)),
+    };
+    let selector = parsed
+        .args
+        .selector("targets")
+        .ok_or_else(|| missing("targets"))?;
+    let targets = super::select::many(env, source, selector)?;
+    let texts = match op {
+        SoulshaleOp::TabListSet => Some((component("header")?, component("footer")?)),
+        _ => None,
+    };
+    let mut count = 0i32;
+    for target in &targets {
+        let Some((sink, _)) = env.global.players.connection(Uuid(target.uuid)) else {
+            continue;
+        };
+        let (header, footer) = match texts {
+            Some((header, footer)) => (
+                super::text::resolve(env, source, header, Some(target))?,
+                super::text::resolve(env, source, footer, Some(target))?,
+            ),
+            None => (Component::text(""), Component::text("")),
+        };
+        sink.send(&TabList { header, footer });
+        count = count.saturating_add(1);
+    }
+    source.send_system(
+        env.global,
+        t(
+            "tablist.done",
+            "Set the player list header and footer of %s players",
+            vec![value(count.to_string())],
+        ),
+    );
+    Ok(count)
 }
 
 /// `soulshale version`: `Soulshale 0.1.0 (Minecraft 26.3, abc1234) by … · … · …`.

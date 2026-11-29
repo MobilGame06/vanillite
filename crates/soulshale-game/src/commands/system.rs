@@ -276,6 +276,27 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
                     ),
                 ))
                 .then(guarded(
+                    SoulshaleOp::TabListSet,
+                    literal("tablist").then(
+                        argument(
+                            "targets",
+                            ArgumentType::Entity {
+                                single: false,
+                                players_only: true,
+                            },
+                        )
+                        .then(literal("clear").executes(run(SoulshaleOp::TabListClear)))
+                        .then(
+                            literal("set").then(
+                                argument("header", ArgumentType::Component).then(
+                                    argument("footer", ArgumentType::Component)
+                                        .executes(run(SoulshaleOp::TabListSet)),
+                                ),
+                            ),
+                        ),
+                    ),
+                ))
+                .then(guarded(
                     SoulshaleOp::Replay,
                     literal("replay").executes(run(SoulshaleOp::Replay)).then(
                         argument("args", ArgumentType::String(StringKind::GreedyPhrase))

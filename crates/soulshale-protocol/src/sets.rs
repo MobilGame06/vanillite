@@ -301,6 +301,7 @@ packet_set! {
         UpdateMobEffect(play::clientbound::UpdateMobEffect),
         RemoveMobEffect(play::clientbound::RemoveMobEffect),
         SystemChat(play::clientbound::SystemChat),
+        TabList(play::clientbound::TabList),
         OpenBook(play::clientbound::OpenBook),
         MapItemData(play::clientbound::MapItemData),
         Cooldown(play::clientbound::Cooldown),

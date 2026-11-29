@@ -41,6 +41,8 @@
 # - Join info on 30001, 30002, 30030, 30040, 30100 and 30101 (soulshale-join-notice@<port>): links,
 #   version and dev commit, profile, hardware share, distances, daily reset, recording notice and
 #   how to report bugs, in chat for every player who joins.
+# - Tab-list footer on the same instances (soulshale-footer@<port>.timer, every minute): RAM, CPU
+#   over the last minute and the running session recording.
 # - Session recording on Soulshale 30001 and 30100 (drop-ins session-recording.conf and
 #   public.conf, #152): every player session goes to /opt/soulshale/<port>/recordings/<start>/ for
 #   `cargo xtask parity replay <port>:latest`; soulshale-disk-guard keeps them 7 days (near-empty
@@ -2663,6 +2665,109 @@ systemctl daemon-reload
 for port in 30001 30002 30030 30040 30100 30101; do
     systemctl enable --quiet "soulshale-join-notice@$port.service"
     systemctl restart "soulshale-join-notice@$port.service"
+done
+
+echo "== tab-list footer (soulshale-footer@<port>: RAM, CPU and session in the player list)"
+# Every minute while players are connected, the footer of every player's list shows the
+# instance's memory (cgroup memory.current without inactive page cache, vs MemoryMax), its CPU
+# over the last minute vs its quota and, where recording is on, the running session (the newest
+# recording folder). Sent with `/soulshale tablist` through the console; a build without that
+# command just answers with an error, so the timer does nothing until one is deployed. The
+# footer is a clientbound packet and the command a console command: session recordings keep
+# neither, so replays are not affected.
+write_if_changed /usr/local/bin/soulshale-footer 755 <<'EOF'
+#!/usr/bin/env python3
+"""Usage: soulshale-footer <port> (soulshale-footer@<port>.timer, every minute)
+
+Sets the player-list footer of every player on Soulshale instance <port>: RAM, CPU and the
+session recording. Installed by scripts/testserver/provision.sh."""
+import json, os, subprocess, sys, time
+
+port = sys.argv[1]
+unit = f"soulshale@{port}.service"
+state = f"/run/soulshale-footer/{port}"
+
+
+def show(prop):
+    return subprocess.run(["systemctl", "show", unit, "-p", prop, "--value"],
+                          capture_output=True, text=True).stdout.strip()
+
+
+def read(path):
+    with open(path) as f:
+        return f.read().strip()
+
+
+def t(text, color="gray"):
+    return {"text": text, "color": color}
+
+
+def connected():
+    out = subprocess.run(["ss", "-Htn", "state", "established", f"( sport = :{port} )"],
+                         capture_output=True, text=True).stdout
+    return bool(out.strip())
+
+
+def main():
+    if subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode != 0:
+        return
+    cgroup = "/sys/fs/cgroup" + show("ControlGroup")
+    cpu = dict(line.split() for line in read(f"{cgroup}/cpu.stat").splitlines())
+    usage, now = int(cpu["usage_usec"]), time.monotonic()
+    try:
+        last_usage, last_time = map(float, read(state).split())
+    except (OSError, ValueError):
+        last_usage, last_time = None, None
+    os.makedirs(os.path.dirname(state), exist_ok=True)
+    with open(state, "w") as f:
+        f.write(f"{usage} {now}\n")
+    if not connected():
+        return
+    mem = dict(line.split() for line in read(f"{cgroup}/memory.stat").splitlines())
+    used = int(read(f"{cgroup}/memory.current")) - int(mem.get("inactive_file", 0))
+    limit = read(f"{cgroup}/memory.max")
+    ram = f"{used / 2**20:.0f}" + (f" / {int(limit) / 2**20:.0f} MiB" if limit.isdigit() else " MiB")
+    quota, period = read(f"{cgroup}/cpu.max").split()
+    cores = f"{int(quota) / int(period):g}" if quota != "max" else f"{os.cpu_count()}"
+    parts = [t("RAM ", "gold"), t(ram, "white")]
+    if last_usage is not None and usage >= last_usage and 0 < now - last_time < 300:
+        load = (usage - last_usage) / 1e6 / (now - last_time)
+        parts += [t(" · ", "dark_gray"), t("CPU ", "gold"), t(f"{load:.1f} / {cores} cores", "white")]
+    if "SOULSHALE_DEBUG__SESSION_RECORDING=true" in show("Environment"):
+        base = f"/opt/soulshale/{port}/recordings"
+        try:
+            sessions = sorted(d for d in os.listdir(base) if os.path.isdir(f"{base}/{d}"))
+        except OSError:
+            sessions = []
+        if sessions:
+            parts += [t(" · ", "dark_gray"), t("Session ", "gold"), t(sessions[-1], "white")]
+    footer = json.dumps([""] + parts, ensure_ascii=False)
+    subprocess.run(["soulshale-console", port, f"soulshale tablist @a set \"\" {footer}"],
+                   capture_output=True)
+
+
+if __name__ == "__main__":
+    main()
+EOF
+write_if_changed /etc/systemd/system/soulshale-footer@.service <<'EOF'
+[Unit]
+Description=Player-list footer (RAM, CPU, session) of Soulshale instance %i
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/soulshale-footer %i
+EOF
+write_if_changed /etc/systemd/system/soulshale-footer@.timer <<'EOF'
+[Unit]
+Description=Player-list footer of Soulshale instance %i every minute
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+for port in 30001 30002 30030 30040 30100 30101; do
+    systemctl enable --quiet --now "soulshale-footer@$port.timer"
 done
 
 echo "== server icon (the Soulshale logo, 64x64, on every Soulshale test instance)"

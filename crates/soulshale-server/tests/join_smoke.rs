@@ -1034,3 +1034,53 @@ fn resting_arrows_send_no_updates() {
     thread.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn tablist_command_sets_and_clears_header_and_footer() {
+    let dir = std::env::temp_dir().join(format!("soulshale-tablist-smoke-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
+    std::fs::write(
+        dir.join("ops.json"),
+        format!(
+            r#"[{{"uuid":"{}","name":"Alice","level":3,"bypassesPlayerLimit":false}}]"#,
+            Uuid::offline("Alice")
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    let server = builder.start().expect("server starts");
+    let opener = server.virtual_opener().expect("network");
+    let handle = server.handle();
+    let thread = std::thread::spawn(move || server.run());
+    let mut a = connect(&opener, "Alice");
+    join(&mut a);
+    let tab_list = |a: &mut Player, line: &str| {
+        a.send(&ChatCommand {
+            command: line.to_owned(),
+        });
+        a.until(line, |p| match p {
+            ClientboundPlay::TabList(t) => Some((t.header.plain(), t.footer.plain())),
+            _ => None,
+        })
+    };
+    assert_eq!(
+        tab_list(
+            &mut a,
+            "ss tablist @s set \"Head\" {text:\"Foot\",color:\"gold\"}"
+        ),
+        ("Head".to_owned(), "Foot".to_owned())
+    );
+    assert_eq!(
+        tab_list(&mut a, "soulshale tablist Alice clear"),
+        (String::new(), String::new())
+    );
+
+    handle.stop();
+    thread.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
