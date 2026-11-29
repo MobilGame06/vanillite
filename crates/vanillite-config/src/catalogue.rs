@@ -175,6 +175,23 @@ rules! {
             /// Logins accepted into the game per tick. Protects the tick from join floods.
             max_joins_per_tick: u32 = "max-joins-per-tick", Security, range = [1, 1000],
                 vanilla = 5;
+            /// Packets per second a client may send of each kind (movement, interaction,
+            /// inventory, answers to the server's pings, the rest), averaged over
+            /// `packet-rate-interval`; a client above it is kicked
+            /// (`disconnect.exceeded_packet_rate`). Like Paper's packet limiter (Vanilla: no
+            /// limit). Chat, commands and plugin messages have tighter limits of their own.
+            max_packet_rate: u32 = "max-packet-rate", Security, range = [20, 65_535],
+                restart = true, vanilla = 500;
+            /// Seconds `max-packet-rate` is averaged over, so that bursts pass (a lag spike that
+            /// delivers many packets at once). Like Paper's packet limiter interval.
+            packet_rate_interval: u32 = "packet-rate-interval", Security, range = [1, 60],
+                restart = true, vanilla = 7;
+            /// Packets of one playing client that may wait for the world (Vanilla: no limit).
+            /// A client whose packets fill it is kicked (`disconnect.exceeded_packet_rate`);
+            /// the default holds about a minute of a playing client's packets, so lag spikes
+            /// of the server never kick.
+            max_inbound_packets: u32 = "max-inbound-packets", Security,
+                range = [256, 1_000_000], restart = true, vanilla = 4096;
         }
         /// Remote administration: RCON (`enable-rcon`, `rcon.port`, `rcon.password`) and Query
         /// (`enable-query`, `query.port`) of `server.properties`, with the limits of SEC-24.

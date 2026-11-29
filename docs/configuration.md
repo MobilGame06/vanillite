@@ -174,6 +174,9 @@ These apply to the whole server.
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `max-joins-per-tick` | security |  | `5` | `5` | `5` | `5` | `5` | `5` | Logins accepted into the game per tick. Protects the tick from join floods. Integer from 1 to 1000. Environment: `VANILLITE_SECURITY__MAX_JOINS_PER_TICK`. |
+| `max-packet-rate` | security | yes | `500` | `500` | `500` | `500` | `500` | `500` | Packets per second a client may send of each kind (movement, interaction, inventory, answers to the server's pings, the rest), averaged over `packet-rate-interval`; a client above it is kicked (`disconnect.exceeded_packet_rate`). Like Paper's packet limiter (Vanilla: no limit). Chat, commands and plugin messages have tighter limits of their own. Integer from 20 to 65535. Environment: `VANILLITE_SECURITY__MAX_PACKET_RATE`. |
+| `packet-rate-interval` | security | yes | `7` | `7` | `7` | `7` | `7` | `7` | Seconds `max-packet-rate` is averaged over, so that bursts pass (a lag spike that delivers many packets at once). Like Paper's packet limiter interval. Integer from 1 to 60. Environment: `VANILLITE_SECURITY__PACKET_RATE_INTERVAL`. |
+| `max-inbound-packets` | security | yes | `4096` | `4096` | `4096` | `4096` | `4096` | `4096` | Packets of one playing client that may wait for the world (Vanilla: no limit). A client whose packets fill it is kicked (`disconnect.exceeded_packet_rate`); the default holds about a minute of a playing client's packets, so lag spikes of the server never kick. Integer from 256 to 1000000. Environment: `VANILLITE_SECURITY__MAX_INBOUND_PACKETS`. |
 
 #### `[admin]`
 

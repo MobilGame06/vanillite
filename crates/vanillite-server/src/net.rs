@@ -359,6 +359,7 @@ impl NetState {
         } else {
             std::net::SocketAddr::from(([127, 0, 0, 1], 0))
         };
+        let security = &config.server.security;
         let net = NetConfig {
             bind,
             io_threads,
@@ -381,6 +382,11 @@ impl NetState {
             .map_err(|e| StartError::Io(format!("vanillite.toml multiversion.versions: {e}")))?,
             enable_status: p.enable_status,
             rate_limit: u32::try_from(p.rate_limit).unwrap_or(0),
+            rate_limits: vanillite_net::RateLimit::buckets(
+                f32::from(u16::try_from(security.max_packet_rate).unwrap_or(u16::MAX)),
+                f32::from(u16::try_from(security.packet_rate_interval).unwrap_or(u16::MAX)),
+            ),
+            max_inbound_packets: usize::try_from(security.max_inbound_packets).unwrap_or(4096),
             log_ips: p.log_ips,
             resource_pack: crate::admin::resource_pack(p),
             server_links: crate::admin::server_links(p),
