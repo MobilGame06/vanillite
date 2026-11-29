@@ -555,6 +555,10 @@ pub enum VanilliteOp {
     ReloadConfig,
     /// `vanillite debug <player>`.
     Debug,
+    /// `vanillite session`: the session recording (#374).
+    Session,
+    /// `vanillite session mark [<note>]`.
+    SessionMark,
     /// `vanillite replay [<args>]`: the replay viewer.
     Replay,
 }
@@ -562,7 +566,7 @@ pub enum VanilliteOp {
 impl VanilliteOp {
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(VanilliteOp, &'static str, &'static str, u8); 11] = [
+    pub const SUBCOMMANDS: [(VanilliteOp, &'static str, &'static str, u8); 12] = [
         (
             VanilliteOp::Version,
             "version",
@@ -622,6 +626,12 @@ impl VanilliteOp {
             "debug",
             "vanillite.command.debug",
             level::OWNERS,
+        ),
+        (
+            VanilliteOp::Session,
+            "session",
+            "vanillite.command.session",
+            level::GAMEMASTERS,
         ),
         (
             VanilliteOp::Replay,

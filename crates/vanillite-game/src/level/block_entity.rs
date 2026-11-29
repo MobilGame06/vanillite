@@ -1284,6 +1284,26 @@ impl Level {
         self.write_all_poi();
         self.chunks.save_all(flush);
     }
+
+    /// The full ones of `chunks` as they are now, with their live block entities, entities and
+    /// POI written back, for a checkpoint of a session recording (#392); the chunks are shared,
+    /// not copied, and saving goes on as before.
+    pub fn checkpoint(
+        &mut self,
+        chunks: &[ChunkPos],
+    ) -> Vec<vanillite_world::chunks::CheckpointChunk> {
+        self.flush_poi_changes();
+        chunks
+            .iter()
+            .filter_map(|&chunk| {
+                self.chunks.chunk(chunk)?;
+                self.write_block_entities(chunk);
+                self.write_entities(chunk);
+                self.write_poi(chunk);
+                self.chunks.checkpoint(chunk)
+            })
+            .collect()
+    }
 }
 
 /// `BlockEntity.getUpdateTag`: what clients see of a block entity, `None` for kinds whose

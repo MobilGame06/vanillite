@@ -279,13 +279,22 @@ rules! {
             /// copied (the overworld tick waits for the copy); then every tick the players'
             /// serverbound play packets are written, until the last player has left. Chat,
             /// commands, signs, books and plugin messages are left out, and players get
-            /// anonymous ids instead of their names, addresses and UUIDs. For test servers.
+            /// anonymous ids instead of their names, addresses and UUIDs. `/vanillite session
+            /// mark [<note>]` marks the running session for checking; `meta.json` also counts
+            /// what the players did (activity score), by which the nightly replay of the test
+            /// servers picks sessions. For test servers.
             session_recording: bool = "session-recording", Setting, restart = true,
                 vanilla = false;
             /// Folder of the session recordings, relative to the server folder: one folder per
             /// session (`<start time>/` with `world/`, `meta.json`, `packets.jsonl`).
             session_recording_dir: String = "session-recording-dir", Setting, restart = true,
                 vanilla = "recordings".to_owned();
+            /// Minutes between two checkpoints of a running session recording (#392): the
+            /// chunks around the recorded players with their entities, and the players' state,
+            /// written as Anvil into `checkpoints/<tick>/` in the background, so the replay can
+            /// start a segment from each checkpoint. 0 turns them off.
+            session_checkpoint_minutes: u32 = "session-checkpoint-minutes", Setting, range = [0, 1440],
+                restart = true, vanilla = 10;
             /// The replay viewer (`/vanillite replay`): folder of the recording library,
             /// relative to the server folder (one session recording per folder). A recording
             /// loads into the world `replay` and plays tick by tick with its players as

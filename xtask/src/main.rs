@@ -24,6 +24,7 @@
 //! cargo xtask testserver [--host <host>] provision|status|logs|start|stop|restart [<port>]
 //! cargo xtask testserver [--host <host>] run [--fetch <path>]... -- <xtask args>
 //! cargo xtask testserver [--host <host>] nightly [status | fetch [<run>]]
+//! cargo xtask testserver replays [list [<count>] | divergences | cost | status]
 //! cargo xtask testserver incidents [list [<count>] | show <id> | fetch [<id>...]]
 //! cargo xtask docker [--push] [--in-docker] [--tag <tag>]...
 //! cargo xtask egg [--check] | egg smoke [--image <ref>]
@@ -219,6 +220,11 @@ pub const USAGE: &str = "usage:
       The nightly heavy tests on vanillite-test2 (scripts/testserver/nightly.sh, 00:30
       Europe/Berlin): summaries of the newest runs, or download one run (default the newest)
       into target/nightly/.
+  cargo xtask testserver replays [list [<count>] | divergences | cost | status]
+      The replay worker on vanillite-test2 (#392, every 20 minutes outside the nightly window):
+      the replayed sessions with their verdicts (default the newest 30), the divergences to
+      ticket (kept with recording and repro), the replay cost per minute of playtime, or
+      whether it runs and what is left to replay.
   cargo xtask testserver incidents [list [<count>] | show <id> | fetch [<id>...]]
       Crashes and suspicious disconnects that vanillite-incidents saved on the test server:
       list the newest (default 20), show one (summary and backtrace), or download bundles into

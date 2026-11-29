@@ -24,6 +24,8 @@ client gets shows only what the player may use. Texts are translatable
 | `/vanillite profile [<seconds>]` | level 4 | Profiles the server for 1 to 600 seconds (default 10): time per tick phase and world (network, plugins including the Paper layer, block ticks and redstone, chunk system, spawning, random ticks, entities, block entities, tracking, chunk sending, saving), entities by type, the chunks whose entities take the most time, and synchronous chunk loads. The summary goes to the sender (with hover and teleport clicks), the full report to `profiles/profile-<date>.txt` in the server folder. One profile at a time. |
 | `/vanillite reload config` | level 4 | Reloads `vanillite.toml` and names the changed keys that apply now and those that need a restart. Also from the console. |
 | `/vanillite debug <player>` | level 4 | Client edition and version (Java, Java through the multi-version layer, Bedrock), brand, language, ping, address, world, view distance (effective, client, server) and the packet rates over the next second. |
+| `/vanillite session` | level 2 | Whether session recording (`debug.session-recording`) is on, and the running session: its start (UTC, the name of its folder), ticks and marks. Also from the console. |
+| `/vanillite session mark [<note>]` | level 2 | Marks the running session for checking at the current tick: `meta.json` of the recording gets `"marked": true` and the mark with its tick and note (the note is not recorded as a command). The nightly replay replays marked sessions first, at least up to the last mark, names the marks in its report, and the test servers keep them. Also from the console. |
 
 The console also has `vanillite plugins` and, with `plugins.development`, `vanillite plugin
 reload <id>`.

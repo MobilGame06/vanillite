@@ -110,7 +110,8 @@ pub fn deploy(root: &Path, args: &[&str]) -> Result<()> {
 /// `cargo xtask testserver [--host <host>] provision|status|logs|start|stop|restart [<port>]`,
 /// `cargo xtask testserver incidents [list [<count>] | show <id> | fetch [<id>...]]`,
 /// `cargo xtask testserver [--host <host>] run [--fetch <path>]... -- <xtask args>` and
-/// `cargo xtask testserver [--host <host>] nightly [status | fetch [<run>]]`.
+/// `cargo xtask testserver [--host <host>] nightly [status | fetch [<run>]]`,
+/// `cargo xtask testserver replays [list [<count>] | divergences | cost | status]`.
 pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
     let (host_arg, args) = split_host(args)?;
     let args = args.as_slice();
@@ -120,6 +121,19 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
             &host_arg.unwrap_or_else(|| HEAVY_HOST.to_owned()),
             rest,
         );
+    }
+    if let ["replays", rest @ ..] = args {
+        // The replay worker on vanillite-test2 (#392): `vanillite-replays [list [<count>] |
+        // divergences | cost | status]`.
+        let mut command = String::from("vanillite-replays");
+        for arg in rest {
+            if !arg.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+                return Err(crate::USAGE.to_owned());
+            }
+            command.push(' ');
+            command.push_str(arg);
+        }
+        return ssh(&host_arg.unwrap_or_else(|| HEAVY_HOST.to_owned()), &command);
     }
     if let ["nightly", rest @ ..] = args {
         return nightly(
