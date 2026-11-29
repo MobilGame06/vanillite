@@ -176,6 +176,11 @@ impl<S: Strategy> PalettedContainer<S> {
         }
     }
 
+    /// A container from data this crate made itself (cold chunks), not checked again.
+    pub(crate) fn from_trusted(data: ContainerData) -> Self {
+        Self::wrap(data)
+    }
+
     /// A container holding `value` everywhere.
     #[inline]
     pub fn new(value: u16) -> Self {

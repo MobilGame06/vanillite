@@ -96,10 +96,7 @@ impl Holders {
     /// [`Holders::touch`]: the time is no block data.
     pub(super) fn add_inhabited(&mut self, chunk: ChunkPos) {
         if let Some(holder) = self.map.get_mut(&chunk)
-            && holder
-                .chunk
-                .as_ref()
-                .is_some_and(|c| c.status == ChunkStatus::Full)
+            && holder.is_full()
         {
             holder.inhabited = holder.inhabited.saturating_add(1);
         }

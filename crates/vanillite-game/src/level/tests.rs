@@ -845,3 +845,72 @@ fn tnt_cannon_bench() {
     }
     println!("tnt cannon: tick times {times:.2?} ms, velocity² sum {moved:.3}");
 }
+
+/// Cold chunks (#298): a chunk that does not tick is packed after `cold-after`, reads and
+/// writes see its blocks, and it is packed again once it stayed cold.
+#[test]
+fn cold_chunks_pack_and_unpack() {
+    vanillite_chunk::facts::install_vanilla(&[], &[], 1);
+    let info = WorldInfo {
+        dimension: "minecraft:overworld".to_owned(),
+        dir: std::env::temp_dir(),
+        min_y: -64,
+        height: 384,
+        seed: 0,
+        has_sky_light: true,
+        biomes: Arc::from(["minecraft:plains".to_owned()]),
+        default_biome: 0,
+        air: BlockState::AIR.0,
+    };
+    let slots = ChunkSlots {
+        store: Arc::new(NullStore),
+        codec: Arc::new(NullCodec),
+        generator: Arc::new(FlatGenerator::classic(&info)),
+        light: Arc::new(NoLight),
+        executor: Arc::new(InlineExecutor),
+    };
+    let settings = ChunkSettings {
+        view_distance: 3,
+        simulation_distance: 3,
+        cold_chunks: Some(vanillite_chunk::ColdCodec::Lz4),
+        cold_after: 2,
+        ..ChunkSettings::default()
+    };
+    let mut chunks = Chunks::new(info, settings, slots);
+    let center = ChunkPos::new(0, 0);
+    let level = chunks.player_ticket_level();
+    chunks.add_ticket(center, level);
+    let simulation = chunks.player_simulation_level();
+    chunks.add_simulation_ticket(center, simulation);
+    chunks.tick();
+    // A chunk of the border ring, with blocks in several sections so packing pays.
+    let at = |i: i32| BlockPos::new(5 * 16 + (i & 15), -60 + i * 3, i % 7);
+    assert!(chunks.is_full(ChunkPos::new(5, 0)));
+    let stone = ids::STONE.default_state().0;
+    let water = ids::WATER.default_state().0;
+    for i in 0..100 {
+        chunks.set_block(at(i), if i % 3 == 0 { water } else { stone });
+    }
+    let live = chunks.memory_bytes();
+    for _ in 0..4 {
+        chunks.tick();
+    }
+    let packed = chunks.memory_bytes();
+    assert!(packed < live, "cold chunks are packed: {packed} >= {live}");
+    for i in 0..100 {
+        let expected = if i % 3 == 0 { water } else { stone };
+        assert_eq!(
+            chunks.block(at(i)),
+            Some(expected),
+            "block {i} of a cold chunk"
+        );
+    }
+    chunks.tick();
+    assert!(chunks.memory_bytes() > packed, "a read chunk is live again");
+    for _ in 0..4 {
+        chunks.tick();
+    }
+    assert_eq!(chunks.memory_bytes(), packed, "packed again");
+    chunks.set_block(at(0), stone);
+    assert_eq!(chunks.block(at(0)), Some(stone), "a write unpacks");
+}

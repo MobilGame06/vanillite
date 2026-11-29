@@ -505,7 +505,7 @@ fn transport_target(t: &mut Tick<'_, '_>) -> Option<(BlockPos, BlockState)> {
     for z in center.z - radius..=center.z + radius {
         for x in center.x - radius..=center.x + radius {
             let chunk = ChunkPos::new(x, z);
-            if t.level.chunks.chunk(chunk).is_none() {
+            if !t.level.chunks.is_loaded_full(chunk) {
                 continue;
             }
             chests.clear();

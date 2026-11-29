@@ -1168,7 +1168,7 @@ impl Level {
     /// their stored data, stored data of modelled kinds without a live block entity and of
     /// blocks that no longer have that block entity goes.
     fn write_block_entities(&mut self, chunk: ChunkPos) {
-        let Some(stored) = self.chunks.chunk(chunk).map(|c| c.block_entities.clone()) else {
+        let Some(stored) = self.chunks.stored_block_entities(chunk).map(<[_]>::to_vec) else {
             return;
         };
         let mut list: Vec<BlockEntityData> = stored
@@ -1198,10 +1198,9 @@ impl Level {
                 nbt: bytes.into(),
             });
         }
-        let unchanged = self.chunks.chunk(chunk).is_some_and(|c| {
-            c.block_entities.len() == list.len()
-                && c.block_entities
-                    .iter()
+        let unchanged = self.chunks.stored_block_entities(chunk).is_some_and(|c| {
+            c.len() == list.len()
+                && c.iter()
                     .zip(&list)
                     .all(|(a, b)| a.pos == b.pos && a.kind == b.kind && a.nbt == b.nbt)
         });
@@ -1231,7 +1230,7 @@ impl Level {
         }
         self.chunks.tick();
         for &chunk in &chunks {
-            if self.chunks.chunk(chunk).is_none() {
+            if !self.chunks.is_loaded_full(chunk) {
                 self.block_entities.remove_chunk(chunk);
             }
         }

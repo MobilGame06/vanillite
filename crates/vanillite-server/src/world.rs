@@ -114,6 +114,12 @@ pub struct ServerWorld {
     overload: Overload,
     /// The overload regulator (`performance.overload`).
     regulator: overload::Regulator,
+    /// The view distance under memory pressure (`performance.overload.memory-percent`).
+    memory_relief: overload::MemoryRelief,
+    /// The memory limit of the server in bytes (`performance.budget.memory`).
+    memory_limit: Option<u64>,
+    /// The view distance of the world's settings, before memory pressure lowers it.
+    rule_view_distance: u8,
     /// The simulation distance of the world's rules, before the regulator's relief.
     rule_simulation_distance: u8,
     viewers: Vec<Viewer>,
@@ -276,6 +282,7 @@ impl ServerWorld {
         packets.set_recompression(rules.chunks.packet_recompression);
         let rule_simulation_distance =
             u8::try_from(level.chunks.settings().simulation_distance).unwrap_or(10);
+        let rule_view_distance = u8::try_from(level.chunks.settings().view_distance).unwrap_or(10);
         ServerWorld {
             id,
             dimension,
@@ -288,6 +295,9 @@ impl ServerWorld {
             fan_out: FanOut::default(),
             overload: Overload::default(),
             regulator: overload::Regulator::default(),
+            memory_relief: overload::MemoryRelief::default(),
+            memory_limit: None,
+            rule_view_distance,
             rule_simulation_distance,
             viewers: Vec::new(),
             moved_viewers: Vec::new(),
@@ -1169,6 +1179,15 @@ impl ServerWorld {
         ) {
             self.apply_relief(&change, ctx.global);
         }
+        if let Some(distance) = self.memory_relief.update(
+            ctx.tick,
+            &self.rules.overload,
+            self.memory_limit,
+            self.rule_view_distance,
+            || crate::diagnostics::process().rss,
+        ) {
+            self.apply_memory_relief(distance);
+        }
         self.report_rules();
         // Save rounds take only the time left in the tick (#47).
         let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
@@ -1480,6 +1499,49 @@ impl ServerWorld {
             ..vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_OVERLOAD)
         };
         crate::plugins::Hooks::of_world(global, self.id).event(&mut ev);
+    }
+
+    /// The memory limit the view distance follows (`performance.overload.memory-percent`).
+    pub(crate) fn set_memory_limit(&mut self, limit: Option<u64>) {
+        self.memory_limit = limit;
+    }
+
+    /// Applies a view distance memory pressure chose: logs it and sets it.
+    fn apply_memory_relief(&mut self, distance: u8) {
+        if i32::from(distance) < self.level.chunks.settings().view_distance {
+            log::warn!(
+                "{}: memory is short, view distance {distance} (performance.overload.memory-percent)",
+                self.dimension
+            );
+        } else {
+            log::info!("{}: view distance {distance} again", self.dimension);
+        }
+        self.set_view_distance(distance);
+    }
+
+    /// Changes the view distance at runtime (`PlayerList.setViewDistance`): the players' load
+    /// tickets move to the new level, their views follow in the next tick and the clients
+    /// learn it.
+    fn set_view_distance(&mut self, distance: u8) {
+        let chunks = &mut self.level.chunks;
+        if chunks.settings().view_distance == i32::from(distance) {
+            return;
+        }
+        chunks.set_view_distance(i32::from(distance));
+        let level = chunks.player_ticket_level();
+        for (center, entry) in &mut self.center_tickets {
+            // The new ticket first: chunks in both distances stay loaded.
+            let ticket = chunks.add_ticket(*center, level);
+            chunks.remove_ticket(entry.1);
+            entry.1 = ticket;
+        }
+        self.players.set_view_distance(i32::from(distance));
+        let packet = vanillite_protocol::packets::play::clientbound::SetChunkCacheRadius {
+            radius: i32::from(distance),
+        };
+        for (_, player) in self.level.entities.players.iter() {
+            player.connection.sink.send(&packet);
+        }
     }
 
     /// Changes the simulation distance at runtime (`PlayerList.setSimulationDistance`): the

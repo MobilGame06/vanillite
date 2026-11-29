@@ -381,7 +381,7 @@ pub fn adjacent_chunks_ticking(level: &Level, pos: BlockPos) -> bool {
     for x in chunk.x - 1..=chunk.x + 1 {
         for z in chunk.z - 1..=chunk.z + 1 {
             let neighbour = ChunkPos::new(x, z);
-            if !level.is_block_ticking(neighbour) || level.chunks.chunk(neighbour).is_none() {
+            if !level.is_block_ticking(neighbour) || !level.chunks.is_loaded_full(neighbour) {
                 return false;
             }
         }

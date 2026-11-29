@@ -492,6 +492,48 @@ impl RuleValue for GeneratorEngine {
     }
 }
 
+/// How loaded chunks that do not tick are kept (`performance.memory.cold-chunks`, #298).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum ColdChunks {
+    /// Unpacked, like every other chunk.
+    #[default]
+    Off,
+    /// Packed with LZ4: fastest to pack and unpack.
+    Lz4,
+    /// Packed with zstd: smaller, a little slower.
+    Zstd,
+}
+
+impl ColdChunks {
+    const NAMES: [&'static str; 3] = ["off", "lz4", "zstd"];
+
+    /// Its name in the configuration.
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
+impl RuleValue for ColdChunks {
+    const SHAPE: ValueShape = ValueShape::one_of(&Self::NAMES);
+    fn from_toml(value: &toml::Value) -> Result<Self, String> {
+        match value
+            .as_str()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("off") => Ok(ColdChunks::Off),
+            Some("lz4") => Ok(ColdChunks::Lz4),
+            Some("zstd") => Ok(ColdChunks::Zstd),
+            _ => Err(format!(
+                "expected \"off\", \"lz4\" or \"zstd\", found {value}"
+            )),
+        }
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::String(self.name().to_owned())
+    }
+}
+
 /// A list of strings (block ids, …), written as a TOML array or as one comma-separated string
 /// (for environment variables and panels).
 impl RuleValue for Vec<String> {

@@ -621,7 +621,7 @@ const EXIT_AREA_RADIUS: i32 = 2;
 /// direction may look at, then those around the chunk it found. Empty when
 /// [`create_gateway_exit`] can run.
 pub fn gateway_exit_chunks(level: &Level, entry: BlockPos) -> Vec<ChunkPos> {
-    let loaded = |pos: &ChunkPos| level.chunks.chunk(*pos).is_some();
+    let loaded = |pos: &ChunkPos| level.chunks.is_loaded_full(*pos);
     match exit_xz_tentative(level, entry) {
         Err(missing) => {
             // Every chunk the walk can reach at once, instead of one after the other.

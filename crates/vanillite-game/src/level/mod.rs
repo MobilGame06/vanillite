@@ -953,7 +953,7 @@ impl Level {
                 let at = ChunkPos::new(qx >> 2, qz >> 2);
                 let found = match near {
                     Some(c) if c.pos == at => Some(c),
-                    _ => self.chunks.chunk(at).map(|c| &**c),
+                    _ => self.chunks.biome_chunk(at),
                 };
                 found.map_or(default, |chunk| stored_noise_biome(chunk, qx, qy, qz))
             })
@@ -964,8 +964,7 @@ impl Level {
     pub fn noise_biome(&self, pos: BlockPos) -> u16 {
         let (qx, qy, qz) = (pos.x >> 2, pos.y >> 2, pos.z >> 2);
         self.chunks
-            .chunk(ChunkPos::new(qx >> 2, qz >> 2))
-            .map(|c| &**c)
+            .biome_chunk(ChunkPos::new(qx >> 2, qz >> 2))
             .map_or(self.chunks.info().default_biome, |chunk| {
                 stored_noise_biome(chunk, qx, qy, qz)
             })

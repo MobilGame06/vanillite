@@ -875,7 +875,7 @@ impl ChunkPackets {
             anti_xray.reveal(chunks, blocks, changed);
         }
         if cache.len() > 4096 {
-            cache.retain(|pos, _| chunks.chunk(*pos).is_some());
+            cache.retain(|pos, _| chunks.is_loaded_full(*pos));
         }
         if self.until_compact == 0 {
             self.until_compact = COMPACT_INTERVAL;
@@ -933,7 +933,7 @@ pub(crate) struct WorldChunkSource<'a> {
 
 impl ChunkSource for WorldChunkSource<'_> {
     fn is_ready(&self, pos: ChunkPos) -> bool {
-        self.chunks.chunk(pos).is_some()
+        self.chunks.is_loaded_full(pos)
     }
 
     fn chunk_packet(&self, pos: ChunkPos) -> Option<Arc<SharedPacket>> {

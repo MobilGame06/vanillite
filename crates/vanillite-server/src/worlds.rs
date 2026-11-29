@@ -200,6 +200,8 @@ pub(crate) struct WorldFactory {
     pub(crate) own_level: i32,
     pub(crate) save: SaveSettings,
     pub(crate) scarce: bool,
+    /// The memory limit in bytes ([`crate::budget::Limits::memory`]).
+    pub(crate) memory_limit: Option<u64>,
     pub(crate) harness: bool,
     pub(crate) behaviours: Arc<vanillite_game::block::Behaviours>,
     pub(crate) terrains: crate::world_setup::GeneratorsByDimension,
@@ -302,6 +304,12 @@ impl WorldFactory {
             },
             blocking_tickets: self.harness,
             vanilla_feature_order: rules.chunks.vanilla_feature_order,
+            cold_chunks: match rules.chunks.cold_packing {
+                vanillite_config::ColdChunks::Off => None,
+                vanillite_config::ColdChunks::Lz4 => Some(vanillite_chunk::ColdCodec::Lz4),
+                vanillite_config::ColdChunks::Zstd => Some(vanillite_chunk::ColdCodec::Zstd),
+            },
+            cold_after: u64::from(rules.chunks.cold_after) * 20,
         };
         let level_settings =
             crate::world_setup::level_settings(packs, &info, kind, &rules, &config.properties);
@@ -390,6 +398,7 @@ impl WorldFactory {
                 .is_some_and(|t| t.has_ender_dragon_fight),
         );
         world.set_lent_levels(lent_levels);
+        world.set_memory_limit(self.memory_limit);
         world.restore_tickets(saved_tickets);
         Ok(world)
     }

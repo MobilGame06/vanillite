@@ -205,7 +205,7 @@ impl WorldUpdates {
         sections.sort_unstable_by_key(|(s, _)| (s.x, s.z, s.y));
         for (section, positions) in sections {
             let chunk = section.chunk();
-            if level.chunks.chunk(chunk).is_none() || positions.is_empty() {
+            if !level.chunks.is_loaded_full(chunk) || positions.is_empty() {
                 continue;
             }
             let packet = if let [pos] = positions.positions()[..] {

@@ -758,7 +758,7 @@ fn spawn_cost(
 /// `getRoughBiome`: the noise biome of the quart position without the biome zoom.
 fn rough_biome(level: &Level, pos: BlockPos) -> u16 {
     let default = level.chunks.info().default_biome;
-    let Some(c) = level.chunks.chunk(pos.chunk()) else {
+    let Some(c) = level.chunks.biome_chunk(pos.chunk()) else {
         return default;
     };
     let sections = c.chunk.sections();
@@ -953,7 +953,7 @@ fn create_state(
         let pos = e.pos();
         let block = BlockPos::containing(pos.x, pos.y, pos.z);
         let chunk = block.chunk();
-        if level.chunks.chunk(chunk).is_none() {
+        if !level.chunks.is_loaded_full(chunk) {
             continue;
         }
         if let Some((charge, _)) = spawn_cost(level, table, e.kind(), block) {

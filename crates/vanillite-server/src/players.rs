@@ -516,6 +516,11 @@ impl WorldPlayers {
         self.view_distance
     }
 
+    /// Changes the world's view distance; every player's view follows in the next tick.
+    pub(crate) fn set_view_distance(&mut self, distance: i32) {
+        self.view_distance = distance;
+    }
+
     /// `placeNewPlayer`: spawns the player and sends the join sequence. The player is already
     /// in the global player list. `fresh_spawn` is where a new player lands.
     #[allow(clippy::too_many_arguments)]

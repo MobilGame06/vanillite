@@ -432,7 +432,7 @@ impl Level {
     /// Writes the live entities of a chunk and its parked ones back into the chunk's stored
     /// entities (`storeChunkSections`).
     pub(super) fn write_entities(&mut self, chunk: ChunkPos) {
-        if self.chunks.chunk(chunk).is_none() {
+        if !self.chunks.is_loaded_full(chunk) {
             return;
         }
         let ids: Vec<EntityId> = self

@@ -667,7 +667,7 @@ pub(crate) fn fill_biome_box(
     for cz in (min.z >> 4)..=(max.z >> 4) {
         for cx in (min.x >> 4)..=(max.x >> 4) {
             let pos = ChunkPos::new(cx, cz);
-            if level.chunks.chunk(pos).is_none() {
+            if !level.chunks.is_loaded_full(pos) {
                 return Err(not_loaded());
             }
             chunks.push(pos);

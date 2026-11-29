@@ -275,6 +275,11 @@ impl Chunk {
         true
     }
 
+    /// The section list, for swapping whole sections (cold chunks).
+    pub(crate) fn sections_mut(&mut self) -> &mut [Arc<Section>] {
+        &mut self.sections
+    }
+
     /// Section `index` for writing; copies it if a snapshot shares it. Writing blocks through
     /// this skips the heightmaps; call [`prime_heightmaps`](Self::prime_heightmaps) afterwards.
     /// Panics while the chunk is dense.

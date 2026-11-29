@@ -5,7 +5,7 @@
 //! ```text
 //! cargo run --profile release-fast -p vanillite-server --example chunk_bench -- \
 //!     --radius 16 --threads 4 [--tick-ms 50] [--pump] [--inline] [--vanilla-order] [--seed N] [--dir /tmp/bench] \\
-//!     [--load] [--anti-xray] [--fly N]
+//!     [--load] [--anti-xray] [--cold] [--fly N]
 //! ```
 //!
 //! `--tick-ms` is the world tick interval: the runtime applies results and starts jobs once per
@@ -17,6 +17,8 @@
 //! and the chunks in memory (`--radius` must cover the flight and the view).
 //! `--vanilla-order` decorates in Vanilla's order (`performance.chunks.vanilla-feature-order`,
 //! on in the `vanilla` profile; off by default as in `paper`).
+//! `--cold` packs every generated full chunk as a cold chunk (#298) with LZ4 and zstd and
+//! unpacks it again: time per chunk and memory before and after.
 //! `--inline` runs every job on the world thread at submission (the test-mode scheduler): one
 //! deterministic job order, for instruction counts (callgrind) that compare between builds.
 //! Output is one JSON object per phase on stdout.
@@ -198,6 +200,7 @@ struct Args {
     inline: bool,
     vanilla_order: bool,
     anti_xray: bool,
+    cold: bool,
     fly: i32,
 }
 
@@ -213,6 +216,7 @@ fn args() -> Args {
         inline: false,
         vanilla_order: false,
         anti_xray: false,
+        cold: false,
         fly: 0,
         max_jobs: ChunkSettings::default().max_jobs,
     };
@@ -231,6 +235,7 @@ fn args() -> Args {
             "--inline" => a.inline = true,
             "--vanilla-order" => a.vanilla_order = true,
             "--anti-xray" => a.anti_xray = true,
+            "--cold" => a.cold = true,
             "--fly" => a.fly = value().parse().expect("fly"),
             other => panic!("unknown flag {other}"),
         }
@@ -474,6 +479,9 @@ fn main() {
     if a.anti_xray {
         anti_xray(&chunks, a.radius - 1);
     }
+    if a.cold {
+        cold(&chunks, a.radius - 1);
+    }
     if a.load {
         let save = Instant::now();
         chunks.save_all(true);
@@ -565,6 +573,51 @@ fn fly(chunks: &mut Chunks, timings: &Timings, distance: i32, tick: Duration) {
 
 /// Encodes the chunk packet of every full chunk within `radius` without Anti-Xray and in its
 /// modes, single-threaded, and reports time and size per chunk.
+/// Packs every generated full chunk as a cold chunk with each codec and unpacks it again
+/// (#298): CPU microseconds per chunk on one thread and the chunk memory before and after.
+fn cold(chunks: &Chunks, radius: i32) {
+    use vanillite_chunk::ColdCodec;
+    let full: Vec<vanillite_chunk::Chunk> = (-radius..=radius)
+        .flat_map(|x| (-radius..=radius).map(move |z| ChunkPos::new(x, z)))
+        .filter_map(|p| chunks.chunk(p).map(|c| c.chunk.clone()))
+        .collect();
+    let live: usize = full.iter().map(|c| c.heap_bytes()).sum();
+    for (name, codec) in [("lz4", ColdCodec::Lz4), ("zstd", ColdCodec::Zstd)] {
+        let start = thread_cpu_ns();
+        let packings: Vec<_> = full.iter().map(|c| c.pack_cold(codec)).collect();
+        let pack_ns = thread_cpu_ns() - start;
+        let mut cold: Vec<vanillite_chunk::Chunk> = full.clone();
+        for (chunk, packing) in cold.iter_mut().zip(&packings) {
+            if let Some(packing) = packing {
+                chunk.strip_cold(packing);
+            }
+        }
+        let packed: usize = cold
+            .iter()
+            .zip(&packings)
+            .map(|(c, p)| c.heap_bytes() + p.as_ref().map_or(0, |p| p.heap_bytes()))
+            .sum();
+        let start = thread_cpu_ns();
+        for (chunk, packing) in cold.iter_mut().zip(&packings) {
+            if let Some(packing) = packing {
+                chunk.restore_cold(packing);
+            }
+        }
+        let unpack_ns = thread_cpu_ns() - start;
+        assert!(cold == full, "cold chunks unpack to what was packed");
+        let n = full.len().max(1) as f64;
+        println!(
+            "{{\"phase\":\"cold\",\"codec\":\"{name}\",\"chunks\":{},\"packed\":{},             \"live_kib_per_chunk\":{:.1},\"cold_kib_per_chunk\":{:.1},             \"pack_us_per_chunk\":{:.1},\"unpack_us_per_chunk\":{:.1}}}",
+            full.len(),
+            packings.iter().filter(|p| p.is_some()).count(),
+            live as f64 / n / 1024.0,
+            packed as f64 / n / 1024.0,
+            pack_ns as f64 / n / 1000.0,
+            unpack_ns as f64 / n / 1000.0,
+        );
+    }
+}
+
 fn anti_xray(chunks: &Chunks, radius: i32) {
     use vanillite_config::{AntiXrayMode, Profile, RuleSet, WorldRules};
     let positions: Vec<ChunkPos> = (-radius..=radius)

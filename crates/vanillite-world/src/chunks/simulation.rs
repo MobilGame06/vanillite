@@ -16,6 +16,8 @@ use vanillite_base::hash::FxHashMap;
 const LEVEL_COUNT: u8 = 34;
 /// Chunks at this level or above are not in the map (`SimulationChunkTracker.MAX_LEVEL`).
 const UNTRACKED: u8 = 33;
+/// The highest level at which chunks tick blocks (`ChunkLevel` of `BLOCK_TICKING`).
+const BLOCK_TICKING: u8 = 32;
 /// `ChunkLevel.MAX_LEVEL + 1`: the source level of a chunk without simulation tickets.
 const NO_TICKET: u8 = 45;
 /// `ChunkPos.INVALID_CHUNK_POS`: the source node of `ChunkTracker`.
@@ -43,6 +45,9 @@ pub struct SimulationLevels {
     /// `DynamicGraphMinFixedPoint.computedLevels`.
     computed: FxHashMap<i64, u8>,
     queue: LeveledQueue,
+    /// Collect the chunks whose level rises above block ticking ([`Self::take_cooled`]).
+    track_cooled: bool,
+    cooled: Vec<ChunkPos>,
 }
 
 impl Default for SimulationLevels {
@@ -52,6 +57,8 @@ impl Default for SimulationLevels {
             tickets: FxHashMap::default(),
             computed: FxHashMap::default(),
             queue: LeveledQueue::new(),
+            track_cooled: false,
+            cooled: Vec::new(),
         }
     }
 }
@@ -66,6 +73,18 @@ impl SimulationLevels {
     /// Every chunk below level 33 with its level, in Vanilla's iteration order.
     pub fn iter(&self) -> impl Iterator<Item = (ChunkPos, u8)> + '_ {
         self.chunks.iter().map(|(k, v)| (unpack(k), v))
+    }
+
+    /// Collects the chunks whose level rises above block ticking from now on
+    /// ([`Self::take_cooled`]).
+    pub fn track_cooled(&mut self) {
+        self.track_cooled = true;
+    }
+
+    /// Moves the chunks whose level rose above block ticking since the last call into `out`
+    /// (a chunk may be in it more than once, or tick again by now).
+    pub fn take_cooled(&mut self, out: &mut Vec<ChunkPos>) {
+        out.append(&mut self.cooled);
     }
 
     /// `TicketStorage.addTicket` of a simulating ticket; run [`Self::run_updates`] after.
@@ -140,6 +159,9 @@ impl SimulationLevels {
     }
 
     fn set_level(&mut self, node: i64, level: u8) {
+        if self.track_cooled && level > BLOCK_TICKING && self.get_level(node) <= BLOCK_TICKING {
+            self.cooled.push(unpack(node));
+        }
         if level >= UNTRACKED {
             self.chunks.remove(node);
         } else {

@@ -1813,7 +1813,7 @@ impl ServerWorld {
                 let center = exit.chunk();
                 (center.x - 1..=center.x + 1)
                     .flat_map(|x| (center.z - 1..=center.z + 1).map(move |z| ChunkPos::new(x, z)))
-                    .filter(|&pos| self.level.chunks.chunk(pos).is_none())
+                    .filter(|&pos| !self.level.chunks.is_loaded_full(pos))
                     .collect()
             }
         };

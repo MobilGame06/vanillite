@@ -82,6 +82,20 @@ pub struct Section {
 }
 
 impl Section {
+    /// A section from parts this crate took from a section itself (cold chunks): not checked,
+    /// the summary not counted again.
+    pub(crate) fn from_trusted(
+        blocks: PalettedContainer<BlockStates>,
+        biomes: PalettedContainer<Biomes>,
+        summary: SectionSummary,
+    ) -> Self {
+        Self {
+            blocks,
+            biomes,
+            summary,
+        }
+    }
+
     /// Heap bytes of the section with its containers (`/vanillite memory`).
     pub fn heap_bytes(&self) -> usize {
         size_of::<Section>() + self.blocks.heap_bytes() + self.biomes.heap_bytes()
