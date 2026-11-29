@@ -1,6 +1,7 @@
-//! The movement of minecarts as 26.3 does it by default (`OldMinecartBehavior`; the
-//! `minecart_improvements` experiment is not supported): along the rails, off them, and
-//! pushing other entities.
+//! The movement of minecarts as 26.3 does it by default (`OldMinecartBehavior`): along the
+//! rails, off them, and pushing other entities. What `AbstractMinecart` does differently with
+//! the `minecart_improvements` experiment is here too; its own movement is in
+//! [`super::improved`].
 
 use vanillite_base::math::{atan2, cos, floor, sin, wrap_degrees_f};
 use vanillite_base::{Aabb, BlockPos, Vec3};
@@ -15,6 +16,7 @@ use crate::entities::Entities;
 use crate::level::Level;
 use crate::level::signal::powered;
 use crate::mob::{MobContext, WorldAction, physics};
+use crate::survival::inside::Movement;
 use crate::survival::player::Env;
 
 /// `AbstractMinecart.EXITS`: the two block offsets a rail shape connects, as (x, y, z).
@@ -43,7 +45,11 @@ pub fn exits(shape: RailShape) -> ([i32; 3], [i32; 3]) {
 
 /// `getMaxSpeed` (the furnace minecart is slower).
 pub fn max_speed(m: &MinecartData) -> f64 {
-    let base = if m.in_water { 0.2 } else { 0.4 };
+    furnace_speed(m, if m.in_water { 0.2 } else { 0.4 })
+}
+
+/// `MinecartFurnace.getMaxSpeed` on the behaviour's `base`.
+fn furnace_speed(m: &MinecartData, base: f64) -> f64 {
     if m.kind == MinecartKind::Furnace {
         if m.in_water { base * 0.75 } else { base * 0.5 }
     } else {
@@ -51,8 +57,17 @@ pub fn max_speed(m: &MinecartData) -> f64 {
     }
 }
 
+/// `AbstractMinecart.getMaxSpeed` of either behaviour.
+pub(super) fn cart_max_speed(c: &Cart<'_, '_>) -> f64 {
+    if c.ents.minecart_improvements {
+        furnace_speed(c.data(), super::improved::max_speed(c))
+    } else {
+        max_speed(c.data())
+    }
+}
+
 /// `getDefaultGravity` / `getGravity`.
-fn gravity(no_gravity: bool, m: &MinecartData) -> f64 {
+pub(super) fn gravity(no_gravity: bool, m: &MinecartData) -> f64 {
     if no_gravity {
         0.0
     } else if m.in_water {
@@ -68,56 +83,56 @@ fn mth_equal(a: f64, b: f64) -> bool {
 }
 
 /// The minecart being ticked.
-struct Cart<'a, 'e> {
-    level: &'a Level,
-    ents: &'a mut Entities,
-    env: &'a mut Env<'e>,
-    cx: &'a mut MobContext,
-    id: EntityId,
+pub(super) struct Cart<'a, 'e> {
+    pub(super) level: &'a Level,
+    pub(super) ents: &'a mut Entities,
+    pub(super) env: &'a mut Env<'e>,
+    pub(super) cx: &'a mut MobContext,
+    pub(super) id: EntityId,
 }
 
 impl Cart<'_, '_> {
-    fn pos(&self) -> Vec3 {
+    pub(super) fn pos(&self) -> Vec3 {
         self.ents.store.get(self.id).map_or(Vec3::ZERO, |e| e.pos())
     }
 
-    fn set_pos(&mut self, pos: Vec3) {
+    pub(super) fn set_pos(&mut self, pos: Vec3) {
         if let Some(mut e) = self.ents.store.get_mut(self.id) {
             e.set_pos(pos);
         }
     }
 
-    fn velocity(&self) -> Vec3 {
+    pub(super) fn velocity(&self) -> Vec3 {
         self.ents
             .store
             .get(self.id)
             .map_or(Vec3::ZERO, |e| e.velocity())
     }
 
-    fn set_velocity(&mut self, v: Vec3) {
+    pub(super) fn set_velocity(&mut self, v: Vec3) {
         if let Some(mut e) = self.ents.store.get_mut(self.id) {
             e.set_velocity(v);
         }
     }
 
-    fn data(&self) -> &MinecartData {
+    pub(super) fn data(&self) -> &MinecartData {
         self.ents.minecart(self.id).expect("ticked minecart")
     }
 
-    fn data_mut(&mut self) -> &mut MinecartData {
+    pub(super) fn data_mut(&mut self) -> &mut MinecartData {
         self.ents.minecart_mut(self.id).expect("ticked minecart")
     }
 
-    fn exists(&self) -> bool {
+    pub(super) fn exists(&self) -> bool {
         self.ents.store.contains(self.id) && !self.cx.discarded.contains(&self.id)
     }
 
     /// `isVehicle`.
-    fn is_vehicle(&self) -> bool {
+    pub(super) fn is_vehicle(&self) -> bool {
         !self.ents.riding.passengers_of(self.id).is_empty()
     }
 
-    fn conductor(&self, pos: BlockPos) -> bool {
+    pub(super) fn conductor(&self, pos: BlockPos) -> bool {
         Level::is_redstone_conductor(self.level.block(pos))
     }
 }
@@ -130,6 +145,10 @@ pub(super) fn tick(
     cx: &mut MobContext,
     id: EntityId,
 ) {
+    if ents.minecart_improvements {
+        super::improved::tick(level, ents, env, cx, id);
+        return;
+    }
     let Some(e) = ents.store.get(id) else {
         return;
     };
@@ -159,7 +178,7 @@ pub(super) fn tick(
             super::activate(c.ents, c.env, c.cx, id, powered(state));
         }
     } else {
-        come_off_track(&mut c);
+        come_off_track(&mut c, None);
     }
     if !c.exists() {
         return;
@@ -302,6 +321,7 @@ fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
             0.0,
             (scale * v.z).clamp(-max, max),
         ),
+        None,
     );
     if !c.exists() {
         return;
@@ -366,7 +386,7 @@ fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
     }
 }
 
-trait BlockPosExt {
+pub(super) trait BlockPosExt {
     fn west(self) -> BlockPos;
     fn east(self) -> BlockPos;
     fn north(self) -> BlockPos;
@@ -389,7 +409,7 @@ impl BlockPosExt for BlockPos {
 }
 
 /// `ServerPlayer.getLastClientMoveIntent`: the rider's movement keys turned by its yaw.
-fn move_intent(ents: &Entities, rider: EntityId) -> Vec3 {
+pub(super) fn move_intent(ents: &Entities, rider: EntityId) -> Vec3 {
     let (Some(p), Some(e)) = (ents.player(rider), ents.store.get(rider)) else {
         return Vec3::ZERO;
     };
@@ -470,12 +490,18 @@ fn get_pos(level: &Level, p: Vec3) -> Option<Vec3> {
 }
 
 /// `applyNaturalSlowdown` of the minecart's kind.
-fn natural_slowdown(c: &mut Cart<'_, '_>, movement: Vec3) -> Vec3 {
+pub(super) fn natural_slowdown(c: &mut Cart<'_, '_>, movement: Vec3) -> Vec3 {
     let is_vehicle = c.is_vehicle();
+    // `getSlowdownFactor` of the behaviour.
+    let unridden = if c.ents.minecart_improvements {
+        0.975
+    } else {
+        0.96
+    };
     let m = c.data_mut();
     let in_water = m.in_water;
     let base = |movement: Vec3| {
-        let f = if is_vehicle { 0.997 } else { 0.96 };
+        let f = if is_vehicle { 0.997 } else { unridden };
         let v = movement.multiply(f, 0.0, f);
         if in_water { v * f64::from(0.95_f32) } else { v }
     };
@@ -527,9 +553,10 @@ fn push_along(push: Vec3, movement: Vec3) -> Vec3 {
     }
 }
 
-/// `AbstractMinecart.comeOffTrack`.
-fn come_off_track(c: &mut Cart<'_, '_>) {
-    let max = max_speed(c.data());
+/// `AbstractMinecart.comeOffTrack`; `path` records the moves (`movementThisTick`) with the
+/// experiment.
+pub(super) fn come_off_track(c: &mut Cart<'_, '_>, path: Option<&mut Vec<Movement>>) {
+    let max = cart_max_speed(c);
     let v = c.velocity();
     let mut v = Vec3::new(v.x.clamp(-max, max), v.y, v.z.clamp(-max, max));
     let on_ground = c
@@ -541,7 +568,10 @@ fn come_off_track(c: &mut Cart<'_, '_>) {
         v = v * 0.5;
     }
     c.set_velocity(v);
-    move_cart(c, v);
+    match path {
+        Some(path) => super::improved::move_cart(c, v, path),
+        None => move_cart(c, v, None),
+    }
     if !c.exists() {
         return;
     }
@@ -565,7 +595,22 @@ fn collide(c: &mut Cart<'_, '_>, aabb: Aabb, delta: Vec3) -> Vec3 {
     let mut boxes = std::mem::take(&mut c.cx.colliders);
     boxes.clear();
     let area = aabb.expand_towards(delta.x, delta.y, delta.z);
-    physics::colliders(&c.level.view(), &area, &mut boxes);
+    let view = c.level.view();
+    if c.ents.minecart_improvements {
+        // `MinecartCollisionContext`: the block under the rail and the one a slope climbs onto
+        // do not collide.
+        let ignore = super::improved::collision_ignored(c.level, c.pos());
+        physics::colliders(
+            &Ignoring {
+                inner: &view,
+                ignore,
+            },
+            &area,
+            &mut boxes,
+        );
+    } else {
+        physics::colliders(&view, &area, &mut boxes);
+    }
     physics::border_boxes(&c.level.border, &aabb, &area, &mut boxes);
     let size = (area.max_x - area.min_x + area.max_y - area.min_y + area.max_z - area.min_z) / 3.0;
     if size >= 1.0e-7 {
@@ -587,6 +632,62 @@ fn collide(c: &mut Cart<'_, '_>, aabb: Aabb, delta: Vec3) -> Vec3 {
     out
 }
 
+/// Blocks in which some positions have no collision shape (`MinecartCollisionContext`).
+struct Ignoring<'a> {
+    inner: &'a dyn physics::Blocks,
+    ignore: [Option<BlockPos>; 2],
+}
+
+impl Ignoring<'_> {
+    fn ignored(&self, pos: BlockPos) -> bool {
+        self.ignore.contains(&Some(pos))
+    }
+}
+
+impl physics::Blocks for Ignoring<'_> {
+    fn state(&self, pos: BlockPos) -> BlockState {
+        if self.ignored(pos) {
+            BlockState::AIR
+        } else {
+            self.inner.state(pos)
+        }
+    }
+
+    fn states_in(&self, min: BlockPos, max: BlockPos, out: &mut [BlockState]) {
+        self.inner.states_in(min, max, out);
+        let (dy, dz) = (
+            i64::from(max.y) - i64::from(min.y) + 1,
+            i64::from(max.z) - i64::from(min.z) + 1,
+        );
+        for pos in self.ignore.iter().flatten() {
+            let inside = (min.x..=max.x).contains(&pos.x)
+                && (min.y..=max.y).contains(&pos.y)
+                && (min.z..=max.z).contains(&pos.z);
+            if !inside {
+                continue;
+            }
+            // X, then Z, then Y order (Y varies fastest).
+            let index = ((i64::from(pos.x) - i64::from(min.x)) * dz
+                + (i64::from(pos.z) - i64::from(min.z)))
+                * dy
+                + (i64::from(pos.y) - i64::from(min.y));
+            if let Some(slot) = usize::try_from(index).ok().and_then(|i| out.get_mut(i)) {
+                *slot = BlockState::AIR;
+            }
+        }
+    }
+
+    fn border(&self) -> Option<&crate::level::border::WorldBorder> {
+        self.inner.border()
+    }
+
+    fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
+        if !self.ignored(pos) {
+            self.inner.moving_piston_boxes(pos, out);
+        }
+    }
+}
+
 /// `getRootVehicle`.
 fn root_vehicle(ents: &Entities, id: EntityId) -> EntityId {
     let mut root = id;
@@ -598,7 +699,11 @@ fn root_vehicle(ents: &Entities, id: EntityId) -> EntityId {
 
 /// `isPushable` of the entities minecarts meet: mobs ([`crate::entities::mob_pushable`]),
 /// live players (not spectators), boats and minecarts.
-fn pushable(chunks: &vanillite_world::chunks::Chunks, ents: &Entities, id: EntityId) -> bool {
+pub(super) fn pushable(
+    chunks: &vanillite_world::chunks::Chunks,
+    ents: &Entities,
+    id: EntityId,
+) -> bool {
     if let Some(m) = ents.mob(id) {
         return crate::entities::mob_pushable(chunks, ents, id, m);
     }
@@ -610,8 +715,9 @@ fn pushable(chunks: &vanillite_world::chunks::Chunks, ents: &Entities, id: Entit
 }
 
 /// `Entity.move(MoverType.SELF, delta)` of a minecart, then `applyEffectsFromBlocks`
-/// (`AbstractMinecart.move` without the experiment).
-fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3) {
+/// (`AbstractMinecart.move` without the experiment). With `path` (the experiment) the move
+/// is recorded there (`addMovementThisTick`) and the blocks do not react yet.
+pub(super) fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3, path: Option<&mut Vec<Movement>>) {
     let Some(e) = c.ents.store.get(c.id) else {
         return;
     };
@@ -620,8 +726,19 @@ fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3) {
     let movement = collide(c, aabb, delta);
     let movement_length = movement.length_sqr();
     let mut new_pos = pos;
+    let recording = path.is_some();
     if movement_length > 1.0e-7 || delta.length_sqr() - movement_length < 1.0e-7 {
         new_pos = pos + movement;
+        if let Some(path) = path {
+            crate::survival::inside::record(
+                path,
+                Movement {
+                    from: pos,
+                    to: new_pos,
+                    original: Some(delta),
+                },
+            );
+        }
         c.set_pos(new_pos);
     }
     let x_collision = !mth_equal(delta.x, movement.x);
@@ -633,6 +750,7 @@ fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3) {
         e.set_flags(EntityFlags::ON_GROUND, below);
     }
     c.data_mut().horizontal_collision = horizontal;
+    c.data_mut().vertical_collision = vertical;
     // `getOnPosLegacy`.
     let effect_pos = BlockPos::new(
         floor(new_pos.x),
@@ -749,7 +867,9 @@ fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3) {
         let v = c.velocity();
         c.set_velocity(v.multiply(f, 1.0, f));
     }
-    apply_effects_from_blocks(c);
+    if !recording {
+        apply_effects_from_blocks(c);
+    }
 }
 
 /// `getBlockBounciness` of a non-living entity: slime blocks 0.8, beds and shelf mushrooms
@@ -772,6 +892,13 @@ fn bounciness(state: BlockState) -> f64 {
 /// `applyEffectsFromBlocks(position, position)`: the blocks the minecart's box touches react
 /// right after the tick (detector rails, pressure plates, tripwire).
 fn apply_effects_from_blocks(c: &mut Cart<'_, '_>) {
+    let pos = c.pos();
+    apply_effects_along(c, &[Movement::still(pos)]);
+}
+
+/// `applyEffectsFromBlocks(movements)`: the block below (`stepOn`), then the blocks the box
+/// passes on `movements`.
+pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) {
     let Some(e) = c.ents.store.get(c.id) else {
         return;
     };
@@ -794,9 +921,8 @@ fn apply_effects_from_blocks(c: &mut Cart<'_, '_>) {
     let Some(e) = c.ents.store.get(c.id) else {
         return;
     };
-    let still = [crate::survival::inside::Movement::still(e.pos())];
     let (id, actions) = (c.id, &mut c.cx.actions);
-    crate::block::plate::for_each_inside(c.level, e.dims(), &still, |pos| {
+    crate::block::plate::for_each_inside(c.level, e.dims(), movements, |pos| {
         actions.push(WorldAction::EntityInside(pos, id));
     });
 }
@@ -853,7 +979,7 @@ fn push_and_pickup_entities(c: &mut Cart<'_, '_>) {
 }
 
 /// `Entity.push(x, y, z)` on an entity the server moves (players move on their clients).
-fn add_velocity(ents: &mut Entities, id: EntityId, x: f64, z: f64) {
+pub(super) fn add_velocity(ents: &mut Entities, id: EntityId, x: f64, z: f64) {
     if ents.player(id).is_some() {
         return;
     }
@@ -865,7 +991,7 @@ fn add_velocity(ents: &mut Entities, id: EntityId, x: f64, z: f64) {
 }
 
 /// `Entity.push(other)` of a mob, player or boat (`this`) by a minecart (`other`).
-fn entity_push(
+pub(super) fn entity_push(
     chunks: &vanillite_world::chunks::Chunks,
     ents: &mut Entities,
     this: EntityId,
@@ -910,6 +1036,7 @@ pub fn push_by(ents: &mut Entities, cart: EntityId, other: EntityId) {
         return;
     };
     let (ap, bp) = (a.pos(), b.pos());
+    let own_velocity = a.velocity();
     let y_rot = a.rot().y_rot;
     let mut xa = bp.x - ap.x;
     let mut za = bp.z - ap.z;
@@ -932,8 +1059,14 @@ pub fn push_by(ents: &mut Entities, cart: EntityId, other: EntityId) {
         add_velocity(ents, other, xa / 4.0, za / 4.0);
         return;
     }
-    // `pushOtherMinecart`.
-    let dir = Vec3::new(bp.x - ap.x, 0.0, bp.z - ap.z).normalize();
+    // `pushOtherMinecart`: with the experiment along the own movement, at any angle.
+    let improved = ents.minecart_improvements;
+    let dir = if improved {
+        Vec3::new(own_velocity.x, 0.0, own_velocity.z)
+    } else {
+        Vec3::new(bp.x - ap.x, 0.0, bp.z - ap.z)
+    }
+    .normalize();
     #[allow(clippy::cast_possible_truncation)]
     let a = y_rot * (std::f64::consts::PI / 180.0) as f32;
     let facing = Vec3::new(
@@ -943,7 +1076,7 @@ pub fn push_by(ents: &mut Entities, cart: EntityId, other: EntityId) {
     )
     .normalize();
     let dot = dir.dot(facing).abs();
-    if dot < f64::from(0.8_f32) {
+    if dot < f64::from(0.8_f32) && !improved {
         return;
     }
     let movement = ents.store.get(cart).map_or(Vec3::ZERO, |e| e.velocity());

@@ -102,6 +102,9 @@ const DEPARTED_TICKS: i64 = 100;
 /// All entities of a world. Kinds without own data yet only live in the core store.
 #[derive(Debug, Default)]
 pub struct Entities {
+    /// Whether the world has the `minecart_improvements` experiment
+    /// (`AbstractMinecart.useExperimentalMovement`): minecarts move with `NewMinecartBehavior`.
+    pub minecart_improvements: bool,
     /// The level's game time now, for what a mob reads of its level when it is created
     /// (`Villager.registerBrainGoals`); the level keeps it current.
     pub game_time: i64,

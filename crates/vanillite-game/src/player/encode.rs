@@ -6,13 +6,14 @@
 use std::sync::Arc;
 
 use vanillite_base::Vec3;
+use vanillite_base::math::pack_degrees;
 use vanillite_data::entity::ids;
 use vanillite_protocol::SharedPacket;
 use vanillite_protocol::codec::write_varint;
 use vanillite_protocol::packets::play::clientbound::{
-    AddEntity, BundleDelimiter, EntityPositionSync, MoveEntityPos, MoveEntityPosRot, MoveEntityRot,
-    PositionPath, ProjectilePower, RemoveEntities, RotateHead, SetEntityData, SetEntityMotion,
-    SetEquipment, VecDelta,
+    AddEntity, BundleDelimiter, EntityPositionSync, MinecartStep, MoveEntityPos, MoveEntityPosRot,
+    MoveEntityRot, MoveMinecartAlongTrack, PositionPath, ProjectilePower, RemoveEntities,
+    RotateHead, SetEntityData, SetEntityMotion, SetEquipment, VecDelta,
 };
 use vanillite_protocol::types::{self, LpVec3, RawBytes, Uuid, VarIntList};
 use vanillite_world::entity::{EntityId, EntityRef, Pose};
@@ -1017,6 +1018,34 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
             one(SharedPacket::of(&SetEntityData {
                 entity_id: id,
                 items: RawBytes(items),
+            }))
+        }
+        EntityUpdate::MinecartMove {
+            pos,
+            velocity,
+            y_rot,
+            x_rot,
+            pending,
+        } => {
+            let step = |pos, movement, y_rot, x_rot, weight| MinecartStep {
+                position: wire_vec(pos),
+                movement: wire_vec(movement),
+                y_rot: pack_degrees(y_rot),
+                x_rot: pack_degrees(x_rot),
+                weight,
+            };
+            let steps = if pending {
+                let m = entities.minecart(message.entity)?;
+                m.lerp_steps
+                    .iter()
+                    .map(|s| step(s.pos, s.movement, s.y_rot, s.x_rot, s.weight))
+                    .collect()
+            } else {
+                vec![step(pos, velocity, y_rot, x_rot, 1.0)]
+            };
+            one(SharedPacket::of(&MoveMinecartAlongTrack {
+                entity_id: id,
+                steps,
             }))
         }
     }

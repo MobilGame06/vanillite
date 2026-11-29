@@ -163,6 +163,24 @@ public final class ParityServer extends MinecraftServer {
       Path datapack,
       boolean normalEnd)
       throws Exception {
+    return start(dir, seed, layers, biome, flatOthers, datapack, normalEnd, List.of());
+  }
+
+  /**
+   * Like {@link #start(Path, long, List, String, boolean, Path, boolean)}; {@code features} are
+   * experimental feature flags ({@code minecraft:minecart_improvements}) the new world has
+   * besides the default ones, with their feature packs enabled.
+   */
+  public static ParityServer start(
+      Path dir,
+      long seed,
+      List<Layer> layers,
+      String biome,
+      boolean flatOthers,
+      Path datapack,
+      boolean normalEnd,
+      List<String> features)
+      throws Exception {
     Files.createDirectories(dir);
     LevelStorageSource.LevelStorageAccess access =
         LevelStorageSource.createDefault(dir).validateAndCreateAccess("world");
@@ -184,7 +202,7 @@ public final class ParityServer extends MinecraftServer {
     }
     PackRepository packs = ServerPacksSource.createPackRepository(access);
     packs.reload();
-    WorldStem stem = loadStem(packs, seed, layers, biome, flatOthers, normalEnd);
+    WorldStem stem = loadStem(packs, seed, layers, biome, flatOthers, normalEnd, features);
     ParityServer server = new ParityServer(Thread.currentThread(), access, packs, stem);
     if (!server.initServer()) {
       throw new IllegalStateException("parity server failed to start");
@@ -195,7 +213,7 @@ public final class ParityServer extends MinecraftServer {
   /** The Vanilla data pack and world settings, loaded like {@code WorldLoader} does at start. */
   public static WorldStem loadStem(
       PackRepository packs, long seed, List<Layer> layers, String biome) throws Exception {
-    return loadStem(packs, seed, layers, biome, false, false);
+    return loadStem(packs, seed, layers, biome, false, false, List.of());
   }
 
   /** The Nether of the scenarios: bedrock and netherrack up to y 3. */
@@ -212,9 +230,32 @@ public final class ParityServer extends MinecraftServer {
       List<Layer> layers,
       String biome,
       boolean flatOthers,
-      boolean normalEnd)
+      boolean normalEnd,
+      List<String> features)
       throws Exception {
     WorldDataConfiguration config = WorldDataConfiguration.DEFAULT;
+    if (!features.isEmpty()) {
+      // The feature packs (named like their flag) and the flags, like a world created with
+      // the experiments switched on.
+      List<String> enabled = new ArrayList<>(config.dataPacks().getEnabled());
+      List<Identifier> flags = new ArrayList<>();
+      for (String feature : features) {
+        Identifier id = Identifier.parse(feature);
+        enabled.add(id.getPath());
+        flags.add(id);
+      }
+      config =
+          new WorldDataConfiguration(
+              new net.minecraft.world.level.DataPackConfig(enabled, List.of()),
+              config
+                  .enabledFeatures()
+                  .join(
+                      net.minecraft.world.flag.FeatureFlags.REGISTRY.fromNames(
+                          flags,
+                          unknown -> {
+                            throw new IllegalArgumentException("unknown feature " + unknown);
+                          })));
+    }
     LevelSettings settings =
         new LevelSettings(
             "Parity", GameType.CREATIVE, LevelSettings.DifficultySettings.DEFAULT, false, config);

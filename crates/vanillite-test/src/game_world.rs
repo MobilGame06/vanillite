@@ -2113,6 +2113,10 @@ fn open_level(
         spec.seed,
     );
     level.set_tree_features(Arc::clone(TREES.get().expect("installed")));
+    level.entities.minecart_improvements = spec
+        .features
+        .iter()
+        .any(|f| f == "minecraft:minecart_improvements");
     // Structure blocks and `/place template`: the data packs' templates and what the scenario
     // saves (in memory, its own per world).
     level.set_structure_templates(Arc::new(

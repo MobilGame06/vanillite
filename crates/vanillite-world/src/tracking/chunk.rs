@@ -1113,6 +1113,37 @@ fn send_changes(
             }
             sync.base = pos;
             sync.was_riding = true;
+        } else if flags.contains(EntityFlags::MINECART_STEPS) {
+            // `handleMinecartPosRot`: the data first; `lastSentMovement` stays as it is.
+            if send_data {
+                let span = spans.with_self(out, seen_by, id, is_viewer);
+                out.push(id, network_id, EntityUpdate::Data, span);
+                send_data = false;
+            }
+            let pending = flags.contains(EntityFlags::PENDING_STEPS);
+            let velocity = core.velocity[row];
+            let send = pending
+                || (pos - sync.base).length_sqr() >= MIN_MOVE_SQR
+                || sync.tick_count.wrapping_rem(FORCE_POS_INTERVAL) == 0
+                || rot_changed
+                || velocity.distance_to_sqr(sync.movement) > 1.0e-7;
+            if send {
+                let span = spans.moves(out, seen_by, movers);
+                let update = EntityUpdate::MinecartMove {
+                    pos,
+                    velocity,
+                    y_rot: rot.y_rot,
+                    x_rot: rot.x_rot,
+                    pending,
+                };
+                out.push(id, network_id, update, span);
+            }
+            if pending {
+                out.push_steps_sent(id);
+            }
+            sync.y_rot = y_rot;
+            sync.x_rot = x_rot;
+            sync.base = pos;
         } else {
             sync.teleport_delay = sync.teleport_delay.wrapping_add(1);
             let pos_changed = (pos - sync.base).length_sqr() >= MIN_MOVE_SQR;

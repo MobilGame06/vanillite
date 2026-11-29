@@ -1133,6 +1133,10 @@ impl ServerWorld {
             &mut self.fan_out,
             ctx.global.plugins.packet_tap(),
         );
+        vanillite_game::minecart::steps_sent(
+            &mut self.level.entities,
+            self.entity_updates.steps_sent(),
+        );
         self.players
             .send_dirty_attributes(&self.level.entities, &*self.tracker);
         lap!(self, Tracking);
