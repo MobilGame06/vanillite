@@ -24,9 +24,12 @@
 //! `--fluids` generates fluid scenarios instead (#372, [`vanillite_test::fluid_fuzz`]): on the
 //! prepared sites of `sites.json` (written by `cargo xtask parity fluids`) and the synthetic
 //! ones, `--ticks` long (default 300), named `fluid_<seed>`. `--profiles` (default `vanilla`;
-//! with `--fluids` all three) runs Vanillite in each profile against the one Vanilla
-//! recording; a divergence of another profile has the signature `[<profile>] ...`. The
-//! names of the scenarios that equal Vanilla in every profile go to `<out>/equal.txt`.
+//! with `--fluids` all three) runs Vanillite in each profile against the Vanilla recording;
+//! a divergence of another profile has the signature `[<profile>] ...`. A fresh site
+//! (`world.generated`) whose chunks Vanilla generates differently from run to run (#388) is
+//! recorded again, up to five times (no more once the first three agree), until Vanillite
+//! equals one recording exactly (#406). The names of the scenarios that equal Vanilla in every
+//! profile go to `<out>/equal.txt`.
 //!
 //! `--coverage` weights the generated scenarios towards the behaviours, mobs, items and blocks
 //! whose Vanilla code the parity scenarios exercise least (`cargo xtask parity coverage`, #257).
@@ -412,6 +415,9 @@ fn evaluate(
     } else {
         args.jobs.max(1)
     };
+    // Fresh sites (`world.generated`) whose Vanillite traces differ from the recording keep
+    // them, with every Vanilla recording so far, for the next recordings (#406).
+    let retry = std::sync::Mutex::new(BTreeMap::<usize, Retry>::new());
     let mut outcomes: Vec<(usize, Outcome)> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads.min(batch.len()))
             .map(|_| {
@@ -426,7 +432,23 @@ fn evaluate(
                             Err(e) => Outcome::VanillaError(e.clone()),
                             Ok(expected) => match Trace::parse(expected) {
                                 Err(e) => Outcome::VanillaError(format!("bad trace: {e}")),
-                                Ok(expected) => compare(&args.profiles, &expected, name, &texts[i]),
+                                Ok(mut expected) => {
+                                    let generated = Scenario::parse(name, &texts[i])
+                                        .is_ok_and(|s| s.world.generated);
+                                    if generated {
+                                        expected.sort_ticks();
+                                    }
+                                    let mut runs = Runs::new(&args.profiles, generated);
+                                    let expected = vec![expected];
+                                    let outcome = compare(&mut runs, &expected, name, &texts[i]);
+                                    if generated && matches!(outcome, Outcome::Diverges(..)) {
+                                        retry
+                                            .lock()
+                                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                            .insert(i, Retry { runs, expected });
+                                    }
+                                    outcome
+                                }
                             },
                         };
                         done.push((i, outcome));
@@ -440,26 +462,98 @@ fn evaluate(
             .collect()
     });
     outcomes.sort_by_key(|o| o.0);
+    let mut retry = retry
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let first_round = started.elapsed();
+    // Vanilla generates fresh chunks differently from run to run (its feature order, #388):
+    // record such a scenario again, up to `FRESH_RECORDINGS` times, until Vanillite equals one
+    // recording exactly. `AGREE` equal first recordings mean Vanilla is deterministic there.
+    let mut recordings = 1;
+    while !retry.is_empty() && recordings < FRESH_RECORDINGS {
+        recordings += 1;
+        let pending: Vec<usize> = retry.keys().copied().collect();
+        let again: Vec<String> = pending.iter().map(|&i| names[i].clone()).collect();
+        for n in &again {
+            let _ = std::fs::remove_file(dir.join(format!("{n}.trace.json")));
+            let _ = std::fs::remove_file(dir.join(format!("{n}.trace.json.error")));
+        }
+        let recorded = record_vanilla(args, recorders, dir, &again);
+        for (i, text) in pending.into_iter().zip(recorded) {
+            let Some(mut trace) = text.ok().and_then(|t| Trace::parse(&t).ok()) else {
+                retry.remove(&i);
+                continue;
+            };
+            trace.sort_ticks();
+            let r = retry.get_mut(&i).expect("pending retry");
+            let known = r
+                .expected
+                .iter()
+                .any(|e| e.first_divergence(&trace).is_none());
+            if known {
+                if recordings == AGREE && r.expected.len() == 1 {
+                    retry.remove(&i);
+                }
+                continue;
+            }
+            r.expected.push(trace);
+            let outcome = compare(&mut r.runs, &r.expected, &names[i], &texts[i]);
+            if matches!(outcome, Outcome::Same) {
+                retry.remove(&i);
+            }
+            outcomes[i].1 = outcome;
+        }
+    }
     eprintln!(
-        "parity-fuzz: {} scenario(s): Vanilla {:.1} s, Vanillite {:.1} s",
+        "parity-fuzz: {} scenario(s): Vanilla {:.1} s, Vanillite {:.1} s{}",
         batch.len(),
         vanilla_time.as_secs_f64(),
-        (started.elapsed() - vanilla_time).as_secs_f64()
+        (first_round - vanilla_time).as_secs_f64(),
+        if recordings > 1 {
+            format!(
+                ", fresh sites recorded up to {recordings} times {:.1} s",
+                (started.elapsed() - first_round).as_secs_f64()
+            )
+        } else {
+            String::new()
+        }
     );
     outcomes.into_iter().map(|o| o.1).collect()
 }
 
-/// Vanillite in every profile against the Vanilla trace: the first profile that differs.
-fn compare(profiles: &[String], expected: &Trace, name: &str, text: &str) -> Outcome {
-    // Chunks generated during the run: ticks compare as sets (`world.generated`, #396).
-    let generated = Scenario::parse(name, text).is_ok_and(|s| s.world.generated);
-    let sorted = generated.then(|| {
-        let mut t = expected.clone();
-        t.sort_ticks();
-        t
-    });
-    let expected = sorted.as_ref().unwrap_or(expected);
-    for profile in profiles {
+/// Vanilla recordings of a fresh site at most (#406).
+const FRESH_RECORDINGS: usize = 5;
+/// Equal first recordings after which a fresh site counts as deterministic in Vanilla: two
+/// agree often where it is not (fluid_1036, #406).
+const AGREE: usize = 3;
+
+/// A fresh-site scenario recorded again: Vanillite's traces and Vanilla's recordings so far.
+struct Retry {
+    runs: Runs,
+    expected: Vec<Trace>,
+}
+
+/// Vanillite's traces of a scenario per profile, run when first needed.
+struct Runs {
+    profiles: Vec<(String, Option<Result<Trace, String>>)>,
+    /// `world.generated`: ticks compare as sets (#396).
+    generated: bool,
+}
+
+impl Runs {
+    fn new(profiles: &[String], generated: bool) -> Self {
+        Self {
+            profiles: profiles.iter().map(|p| (p.clone(), None)).collect(),
+            generated,
+        }
+    }
+}
+
+/// Vanillite in every profile against the Vanilla recordings: the first profile that equals
+/// none of them exactly (its difference from the recording it follows longest).
+fn compare(runs: &mut Runs, expected: &[Trace], name: &str, text: &str) -> Outcome {
+    let generated = runs.generated;
+    for (profile, run) in &mut runs.profiles {
         let tag = |s: String| {
             if profile == "vanilla" {
                 s
@@ -467,22 +561,33 @@ fn compare(profiles: &[String], expected: &Trace, name: &str, text: &str) -> Out
                 format!("[{profile}] {s}")
             }
         };
-        let outcome = match run_vanillite(name, text, profile) {
-            Err(e) => Outcome::VanilliteError(tag(e)),
-            Ok(mut actual) => {
-                if generated {
-                    actual.sort_ticks();
-                }
-                let diff = expected.diff(&actual, DIFF_LIMIT);
-                match expected.first_divergence(&actual) {
-                    None => Outcome::Same,
-                    Some(t) => Outcome::Diverges(t, tag(fuzz::signature(&diff)), diff),
-                }
+        let run = run.get_or_insert_with(|| {
+            let mut run = run_vanillite(name, text, profile);
+            if generated && let Ok(t) = &mut run {
+                t.sort_ticks();
             }
+            run
+        });
+        let actual = match run {
+            Err(e) => return Outcome::VanilliteError(tag(e.clone())),
+            Ok(a) => &*a,
         };
-        if !matches!(outcome, Outcome::Same) {
-            return outcome;
+        let firsts: Vec<Option<u32>> = expected
+            .iter()
+            .map(|e| e.first_divergence(actual))
+            .collect();
+        if firsts.iter().any(Option::is_none) {
+            continue;
         }
+        let (e, t) = expected
+            .iter()
+            .zip(firsts)
+            .filter_map(|(e, t)| t.map(|t| (e, t)))
+            .rev()
+            .max_by_key(|(_, t)| *t)
+            .expect("at least one recording");
+        let diff = e.diff(actual, DIFF_LIMIT);
+        return Outcome::Diverges(t, tag(fuzz::signature(&diff)), diff);
     }
     Outcome::Same
 }

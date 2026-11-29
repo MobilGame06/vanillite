@@ -1,0 +1,293 @@
+{
+  "description": "With the minecart_improvements experiment (NewMinecartBehavior): a minecart launched from a powered rail beside a block speeds up on powered rails, climbs a slope, rolls down the other side, takes a curve and stops at a wall; a fast minecart (capped by max_minecart_speed) runs into a standing one; a minecart falls onto a rail and snaps onto it.",
+  "tier": "fast",
+  "features": [
+    "minecraft:minecart_improvements"
+  ],
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      31,
+      -57,
+      12
+    ]
+  ],
+  "ticks": 200,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        2
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -61,
+        2
+      ],
+      "block": "minecraft:redstone_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        2
+      ],
+      "block": "minecraft:powered_rail[powered=true,shape=east_west]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        2,
+        -60,
+        2
+      ],
+      "to": [
+        10,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        11,
+        -61,
+        2
+      ],
+      "to": [
+        13,
+        -61,
+        2
+      ],
+      "block": "minecraft:redstone_block"
+    },
+    {
+      "op": "fill",
+      "from": [
+        11,
+        -60,
+        2
+      ],
+      "to": [
+        13,
+        -60,
+        2
+      ],
+      "block": "minecraft:powered_rail[powered=true,shape=east_west]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        14,
+        -60,
+        2
+      ],
+      "to": [
+        18,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        19,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=ascending_east]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        -60,
+        2
+      ],
+      "to": [
+        22,
+        -60,
+        2
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        -59,
+        2
+      ],
+      "to": [
+        22,
+        -59,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        23,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=ascending_west]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        24,
+        -60,
+        2
+      ],
+      "to": [
+        28,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        29,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=south_west]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        29,
+        -60,
+        3
+      ],
+      "to": [
+        29,
+        -60,
+        8
+      ],
+      "block": "minecraft:rail[shape=north_south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        29,
+        -60,
+        9
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        2,
+        -60,
+        6
+      ],
+      "to": [
+        26,
+        -60,
+        6
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        3,
+        -60,
+        10
+      ],
+      "to": [
+        12,
+        -60,
+        10
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "launched",
+      "type": "minecraft:minecart",
+      "pos": [
+        1.5,
+        -59.9375,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 11
+    },
+    {
+      "name": "fast",
+      "type": "minecraft:minecart",
+      "pos": [
+        2.5,
+        -59.9375,
+        6.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 12,
+      "motion": [
+        1.2,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "standing",
+      "type": "minecraft:minecart",
+      "pos": [
+        14.5,
+        -59.9375,
+        6.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 13
+    },
+    {
+      "name": "dropped",
+      "type": "minecraft:minecart",
+      "pos": [
+        5.5,
+        -57.5,
+        10.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 14,
+      "motion": [
+        0.1,
+        0,
+        0
+      ]
+    }
+  ]
+}

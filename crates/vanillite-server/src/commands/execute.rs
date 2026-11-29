@@ -986,7 +986,7 @@ fn test(
             let mut random = level.lend_random();
             let result = super::loot_cmd::test_predicate(
                 &entities,
-                Some(&level.chunks),
+                Some(&*level),
                 env.global,
                 this,
                 source.pos,

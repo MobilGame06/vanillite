@@ -257,6 +257,13 @@ pub fn golden_path(scenario: &Scenario) -> PathBuf {
     }
 }
 
+/// Path of the `k`th alternative Vanilla golden (from 1) of a scenario with `world.generated`:
+/// Vanilla generates such chunks differently from run to run (#388), so it keeps up to five
+/// recordings that differ, `<golden>.alt<k>.json` next to the golden (#406).
+pub fn alternative_path(golden: &std::path::Path, k: usize) -> PathBuf {
+    golden.with_extension(format!("alt{k}.json"))
+}
+
 /// Path of the blessed golden of a scenario.
 pub fn blessed_path(scenario: &Scenario) -> PathBuf {
     golden::crate_dir()
@@ -335,11 +342,22 @@ pub fn check(scenario: &Scenario, factory: WorldFactory) -> Result<(), String> {
         eprintln!("blessed {}", path.display());
         return Ok(());
     }
-    let mut expected = expected(scenario)?;
+    let mut expected = vec![expected(scenario)?];
+    if scenario.world.generated && !blessed_path(scenario).exists() {
+        // The other Vanilla recordings: the scenario equals one of them exactly (#406).
+        let golden = golden_path(scenario);
+        for k in 1.. {
+            let path = alternative_path(&golden, k);
+            if !path.exists() {
+                break;
+            }
+            expected.push(read_trace(&path)?);
+        }
+    }
     let mut serial = serial;
     if scenario.world.client_view && !scenario.world.view_events {
         // Level and entity events only count where the scenario asks for them.
-        for trace in [&mut expected, &mut serial] {
+        for trace in expected.iter_mut().chain([&mut serial]) {
             for frame in &mut trace.frames {
                 frame
                     .view
@@ -348,10 +366,16 @@ pub fn check(scenario: &Scenario, factory: WorldFactory) -> Result<(), String> {
         }
     }
     if scenario.world.generated {
-        expected.sort_ticks();
+        expected.iter_mut().for_each(Trace::sort_ticks);
         serial.sort_ticks();
     }
-    let first = expected.first_divergence(&serial);
+    // With several recordings, the one the run follows longest.
+    let (expected, first) = expected
+        .iter()
+        .map(|e| (e, e.first_divergence(&serial)))
+        .rev()
+        .max_by_key(|(_, t)| t.unwrap_or(u32::MAX))
+        .expect("a golden");
     let known = scenario.diverges.as_ref();
     if first == known.map(|d| d.tick) {
         return Ok(());

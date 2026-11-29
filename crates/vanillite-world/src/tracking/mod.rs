@@ -312,6 +312,23 @@ pub enum EntityUpdate {
     /// The dirty synched data (`set_entity_data`; attributes too for living entities). The
     /// encoder packs it from the entity's current state.
     Data,
+    /// Minecart movement (`move_minecart_along_track`, `ServerEntity.handleMinecartPosRot`):
+    /// with `pending` the steps the minecart recorded since the last one (the encoder reads
+    /// them from the entity), else one step of weight 1 with these values.
+    MinecartMove {
+        /// Position.
+        pos: Vec3,
+        /// Velocity.
+        velocity: Vec3,
+        /// Yaw in degrees.
+        y_rot: f32,
+        /// Pitch in degrees.
+        x_rot: f32,
+        /// Whether the recorded steps are sent ([`EntityFlags::PENDING_STEPS`]).
+        ///
+        /// [`EntityFlags::PENDING_STEPS`]: crate::entity::EntityFlags::PENDING_STEPS
+        pending: bool,
+    },
 }
 
 /// One update of one entity and who receives it.
@@ -346,6 +363,9 @@ impl ViewerSpan {
 pub struct TrackerOutput {
     messages: Vec<Message>,
     viewers: Vec<EntityId>,
+    /// Minecarts whose recorded steps this update sent, with or without viewers
+    /// (`lerpSteps.clear()`): the game clears them.
+    steps_sent: Vec<EntityId>,
 }
 
 impl TrackerOutput {
@@ -353,12 +373,24 @@ impl TrackerOutput {
     pub fn release_memory(&mut self) {
         self.messages = Vec::new();
         self.viewers = Vec::new();
+        self.steps_sent = Vec::new();
     }
 
     /// Empties the output, keeping its capacity.
     pub fn clear(&mut self) {
         self.messages.clear();
         self.viewers.clear();
+        self.steps_sent.clear();
+    }
+
+    /// Records that the pending minecart steps of `entity` went out.
+    pub fn push_steps_sent(&mut self, entity: EntityId) {
+        self.steps_sent.push(entity);
+    }
+
+    /// The minecarts whose pending steps this update sent.
+    pub fn steps_sent(&self) -> &[EntityId] {
+        &self.steps_sent
     }
 
     /// Stores a viewer list; several messages can share it.

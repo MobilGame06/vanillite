@@ -134,6 +134,7 @@ impl Rule {
     pub const BLOCK_EXPLOSION_DROP_DECAY: Rule = Rule(4);
     pub const MAX_COMMAND_SEQUENCE_LENGTH: Rule = Rule(25);
     pub const MAX_ENTITY_CRAMMING: Rule = Rule(26);
+    pub const MAX_MINECART_SPEED: Rule = Rule(27);
     pub const MOB_DROPS: Rule = Rule(29);
     pub const MOB_EXPLOSION_DROP_DECAY: Rule = Rule(30);
     pub const MOB_GRIEFING: Rule = Rule(31);

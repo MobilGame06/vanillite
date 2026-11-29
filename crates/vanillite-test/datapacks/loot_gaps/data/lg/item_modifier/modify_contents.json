@@ -1,0 +1,1 @@
+{"type": "minecraft:modify_contents", "component": "minecraft:container", "modifier": {"type": "minecraft:set_count", "count": 40}}

@@ -199,6 +199,15 @@ pub struct Contents {
 }
 
 impl Contents {
+    /// `new BundleContents.Mutable()`: no stacks.
+    pub fn empty() -> Contents {
+        Contents {
+            items: Vec::new(),
+            weight: Fraction::ZERO,
+            selected: -1,
+        }
+    }
+
     /// `asMutable()` of a stack with the bundle selection `selection` of its player.
     pub fn of(stack: &ItemStack, selection: Option<(u64, i32)>) -> Option<Contents> {
         let items = items(stack)?;

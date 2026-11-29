@@ -35,7 +35,7 @@ mod select;
 mod sound;
 mod source;
 mod survival;
-mod system_cmd;
+pub(crate) mod system_cmd;
 pub(crate) mod teams;
 mod text;
 mod tracker;

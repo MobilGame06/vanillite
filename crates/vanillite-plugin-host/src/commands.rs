@@ -395,14 +395,18 @@ impl PluginHost {
         world: Option<&mut dyn WorldAccess>,
     ) -> Option<i32> {
         let (tree_index, number) = (command >> 16, command & 0xffff);
-        let trees = self
-            .inner
-            .commands
-            .trees
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        let tree = trees.get(usize::try_from(tree_index).ok()?)?;
-        let plugin = self.inner.plugin(tree.plugin)?;
+        // Copied out: no lock is held while the plugin runs (it may register commands, and
+        // another thread may wait for it).
+        let (plugin, execute, user) = {
+            let trees = self
+                .inner
+                .commands
+                .trees
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            let tree = trees.get(usize::try_from(tree_index).ok()?)?;
+            (self.inner.plugin(tree.plugin)?, tree.execute, tree.user)
+        };
         let (raw_args, _players) = encode_args(args);
         let invocation = abi::CommandInvocation {
             size: abi::size_of::<abi::CommandInvocation>(),
@@ -418,7 +422,7 @@ impl PluginHost {
         let s = plugin.call("a command", || {
             // SAFETY: the plugin's callback and user data live as long as its library; the
             // records, strings and context are valid for the call.
-            unsafe { (tree.execute)(tree.user.0, ctx.as_raw(), &invocation, &mut result) }
+            unsafe { execute(user.0, ctx.as_raw(), &invocation, &mut result) }
         });
         (s == status::OK).then_some(result)
     }
@@ -438,16 +442,19 @@ impl PluginHost {
         else {
             return Vec::new();
         };
-        let trees = self
-            .inner
-            .commands
-            .trees
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        let Some(tree) = trees.get(tree_index) else {
-            return Vec::new();
+        // Copied out as in `execute_command`.
+        let found = {
+            let trees = self
+                .inner
+                .commands
+                .trees
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            trees
+                .get(tree_index)
+                .and_then(|tree| Some((tree.suggest?, self.inner.plugin(tree.plugin)?, tree.user)))
         };
-        let (Some(suggest), Some(plugin)) = (tree.suggest, self.inner.plugin(tree.plugin)) else {
+        let Some((suggest, plugin, user)) = found else {
             return Vec::new();
         };
         let (raw_args, _players) = encode_args(args);
@@ -469,7 +476,7 @@ impl PluginHost {
         let mut ctx = CallCtx::new(None, &plugin);
         plugin.call("a suggestion provider", || {
             // SAFETY: as in `execute_command`.
-            unsafe { suggest(tree.user.0, ctx.as_raw(), &request, &sink) }
+            unsafe { suggest(user.0, ctx.as_raw(), &request, &sink) }
         });
         out
     }

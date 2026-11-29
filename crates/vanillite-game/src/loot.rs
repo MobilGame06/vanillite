@@ -154,6 +154,40 @@ pub struct LootContext<'a> {
     /// ([`crate::environment::FLOAT_ATTRIBUTES`]) at a position, or its dimension value
     /// without one; without level access attributes have their defaults.
     pub environment: Option<&'a EnvironmentFn<'a>>,
+    /// The level for the conditions the light predicates here do not cover (data packs);
+    /// without it those conditions fail.
+    pub world: Option<&'a dyn LootWorld>,
+}
+
+/// What data pack conditions and functions read of the level beyond the closures of a
+/// [`LootContext`]: Vanilla's full `EntityPredicate`, `LocationPredicate` and `ItemPredicate`
+/// ([`crate::advancements::predicate`], used where the light predicates of this module do not
+/// cover a condition), the world clocks and player profiles.
+pub trait LootWorld {
+    /// `EntityPredicate.matches(level, origin, entity)`.
+    fn entity_matches(
+        &self,
+        entity: vanillite_world::entity::EntityId,
+        predicate: &crate::advancements::predicate::EntityPredicate,
+        origin: Option<Vec3>,
+    ) -> bool;
+    /// `LocationPredicate.matches(level, x, y, z)`.
+    fn location_matches(
+        &self,
+        predicate: &crate::advancements::predicate::LocationPredicate,
+        at: Vec3,
+    ) -> bool;
+    /// `ItemPredicate.test(stack)`.
+    fn item_matches(
+        &self,
+        predicate: &crate::advancements::predicate::ItemPredicate,
+        stack: &ItemStack,
+    ) -> bool;
+    /// `clockManager().getInstance(clock).totalTicks()`; `None` for an unknown clock.
+    fn clock_ticks(&self, clock: &str) -> Option<i64>;
+    /// The `minecraft:profile` component (persistent form) of a player entity
+    /// (`ResolvableProfile.createResolved(getGameProfile())`); `None` for other entities.
+    fn profile(&self, entity: vanillite_world::entity::EntityId) -> Option<vanillite_nbt::Tag>;
 }
 
 /// The value of a float environment attribute (see [`LootContext`]).
@@ -239,6 +273,7 @@ impl LootContext<'_> {
             target_entity: None,
             enchantment_param: None,
             environment: None,
+            world: None,
         }
     }
 }
@@ -1318,6 +1353,27 @@ enum Cond {
         unenchanted: f32,
         enchanted: crate::enchant::LevelBased,
     },
+    /// `entity_properties` with parts the light predicate does not cover: Vanilla's full
+    /// predicate through [`LootContext::world`].
+    EntityFull(
+        EntityTarget,
+        Box<crate::advancements::predicate::EntityPredicate>,
+    ),
+    /// `location_check` with parts the light predicate does not cover, at a block offset.
+    LocationFull(
+        [i32; 3],
+        Box<crate::advancements::predicate::LocationPredicate>,
+    ),
+    /// `match_tool` with parts the light predicate does not cover.
+    ToolFull(Box<crate::advancements::predicate::ItemPredicate>),
+    /// `time_check`: the clock's total ticks, modulo `period`, in `value`.
+    Time {
+        clock: Box<str>,
+        period: Option<i64>,
+        value: IntRange,
+    },
+    /// `environment_attribute_check` of a float attribute: its index and value.
+    EnvironmentFloat(u16, f32),
 }
 
 /// `LootContext.EntityTarget`.
@@ -1494,13 +1550,86 @@ enum FuncKind {
         lore: Box<[vanillite_nbt::Tag]>,
         mode: ListOperation,
     },
+    /// `set_item` (`transmuteCopy`): the new item.
+    SetItem(u16),
+    /// `set_attributes`.
+    SetAttributes {
+        modifiers: Box<[AttributeEntry]>,
+        replace: bool,
+    },
+    /// `set_contents`: the container component and the entries, all expanded into it.
+    SetContents {
+        component: u16,
+        entries: Box<[Entry]>,
+    },
+    /// `modify_contents`: the container component and the modifier of each stack in it.
+    ModifyContents {
+        component: u16,
+        modifier: Box<Func>,
+    },
+    /// `set_loot_table`: the `container_loot` value.
+    SetLootTable(Box<vanillite_nbt::Tag>),
+    /// `fill_player_head`.
+    FillPlayerHead(EntityTarget),
+    /// `ItemStack.update(component, default, edit)` on the persistent form of a component:
+    /// book covers and pages, fireworks, firework explosions, banner patterns, tooltip
+    /// toggles and custom model data.
+    Edit {
+        component: u16,
+        default: Box<vanillite_nbt::Tag>,
+        edit: Box<ComponentEdit>,
+    },
     /// `filtered`.
     Filtered {
         filter: Option<Box<ItemPredicate>>,
+        /// The full predicate where the light one does not cover the filter.
+        full: Option<Box<crate::advancements::predicate::ItemPredicate>>,
         on_pass: Option<Box<Func>>,
         on_fail: Option<Box<Func>>,
     },
     Noop,
+}
+
+/// A modifier of `set_attributes`.
+#[derive(Debug)]
+struct AttributeEntry {
+    id: Box<str>,
+    attribute: Box<str>,
+    operation: Box<str>,
+    amount: FloatProvider,
+    /// `EquipmentSlotGroup` names; one is drawn per application.
+    slots: Box<[Box<str>]>,
+}
+
+/// What [`FuncKind::Edit`] does to the persistent form of a component.
+#[derive(Debug)]
+enum ComponentEdit {
+    /// Sets the fields present (`set_book_cover`, `set_firework_explosion`).
+    Fields(vanillite_nbt::Compound),
+    /// A list operation on the list field `key` (`set_written_book_pages`,
+    /// `set_writable_book_pages`, `set_fireworks`), at most `max` long, then `fields` set.
+    List {
+        key: &'static str,
+        values: Box<[vanillite_nbt::Tag]>,
+        op: ListOperation,
+        max: usize,
+        fields: vanillite_nbt::Compound,
+    },
+    /// `set_banner_pattern`: the layers, appended to the current ones or replacing them.
+    Layers {
+        patterns: Box<[vanillite_nbt::Tag]>,
+        append: bool,
+    },
+    /// `toggle_tooltips`: component names and whether they are shown.
+    Tooltips(Box<[(Box<str>, bool)]>),
+    /// `set_custom_model_data`: each list's values (providers drawn when applied) and
+    /// operation.
+    ModelData {
+        floats: Option<(Box<[FloatProvider]>, ListOperation)>,
+        flags: Option<(Box<[vanillite_nbt::Tag]>, ListOperation)>,
+        strings: Option<(Box<[vanillite_nbt::Tag]>, ListOperation)>,
+        colors: Option<(Box<[IntProvider]>, ListOperation)>,
+    },
 }
 
 #[derive(Debug)]
@@ -2104,10 +2233,19 @@ impl Parser<'_> {
             }
             "minecraft:match_tool" => match o.get("predicate") {
                 None => Cond::MatchTool(None),
-                Some(p) => match self.item_predicate(p)? {
-                    Some(p) => Cond::MatchTool(Some(Box::new(p))),
-                    None => Cond::Const(false),
-                },
+                Some(p) => {
+                    let mark = self.unsupported.len();
+                    match self.item_predicate(p)? {
+                        Some(p) => Cond::MatchTool(Some(Box::new(p))),
+                        None => match full_item_predicate(p) {
+                            Some(full) => {
+                                self.unsupported.truncate(mark);
+                                Cond::ToolFull(full)
+                            }
+                            None => Cond::Const(false),
+                        },
+                    }
+                }
             },
             "minecraft:match_block" => match self.block_predicate(o)? {
                 Some(p) => Cond::MatchBlock(Box::new(p)),
@@ -2119,6 +2257,8 @@ impl Parser<'_> {
                     "attacker" => EntityTarget::Attacker,
                     "direct_attacker" => EntityTarget::DirectAttacker,
                     "attacking_player" => EntityTarget::AttackingPlayer,
+                    "target_entity" => EntityTarget::TargetEntity,
+                    "interacting_entity" => EntityTarget::InteractingEntity,
                     other => return Err(format!("unknown entity target {other}")),
                 };
                 match o.get("predicate") {
@@ -2128,6 +2268,19 @@ impl Parser<'_> {
                     }
                     Some(p) => {
                         let predicate = crate::predicate::EntityPredicate::parse(p);
+                        let light = matches!(
+                            target,
+                            EntityTarget::This
+                                | EntityTarget::Attacker
+                                | EntityTarget::DirectAttacker
+                                | EntityTarget::AttackingPlayer
+                        );
+                        if (predicate.unsupported || !light)
+                            && let Ok(full) =
+                                crate::advancements::predicate::EntityPredicate::parse(p)
+                        {
+                            return Ok(Cond::EntityFull(target, Box::new(full)));
+                        }
                         if predicate.unsupported {
                             let keys: Vec<&str> = object(p)?.keys().map(String::as_str).collect();
                             self.unsupported(format!(
@@ -2173,15 +2326,53 @@ impl Parser<'_> {
                             _ => Cond::AllOf(terms.into()),
                         }
                     } else {
-                        self.unsupported(format!(
-                            "location_check predicate with {} (false)",
-                            other.join(", ")
-                        ));
-                        Cond::Const(false)
+                        let offset = |k: &str| {
+                            o.get(k)
+                                .and_then(Value::as_i64)
+                                .and_then(|v| i32::try_from(v).ok())
+                                .unwrap_or(0)
+                        };
+                        match crate::advancements::predicate::LocationPredicate::parse(
+                            &Value::Object(p.clone()),
+                        ) {
+                            Ok(full) => Cond::LocationFull(
+                                [offset("offsetX"), offset("offsetY"), offset("offsetZ")],
+                                Box::new(full),
+                            ),
+                            Err(e) => {
+                                self.unsupported(format!(
+                                    "location_check predicate with {} ({e}; false)",
+                                    other.join(", ")
+                                ));
+                                Cond::Const(false)
+                            }
+                        }
                     }
                 }
             },
             "minecraft:killed_by_player" => Cond::KilledByPlayer,
+            "minecraft:time_check" => Cond::Time {
+                clock: qualify(string(field(o, "clock")?)?).into(),
+                period: o
+                    .get("period")
+                    .map(|v| v.as_i64().ok_or("`period` is not a number"))
+                    .transpose()?,
+                value: self.int_range(field(o, "value")?)?,
+            },
+            // `ENCHANTMENT_ACTIVE` is only in enchantment effect contexts (`enchant::effects`).
+            "minecraft:enchantment_active_check" => Cond::Const(false),
+            "minecraft:environment_attribute_check" => {
+                let attribute = string(field(o, "attribute")?)?;
+                match crate::environment::float_attribute(attribute) {
+                    Some(index) => Cond::EnvironmentFloat(index, float(field(o, "value")?)?),
+                    None => {
+                        self.unsupported(format!(
+                            "environment_attribute_check of {attribute} (false)"
+                        ));
+                        Cond::Const(false)
+                    }
+                }
+            }
             "minecraft:weather_check" => Cond::Weather {
                 raining: o.get("raining").and_then(Value::as_bool),
                 thundering: o.get("thundering").and_then(Value::as_bool),
@@ -2559,11 +2750,22 @@ impl Parser<'_> {
                 FuncKind::SetOminousBottleAmplifier(self.int_provider(field(o, "amplifier")?)?)
             }
             "minecraft:filtered" => {
-                let filter = self.item_predicate(field(o, "item_filter")?)?.map(Box::new);
+                let mark = self.unsupported.len();
+                let filter_json = field(o, "item_filter")?;
+                let filter = self.item_predicate(filter_json)?.map(Box::new);
+                let full = if filter.is_none() {
+                    full_item_predicate(filter_json)
+                } else {
+                    None
+                };
+                if full.is_some() {
+                    self.unsupported.truncate(mark);
+                }
                 let on_pass = o.get("on_pass").map(|f| self.func(f)).transpose()?;
                 let on_fail = o.get("on_fail").map(|f| self.func(f)).transpose()?;
                 FuncKind::Filtered {
                     filter,
+                    full,
                     on_pass: on_pass.map(Box::new),
                     on_fail: on_fail.map(Box::new),
                 }
@@ -2646,6 +2848,243 @@ impl Parser<'_> {
             }
             "minecraft:copy_components" | "minecraft:copy_name" | "minecraft:copy_custom_data" => {
                 FuncKind::Noop
+            }
+            "minecraft:set_item" => {
+                FuncKind::SetItem(item_id(&qualify(string(field(o, "item")?)?))?)
+            }
+            "minecraft:set_attributes" => {
+                let modifiers = list(field(o, "modifiers")?)?
+                    .iter()
+                    .map(|m| {
+                        let m = object(m)?;
+                        let slots: Box<[Box<str>]> = compact_list(field(m, "slot")?)
+                            .into_iter()
+                            .map(|s| string(s).map(Box::from))
+                            .collect::<Res<_>>()?;
+                        if slots.is_empty() {
+                            return Err("`slot` is empty".into());
+                        }
+                        Ok(AttributeEntry {
+                            id: qualify(string(field(m, "id")?)?).into(),
+                            attribute: qualify(string(field(m, "attribute")?)?).into(),
+                            operation: string(field(m, "operation")?)?.into(),
+                            amount: self.float_provider(field(m, "amount")?)?,
+                            slots,
+                        })
+                    })
+                    .collect::<Res<Box<[_]>>>()?;
+                FuncKind::SetAttributes {
+                    modifiers,
+                    replace: o.get("replace").and_then(Value::as_bool).unwrap_or(true),
+                }
+            }
+            "minecraft:set_contents" => FuncKind::SetContents {
+                component: container_component(field(o, "component")?)?,
+                entries: list(field(o, "entries")?)?
+                    .iter()
+                    .enumerate()
+                    .map(|(i, e)| self.entry(e).map_err(|e| format!("entries[{i}]: {e}")))
+                    .collect::<Res<Box<[_]>>>()?,
+            },
+            "minecraft:modify_contents" => FuncKind::ModifyContents {
+                component: container_component(field(o, "component")?)?,
+                modifier: Box::new(self.func(field(o, "modifier")?)?),
+            },
+            "minecraft:set_loot_table" => {
+                let id = string(field(o, "loot_table_id")?)?;
+                if id.starts_with('#') {
+                    return Err("Only tag names supported".into());
+                }
+                let mut c = vanillite_nbt::Compound::new();
+                c.insert("loot_table", qualify(id));
+                let seed = o.get("seed").and_then(Value::as_i64).unwrap_or(0);
+                if seed != 0 {
+                    c.insert("seed", vanillite_nbt::Tag::Long(seed));
+                }
+                FuncKind::SetLootTable(Box::new(vanillite_nbt::Tag::Compound(c)))
+            }
+            "minecraft:fill_player_head" => {
+                FuncKind::FillPlayerHead(entity_target(string(field(o, "entity")?)?)?)
+            }
+            "minecraft:set_book_cover" => {
+                let mut fields = vanillite_nbt::Compound::new();
+                for key in ["title", "author", "generation"] {
+                    if let Some(v) = o.get(key) {
+                        fields.insert(key, crate::item_nbt::json_to_nbt(v));
+                    }
+                }
+                component_edit(
+                    "minecraft:written_book_content",
+                    ComponentEdit::Fields(fields),
+                )?
+            }
+            "minecraft:set_written_book_pages" | "minecraft:set_writable_book_pages" => {
+                let written = ty == "minecraft:set_written_book_pages";
+                let mut fields = vanillite_nbt::Compound::new();
+                if written {
+                    // `withReplacedPages`: the pages are no longer resolved.
+                    fields.insert("resolved", vanillite_nbt::Tag::Byte(0));
+                }
+                component_edit(
+                    if written {
+                        "minecraft:written_book_content"
+                    } else {
+                        "minecraft:writable_book_content"
+                    },
+                    ComponentEdit::List {
+                        key: "pages",
+                        values: nbt_list(field(o, "pages")?)?,
+                        op: ListOperation::parse(o)?,
+                        max: if written { usize::MAX } else { 100 },
+                        fields,
+                    },
+                )?
+            }
+            "minecraft:set_fireworks" => {
+                let mut fields = vanillite_nbt::Compound::new();
+                if let Some(d) = o.get("flight_duration") {
+                    // `ExtraCodecs.UNSIGNED_BYTE`, kept as a byte.
+                    let d = u8::try_from(int(d)?).map_err(|_| "`flight_duration` is not 0..255")?;
+                    fields.insert(
+                        "flight_duration",
+                        vanillite_nbt::Tag::Byte(i8::from_ne_bytes([d])),
+                    );
+                }
+                match o.get("explosions") {
+                    Some(e) => {
+                        let e = object(e)?;
+                        component_edit(
+                            "minecraft:fireworks",
+                            ComponentEdit::List {
+                                key: "explosions",
+                                values: nbt_list(field(e, "values")?)?,
+                                op: ListOperation::parse(e)?,
+                                max: 256,
+                                fields,
+                            },
+                        )?
+                    }
+                    None => component_edit("minecraft:fireworks", ComponentEdit::Fields(fields))?,
+                }
+            }
+            "minecraft:set_firework_explosion" => {
+                let mut fields = vanillite_nbt::Compound::new();
+                if let Some(v) = o.get("shape") {
+                    fields.insert("shape", string(v)?);
+                }
+                for (key, nbt) in [("colors", "colors"), ("fade_colors", "fade_colors")] {
+                    if let Some(v) = o.get(key) {
+                        let colors = list(v)?.iter().map(int).collect::<Res<Vec<i32>>>()?;
+                        fields.insert(nbt, vanillite_nbt::Tag::IntArray(colors));
+                    }
+                }
+                for (key, nbt) in [("trail", "has_trail"), ("twinkle", "has_twinkle")] {
+                    if let Some(v) = o.get(key) {
+                        let b = v
+                            .as_bool()
+                            .ok_or_else(|| format!("`{key}` is not a boolean"))?;
+                        fields.insert(nbt, vanillite_nbt::Tag::Byte(i8::from(b)));
+                    }
+                }
+                component_edit(
+                    "minecraft:firework_explosion",
+                    ComponentEdit::Fields(fields),
+                )?
+            }
+            "minecraft:set_banner_pattern" => component_edit(
+                "minecraft:banner_patterns",
+                ComponentEdit::Layers {
+                    patterns: nbt_list(field(o, "patterns")?)?,
+                    append: field(o, "append")?
+                        .as_bool()
+                        .ok_or("`append` is not a boolean")?,
+                },
+            )?,
+            "minecraft:toggle_tooltips" => {
+                let toggles = object(field(o, "toggles")?)?
+                    .iter()
+                    .map(|(k, v)| {
+                        let name = qualify(k);
+                        vanillite_protocol::components_nbt::type_by_name(&name)
+                            .ok_or_else(|| format!("unknown component {name}"))?;
+                        let shown = v.as_bool().ok_or("toggle is not a boolean")?;
+                        Ok((Box::from(name.as_str()), shown))
+                    })
+                    .collect::<Res<Box<[_]>>>()?;
+                component_edit(
+                    "minecraft:tooltip_display",
+                    ComponentEdit::Tooltips(toggles),
+                )?
+            }
+            "minecraft:set_custom_model_data" => {
+                let section = |k: &str| o.get(k).map(object).transpose();
+                let floats = match section("floats")? {
+                    Some(s) => Some((
+                        list(field(s, "values")?)?
+                            .iter()
+                            .map(|v| self.float_provider(v))
+                            .collect::<Res<Box<[_]>>>()?,
+                        ListOperation::parse(s)?,
+                    )),
+                    None => None,
+                };
+                let plain = |s: Option<&Map<String, Value>>, bools: bool| -> Res<_> {
+                    s.map(|s| -> Res<_> {
+                        let values = list(field(s, "values")?)?
+                            .iter()
+                            .map(|v| {
+                                if bools {
+                                    v.as_bool()
+                                        .map(|b| vanillite_nbt::Tag::Byte(i8::from(b)))
+                                        .ok_or_else(|| "flag is not a boolean".to_owned())
+                                } else {
+                                    string(v).map(|s| vanillite_nbt::Tag::String(s.to_owned()))
+                                }
+                            })
+                            .collect::<Res<Box<[_]>>>()?;
+                        Ok((values, ListOperation::parse(s)?))
+                    })
+                    .transpose()
+                };
+                let flags = plain(section("flags")?, true)?;
+                let strings = plain(section("strings")?, false)?;
+                let colors = match section("colors")? {
+                    Some(s) => Some((
+                        list(field(s, "values")?)?
+                            .iter()
+                            .map(|v| match v {
+                                // `RGB_COLOR_CODEC`'s vector form: `ARGB.colorFromFloat(1, r, g, b)`.
+                                Value::Array(c) => {
+                                    let ch = |i: usize| -> Res<i32> {
+                                        let f = c.get(i).map(float).transpose()?.unwrap_or(0.0);
+                                        #[allow(
+                                            clippy::cast_possible_truncation,
+                                            clippy::as_conversions
+                                        )]
+                                        Ok((f * 255.0).floor() as i32)
+                                    };
+                                    let argb = (255 << 24)
+                                        | ((ch(0)? & 255) << 16)
+                                        | ((ch(1)? & 255) << 8)
+                                        | (ch(2)? & 255);
+                                    Ok(IntProvider::Const(argb))
+                                }
+                                other => self.int_provider(other),
+                            })
+                            .collect::<Res<Box<[_]>>>()?,
+                        ListOperation::parse(s)?,
+                    )),
+                    None => None,
+                };
+                component_edit(
+                    "minecraft:custom_model_data",
+                    ComponentEdit::ModelData {
+                        floats,
+                        flags,
+                        strings,
+                        colors,
+                    },
+                )?
             }
             other => {
                 self.unsupported(format!("modifier {other} (does nothing)"));
@@ -2923,6 +3362,172 @@ impl Parser<'_> {
 fn list(v: &Value) -> Res<&Vec<Value>> {
     v.as_array()
         .ok_or_else(|| format!("expected a list, got {v}"))
+}
+
+/// The persistent form of the stack's component `id` (its own or its item's).
+fn component_nbt(stack: &ItemStack, id: u16) -> Option<vanillite_nbt::Tag> {
+    crate::item_nbt::effective_component(stack, id)
+        .and_then(|w| crate::item_nbt::component_to_nbt(id, &w))
+}
+
+/// Sets the component `id` from its persistent form; a value its codec rejects is dropped.
+fn set_component_nbt(stack: &mut ItemStack, id: u16, value: &vanillite_nbt::Tag) {
+    match crate::item_nbt::component_from_nbt(id, value) {
+        Some(wire) => stack.set_component(id, wire),
+        None => log::debug!("loot: invalid value of component {id}: {value:?}"),
+    }
+}
+
+/// The stacks of a container component (`ContainerComponent.itemCopies`, with the empty
+/// slots of a container); `None` without the component.
+fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemStack>> {
+    if component == ids::BUNDLE_CONTENTS {
+        return crate::bundle::items(stack);
+    }
+    if component == ids::CHARGED_PROJECTILES {
+        crate::item_nbt::effective_component(stack, component)?;
+        return Some(crate::crossbow::charged(stack));
+    }
+    let vanillite_nbt::Tag::List(slots) = component_nbt(stack, component)? else {
+        return Some(Vec::new());
+    };
+    let mut items = Vec::new();
+    for slot in &slots.0 {
+        let Some(c) = slot.as_compound() else {
+            continue;
+        };
+        let (Some(i), Some(item)) = (
+            c.get("slot")
+                .and_then(vanillite_nbt::Tag::as_i64)
+                .and_then(|i| usize::try_from(i).ok())
+                .filter(|&i| i < 256),
+            c.get("item").and_then(vanillite_nbt::Tag::as_compound),
+        ) else {
+            continue;
+        };
+        if items.len() <= i {
+            items.resize(i + 1, ItemStack::EMPTY);
+        }
+        if let Some(s) = items.get_mut(i) {
+            *s = crate::item_nbt::stack_from_nbt(item);
+        }
+    }
+    Some(items)
+}
+
+/// `ContainerComponentManipulator.setContents`: `copyWithContents` of the component.
+fn set_container_contents(stack: &mut ItemStack, component: u16, contents: Vec<ItemStack>) {
+    if component == ids::BUNDLE_CONTENTS {
+        // `BundleContents.Mutable.tryInsert` of each stack.
+        let mut bundle = crate::bundle::Contents::empty();
+        for mut s in contents {
+            bundle.try_insert(&mut s);
+        }
+        bundle.store(stack);
+        return;
+    }
+    if component == ids::CHARGED_PROJECTILES {
+        let loaded: Vec<ItemStack> = contents.into_iter().filter(|s| !s.is_empty()).collect();
+        crate::crossbow::set_charged(stack, &loaded);
+        return;
+    }
+    // `ItemContainerContents.fromItems`: the first 256 slots.
+    let slots: Vec<vanillite_nbt::Tag> = contents
+        .iter()
+        .take(256)
+        .enumerate()
+        .filter(|(_, s)| !s.is_empty())
+        .map(|(i, s)| {
+            vanillite_nbt::Tag::Compound(
+                vanillite_nbt::Compound::new()
+                    .with("slot", i32::try_from(i).unwrap_or(0))
+                    .with("item", crate::item_nbt::stack_to_nbt(s)),
+            )
+        })
+        .collect();
+    set_component_nbt(
+        stack,
+        component,
+        &vanillite_nbt::Tag::List(vanillite_nbt::List(slots)),
+    );
+}
+
+/// `LootContext.EntityTarget` by name.
+fn entity_target(name: &str) -> Res<EntityTarget> {
+    Ok(match name {
+        "this" => EntityTarget::This,
+        "attacker" => EntityTarget::Attacker,
+        "direct_attacker" => EntityTarget::DirectAttacker,
+        "attacking_player" => EntityTarget::AttackingPlayer,
+        "target_entity" => EntityTarget::TargetEntity,
+        "interacting_entity" => EntityTarget::InteractingEntity,
+        other => return Err(format!("unknown entity target {other}")),
+    })
+}
+
+/// `ContainerComponentManipulators.CODEC`: `container`, `bundle_contents` or
+/// `charged_projectiles`.
+fn container_component(v: &Value) -> Res<u16> {
+    match qualify(string(v)?).as_str() {
+        "minecraft:container" => Ok(ids::CONTAINER),
+        "minecraft:bundle_contents" => Ok(ids::BUNDLE_CONTENTS),
+        "minecraft:charged_projectiles" => Ok(ids::CHARGED_PROJECTILES),
+        _ => Err("No items in component".into()),
+    }
+}
+
+/// A JSON list as tags.
+fn nbt_list(v: &Value) -> Res<Box<[vanillite_nbt::Tag]>> {
+    Ok(list(v)?.iter().map(crate::item_nbt::json_to_nbt).collect())
+}
+
+/// [`FuncKind::Edit`] of the component `name` with its default value (`ItemStack.update`'s
+/// fallback when neither the stack nor its item has the component).
+fn component_edit(name: &str, edit: ComponentEdit) -> Res<FuncKind> {
+    use vanillite_nbt::{Compound, List, Tag};
+    let component = vanillite_protocol::components_nbt::type_by_name(name)
+        .ok_or_else(|| format!("unknown component {name}"))?;
+    let default = match name {
+        // `WrittenBookContent.EMPTY`.
+        "minecraft:written_book_content" => Tag::Compound(
+            Compound::new()
+                .with("title", Compound::new().with("raw", ""))
+                .with("author", "")
+                .with("generation", Tag::Int(0))
+                .with("pages", Tag::List(List(Vec::new())))
+                .with("resolved", Tag::Byte(1)),
+        ),
+        // `SetFireworksFunction.DEFAULT_VALUE`.
+        "minecraft:fireworks" => Tag::Compound(
+            Compound::new()
+                .with("flight_duration", Tag::Byte(0))
+                .with("explosions", Tag::List(List(Vec::new()))),
+        ),
+        // `SetFireworkExplosionFunction.DEFAULT_VALUE`.
+        "minecraft:firework_explosion" => Tag::Compound(
+            Compound::new()
+                .with("shape", "small_ball")
+                .with("colors", Tag::IntArray(Vec::new()))
+                .with("fade_colors", Tag::IntArray(Vec::new()))
+                .with("has_trail", Tag::Byte(0))
+                .with("has_twinkle", Tag::Byte(0)),
+        ),
+        "minecraft:banner_patterns" => Tag::List(List(Vec::new())),
+        _ => Tag::Compound(Compound::new()),
+    };
+    Ok(FuncKind::Edit {
+        component,
+        default: Box::new(default),
+        edit: Box::new(edit),
+    })
+}
+
+/// Vanilla's full `ItemPredicate` of `v`, if it parses and the server evaluates all of it.
+fn full_item_predicate(v: &Value) -> Option<Box<crate::advancements::predicate::ItemPredicate>> {
+    crate::advancements::predicate::ItemPredicate::parse(v)
+        .ok()
+        .filter(crate::advancements::predicate::ItemPredicate::is_supported)
+        .map(Box::new)
 }
 
 /// `ScoreboardNameProviders.CODEC`: an entity target name, `{type: fixed, name}` or
@@ -3435,6 +4040,56 @@ impl<'t> Eval<'t, '_> {
                 .ctx
                 .entity
                 .is_some_and(|e| e.last_damage_player.is_some()),
+            Cond::EntityFull(target, p) => {
+                let id = match target {
+                    EntityTarget::This => self.ctx.this_entity,
+                    EntityTarget::TargetEntity => self.ctx.target_entity,
+                    _ => None,
+                };
+                match (self.ctx.world, id) {
+                    (Some(world), Some(id)) => world.entity_matches(id, p, self.ctx.origin),
+                    _ => false,
+                }
+            }
+            Cond::LocationFull([dx, dy, dz], p) => match (self.ctx.world, self.ctx.origin) {
+                (Some(world), Some(o)) => world.location_matches(
+                    p,
+                    Vec3::new(
+                        o.x + f64::from(*dx),
+                        o.y + f64::from(*dy),
+                        o.z + f64::from(*dz),
+                    ),
+                ),
+                _ => false,
+            },
+            Cond::ToolFull(p) => match (self.ctx.world, self.ctx.tool) {
+                (Some(world), Some(tool)) => world.item_matches(p, tool),
+                _ => false,
+            },
+            Cond::Time {
+                clock,
+                period,
+                value,
+            } => {
+                let Some(mut time) = self.ctx.world.and_then(|w| w.clock_ticks(clock)) else {
+                    return false;
+                };
+                if let Some(period) = period {
+                    time = time.checked_rem(*period).unwrap_or(time);
+                }
+                #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+                let time = time as i32;
+                self.int_range_holds(value, time)
+            }
+            Cond::EnvironmentFloat(attribute, value) => {
+                let actual = match self.ctx.environment {
+                    Some(env) => env(*attribute, self.ctx.origin),
+                    None => crate::environment::FLOAT_ATTRIBUTES
+                        .get(usize::from(*attribute))
+                        .map_or(0.0, |a| a.default),
+                };
+                actual.to_bits() == value.to_bits() || (actual.is_nan() && value.is_nan())
+            }
             Cond::Weather {
                 raining,
                 thundering,
@@ -3934,6 +4589,7 @@ impl<'t> Eval<'t, '_> {
             }
             FuncKind::Filtered {
                 filter,
+                full,
                 on_pass,
                 on_fail,
             } => {
@@ -3942,6 +4598,10 @@ impl<'t> Eval<'t, '_> {
                     filter
                         .as_ref()
                         .is_some_and(|p| self.item_matches(p, stack, &level))
+                        || full
+                            .as_ref()
+                            .zip(self.ctx.world)
+                            .is_some_and(|(p, w)| w.item_matches(p, stack))
                 };
                 let next = if pass { on_pass } else { on_fail };
                 if let Some(f) = next {
@@ -3971,8 +4631,240 @@ impl<'t> Eval<'t, '_> {
                     }
                 }
             }
+            FuncKind::SetItem(item) => {
+                if !stack.is_empty() {
+                    stack.item = *item;
+                }
+            }
+            FuncKind::SetAttributes { modifiers, replace } => {
+                let name = "minecraft:attribute_modifiers";
+                let Some(id) = vanillite_protocol::components_nbt::type_by_name(name) else {
+                    return;
+                };
+                let mut entries = if *replace {
+                    Vec::new()
+                } else {
+                    match component_nbt(stack, id) {
+                        Some(vanillite_nbt::Tag::List(l)) => l.0,
+                        _ => Vec::new(),
+                    }
+                };
+                for m in modifiers.iter() {
+                    // `Util.getRandom(slots, random)`, then the amount.
+                    let len = i32::try_from(m.slots.len()).unwrap_or(i32::MAX);
+                    let slot = usize::try_from(self.rng.next_int(len)).unwrap_or(0);
+                    let amount = self.float(&m.amount);
+                    entries.retain(|e| {
+                        let field = |k: &str| {
+                            e.as_compound()
+                                .and_then(|c| c.get(k))
+                                .and_then(vanillite_nbt::Tag::as_str)
+                                .map(qualify)
+                        };
+                        !(field("type").as_deref() == Some(&*m.attribute)
+                            && field("id").as_deref() == Some(&*m.id))
+                    });
+                    entries.push(vanillite_nbt::Tag::Compound(
+                        vanillite_nbt::Compound::new()
+                            .with("type", &*m.attribute)
+                            .with("id", &*m.id)
+                            .with("amount", f64::from(amount))
+                            .with("operation", &*m.operation)
+                            .with("slot", m.slots.get(slot).map_or("any", |s| &**s)),
+                    ));
+                }
+                set_component_nbt(
+                    stack,
+                    id,
+                    &vanillite_nbt::Tag::List(vanillite_nbt::List(entries)),
+                );
+            }
+            FuncKind::SetContents { component, entries } => {
+                if stack.is_empty() {
+                    return;
+                }
+                // `entry.expand(context, e -> e.createItemStack(splitter, context))` of each
+                // entry, without the pending modifiers of the stack itself.
+                let saved = std::mem::take(&mut self.post);
+                let keep = std::mem::replace(&mut self.keep_empty, false);
+                let mark = self.out.len();
+                for entry in entries.iter() {
+                    let mut chain = Vec::new();
+                    let mut candidates = Vec::new();
+                    self.expand(entry, &mut chain, &mut candidates);
+                    for c in &candidates {
+                        self.create(c);
+                    }
+                }
+                let contents: Vec<ItemStack> = self.out.drain(mark..).collect();
+                self.post = saved;
+                self.keep_empty = keep;
+                set_container_contents(stack, *component, contents);
+            }
+            FuncKind::ModifyContents {
+                component,
+                modifier,
+            } => {
+                if stack.is_empty() {
+                    return;
+                }
+                let Some(mut contents) = container_contents(stack, *component) else {
+                    return;
+                };
+                for item in &mut contents {
+                    if item.is_empty() {
+                        continue;
+                    }
+                    self.apply(modifier, item);
+                    // `limitSize(getMaxStackSize())`.
+                    let max = crate::item::max_stack_size(item);
+                    if item.count > max {
+                        item.count = max;
+                    }
+                }
+                set_container_contents(stack, *component, contents);
+            }
+            FuncKind::SetLootTable(value) => {
+                if !stack.is_empty() {
+                    set_component_nbt(stack, ids::CONTAINER_LOOT, value);
+                }
+            }
+            FuncKind::FillPlayerHead(target) => {
+                if stack.item != items::PLAYER_HEAD.0 {
+                    return;
+                }
+                let entity = match target {
+                    EntityTarget::This => self.ctx.this_entity,
+                    EntityTarget::TargetEntity => self.ctx.target_entity,
+                    _ => None,
+                };
+                if let Some(profile) = entity.zip(self.ctx.world).and_then(|(e, w)| w.profile(e)) {
+                    set_component_nbt(stack, ids::PROFILE, &profile);
+                }
+            }
+            FuncKind::Edit {
+                component,
+                default,
+                edit,
+            } => self.edit_component(stack, *component, default, edit),
             FuncKind::Noop => {}
         }
+    }
+
+    /// [`FuncKind::Edit`]: `ItemStack.update(component, default, edit)`.
+    fn edit_component(
+        &mut self,
+        stack: &mut ItemStack,
+        component: u16,
+        default: &vanillite_nbt::Tag,
+        edit: &'t ComponentEdit,
+    ) {
+        use vanillite_nbt::{Compound, List, Tag};
+        let mut value = component_nbt(stack, component).unwrap_or_else(|| default.clone());
+        let list_of = |c: &Compound, key: &str| -> Vec<Tag> {
+            match c.get(key) {
+                Some(Tag::List(l)) => l.0.clone(),
+                Some(Tag::IntArray(a)) => a.iter().map(|&v| Tag::Int(v)).collect(),
+                _ => Vec::new(),
+            }
+        };
+        match edit {
+            ComponentEdit::Fields(fields) => {
+                let Tag::Compound(c) = &mut value else {
+                    return;
+                };
+                for (k, v) in fields.iter() {
+                    c.insert(k, v.clone());
+                }
+            }
+            ComponentEdit::List {
+                key,
+                values,
+                op,
+                max,
+                fields,
+            } => {
+                let Tag::Compound(c) = &mut value else {
+                    return;
+                };
+                let old = list_of(c, key);
+                let new = op.apply(&old, values, *max).unwrap_or(old);
+                c.insert(*key, List(new));
+                for (k, v) in fields.iter() {
+                    c.insert(k, v.clone());
+                }
+            }
+            ComponentEdit::Layers { patterns, append } => {
+                let mut layers = match (&value, append) {
+                    (Tag::List(l), true) => l.0.clone(),
+                    _ => Vec::new(),
+                };
+                layers.extend(patterns.iter().cloned());
+                value = Tag::List(List(layers));
+            }
+            ComponentEdit::Tooltips(toggles) => {
+                let Tag::Compound(c) = &mut value else {
+                    return;
+                };
+                let mut hidden: Vec<String> = list_of(c, "hidden_components")
+                    .iter()
+                    .filter_map(Tag::as_str)
+                    .map(qualify)
+                    .collect();
+                for (name, shown) in toggles.iter() {
+                    let at = hidden.iter().position(|h| h == &**name);
+                    match (at, shown) {
+                        (None, false) => hidden.push(name.to_string()),
+                        (Some(i), true) => {
+                            hidden.remove(i);
+                        }
+                        _ => {}
+                    }
+                }
+                c.insert(
+                    "hidden_components",
+                    List(hidden.into_iter().map(Tag::String).collect()),
+                );
+            }
+            ComponentEdit::ModelData {
+                floats,
+                flags,
+                strings,
+                colors,
+            } => {
+                let Tag::Compound(c) = &mut value else {
+                    return;
+                };
+                if let Some((values, op)) = floats {
+                    let new: Vec<Tag> = values.iter().map(|f| Tag::Float(self.float(f))).collect();
+                    let old = list_of(c, "floats");
+                    c.insert(
+                        "floats",
+                        List(op.apply(&old, &new, usize::MAX).unwrap_or(old)),
+                    );
+                }
+                for (key, section) in [("flags", flags), ("strings", strings)] {
+                    if let Some((values, op)) = section {
+                        let old = list_of(c, key);
+                        c.insert(key, List(op.apply(&old, values, usize::MAX).unwrap_or(old)));
+                    }
+                }
+                if let Some((values, op)) = colors {
+                    let new: Vec<Tag> = values.iter().map(|v| Tag::Int(self.int(v))).collect();
+                    let old = list_of(c, "colors");
+                    let all = op.apply(&old, &new, usize::MAX).unwrap_or(old);
+                    let ints: Vec<i32> = all
+                        .iter()
+                        .filter_map(|t| match t {
+                            Tag::Int(v) => Some(*v),
+                            _ => None,
+                        })
+                        .collect();
+                    c.insert("colors", Tag::IntArray(ints));
+                }
+            }
+        }
+        set_component_nbt(stack, component, &value);
     }
 
     /// `EnchantRandomlyFunction.run`.

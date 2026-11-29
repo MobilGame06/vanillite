@@ -38,8 +38,8 @@ struct LevelWorld<'a> {
     biomes: &'a [String],
     /// The structure data of the chunks the predicates looked at.
     structures: &'a RefCell<StructureIndex>,
-    /// The player whose triggers run.
-    player: EntityId,
+    /// The player whose triggers run (the entity data pack predicates test).
+    player: Option<EntityId>,
     /// The players in spectator mode (the players are out of the entities meanwhile).
     spectators: &'a [EntityId],
     /// What the player looks at, found on first use.
@@ -122,7 +122,11 @@ impl World for LevelWorld<'_> {
         origin: Option<vanillite_base::Vec3>,
     ) -> bool {
         let at = origin
-            .or_else(|| self.level.entities.store.get(self.player).map(|e| e.pos()))
+            .or_else(|| {
+                self.player
+                    .and_then(|p| self.level.entities.store.get(p))
+                    .map(|e| e.pos())
+            })
             .unwrap_or(vanillite_base::Vec3::ZERO);
         let weather = {
             let w = self.global.level.weather();
@@ -130,7 +134,7 @@ impl World for LevelWorld<'_> {
         };
         crate::commands::loot_cmd::test_predicate(
             &self.level.entities,
-            Some(&self.level.chunks),
+            Some(self.level),
             self.global,
             None,
             at,
@@ -145,7 +149,8 @@ impl World for LevelWorld<'_> {
         self.looking_at
             .get_or_init(|| {
                 let spectator = |id: EntityId| self.spectators.contains(&id);
-                view::looked_at(self.level, self.player, &spectator)
+                self.player
+                    .and_then(|p| view::looked_at(self.level, p, &spectator))
                     .and_then(|id| view::snapshot(&self.level.entities, id))
             })
             .as_deref()
@@ -505,7 +510,7 @@ fn process_events(
             tags,
             biomes,
             structures,
-            player: id,
+            player: Some(id),
             spectators,
             looking_at: OnceCell::new(),
             global,
@@ -701,4 +706,138 @@ pub(crate) fn reload_advancements(global: &Global) {
             }
         });
     }
+}
+
+/// The level as the full predicates of data pack loot conditions read it
+/// ([`vanillite_game::loot::LootWorld`]); `entities` are the level's (they may be taken out of
+/// it meanwhile).
+struct LootLevel<'a> {
+    world: LevelWorld<'a>,
+    entities: &'a vanillite_game::entities::Entities,
+}
+
+impl LootLevel<'_> {
+    /// `EntityPredicate.createContext`: a player with its statistics, recipes and
+    /// advancements, other entities as the triggers see them.
+    fn matches(
+        &self,
+        id: EntityId,
+        test: impl FnOnce(&EntityView<'_>, &dyn World) -> bool,
+    ) -> bool {
+        let level = self.world.level;
+        if let (Some(p), Some(e)) = (self.entities.player(id), self.entities.store.get(id)) {
+            let team = self
+                .world
+                .global
+                .systems
+                .scoreboard()
+                .team_of(&p.profile.name)
+                .map(|t| t.name.clone());
+            let mut v = player_view(
+                level,
+                id,
+                &e,
+                &p.inventory,
+                &p.survival,
+                &p.stats,
+                &p.recipe_book,
+                p.connection.vehicle.input,
+                p.game_mode,
+                team,
+            );
+            v.tags = self.entities.tags_of(id).to_vec();
+            if vanillite_game::advancements::predicate::entity_nbt_wanted() {
+                v.nbt = vanillite_game::mob::entity_nbt::save_full(self.entities, id).map(Box::new);
+            }
+            if v.vehicle.is_none()
+                && let Some(vehicle) = self.entities.riding.vehicle_of(id)
+            {
+                v.vehicle = view::snapshot(self.entities, vehicle);
+            }
+            let world = vanillite_game::advancements::trigger::WithProgress {
+                world: &self.world,
+                progress: &p.advancements,
+            };
+            return test(&v, &world);
+        }
+        view::snapshot(self.entities, id).is_some_and(|v| test(&v, &self.world))
+    }
+}
+
+impl vanillite_game::loot::LootWorld for LootLevel<'_> {
+    fn entity_matches(
+        &self,
+        entity: EntityId,
+        predicate: &vanillite_game::advancements::predicate::EntityPredicate,
+        origin: Option<vanillite_base::Vec3>,
+    ) -> bool {
+        self.matches(entity, |v, world| predicate.matches(v, world, origin))
+    }
+
+    fn location_matches(
+        &self,
+        predicate: &vanillite_game::advancements::predicate::LocationPredicate,
+        at: vanillite_base::Vec3,
+    ) -> bool {
+        predicate.matches(&self.world, at)
+    }
+
+    fn item_matches(
+        &self,
+        predicate: &vanillite_game::advancements::predicate::ItemPredicate,
+        stack: &ItemStack,
+    ) -> bool {
+        predicate.test(stack, &self.world)
+    }
+
+    fn clock_ticks(&self, clock: &str) -> Option<i64> {
+        let clocks = self.world.global.level.clocks();
+        let i = clocks.index(clock)?;
+        clocks.clocks.get(i).map(|c| c.total_ticks)
+    }
+
+    fn profile(&self, entity: EntityId) -> Option<vanillite_nbt::Tag> {
+        self.entities.player(entity)?;
+        let uuid = self.entities.store.get(entity)?.uuid();
+        crate::commands::system_cmd::profile_nbt(self.world.global, uuid)
+    }
+}
+
+/// Runs `f` with the level as data pack loot conditions read it; `this` is the entity the
+/// predicates are tested for (what it looks at), `entities` the level's.
+pub(crate) fn with_loot_world<R>(
+    level: &Level,
+    entities: &vanillite_game::entities::Entities,
+    global: &Global,
+    this: Option<EntityId>,
+    f: impl FnOnce(&dyn vanillite_game::loot::LootWorld) -> R,
+) -> R {
+    let tags = global.systems.tags();
+    let no_biomes = Vec::new();
+    let biomes = global
+        .registries
+        .get("minecraft:worldgen/biome")
+        .unwrap_or(&no_biomes);
+    let structures = RefCell::new(StructureIndex::default());
+    #[allow(clippy::cast_possible_truncation)]
+    let seed = global.level.game_time()
+        ^ this
+            .and_then(|id| entities.store.get(id))
+            .map_or(0, |e| e.uuid() as i64);
+    let world = LootLevel {
+        world: LevelWorld {
+            level,
+            dimension: &level.settings.dimension,
+            tags: &tags,
+            biomes,
+            structures: &structures,
+            player: this,
+            spectators: &[],
+            looking_at: OnceCell::new(),
+            global,
+            random: RefCell::new(vanillite_base::random::LegacyRandom::new(seed)),
+        },
+        entities,
+    };
+    f(&world)
 }

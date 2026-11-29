@@ -89,14 +89,17 @@ thread_local! {
     static ENTERED: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Why [`enter`] refused a call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why a call into a plugin was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Refused {
     /// The thread is inside the plugin already (directly or through other plugins) and the
     /// call may not nest.
     Reentered,
     /// [`abi::limits::MAX_CALL_DEPTH`] calls are nested already.
     TooDeep,
+    /// The serialized plugin runs on a thread that waits, directly or through other threads,
+    /// for a plugin this thread is in: waiting would deadlock (never returned by [`enter`]).
+    Deadlock,
 }
 
 /// Enters a plugin on this thread. Refused when the thread is inside it already (a host
@@ -114,7 +117,7 @@ pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused>
         if u32::try_from(depth).map_or(true, |d| d >= abi::limits::MAX_CALL_DEPTH) {
             return Err(Refused::TooDeep);
         }
-        tags.push(tag.addr());
+        tags.push(tag.expose_provenance());
         Ok(depth)
     })?;
     let previous = slot.plugin.swap(tag, Ordering::AcqRel);
@@ -122,6 +125,19 @@ pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused>
         slot,
         previous,
         depth,
+    })
+}
+
+/// The ids of the plugins whose calls are running on this thread, outermost first.
+pub(crate) fn current_chain() -> Vec<String> {
+    ENTERED.with_borrow(|tags| {
+        tags.iter()
+            .map(|&addr| {
+                // SAFETY: entries are exposed addresses of leaked tags, never freed.
+                let tag = unsafe { &*ptr::with_exposed_provenance::<Tag>(addr) };
+                tag.id.clone()
+            })
+            .collect()
     })
 }
 

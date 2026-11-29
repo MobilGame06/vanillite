@@ -986,43 +986,9 @@ fn elements(tag: &Tag) -> Result<Vec<Tag>> {
     })
 }
 
-/// A list as `NbtOps.createList` builds it: arrays for bytes, ints and longs.
+/// A list as `NbtOps` encodes a codec's list (`mergeToList` on an empty prefix: a list tag;
+/// only the int stream codecs, [`S::Uuid`] and [`S::BlockPos`], make arrays).
 fn make_list(items: Vec<Tag>) -> Tag {
-    if !items.is_empty() {
-        if items.iter().all(|t| matches!(t, Tag::Byte(_))) {
-            return Tag::ByteArray(
-                items
-                    .iter()
-                    .filter_map(|t| match t {
-                        Tag::Byte(v) => Some(*v),
-                        _ => None,
-                    })
-                    .collect(),
-            );
-        }
-        if items.iter().all(|t| matches!(t, Tag::Int(_))) {
-            return Tag::IntArray(
-                items
-                    .iter()
-                    .filter_map(|t| match t {
-                        Tag::Int(v) => Some(*v),
-                        _ => None,
-                    })
-                    .collect(),
-            );
-        }
-        if items.iter().all(|t| matches!(t, Tag::Long(_))) {
-            return Tag::LongArray(
-                items
-                    .iter()
-                    .filter_map(|t| match t {
-                        Tag::Long(v) => Some(*v),
-                        _ => None,
-                    })
-                    .collect(),
-            );
-        }
-    }
     Tag::List(List(items))
 }
 

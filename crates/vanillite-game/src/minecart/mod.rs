@@ -1,5 +1,6 @@
 //! Minecarts (`AbstractMinecart` and its kinds): placing them on rails, their movement with
-//! the default (non-experimental) `OldMinecartBehavior` of 26.3, breaking them, riding,
+//! the default `OldMinecartBehavior` of 26.3 or, in worlds with the `minecart_improvements`
+//! experiment, `NewMinecartBehavior` ([`Entities::minecart_improvements`]), breaking them, riding,
 //! activator rails, the furnace minecart's fuel and push, the TNT minecart's fuse and
 //! explosion, and the inventories of chest and hopper minecarts.
 //!
@@ -9,6 +10,7 @@
 //! Command block minecarts run their command on a powered activator rail; spawner minecarts
 //! tick their spawner like a spawner block.
 
+mod improved;
 mod movement;
 
 use vanillite_base::random::{LegacyRandom, RandomSource};
@@ -34,6 +36,18 @@ use crate::survival::player::Env;
 use crate::survival::rules::Rule;
 
 pub use movement::{exits, max_speed, push_by};
+
+/// Clears the steps the tracker sent (`lerpSteps.clear()` in `handleMinecartPosRot`).
+pub fn steps_sent(ents: &mut Entities, sent: &[EntityId]) {
+    for &id in sent {
+        if let Some(m) = ents.minecart_mut(id) {
+            m.lerp_steps.clear();
+        }
+        if let Some(mut e) = ents.store.get_mut(id) {
+            e.set_flags(EntityFlags::PENDING_STEPS, false);
+        }
+    }
+}
 
 /// The kinds of minecart (`Minecart`, `MinecartChest`, …).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +167,8 @@ pub struct MinecartData {
     pub on_rails: bool,
     /// `horizontalCollision` of the last move.
     pub horizontal_collision: bool,
+    /// `verticalCollision` of the last move.
+    pub vertical_collision: bool,
     /// `firstTick` (saved as `HasTicked`).
     pub first_tick: bool,
     /// `wasTouchingWater` / lava after the last fluid update.
@@ -189,6 +205,20 @@ pub struct MinecartData {
     pub extra: Compound,
     /// Spawner minecart: its `BaseSpawner`.
     pub spawner: Option<Box<crate::block::spawner::MobSpawner>>,
+    /// `NewMinecartBehavior.lerpSteps`: the steps since the tracker last sent them (only with
+    /// the experiment).
+    pub lerp_steps: Vec<LerpStep>,
+}
+
+/// `NewMinecartBehavior.MinecartStep`: one step of a minecart along its track, as clients
+/// interpolate it (`move_minecart_along_track`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LerpStep {
+    pub pos: Vec3,
+    pub movement: Vec3,
+    pub y_rot: f32,
+    pub x_rot: f32,
+    pub weight: f32,
 }
 
 impl MinecartData {
@@ -204,6 +234,7 @@ impl MinecartData {
             flipped: false,
             on_rails: false,
             horizontal_collision: false,
+            vertical_collision: false,
             first_tick: true,
             in_water: false,
             in_lava: false,
@@ -225,6 +256,7 @@ impl MinecartData {
             last_activated: 0,
             extra: Compound::new(),
             spawner: (kind == MinecartKind::Spawner).then(Box::default),
+            lerp_steps: Vec::new(),
         }
     }
 
@@ -1024,6 +1056,21 @@ pub fn use_item_on(
         data,
     );
     crate::vehicle::apply_stack_entity_data(ents, id, stack, op);
+    if ents.minecart_improvements {
+        // `createMinecart` snaps it onto the rail; it is not placed into another minecart.
+        improved::place(level, ents, id);
+        let Some(aabb) = ents.store.get(id).map(|e| e.aabb()) else {
+            return false;
+        };
+        let mut blocked = false;
+        ents.store.for_each_in(&aabb, false, |o| {
+            blocked |= o != id && ents.minecart(o).is_some();
+        });
+        if blocked {
+            ents.despawn(id);
+            return false;
+        }
+    }
     if !ents.spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0) {
         return false;
     }
@@ -1081,6 +1128,11 @@ pub fn dispense(
         data,
     );
     crate::vehicle::apply_stack_entity_data(&mut level.entities, id, stack, false);
+    if level.entities.minecart_improvements {
+        let mut ents = std::mem::take(&mut level.entities);
+        improved::place(level, &mut ents, id);
+        level.entities = ents;
+    }
     level
         .entities
         .spawned(id, vanillite_abi::spawn_reason::DISPENSER, 0);

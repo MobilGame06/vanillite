@@ -593,7 +593,36 @@ enum ItemCheck {
     CustomData(Compound),
     /// `enchantments~[...]`: each entry finds an enchantment (ids, levels).
     Enchantments(Vec<(Option<Vec<u32>>, IntBounds)>),
+    /// The other predicate types: Vanilla's full item predicate with the registry tags.
+    Full(
+        Box<vanillite_game::advancements::predicate::ItemPredicate>,
+        std::sync::Arc<crate::systems::RegistryTags>,
+    ),
     Not(Box<ItemCheck>),
+}
+
+/// The registry tags as the full item predicates read them (no level).
+struct TagWorld<'a>(&'a crate::systems::RegistryTags);
+
+impl vanillite_game::advancements::predicate::World for TagWorld<'_> {
+    fn dimension(&self) -> &str {
+        ""
+    }
+
+    fn block(&self, _pos: vanillite_base::BlockPos) -> Option<vanillite_data::block::BlockState> {
+        None
+    }
+
+    fn biome(&self, _pos: vanillite_base::BlockPos) -> Option<String> {
+        None
+    }
+
+    fn in_tag(&self, registry: &str, tag: &str, id: &str) -> bool {
+        self.0
+            .get(registry)
+            .and_then(|t| t.get(tag))
+            .is_some_and(|e| e.iter().any(|e| e == id))
+    }
 }
 
 /// `MinMaxBounds.Ints`.
@@ -776,7 +805,15 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
                 | "minecraft:trim"
                 | "minecraft:jukebox_playable"
                 | "minecraft:villager/variant" => {
-                    return Err(unsupported(&format!("item predicate {name}")));
+                    let json = serde_json::json!({
+                        "predicates": { name.as_str(): crate::world_setup::nbt_to_json(value) }
+                    });
+                    let p = vanillite_game::advancements::predicate::ItemPredicate::parse(&json)
+                        .map_err(|_| bad())?;
+                    if !p.is_supported() {
+                        return Err(unsupported(&format!("item predicate {name}")));
+                    }
+                    ItemCheck::Full(Box::new(p), env.global.systems.tags())
                 }
                 // A component without a predicate type: its existence (`Unit`, `{}`).
                 _ => {
@@ -808,6 +845,7 @@ impl ItemCheck {
         match self {
             ItemCheck::Not(t) => !t.matches(stack),
             ItemCheck::Count(b) => b.matches(i64::from(stack.count)),
+            ItemCheck::Full(p, tags) => p.test(stack, &TagWorld(tags)),
             ItemCheck::Has(t) => effective_component(stack, *t).is_some(),
             ItemCheck::Equals(t, wire) => {
                 effective_component(stack, *t).is_some_and(|v| v == *wire)
