@@ -1084,7 +1084,7 @@ pub fn move_vehicle(
         delta,
         step,
         was_on_ground,
-        &mut cx.boxes,
+        &mut cx.colliders,
         on_lava,
     );
     let mut err = target - (old + moved);

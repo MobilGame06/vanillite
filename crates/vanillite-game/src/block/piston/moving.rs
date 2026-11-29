@@ -481,10 +481,14 @@ fn move_entity(
         // `collideBoundingBox` with the entity collisions (no step up off a mob).
         use crate::mob::physics;
         boxes.clear();
-        boxes.extend_from_slice(&solid);
+        boxes.extend(
+            solid
+                .iter()
+                .map(|&b| crate::mob::physics::Collider::from(b)),
+        );
         let area = aabb.expand_towards(wanted.x, wanted.y, wanted.z);
         physics::border_boxes(&level.border, &aabb, &area, &mut boxes);
-        physics::block_boxes_for(
+        physics::colliders_for(
             &level.view(),
             &area,
             &mut boxes,

@@ -562,10 +562,10 @@ fn collide(c: &mut Cart<'_, '_>, aabb: Aabb, delta: Vec3) -> Vec3 {
     if delta.length_sqr() == 0.0 {
         return delta;
     }
-    let mut boxes = std::mem::take(&mut c.cx.boxes);
+    let mut boxes = std::mem::take(&mut c.cx.colliders);
     boxes.clear();
     let area = aabb.expand_towards(delta.x, delta.y, delta.z);
-    physics::block_boxes(&c.level.view(), &area, &mut boxes);
+    physics::colliders(&c.level.view(), &area, &mut boxes);
     physics::border_boxes(&c.level.border, &aabb, &area, &mut boxes);
     let size = (area.max_x - area.min_x + area.max_y - area.min_y + area.max_z - area.min_z) / 3.0;
     if size >= 1.0e-7 {
@@ -578,12 +578,12 @@ fn collide(c: &mut Cart<'_, '_>, aabb: Aabb, delta: Vec3) -> Vec3 {
                 return;
             }
             if let Some(e) = ents.store.get(o) {
-                boxes.push(e.aabb());
+                boxes.push(e.aabb().into());
             }
         });
     }
     let out = physics::collide_with_shapes(delta, aabb, &boxes);
-    c.cx.boxes = boxes;
+    c.cx.colliders = boxes;
     out
 }
 

@@ -377,12 +377,12 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
     }
     // `PowderSnowBlock.getCollisionShape`: a falling block lands on powder snow, on the lower
     // falling shape after a fall of more than 2.5 blocks.
-    let snow_top = if data.fall_distance > 2.5 {
-        0.899_999_976_158_142_1
+    let snow = if data.fall_distance > 2.5 {
+        crate::mob::physics::SnowCollision::Falling
     } else {
-        1.0
+        crate::mob::physics::SnowCollision::Solid
     };
-    let moved = collide_with_snow(&level.view(), aabb, delta, Some(snow_top));
+    let moved = collide_with_snow(&level.view(), aabb, delta, snow);
     let vertical = moved.y != delta.y;
     let on_ground = vertical && delta.y < 0.0;
     let new_pos = Vec3::new(pos.x + moved.x, pos.y + moved.y, pos.z + moved.z);
@@ -457,9 +457,17 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
         velocity.z = -velocity.z * 0.0;
     }
     if vertical {
-        // `Block.updateEntityMovementAfterFallOn`.
-        velocity.y = 0.0;
+        // Without bounce: `(0.0 - y) * 1.0 * 0.0` keeps the opposite sign bit.
+        velocity.y = (0.0 - velocity.y) * 0.0;
     }
+    // `Entity.move`: the block speed factor (soul sand, honey).
+    let factor = f64::from(crate::item_entity::block_speed_factor(
+        &level.view(),
+        new_pos,
+        None,
+        0.500_001,
+    ));
+    velocity = Vec3::new(velocity.x * factor, velocity.y, velocity.z * factor);
     // `applyEffectsFromBlocks`: `stepOn` of the block below (redstone ore lights up), then
     // `entityInside` of the plates, tripwire and kin on the way.
     if on_ground {
@@ -601,14 +609,8 @@ fn inside_blocks(
                     hits.push(Hit::Bubble(cell.pos));
                 }
             } else if !cell.in_block {
-            } else if block == ids::COBWEB {
-                hits.push(Hit::Stuck(Vec3::new(0.25, f64::from(0.05_f32), 0.25)));
-            } else if block == ids::POWDER_SNOW {
-                hits.push(Hit::Stuck(Vec3::new(
-                    f64::from(0.9_f32),
-                    1.5,
-                    f64::from(0.9_f32),
-                )));
+            } else if let Some(m) = stuck_multiplier(block) {
+                hits.push(Hit::Stuck(m));
             } else if level.has_entity_inside(cell.state) {
                 hits.push(Hit::Hook(cell.pos));
             }
@@ -715,136 +717,45 @@ fn on_broken_after_fall(
     }
 }
 
-/// `Entity.collide` against block collision shapes: the movement left after the boxes in the
-/// way, Y first, then X and Z (larger first).
-pub(crate) fn collide(level: &LevelView<'_>, aabb: Aabb, movement: Vec3) -> Vec3 {
-    collide_with_snow(level, aabb, movement, None)
+/// The `makeStuckInBlock` multiplier of a non-living entity inside `block`: cobweb, powder
+/// snow.
+pub(crate) fn stuck_multiplier(block: BlockId) -> Option<Vec3> {
+    if block == ids::COBWEB {
+        Some(Vec3::new(0.25, f64::from(0.05_f32), 0.25))
+    } else if block == ids::POWDER_SNOW {
+        Some(Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32)))
+    } else {
+        None
+    }
 }
 
-/// [`collide`] where powder snow is a box of the height `snow_top` (falling blocks).
+/// `Entity.collide` against block collision shapes and the world border without stepping up:
+/// the movement left after the shapes in the way, Y first, then X and Z (larger first).
+pub(crate) fn collide(level: &LevelView<'_>, aabb: Aabb, movement: Vec3) -> Vec3 {
+    collide_with_snow(
+        level,
+        aabb,
+        movement,
+        crate::mob::physics::SnowCollision::None,
+    )
+}
+
+/// [`collide`] with the entity's powder snow collision.
 fn collide_with_snow(
     level: &LevelView<'_>,
     aabb: Aabb,
     movement: Vec3,
-    snow_top: Option<f64>,
+    snow: crate::mob::physics::SnowCollision,
 ) -> Vec3 {
-    let mut border = Vec::new();
-    if movement.length_sqr() != 0.0 {
-        let area = aabb.expand_towards(movement.x, movement.y, movement.z);
-        crate::mob::physics::border_boxes(level.border(), &aabb, &area, &mut border);
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<Vec<crate::mob::physics::Collider>> =
+            const { std::cell::RefCell::new(Vec::new()) };
     }
-    let bottom = aabb.min_y;
-    let collide_axis = |aabb: &Aabb, axis: usize, delta: f64| {
-        let delta = collide_axis(level, aabb, axis, delta, bottom, snow_top);
-        crate::mob::physics::collide_axis(&border, aabb, axis, delta)
-    };
-    let mut aabb = aabb;
-    let dy = collide_axis(&aabb, 1, movement.y);
-    aabb = aabb.offset(0.0, dy, 0.0);
-    let (first, second) = if movement.x.abs() < movement.z.abs() {
-        (2, 0)
-    } else {
-        (0, 2)
-    };
-    let mut out = [0.0, dy, 0.0];
-    for axis in [first, second] {
-        let delta = collide_axis(&aabb, axis, [movement.x, 0.0, movement.z][axis]);
-        out[axis] = delta;
-        aabb = match axis {
-            0 => aabb.offset(delta, 0.0, 0.0),
-            _ => aabb.offset(0.0, 0.0, delta),
-        };
-    }
-    Vec3::new(out[0], out[1], out[2])
-}
-
-/// The movement along one axis (0 = X, 1 = Y, 2 = Z) until `aabb` touches a collision box
-/// (`Shapes.collide` with its 1.0E-7 tolerance).
-fn collide_axis(
-    level: &LevelView<'_>,
-    aabb: &Aabb,
-    axis: usize,
-    delta: f64,
-    bottom: f64,
-    snow_top: Option<f64>,
-) -> f64 {
-    const EPSILON: f64 = 1.0e-7;
-    if delta.abs() < EPSILON {
-        return 0.0;
-    }
-    let min = [aabb.min_x, aabb.min_y, aabb.min_z];
-    let max = [aabb.max_x, aabb.max_y, aabb.max_z];
-    let mut lo = min;
-    let mut hi = max;
-    if delta > 0.0 {
-        hi[axis] += delta;
-    } else {
-        lo[axis] += delta;
-    }
-    // One block of margin below for shapes taller than a block (fences, walls).
-    let start = BlockPos::containing(lo[0] - EPSILON, lo[1] - 1.0, lo[2] - EPSILON);
-    let end = BlockPos::containing(hi[0] + EPSILON, hi[1] + EPSILON, hi[2] + EPSILON);
-    let mut delta = delta;
-    let mut moving = Vec::new();
-    // `BlockCollisions` also reads the cells around the box: a moving piston's shape (its
-    // block entity's) reaches up to a block out of its cell; corner cells never count.
-    for y in start.y..=end.y + 1 {
-        for z in start.z - 1..=end.z + 1 {
-            for x in start.x - 1..=end.x + 1 {
-                let edges = usize::from(x < start.x || x > end.x)
-                    + usize::from(y > end.y)
-                    + usize::from(z < start.z || z > end.z);
-                if edges == 3 {
-                    continue;
-                }
-                let pos = BlockPos::new(x, y, z);
-                let state = level.block(pos);
-                let piston = state.block() == ids::MOVING_PISTON;
-                if edges > 0 && !piston {
-                    continue;
-                }
-                let origin = [f64::from(x), f64::from(y), f64::from(z)];
-                let snow;
-                let shape = match snow_top {
-                    Some(top) if state.block() == ids::POWDER_SNOW => {
-                        snow = [[0.0, 0.0, 0.0, 1.0, top, 1.0]];
-                        &snow[..]
-                    }
-                    _ if piston => {
-                        moving.clear();
-                        crate::mob::physics::Blocks::moving_piston_boxes(level, pos, &mut moving);
-                        &moving[..]
-                    }
-                    _ => crate::mob::physics::context_shape(state, origin[1], Some(bottom)),
-                };
-                let (ox, oz) = crate::mob::physics::collision_offset(state, x, z);
-                for b in shape {
-                    let box_min = [
-                        (b[0] + ox) + origin[0],
-                        b[1] + origin[1],
-                        (b[2] + oz) + origin[2],
-                    ];
-                    let box_max = [
-                        (b[3] + ox) + origin[0],
-                        b[4] + origin[1],
-                        (b[5] + oz) + origin[2],
-                    ];
-                    let overlaps = (0..3)
-                        .filter(|&a| a != axis)
-                        .all(|a| box_max[a] - EPSILON > min[a] && box_min[a] + EPSILON < max[a]);
-                    if !overlaps {
-                        continue;
-                    }
-                    if delta > 0.0 && box_min[axis] >= max[axis] - EPSILON {
-                        delta = delta.min(box_min[axis] - max[axis]);
-                    } else if delta < 0.0 && box_max[axis] <= min[axis] + EPSILON {
-                        delta = delta.max(box_max[axis] - min[axis]);
-                    }
-                }
-            }
-        }
-    }
-    delta
+    SCRATCH.with_borrow_mut(|scratch| {
+        crate::mob::physics::collide_in_context(
+            level, aabb, movement, 0.0, false, scratch, false, snow, true,
+        )
+    })
 }
 
 /// `FallingBlockEntity.tick` after placing the block: `block_update` and

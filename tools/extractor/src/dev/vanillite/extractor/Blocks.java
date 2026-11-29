@@ -3,6 +3,7 @@ package dev.vanillite.extractor;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.DiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Block and block state facts plus a deduplicated shape table. */
@@ -33,6 +35,9 @@ final class Blocks {
 
   private final Map<String, Integer> shapeIds = new HashMap<>();
   private final JsonArray shapes = new JsonArray();
+  private final Map<String, Integer> gridIds = new HashMap<>();
+  /** Cell grids of collision shapes with more than one full cell; entry 0 stands for none. */
+  private final JsonArray grids = new JsonArray();
 
   private Blocks() {}
 
@@ -43,6 +48,7 @@ final class Blocks {
   private JsonObject run() {
     shapeId(net.minecraft.world.phys.shapes.Shapes.empty());
     shapeId(net.minecraft.world.phys.shapes.Shapes.block());
+    grids.add(new JsonObject());
 
     JsonArray blocks = new JsonArray();
     for (int id = 0; id < BuiltInRegistries.BLOCK.size(); id++) {
@@ -93,6 +99,7 @@ final class Blocks {
     JsonObject root = new JsonObject();
     root.add("blocks", blocks);
     root.add("shapes", shapes);
+    root.add("collision_grids", grids);
     return root;
   }
 
@@ -129,7 +136,8 @@ final class Blocks {
     o.addProperty("sturdy_rigid", sturdy(s, SupportType.RIGID));
 
     CollisionContext ctx = CollisionContext.empty();
-    shape(o, "collision", s, p -> s.getCollisionShape(LEVEL, p, ctx));
+    VoxelShape collision = shape(o, "collision", s, p -> s.getCollisionShape(LEVEL, p, ctx));
+    o.addProperty("collision_grid", gridId(collision));
     shape(o, "outline", s, p -> s.getShape(LEVEL, p, ctx));
     shape(o, "interaction", s, p -> s.getInteractionShape(LEVEL, p));
     shape(o, "support", s, p -> s.getBlockSupportShape(LEVEL, p));
@@ -160,27 +168,82 @@ final class Blocks {
    * Records a shape id. For blocks with a random offset the shape is stored without the offset, and
    * "<kind>_offset" tells whether Vanilla moves the shape by the per-position offset.
    */
-  private void shape(JsonObject o, String kind, BlockState s, ShapeAt f) {
+  private VoxelShape shape(JsonObject o, String kind, BlockState s, ShapeAt f) {
     VoxelShape atOrigin;
     try {
       atOrigin = f.at(ORIGIN);
     } catch (RuntimeException e) {
       o.addProperty(kind, -1);
       o.addProperty(kind + "_offset", false);
-      return;
+      return null;
     }
     if (s.hasOffsetFunction() && !atOrigin.isEmpty()) {
       Vec3 o0 = s.getOffset(ORIGIN);
       Vec3 o1 = s.getOffset(PROBE);
       VoxelShape atProbe = f.at(PROBE);
       if (!sameBoxes(atOrigin, atProbe) && sameBoxes(atOrigin.move(o1.subtract(o0)), atProbe)) {
-        o.addProperty(kind, shapeId(atOrigin.move(o0.reverse())));
+        VoxelShape unmoved = atOrigin.move(o0.reverse());
+        o.addProperty(kind, shapeId(unmoved));
         o.addProperty(kind + "_offset", true);
-        return;
+        return unmoved;
       }
     }
     o.addProperty(kind, shapeId(atOrigin));
     o.addProperty(kind + "_offset", false);
+    return atOrigin;
+  }
+
+  /**
+   * Records the cell grid of a collision shape (`VoxelShape.collide` works on its cells): the
+   * coordinates along each axis and which cells are full, x then y then z (z varies fastest).
+   * Shapes with at most one full cell collide like their box and get id 0.
+   */
+  private int gridId(VoxelShape shape) {
+    if (shape == null || shape.isEmpty()) {
+      return 0;
+    }
+    DiscreteVoxelShape cells;
+    try {
+      Field f = VoxelShape.class.getDeclaredField("shape");
+      f.setAccessible(true);
+      cells = (DiscreteVoxelShape) f.get(shape);
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException("VoxelShape.shape", e);
+    }
+    int sx = cells.getXSize();
+    int sy = cells.getYSize();
+    int sz = cells.getZSize();
+    StringBuilder full = new StringBuilder(sx * sy * sz);
+    int count = 0;
+    for (int x = 0; x < sx; x++) {
+      for (int y = 0; y < sy; y++) {
+        for (int z = 0; z < sz; z++) {
+          boolean on = cells.isFull(x, y, z);
+          count += on ? 1 : 0;
+          full.append(on ? '1' : '0');
+        }
+      }
+    }
+    if (count <= 1) {
+      return 0;
+    }
+    JsonObject grid = new JsonObject();
+    for (Direction.Axis axis : Direction.Axis.values()) {
+      JsonArray coords = new JsonArray();
+      for (double c : shape.getCoords(axis)) {
+        coords.add(snap(c));
+      }
+      grid.add(axis.getName(), coords);
+    }
+    grid.addProperty("full", full.toString());
+    String key = grid.toString();
+    Integer id = gridIds.get(key);
+    if (id == null) {
+      id = grids.size();
+      gridIds.put(key, id);
+      grids.add(grid);
+    }
+    return id;
   }
 
   private static boolean sameBoxes(VoxelShape a, VoxelShape b) {

@@ -75,6 +75,8 @@ pub struct PrimedTntData {
     pub explosion_power: f32,
     /// `fallDistance`.
     pub fall_distance: f64,
+    /// `stuckSpeedMultiplier`: cobweb or powder snow slow the next move.
+    pub stuck: Vec3,
 }
 
 /// The key of the plugins' persistent data in an entity's NBT (Paper's `BukkitValues`).

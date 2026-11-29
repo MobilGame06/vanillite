@@ -867,7 +867,7 @@ impl CollideInput {
         let (dx, dz) = (target.x - moved_to.x, target.z - moved_to.z);
         let fail = dx * dx + dz * dz > 0.0625 && !self.no_wrong_move_check;
         let new_box = self.dims.bounding_box(target);
-        let allowed = (!fail || !physics::no_collision(blocks, &old_box, &mut scratch))
+        let allowed = (!fail || !physics::no_collision(blocks, &old_box, &mut Vec::new()))
             && !physics::collides_with_anything_new(blocks, &old_box, &new_box);
         Collided {
             allowed,

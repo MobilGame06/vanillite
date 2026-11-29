@@ -1,0 +1,805 @@
+{
+  "description": "Armor stands (small and normal, one with leather boots on powder snow) that start inside block shapes (#337): VoxelShape.collide works on the shape's cells (only cells after the one holding the box edge stop it), for stairs, fences, walls, slabs, grindstones, cauldrons, hoppers, anvils, soul sand, scaffolding, honey, powder snow and other partial blocks.",
+  "tier": "fast",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      86,
+      -55,
+      9
+    ]
+  ],
+  "ticks": 30,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        1
+      ],
+      "block": "minecraft:oak_stairs[facing=east,half=bottom]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        4
+      ],
+      "block": "minecraft:oak_stairs[facing=east,half=bottom]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        1
+      ],
+      "block": "minecraft:oak_stairs[facing=north,half=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        4
+      ],
+      "block": "minecraft:oak_stairs[facing=north,half=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        1
+      ],
+      "block": "minecraft:oak_fence[north=true,east=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        4
+      ],
+      "block": "minecraft:oak_fence[north=true,east=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        1
+      ],
+      "block": "minecraft:cobblestone_wall[up=true,east=low,west=tall]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        4
+      ],
+      "block": "minecraft:cobblestone_wall[up=true,east=low,west=tall]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -60,
+        1
+      ],
+      "block": "minecraft:smooth_stone_slab[type=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -60,
+        4
+      ],
+      "block": "minecraft:smooth_stone_slab[type=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        16,
+        -60,
+        1
+      ],
+      "block": "minecraft:grindstone[face=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        16,
+        -60,
+        4
+      ],
+      "block": "minecraft:grindstone[face=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        19,
+        -60,
+        1
+      ],
+      "block": "minecraft:cauldron"
+    },
+    {
+      "op": "set",
+      "pos": [
+        19,
+        -60,
+        4
+      ],
+      "block": "minecraft:cauldron"
+    },
+    {
+      "op": "set",
+      "pos": [
+        22,
+        -60,
+        1
+      ],
+      "block": "minecraft:hopper"
+    },
+    {
+      "op": "set",
+      "pos": [
+        22,
+        -60,
+        4
+      ],
+      "block": "minecraft:hopper"
+    },
+    {
+      "op": "set",
+      "pos": [
+        25,
+        -60,
+        1
+      ],
+      "block": "minecraft:anvil[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        25,
+        -60,
+        4
+      ],
+      "block": "minecraft:anvil[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        28,
+        -60,
+        1
+      ],
+      "block": "minecraft:soul_sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        28,
+        -60,
+        4
+      ],
+      "block": "minecraft:soul_sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        31,
+        -60,
+        1
+      ],
+      "block": "minecraft:enchanting_table"
+    },
+    {
+      "op": "set",
+      "pos": [
+        31,
+        -60,
+        4
+      ],
+      "block": "minecraft:enchanting_table"
+    },
+    {
+      "op": "set",
+      "pos": [
+        34,
+        -60,
+        1
+      ],
+      "block": "minecraft:honey_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        34,
+        -60,
+        4
+      ],
+      "block": "minecraft:honey_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        37,
+        -60,
+        1
+      ],
+      "block": "minecraft:lectern[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        37,
+        -60,
+        4
+      ],
+      "block": "minecraft:lectern[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        40,
+        -60,
+        1
+      ],
+      "block": "minecraft:brewing_stand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        40,
+        -60,
+        4
+      ],
+      "block": "minecraft:brewing_stand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        43,
+        -60,
+        1
+      ],
+      "block": "minecraft:composter"
+    },
+    {
+      "op": "set",
+      "pos": [
+        43,
+        -60,
+        4
+      ],
+      "block": "minecraft:composter"
+    },
+    {
+      "op": "set",
+      "pos": [
+        46,
+        -60,
+        1
+      ],
+      "block": "minecraft:snow[layers=5]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        46,
+        -60,
+        4
+      ],
+      "block": "minecraft:snow[layers=5]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        49,
+        -60,
+        1
+      ],
+      "block": "minecraft:scaffolding[distance=0,bottom=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        49,
+        -60,
+        4
+      ],
+      "block": "minecraft:scaffolding[distance=0,bottom=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        52,
+        -60,
+        1
+      ],
+      "block": "minecraft:powder_snow"
+    },
+    {
+      "op": "set",
+      "pos": [
+        52,
+        -60,
+        4
+      ],
+      "block": "minecraft:powder_snow"
+    },
+    {
+      "op": "set",
+      "pos": [
+        55,
+        -60,
+        1
+      ],
+      "block": "minecraft:bell[attachment=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        55,
+        -60,
+        4
+      ],
+      "block": "minecraft:bell[attachment=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        58,
+        -60,
+        1
+      ],
+      "block": "minecraft:daylight_detector"
+    },
+    {
+      "op": "set",
+      "pos": [
+        58,
+        -60,
+        4
+      ],
+      "block": "minecraft:daylight_detector"
+    },
+    {
+      "op": "set",
+      "pos": [
+        61,
+        -60,
+        1
+      ],
+      "block": "minecraft:iron_bars[east=true,west=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        61,
+        -60,
+        4
+      ],
+      "block": "minecraft:iron_bars[east=true,west=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        64,
+        -60,
+        1
+      ],
+      "block": "minecraft:glass_pane[north=true,south=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        64,
+        -60,
+        4
+      ],
+      "block": "minecraft:glass_pane[north=true,south=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        67,
+        -60,
+        1
+      ],
+      "block": "minecraft:mud"
+    },
+    {
+      "op": "set",
+      "pos": [
+        67,
+        -60,
+        4
+      ],
+      "block": "minecraft:mud"
+    },
+    {
+      "op": "set",
+      "pos": [
+        70,
+        -60,
+        1
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        70,
+        -60,
+        4
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        73,
+        -60,
+        1
+      ],
+      "block": "minecraft:lantern[hanging=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        73,
+        -60,
+        4
+      ],
+      "block": "minecraft:lantern[hanging=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        76,
+        -60,
+        1
+      ],
+      "block": "minecraft:dirt_path"
+    },
+    {
+      "op": "set",
+      "pos": [
+        76,
+        -60,
+        4
+      ],
+      "block": "minecraft:dirt_path"
+    },
+    {
+      "op": "set",
+      "pos": [
+        79,
+        -60,
+        1
+      ],
+      "block": "minecraft:oak_stairs[facing=south,half=bottom,shape=outer_left]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        79,
+        -60,
+        4
+      ],
+      "block": "minecraft:oak_stairs[facing=south,half=bottom,shape=outer_left]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        82,
+        -60,
+        1
+      ],
+      "block": "minecraft:iron_chain[axis=x]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        82,
+        -60,
+        4
+      ],
+      "block": "minecraft:iron_chain[axis=x]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 1.3 -59.8 1.5 {Motion:[0.3d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 1.3 -59.8 4.5 {Motion:[-0.32d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 4.5 -59.4 1.7 {Motion:[0.0d,0.0d,-0.3d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 4.5 -59.4 4.7 {Motion:[-0.02d,0.25d,0.32999999999999996d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 7.5 -59.7 1.5 {Motion:[0.05d,0.0d,-0.3d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 7.5 -59.7 4.5 {Motion:[-0.07d,0.25d,0.32999999999999996d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 10.5 -59.8 1.5 {Motion:[-0.3d,0.0d,0.05d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 10.5 -59.8 4.5 {Motion:[0.27999999999999997d,0.25d,-0.020000000000000004d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 13.5 -59.4 1.5 {Motion:[0.1d,0.3d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 13.5 -59.4 4.5 {Motion:[-0.12000000000000001d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 16.5 -59.6 1.5 {Motion:[0.0d,0.0d,0.25d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 16.5 -59.6 4.5 {Motion:[-0.02d,0.25d,-0.22d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 19.1 -59.5 1.5 {Motion:[0.3d,0.0d,0.02d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 19.1 -59.5 4.5 {Motion:[-0.32d,0.25d,0.009999999999999998d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 22.5 -59.3 1.5 {Motion:[0.0d,0.0d,-0.25d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 22.5 -59.3 4.5 {Motion:[-0.02d,0.25d,0.28d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 25.5 -59.9 1.5 {Motion:[0.25d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 25.5 -59.9 4.5 {Motion:[-0.27d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 28.5 -59.5 1.5 {Motion:[0.1d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 28.5 -59.5 4.5 {Motion:[-0.12000000000000001d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 31.5 -59.7 1.5 {Motion:[0.05d,0.0d,0.05d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 31.5 -59.7 4.5 {Motion:[-0.07d,0.25d,-0.020000000000000004d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 34.5 -59.6 1.5 {Motion:[0.0d,0.0d,0.25d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 34.5 -59.6 4.5 {Motion:[-0.02d,0.25d,-0.22d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 37.5 -59.95 1.5 {Motion:[-0.25d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 37.5 -59.95 4.5 {Motion:[0.23d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 40.5 -59.95 1.5 {Motion:[0.0d,0.0d,0.25d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 40.5 -59.95 4.5 {Motion:[-0.02d,0.25d,-0.22d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 43.1 -59.5 1.5 {Motion:[0.3d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 43.1 -59.5 4.5 {Motion:[-0.32d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 46.5 -59.8 1.5 {Motion:[0.0d,0.0d,-0.2d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 46.5 -59.8 4.5 {Motion:[-0.02d,0.25d,0.23d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 49.5 -59.7 1.5 {Motion:[0.1d,0.0d,0.1d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 49.5 -59.7 4.5 {Motion:[-0.12000000000000001d,0.25d,-0.07d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 52.5 -59.7 1.5 {Motion:[0.1d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 52.5 -59.7 4.5 {Motion:[-0.12000000000000001d,0.25d,0.03d],equipment:{feet:{id:\"minecraft:leather_boots\",count:1}}}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 55.5 -59.7 1.5 {Motion:[0.25d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 55.5 -59.7 4.5 {Motion:[-0.27d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 58.5 -59.9 1.5 {Motion:[0.2d,0.0d,0.1d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 58.5 -59.9 4.5 {Motion:[-0.22d,0.25d,-0.07d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 61.5 -59.5 1.5 {Motion:[0.0d,0.0d,0.25d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 61.5 -59.5 4.5 {Motion:[-0.02d,0.25d,-0.22d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 64.5 -59.5 1.5 {Motion:[0.25d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 64.5 -59.5 4.5 {Motion:[-0.27d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 67.5 -59.5 1.5 {Motion:[0.0d,0.0d,0.15d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 67.5 -59.5 4.5 {Motion:[-0.02d,0.25d,-0.12d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 70.5 -59.5 1.5 {Motion:[0.2d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 70.5 -59.5 4.5 {Motion:[-0.22d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 73.5 -59.9 1.5 {Motion:[0.2d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 73.5 -59.9 4.5 {Motion:[-0.22d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 76.5 -59.5 1.5 {Motion:[0.0d,0.0d,0.2d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 76.5 -59.5 4.5 {Motion:[-0.02d,0.25d,-0.17d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 79.3 -59.7 1.3 {Motion:[0.2d,0.0d,0.2d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 79.3 -59.7 4.3 {Motion:[-0.22d,0.25d,-0.17d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 82.5 -59.5 1.5 {Motion:[0.2d,0.0d,0.0d],Small:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:armor_stand 82.5 -59.5 4.5 {Motion:[-0.22d,0.25d,0.03d]}"
+    }
+  ]
+}

@@ -56,7 +56,7 @@ pub struct Scratch {
     deltas: vanillite_base::hash::FxHashMap<EntityId, [f64; 3]>,
     deltas_time: i64,
     /// Collision boxes of a pushed entity's move.
-    boxes: Vec<vanillite_base::Aabb>,
+    boxes: Vec<crate::mob::physics::Collider>,
 }
 
 /// Fills the piston behaviours of `block`.

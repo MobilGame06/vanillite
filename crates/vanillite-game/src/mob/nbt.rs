@@ -625,6 +625,7 @@ pub fn load_orb(tag: &Compound) -> Option<(Vec3, Vec3, u128, ExperienceOrbData)>
                 .state(),
             fall_distance: double(tag, "fall_distance").unwrap_or(0.0),
             fresh: false,
+            stuck: Vec3::ZERO,
         },
     ))
 }

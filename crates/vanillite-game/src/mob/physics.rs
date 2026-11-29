@@ -4,7 +4,7 @@
 
 use vanillite_base::math::{floor, frac};
 use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockState, Shape, flags, ids};
+use vanillite_data::block::{BlockState, CollisionGrid, Shape, flags, ids};
 
 use vanillite_worldgen::behaviour::StateExt;
 
@@ -130,7 +130,7 @@ impl Blocks for Level {
 /// The world border's part of `Entity.collectColliders`: when the entity of `entity` box is
 /// inside and close to the border for a move through `area` (`isInsideCloseToBorder`), the
 /// border's collision shape (everything outside the block-aligned border box) as four boxes.
-pub fn border_boxes(border: &WorldBorder, entity: &Aabb, area: &Aabb, out: &mut Vec<Aabb>) {
+pub fn border_boxes(border: &WorldBorder, entity: &Aabb, area: &Aabb, out: &mut Vec<Collider>) {
     let x = (entity.min_x + entity.max_x) / 2.0;
     let z = (entity.min_z + entity.max_z) / 2.0;
     if !border.is_inside_close_to_border(x, z, area.max_x - area.min_x, area.max_z - area.min_z) {
@@ -138,10 +138,14 @@ pub fn border_boxes(border: &WorldBorder, entity: &Aabb, area: &Aabb, out: &mut 
     }
     let (min_x, min_z, max_x, max_z) = border.collision_box();
     let inf = f64::INFINITY;
-    out.push(Aabb::new(-inf, -inf, -inf, min_x, inf, inf));
-    out.push(Aabb::new(max_x, -inf, -inf, inf, inf, inf));
-    out.push(Aabb::new(min_x, -inf, -inf, max_x, inf, min_z));
-    out.push(Aabb::new(min_x, -inf, max_z, max_x, inf, inf));
+    for b in [
+        Aabb::new(-inf, -inf, -inf, min_x, inf, inf),
+        Aabb::new(max_x, -inf, -inf, inf, inf, inf),
+        Aabb::new(min_x, -inf, -inf, max_x, inf, min_z),
+        Aabb::new(min_x, -inf, max_z, max_x, inf, inf),
+    ] {
+        out.push(Collider::Box(b));
+    }
 }
 
 /// Appends the collision boxes (world coordinates) of the blocks around `area`, like
@@ -195,6 +199,8 @@ pub enum SnowCollision {
     None,
     /// `fallDistance > 2.5`: the falling shape, 0.9 blocks high.
     Falling,
+    /// Falling blocks: the full block.
+    Solid,
     /// `canEntityWalkOnPowderSnow` (powder snow walkable mobs, leather boots) with the feet
     /// at this height: a full block below the feet, none above.
     Walker(f64),
@@ -221,8 +227,8 @@ pub fn block_boxes_for(
     snow: SnowCollision,
     entity_bottom: Option<f64>,
 ) {
-    block_boxes_each(blocks, area, lava_bottom, snow, entity_bottom, |_, b| {
-        out.push(b)
+    block_boxes_each(blocks, area, lava_bottom, snow, entity_bottom, |_, b, _| {
+        out.push(b);
     });
 }
 
@@ -248,18 +254,25 @@ pub fn supporting_block_in_context(
     snow: SnowCollision,
 ) -> Option<BlockPos> {
     let mut best: Option<(BlockPos, f64)> = None;
-    block_boxes_each(blocks, area, lava_bottom, snow, Some(bottom), |pos, _| {
-        let (dx, dy, dz) = (
-            f64::from(pos.x) + 0.5 - at.x,
-            f64::from(pos.y) + 0.5 - at.y,
-            f64::from(pos.z) + 0.5 - at.z,
-        );
-        let d = dx * dx + dy * dy + dz * dz;
-        let greater = |b: BlockPos| (pos.y, pos.z, pos.x) > (b.y, b.z, b.x);
-        if best.is_none_or(|(b, bd)| d < bd || d == bd && greater(b)) {
-            best = Some((pos, d));
-        }
-    });
+    block_boxes_each(
+        blocks,
+        area,
+        lava_bottom,
+        snow,
+        Some(bottom),
+        |pos, _, _| {
+            let (dx, dy, dz) = (
+                f64::from(pos.x) + 0.5 - at.x,
+                f64::from(pos.y) + 0.5 - at.y,
+                f64::from(pos.z) + 0.5 - at.z,
+            );
+            let d = dx * dx + dy * dy + dz * dz;
+            let greater = |b: BlockPos| (pos.y, pos.z, pos.x) > (b.y, b.z, b.x);
+            if best.is_none_or(|(b, bd)| d < bd || d == bd && greater(b)) {
+                best = Some((pos, d));
+            }
+        },
+    );
     best.map(|(p, _)| p)
 }
 
@@ -270,7 +283,7 @@ fn block_boxes_each(
     lava_bottom: Option<f64>,
     snow: SnowCollision,
     entity_bottom: Option<f64>,
-    mut each: impl FnMut(BlockPos, Aabb),
+    mut each: impl FnMut(BlockPos, Aabb, Option<GridAt>),
 ) {
     let min_x = floor(area.min_x - EPSILON) - 1;
     let max_x = floor(area.max_x + EPSILON) + 1;
@@ -347,13 +360,14 @@ fn block_boxes_each(
                         max_z: oz + 1.0,
                     };
                     if shape.intersects(area) {
-                        each(pos, shape);
+                        each(pos, shape, None);
                     }
                     continue;
                 }
                 if snow != SnowCollision::None && state.block() == ids::POWDER_SNOW {
                     let top = match snow {
                         SnowCollision::Falling => Some(SNOW_FALLING_TOP),
+                        SnowCollision::Solid => Some(1.0),
                         // `isAbove(Shapes.block(), pos, false)`.
                         SnowCollision::Walker(bottom)
                             if bottom > oy + 1.0 - f64::from(1.0e-5_f32) =>
@@ -372,7 +386,7 @@ fn block_boxes_each(
                             max_z: oz + 1.0,
                         };
                         if shape.intersects(area) {
-                            each(pos, shape);
+                            each(pos, shape, None);
                         }
                     }
                     continue;
@@ -390,13 +404,23 @@ fn block_boxes_each(
                             max_z: oz + b[5],
                         };
                         if shape.intersects(area) {
-                            each(pos, shape);
+                            each(pos, shape, None);
                         }
                     }
                     continue;
                 }
                 let (dx, dz) = collision_offset(state, x, z);
-                for b in context_shape(state, oy, entity_bottom) {
+                let shape = context_shape(state, oy, entity_bottom);
+                let grid = if std::ptr::eq(shape, state.collision_shape()) {
+                    state.collision_grid().map(|grid| GridAt {
+                        grid,
+                        offset: [dx, 0.0, dz],
+                        pos: [ox, oy, oz],
+                    })
+                } else {
+                    None
+                };
+                for b in shape {
                     let shape = Aabb {
                         min_x: ox + (b[0] + dx),
                         min_y: oy + b[1],
@@ -406,7 +430,7 @@ fn block_boxes_each(
                         max_z: oz + (b[5] + dz),
                     };
                     if shape.intersects(area) {
-                        each(pos, shape);
+                        each(pos, shape, grid);
                     }
                 }
             }
@@ -430,81 +454,206 @@ fn axis_max(b: &Aabb, axis: usize) -> f64 {
     }
 }
 
-/// `Shapes.findBits(min, max)` of a box along one axis, in the block it starts in: the
-/// cells per block (2, 4 or 8) of the `CubeVoxelShape` Vanilla stores it in, `None` for a
-/// full-block span or an `ArrayVoxelShape` (not on a 1/8 grid or reaching past its block).
-fn grid_cells(lo: f64, hi: f64) -> Option<(f64, f64)> {
-    let origin = (lo + EPSILON).floor();
-    let (min, max) = (lo - origin, hi - origin);
-    if max > 1.000_000_1 {
-        return None;
+/// The cell grid of a block's collision shape where it collides in the world: Vanilla's
+/// `VoxelShape` moved by the block's random offset, then to its position.
+#[derive(Clone, Copy, Debug)]
+pub struct GridAt {
+    grid: &'static CollisionGrid,
+    offset: [f64; 3],
+    pos: [f64; 3],
+}
+
+impl GridAt {
+    /// `get(axis, i)` of the moved shape (`OffsetDoubleList` of `OffsetDoubleList`).
+    #[inline]
+    fn coord(&self, axis: usize, i: usize) -> f64 {
+        (self.grid.coords(axis)[i] + self.offset[axis]) + self.pos[axis]
     }
-    (0..=3)
-        .find_map(|bits| {
-            let n = f64::from(1_i32 << bits);
-            let fits = |v: f64| (v * n - (v * n).round()).abs() < EPSILON * n;
-            (fits(min) && fits(max)).then_some((origin, n))
-        })
-        .filter(|&(_, n)| n > 1.0)
-}
 
-/// `VoxelShape.collideX` moving up into a box `aabb` already reaches into: the first cell
-/// line of the box's grid past `from` (the top of `aabb` less the epsilon) inside the box.
-fn grid_line_above(lo: f64, hi: f64, from: f64) -> Option<f64> {
-    let (origin, n) = grid_cells(lo, hi)?;
-    let line = origin + (((from - origin) * n).floor() + 1.0) / n;
-    (line > lo && line < hi - EPSILON).then_some(line)
-}
-
-/// [`grid_line_above`] moving down: the last cell line at or below `from` inside the box.
-fn grid_line_below(lo: f64, hi: f64, from: f64) -> Option<f64> {
-    let (origin, n) = grid_cells(lo, hi)?;
-    let line = origin + ((from - origin) * n).floor() / n;
-    (line > lo + EPSILON && line < hi).then_some(line)
-}
-
-/// `Shapes.collide(axis, aabb, shapes, distance)`: how far `aabb` moves along `axis` (0 = X,
-/// 1 = Y, 2 = Z) before it touches one of `boxes`.
-pub fn collide_axis(boxes: &[Aabb], aabb: &Aabb, axis: usize, delta: f64) -> f64 {
-    if delta.abs() < EPSILON {
-        return 0.0;
+    /// `findIndex(axis, coord)`: the last cell boundary at or below `v`, -1 below all.
+    #[inline]
+    fn find_index(&self, axis: usize, v: f64) -> isize {
+        let coords = self.grid.coords(axis);
+        let (off, pos) = (self.offset[axis], self.pos[axis]);
+        // `Mth.binarySearch` for the first boundary above `v`.
+        #[allow(clippy::cast_possible_wrap)]
+        let first_above = coords.partition_point(|&c| (c + off) + pos <= v) as isize;
+        first_above - 1
     }
-    let mut delta = delta;
-    for b in boxes {
-        let overlaps = (0..3).filter(|&a| a != axis).all(|a| {
-            axis_max(b, a) - EPSILON > axis_min(aabb, a)
-                && axis_min(b, a) + EPSILON < axis_max(aabb, a)
-        });
-        if !overlaps {
-            continue;
-        }
-        let (lo, hi) = (axis_min(b, axis), axis_max(b, axis));
-        // `Shapes.box` makes an `ArrayVoxelShape` (no cell lines inside) of a box that reaches
-        // past its block on any axis (fences and walls are 1.5 high).
-        let cube = (0..3).all(|a| {
-            let min = axis_min(b, a);
-            axis_max(b, a) - (min + EPSILON).floor() <= 1.000_000_1
-        });
+
+    #[inline]
+    fn cells(&self, axis: usize) -> usize {
+        self.grid.coords(axis).len() - 1
+    }
+
+    /// `VoxelShape.collideX` of the moved shape.
+    fn collide(&self, aabb: &Aabb, axis: usize, delta: f64) -> f64 {
+        let (b_axis, c_axis) = ((axis + 1) % 3, (axis + 2) % 3);
+        let range = |a: usize| {
+            let lo = self.find_index(a, axis_min(aabb, a) + EPSILON).max(0);
+            #[allow(clippy::cast_possible_wrap)]
+            let hi =
+                (self.find_index(a, axis_max(aabb, a) - EPSILON) + 1).min(self.cells(a) as isize);
+            #[allow(clippy::cast_sign_loss)]
+            (lo as usize, hi.max(lo) as usize)
+        };
+        let (bs, cs) = (range(b_axis), range(c_axis));
+        let slab_full = |a: usize| {
+            (bs.0..bs.1).any(|b| {
+                (cs.0..cs.1).any(|c| {
+                    let mut i = [0; 3];
+                    i[axis] = a;
+                    i[b_axis] = b;
+                    i[c_axis] = c;
+                    self.grid.is_full(i[0], i[1], i[2])
+                })
+            })
+        };
+        let size = self.cells(axis);
         if delta > 0.0 {
             let top = axis_max(aabb, axis);
-            if lo >= top - EPSILON {
-                delta = delta.min(lo - top);
-            } else if let Some(line) = grid_line_above(lo, hi, top - EPSILON).filter(|_| cube) {
-                delta = delta.min(line - top);
+            #[allow(clippy::cast_sign_loss)]
+            let from = (self.find_index(axis, top - EPSILON) + 1).max(0) as usize;
+            if let Some(a) = (from..size).find(|&a| slab_full(a)) {
+                let d = self.coord(axis, a) - top;
+                return if d >= -EPSILON { delta.min(d) } else { delta };
             }
-        } else {
+        } else if delta < 0.0 {
             let bottom = axis_min(aabb, axis);
-            if hi <= bottom + EPSILON {
-                delta = delta.max(hi - bottom);
-            } else if let Some(line) = grid_line_below(lo, hi, bottom + EPSILON).filter(|_| cube) {
-                delta = delta.max(line - bottom);
+            #[allow(clippy::cast_sign_loss)]
+            let below = self
+                .find_index(axis, bottom + EPSILON)
+                .clamp(0, size as isize) as usize;
+            if let Some(a) = (0..below).rev().find(|&a| slab_full(a)) {
+                let d = self.coord(axis, a + 1) - bottom;
+                return if d <= EPSILON { delta.max(d) } else { delta };
             }
         }
-        if delta.abs() < EPSILON {
-            return 0.0;
+        delta
+    }
+}
+
+/// One shape an entity collides with (`Entity.collectColliders`): a box Vanilla stores as a
+/// single cell, or a block shape of more cells.
+#[derive(Clone, Copy, Debug)]
+pub enum Collider {
+    Box(Aabb),
+    Grid(GridAt),
+}
+
+impl From<Aabb> for Collider {
+    #[inline]
+    fn from(b: Aabb) -> Collider {
+        Collider::Box(b)
+    }
+}
+
+impl Collider {
+    /// `VoxelShape.collide(axis, aabb, delta)`.
+    #[inline]
+    pub fn collide(&self, aabb: &Aabb, axis: usize, delta: f64) -> f64 {
+        match self {
+            Collider::Box(b) => box_collide(b, aabb, axis, delta),
+            Collider::Grid(g) => g.collide(aabb, axis, delta),
+        }
+    }
+
+    /// `getCoords(Y)` of the shape, each passed to `f` in ascending order until it returns
+    /// `false`.
+    fn y_coords(&self, mut f: impl FnMut(f64) -> bool) {
+        match self {
+            Collider::Box(b) => {
+                let _ = f(b.min_y) && f(b.max_y);
+            }
+            Collider::Grid(g) => {
+                for i in 0..=g.cells(1) {
+                    if !f(g.coord(1, i)) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `VoxelShape.collideX` of a single cell box `b`.
+#[inline]
+fn box_collide(b: &Aabb, aabb: &Aabb, axis: usize, delta: f64) -> f64 {
+    // The cell overlaps the box across the other axes (`findIndex` with the epsilon).
+    let overlaps = (0..3).filter(|&a| a != axis).all(|a| {
+        axis_min(aabb, a) + EPSILON < axis_max(b, a)
+            && axis_max(aabb, a) - EPSILON >= axis_min(b, a)
+    });
+    if !overlaps {
+        return delta;
+    }
+    if delta > 0.0 {
+        let top = axis_max(aabb, axis);
+        let lo = axis_min(b, axis);
+        if top - EPSILON < lo {
+            return delta.min(lo - top);
+        }
+    } else if delta < 0.0 {
+        let bottom = axis_min(aabb, axis);
+        let hi = axis_max(b, axis);
+        if bottom + EPSILON >= hi {
+            let d = hi - bottom;
+            if d <= EPSILON {
+                return delta.max(d);
+            }
         }
     }
     delta
+}
+
+/// `Shapes.collide(axis, aabb, shapes, distance)`: how far `aabb` moves along `axis` (0 = X,
+/// 1 = Y, 2 = Z) before it touches one of `shapes`.
+pub fn collide_axis(shapes: &[Collider], aabb: &Aabb, axis: usize, delta: f64) -> f64 {
+    let mut delta = delta;
+    for shape in shapes {
+        if delta.abs() < EPSILON {
+            return 0.0;
+        }
+        delta = shape.collide(aabb, axis, delta);
+    }
+    delta
+}
+
+/// The colliders of the blocks around `area` ([`block_boxes_for`] with one [`Collider`] per
+/// block shape, `BlockCollisions`).
+pub fn colliders_for(
+    blocks: &dyn Blocks,
+    area: &Aabb,
+    out: &mut Vec<Collider>,
+    lava_bottom: Option<f64>,
+    snow: SnowCollision,
+    entity_bottom: Option<f64>,
+) {
+    let mut last: Option<BlockPos> = None;
+    block_boxes_each(
+        blocks,
+        area,
+        lava_bottom,
+        snow,
+        entity_bottom,
+        |pos, b, grid| {
+            match grid {
+                // The whole shape once when one of its boxes meets the area.
+                Some(g) => {
+                    if last != Some(pos) {
+                        last = Some(pos);
+                        out.push(Collider::Grid(g));
+                    }
+                }
+                None => out.push(Collider::Box(b)),
+            }
+        },
+    );
+}
+
+/// [`colliders_for`] in the empty collision context.
+pub fn colliders(blocks: &dyn Blocks, area: &Aabb, out: &mut Vec<Collider>) {
+    colliders_for(blocks, area, out, None, SnowCollision::None, None);
 }
 
 fn offset_axis(aabb: Aabb, axis: usize, d: f64) -> Aabb {
@@ -516,7 +665,7 @@ fn offset_axis(aabb: Aabb, axis: usize, d: f64) -> Aabb {
 }
 
 /// `Entity.collideWithShapes`: Y first, then the larger of X and Z (`Direction.axisStepOrder`).
-pub fn collide_with_shapes(movement: Vec3, aabb: Aabb, boxes: &[Aabb]) -> Vec3 {
+pub fn collide_with_shapes(movement: Vec3, aabb: Aabb, boxes: &[Collider]) -> Vec3 {
     if boxes.is_empty() {
         return movement;
     }
@@ -548,7 +697,7 @@ pub fn collide(
     movement: Vec3,
     max_up_step: f32,
     on_ground: bool,
-    scratch: &mut Vec<Aabb>,
+    scratch: &mut Vec<Collider>,
 ) -> Vec3 {
     collide_for(
         blocks,
@@ -569,7 +718,7 @@ pub fn collide_for(
     movement: Vec3,
     max_up_step: f32,
     on_ground: bool,
-    scratch: &mut Vec<Aabb>,
+    scratch: &mut Vec<Collider>,
     on_lava: bool,
 ) -> Vec3 {
     collide_in_context(
@@ -593,7 +742,7 @@ pub fn collide_in_context(
     movement: Vec3,
     max_up_step: f32,
     on_ground: bool,
-    scratch: &mut Vec<Aabb>,
+    scratch: &mut Vec<Collider>,
     on_lava: bool,
     snow: SnowCollision,
     entity: bool,
@@ -605,7 +754,7 @@ pub fn collide_in_context(
     } else {
         scratch.clear();
         let area = aabb.expand_towards(movement.x, movement.y, movement.z);
-        block_boxes_for(blocks, &area, scratch, lava_bottom, snow, entity_bottom);
+        colliders_for(blocks, &area, scratch, lava_bottom, snow, entity_bottom);
         if let Some(border) = blocks.border() {
             border_boxes(border, &aabb, &area, scratch);
         }
@@ -626,7 +775,7 @@ pub fn collide_in_context(
             area = area.expand_towards(0.0, -1.0e-5, 0.0);
         }
         scratch.clear();
-        block_boxes_for(blocks, &area, scratch, lava_bottom, snow, entity_bottom);
+        colliders_for(blocks, &area, scratch, lava_bottom, snow, entity_bottom);
         if let Some(border) = blocks.border() {
             border_boxes(border, &aabb, &area, scratch);
         }
@@ -635,16 +784,20 @@ pub fn collide_in_context(
         let skip = step.y as f32;
         let mut candidates: Vec<f32> = Vec::with_capacity(4);
         for b in scratch.iter() {
-            for coord in [b.min_y, b.max_y] {
+            b.y_coords(|coord| {
                 #[allow(clippy::cast_possible_truncation)]
                 let relative = (coord - grounded.min_y) as f32;
-                if relative < 0.0 || relative == skip || relative > max_up_step {
-                    continue;
+                if relative < 0.0 || relative == skip {
+                    return true;
+                }
+                if relative > max_up_step {
+                    return false;
                 }
                 if !candidates.contains(&relative) {
                     candidates.push(relative);
                 }
-            }
+                true
+            });
         }
         candidates.sort_by(f32::total_cmp);
         for height in candidates {

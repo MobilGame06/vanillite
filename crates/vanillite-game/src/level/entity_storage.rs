@@ -421,6 +421,7 @@ impl Level {
                 explosion_power: power,
                 fall_distance: crate::mob::entity_nbt::get_double(&nbt, "fall_distance")
                     .unwrap_or(0.0),
+                stuck: vanillite_base::Vec3::ZERO,
             };
             self.entities.spawn_primed_tnt(new, data)
         };

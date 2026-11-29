@@ -800,7 +800,14 @@ fn move_boat(level: &Level, ents: &mut Entities, cx: &mut MobContext, id: Entity
     let aabb = e.aabb();
     let on_ground = e.flags().contains(EntityFlags::ON_GROUND);
     let pos = e.pos();
-    let movement = physics::collide(&level.view(), aabb, delta, 0.0, on_ground, &mut cx.boxes);
+    let movement = physics::collide(
+        &level.view(),
+        aabb,
+        delta,
+        0.0,
+        on_ground,
+        &mut cx.colliders,
+    );
     let mut v = delta;
     // `Mth.equal`: a difference below 1e-5 is no collision.
     let eps = f64::from(1.0e-5_f32);

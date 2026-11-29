@@ -53,6 +53,8 @@ pub struct ExperienceOrbData {
     /// Made by `new ExperienceOrb(level, pos, roughly, value)` and not ticked yet: its
     /// `unstuckIfPossible` is due (see [`unstuck_if_possible`]).
     pub fresh: bool,
+    /// `stuckSpeedMultiplier`: cobweb or powder snow slow the next move.
+    pub stuck: Vec3,
 }
 
 impl ExperienceOrbData {
@@ -69,6 +71,7 @@ impl ExperienceOrbData {
             random_state: 0,
             fall_distance: 0.0,
             fresh: false,
+            stuck: Vec3::ZERO,
         }
     }
 }
@@ -242,9 +245,11 @@ thread_local! {
     static SCRATCH: RefCell<Vec<Aabb>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Whether the box collides with a block (`!noCollision(box)`).
+/// Whether the box collides with a block (`!noCollision(box)`, in the empty collision
+/// context: scaffolding holds it like an entity above).
 fn collides(level: &Level, b: &Aabb) -> bool {
-    SCRATCH.with_borrow_mut(|scratch| crate::item_entity::collides(b, level, scratch))
+    SCRATCH
+        .with_borrow_mut(|scratch| crate::item_entity::collides_in_context(b, None, level, scratch))
 }
 
 /// The constructor's `unstuckIfPossible(size)` of an orb made inside a block: its centre
@@ -464,19 +469,29 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         }
     }
     let fall_speed = v.y;
-    // `move(MoverType.SELF, delta)`.
-    let movement = crate::block::falling::collide(&level.view(), aabb, v);
+    // `move(MoverType.SELF, delta)`: a stuck orb makes the slowed move and stands still.
+    let delta = if data.stuck.length_sqr() > 1.0e-7 {
+        let d = v.multiply(data.stuck.x, data.stuck.y, data.stuck.z);
+        v = Vec3::ZERO;
+        if let Some(d) = level.entities.experience_orb_mut(id) {
+            d.stuck = Vec3::ZERO;
+        }
+        d
+    } else {
+        v
+    };
+    let movement = crate::block::falling::collide(&level.view(), aabb, delta);
     // `Entity.move` keeps the position when the collision left almost nothing of the motion.
     let moved = movement.length_sqr();
-    let new_pos = if moved > 1.0e-7 || v.length_sqr() - moved < 1.0e-7 {
+    let new_pos = if moved > 1.0e-7 || delta.length_sqr() - moved < 1.0e-7 {
         pos + movement
     } else {
         pos
     };
-    let hit_x = (v.x - movement.x).abs() >= 1.0e-5;
-    let hit_z = (v.z - movement.z).abs() >= 1.0e-5;
-    let hit_y = v.y != movement.y;
-    let below = hit_y && v.y < 0.0;
+    let hit_x = (delta.x - movement.x).abs() >= 1.0e-5;
+    let hit_z = (delta.z - movement.z).abs() >= 1.0e-5;
+    let hit_y = delta.y != movement.y;
+    let below = hit_y && delta.y < 0.0;
     // `restituteMovementAfterCollisions` without bounciness: `-v * 0.0` keeps the sign bit.
     if hit_x {
         v.x = -v.x * 0.0;
@@ -485,9 +500,19 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         v.z = -v.z * 0.0;
     }
     if hit_y {
-        // `Block.updateEntityMovementAfterFallOn`.
-        v.y = 0.0;
+        // `restituteMovementAfterCollisions` without bounce: `(0.0 - y) * 1.0 * 0.0` keeps
+        // the opposite sign bit.
+        v.y = (0.0 - v.y) * 0.0;
     }
+    // `Entity.move`: the block speed factor (soul sand, honey) at the new position; orbs look
+    // `0.999999F` below (`getBlockPosBelowThatAffectsMyMovement`).
+    let factor = f64::from(crate::item_entity::block_speed_factor(
+        &level.view(),
+        new_pos,
+        None,
+        0.999_999,
+    ));
+    v = Vec3::new(v.x * factor, v.y, v.z * factor);
     // `checkFallDamage`: the fall distance of the move, the landing.
     let mut fall_distance = data.fall_distance;
     if !in_water && movement.y < 0.0 {
@@ -528,6 +553,8 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     let mut extinguish = false;
     let mut reacting = Vec::new();
     let mut bubbles = [None; 4];
+    // `makeStuckInBlock` of cobweb and powder snow (the last one on the way).
+    let mut stuck = None;
     if let Some(dims) = dims {
         let way = [crate::survival::inside::Movement::plain(pos, new_pos)];
         let view = level.view();
@@ -557,6 +584,9 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
                     || block == ids::POWDER_SNOW
                 {
                     extinguish = true;
+                }
+                if let Some(m) = crate::block::falling::stuck_multiplier(block) {
+                    stuck = Some(m);
                 } else if let Some(damage) = facts().fire_damage(cell.state) {
                     fire = Some(fire.map_or(damage, |d: f32| d.max(damage)));
                 }
@@ -577,6 +607,9 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
             }
             true
         });
+    }
+    if stuck.is_some() {
+        fall_distance = 0.0;
     }
     for (at, state) in bubbles.into_iter().flatten() {
         let above = BlockPos::new(at.x, at.y + 1, at.z);
@@ -611,6 +644,9 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     };
     d.age = d.age.saturating_add(1);
     d.fall_distance = fall_distance;
+    if let Some(m) = stuck {
+        d.stuck = m;
+    }
     let expired = d.age >= LIFETIME;
     if let Some(mut e) = level.entities.store.get_mut(id) {
         e.set_pos(new_pos);
