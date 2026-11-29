@@ -186,6 +186,8 @@ pub(crate) struct Services {
     pub(crate) level_name: String,
     /// The player data files (`player_data_load`, `player_data_save`).
     pub(crate) player_store: vanillite_storage::player_data::PlayerDataStore,
+    /// Batch block calls of plugin threads, per world (`chunk_read`, `chunk_write`).
+    batches: batch_api::Queues,
 }
 
 impl Services {
@@ -216,6 +218,7 @@ impl Services {
             dir: dir.to_owned(),
             level_name: config.properties.level_name.clone(),
             player_store: player_store.clone(),
+            batches: batch_api::Queues::default(),
         }
     }
 
@@ -371,18 +374,7 @@ impl ServerAccess for Services {
     }
 
     fn run_on_world(&self, world: u32, task: vanillite_plugin_host::WorldTask) -> bool {
-        let Some(global) = self.global.upgrade() else {
-            return false;
-        };
-        let (Ok(id), Some(handle)) = (u16::try_from(world), global.handle.get()) else {
-            return false;
-        };
-        let weak = self.global.clone();
-        handle.run_in_world(crate::world::WorldId(id), move |w| {
-            if let Some(global) = weak.upgrade() {
-                task(&mut PluginWorld(w, &global));
-            }
-        })
+        self.batches.run(&self.global, world, task)
     }
 
     fn online_players(&self) -> Vec<u128> {

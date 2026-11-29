@@ -617,8 +617,8 @@ pub struct ChunkRead<'a> {
     pub load: bool,
     /// The sections to read.
     pub sections: Vec<SectionRead<'a>>,
-    /// The chunk's block entities as an SNBT list, when wanted (`Some`, filled by the world).
-    pub block_entities: Option<String>,
+    /// The chunk's block entities (`/data get block`), when wanted (`Some`, filled by the world).
+    pub block_entities: Option<Vec<vanillite_nbt::Compound>>,
 }
 
 /// One section of a batch write ([`WorldAccess::write_chunk`]); checked by the host: indices

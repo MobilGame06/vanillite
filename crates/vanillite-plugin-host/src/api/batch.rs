@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use vanillite_abi::{self as abi, Status, status};
 use vanillite_nbt::Tag;
 
-use super::{guard, str_checked, with_owned, write_sink};
+use super::{guard, with_owned, write_sink};
 use crate::{ChunkRead, ChunkWrite, Inner, SectionRead, SectionWrite, SendPtr, WorldAccess};
 
 /// Blocks of a section.
@@ -16,8 +16,10 @@ const VOLUME: usize = 4096;
 const BIOMES: usize = 64;
 /// The most sections one call covers (a world is at most 4064 blocks high).
 const MAX_SECTIONS: u32 = 254;
-/// The longest block entity SNBT list a write takes.
-const MAX_BLOCK_ENTITY_TEXT: usize = 1 << 26;
+/// The most block entity NBT bytes a write takes.
+const MAX_BLOCK_ENTITY_BYTES: usize = 1 << 26;
+/// The list of block entities in the NBT of a read or write.
+const BLOCK_ENTITIES: &str = "block_entities";
 
 /// `chunk_read` (ABI 1.26).
 pub(crate) unsafe extern "C" fn chunk_read(
@@ -32,13 +34,13 @@ pub(crate) unsafe extern "C" fn chunk_read(
             return status::INVALID_ARGUMENT;
         };
         let data = SendPtr(data.cast());
-        let (s, text) = run(id, raw, world, move |w| {
+        let (s, bytes) = run(id, raw, world, move |w| {
             let data = data;
             // SAFETY: checked by `header`; the calling thread waits until this returns.
             read(w, unsafe { &mut *data.0.cast::<abi::ChunkData>() })
         });
-        match text {
-            Some(text) if s == status::OK && !sink.is_null() => write_sink(sink, text.as_bytes()),
+        match bytes {
+            Some(bytes) if s == status::OK && !sink.is_null() => write_sink(sink, &bytes),
             _ => s,
         }
     })
@@ -93,8 +95,8 @@ fn run(
     id: abi::PluginId,
     raw: *mut abi::Context,
     world: u32,
-    f: impl FnOnce(&mut dyn WorldAccess) -> (Status, Option<String>) + Send + 'static,
-) -> (Status, Option<String>) {
+    f: impl FnOnce(&mut dyn WorldAccess) -> (Status, Option<Vec<u8>>) + Send + 'static,
+) -> (Status, Option<Vec<u8>>) {
     let Some((inner, _plugin)) = Inner::resolve(id) else {
         return (status::INVALID_ARGUMENT, None);
     };
@@ -138,13 +140,13 @@ fn sections(data: &mut abi::ChunkData) -> impl Iterator<Item = &mut abi::ChunkSe
     })
 }
 
-fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<String>) {
+fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<Vec<u8>>) {
     let mut read = ChunkRead {
         x: data.x,
         z: data.z,
         load: data.flags & abi::batch_flag::LOAD != 0,
         sections: Vec::with_capacity(data.section_count as usize),
-        block_entities: (!data.block_entities_out.is_null()).then(String::new),
+        block_entities: (!data.block_entities_out.is_null()).then(Vec::new),
     };
     let mut records = Vec::with_capacity(data.section_count as usize);
     for section in sections(data) {
@@ -176,7 +178,21 @@ fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<S
         // SAFETY: the records above; their slices are no longer used.
         unsafe { (*record).palette_len = section.palette_len };
     }
-    (status::OK, read.block_entities)
+    let Some(list) = read.block_entities else {
+        return (status::OK, None);
+    };
+    let mut root = vanillite_nbt::Compound::new();
+    root.insert(
+        BLOCK_ENTITIES,
+        Tag::List(vanillite_nbt::List(
+            list.into_iter().map(Tag::Compound).collect(),
+        )),
+    );
+    let mut out = Vec::new();
+    match vanillite_nbt::write::write_named("", &root, &mut out) {
+        Ok(()) => (status::OK, Some(out)),
+        Err(_) => (status::ERROR, None),
+    }
 }
 
 fn write(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> Status {
@@ -217,16 +233,19 @@ fn write(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> Status {
             biomes,
         });
     }
-    // SAFETY: the plugin's string, valid for the call.
-    let Some(text) = (unsafe { str_checked(data.block_entities_in) }) else {
-        return status::INVALID_ARGUMENT;
-    };
-    if text.len() > MAX_BLOCK_ENTITY_TEXT {
+    let bytes = data.block_entities_in;
+    if bytes.len > MAX_BLOCK_ENTITY_BYTES || (bytes.len > 0 && bytes.ptr.is_null()) {
         return status::INVALID_ARGUMENT;
     }
-    if !text.trim().is_empty() {
-        match vanillite_nbt::snbt::parse(text) {
-            Ok(Tag::List(list)) => {
+    if bytes.len > 0 {
+        // SAFETY: the plugin passes `len` readable bytes, valid for the call.
+        let mut input = unsafe { std::slice::from_raw_parts(bytes.ptr, bytes.len) };
+        let mut budget = vanillite_nbt::Budget::file();
+        let Ok(mut root) = vanillite_nbt::read::read_named(&mut input, &mut budget) else {
+            return status::INVALID_ARGUMENT;
+        };
+        match root.remove(BLOCK_ENTITIES) {
+            Some(Tag::List(list)) => {
                 for tag in list.0 {
                     let Tag::Compound(c) = tag else {
                         return status::INVALID_ARGUMENT;
@@ -234,7 +253,8 @@ fn write(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> Status {
                     write.block_entities.push(c);
                 }
             }
-            _ => return status::INVALID_ARGUMENT,
+            None => {}
+            Some(_) => return status::INVALID_ARGUMENT,
         }
     }
     match w.write_chunk(&write) {

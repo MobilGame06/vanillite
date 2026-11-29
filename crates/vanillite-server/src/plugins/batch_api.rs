@@ -2,6 +2,10 @@
 //! as palette and indices (world editors), with biomes and block entities.
 
 use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use vanillite_abi::{limits, status};
 use vanillite_base::{BlockPos, ChunkPos};
@@ -9,11 +13,121 @@ use vanillite_chunk::SectionBlocks;
 use vanillite_data::block::BlockState;
 use vanillite_game::level::{Level, update};
 use vanillite_nbt::Tag;
-use vanillite_plugin_host::{ChunkRead, ChunkWrite};
+use vanillite_plugin_host::{ChunkRead, ChunkWrite, WorldTask};
 
 use super::PluginWorld;
+use crate::global::Global;
+use crate::world::{ServerWorld, WorldId};
 
 type Result<T> = std::result::Result<T, i32>;
+
+/// How long a world's owner runs queued batch calls before it lets its next tick run.
+const SLICE: Duration = Duration::from_millis(20);
+
+/// The batch block calls of plugin threads, queued per world and run by the world's owner
+/// between its ticks in slices of at most [`SLICE`]: an edit from many plugin threads at once
+/// holds a tick back by one slice at most.
+#[derive(Default)]
+pub(crate) struct Queues(Mutex<HashMap<u32, Arc<Queue>>>);
+
+#[derive(Default)]
+struct Queue {
+    tasks: Mutex<VecDeque<WorldTask>>,
+    /// A drain of this queue is on its way to the world's owner.
+    scheduled: AtomicBool,
+}
+
+impl Queue {
+    fn pop(&self) -> Option<WorldTask> {
+        self.tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
+    }
+
+    /// Drops every queued call unrun: their callers get [`status::NOT_FOUND`].
+    fn abandon(&self) {
+        self.tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        self.scheduled.store(false, Ordering::Release);
+    }
+}
+
+/// A scheduled drain; abandons its queue when the world's owner drops it unrun (the world
+/// unloaded, the server stopped).
+struct Drain(Option<Arc<Queue>>);
+
+impl Drop for Drain {
+    fn drop(&mut self) {
+        if let Some(queue) = self.0.take() {
+            queue.abandon();
+        }
+    }
+}
+
+impl Queues {
+    /// Queues `task` for the owner of `world`; `false` for an unknown or unloaded world.
+    pub(crate) fn run(&self, global: &Weak<Global>, world: u32, task: WorldTask) -> bool {
+        let queue = Arc::clone(
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(world)
+                .or_default(),
+        );
+        queue
+            .tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(task);
+        if !queue.scheduled.swap(true, Ordering::AcqRel) && !schedule(global, world, &queue) {
+            queue.abandon();
+            return false;
+        }
+        true
+    }
+}
+
+/// Sends a drain of `queue` to the owner of `world`.
+fn schedule(global: &Weak<Global>, world: u32, queue: &Arc<Queue>) -> bool {
+    let (Some(g), Ok(id)) = (global.upgrade(), u16::try_from(world)) else {
+        return false;
+    };
+    let Some(handle) = g.handle.get() else {
+        return false;
+    };
+    let (weak, drain) = (Weak::clone(global), Drain(Some(Arc::clone(queue))));
+    handle.run_in_world(WorldId(id), move |w| run_slice(w, &weak, world, drain))
+}
+
+/// Runs queued calls for one slice, then schedules the rest behind the world's next tick.
+fn run_slice(w: &mut ServerWorld, global: &Weak<Global>, world: u32, mut drain: Drain) {
+    let (Some(g), Some(queue)) = (global.upgrade(), drain.0.take()) else {
+        return;
+    };
+    let start = Instant::now();
+    while start.elapsed() < SLICE {
+        if let Some(task) = queue.pop() {
+            task(&mut PluginWorld(w, &g));
+            continue;
+        }
+        queue.scheduled.store(false, Ordering::Release);
+        // A call queued between the pop and the store saw the drain still scheduled: take it.
+        let empty = queue
+            .tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty();
+        if empty || queue.scheduled.swap(true, Ordering::AcqRel) {
+            return;
+        }
+    }
+    if !schedule(global, world, &queue) {
+        queue.abandon();
+    }
+}
 
 /// The chunk at `x`, `z` loaded full, loading it first with `load`.
 fn chunk(level: &mut Level, x: i32, z: i32, load: bool) -> Result<ChunkPos> {
@@ -91,11 +205,11 @@ pub(super) fn read_chunk(w: &mut PluginWorld<'_>, read: &mut ChunkRead<'_>) -> R
         positions.extend(proto.block_entities.iter().map(|d| d.pos));
         positions.sort_unstable_by_key(|p| (p.y, p.z, p.x));
         positions.dedup();
-        let list: Vec<Tag> = positions
-            .into_iter()
-            .filter_map(|p| level.block_entity_nbt(p).map(Tag::Compound))
-            .collect();
-        *out = vanillite_nbt::snbt::to_string(&Tag::List(vanillite_nbt::List(list)));
+        out.extend(
+            positions
+                .into_iter()
+                .filter_map(|p| level.block_entity_nbt(p)),
+        );
     }
     Ok(())
 }

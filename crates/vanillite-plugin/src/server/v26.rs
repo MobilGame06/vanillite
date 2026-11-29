@@ -29,7 +29,7 @@ pub struct Batch {
     pub load: bool,
     /// Reads: the biomes too.
     pub biomes: bool,
-    /// Reads: the block entities too (an SNBT list).
+    /// Reads: the block entities too (binary NBT, see [`ChunkSnapshot::block_entities`]).
     pub block_entities: bool,
     /// Writes: Vanilla's updates for every changed block; without it a world editor's fast
     /// mode (no neighbour or shape updates, no `onPlace`, no drops).
@@ -41,9 +41,9 @@ pub struct Batch {
 pub struct ChunkSnapshot {
     /// The sections asked for, in that order.
     pub sections: Vec<ChunkSection>,
-    /// The block entities as an SNBT list of compounds with `x`, `y`, `z` and `id`, when
-    /// asked for.
-    pub block_entities: Option<String>,
+    /// The block entities when asked for: binary NBT, an uncompressed compound with an empty
+    /// name holding the list `block_entities` of compounds with `x`, `y`, `z` and `id`.
+    pub block_entities: Option<Vec<u8>>,
 }
 
 fn flags(batch: Batch) -> u32 {
@@ -67,7 +67,7 @@ fn record(x: i32, z: i32, batch: Batch, sections: &mut [abi::ChunkSection]) -> a
         section_count: u32::try_from(sections.len()).unwrap_or(u32::MAX),
         section_stride: abi::size_of::<abi::ChunkSection>(),
         block_entities_out: std::ptr::null(),
-        block_entities_in: abi::Str::EMPTY,
+        block_entities_in: abi::Bytes::new(&[]),
         changed: 0,
     }
 }
@@ -112,7 +112,7 @@ fn read(
             data.block_entities_out = sink;
             call(&mut data)
         })?;
-        Some(String::from_utf8_lossy(&bytes).into_owned())
+        Some(bytes)
     } else {
         Error::check(call(&mut data))?;
         None
@@ -131,7 +131,7 @@ fn write(
     x: i32,
     z: i32,
     sections: &[ChunkSection],
-    block_entities: &str,
+    block_entities: &[u8],
     batch: Batch,
 ) -> Result<u32, Error> {
     if sections.iter().any(|s| {
@@ -160,7 +160,7 @@ fn write(
         })
         .collect();
     let mut data = record(x, z, batch, &mut records);
-    data.block_entities_in = abi::Str::new(block_entities);
+    data.block_entities_in = abi::Bytes::new(block_entities);
     Error::check(call(&mut data))?;
     Ok(data.changed)
 }
@@ -187,8 +187,9 @@ impl Server {
         )
     }
 
-    /// Writes whole sections of chunk `x`, `z` (and block entity data as an SNBT list with
-    /// absolute `x`, `y`, `z`; empty for none) from a thread of the plugin, as
+    /// Writes whole sections of chunk `x`, `z` (and block entity data in the binary form of
+    /// [`ChunkSnapshot::block_entities`] with absolute `x`, `y`, `z`; empty for none) from a
+    /// thread of the plugin, as
     /// [`Server::read_chunk`]. Light and heightmaps follow; players get each changed section
     /// once. Returns how many blocks changed.
     pub fn write_chunk(
@@ -197,7 +198,7 @@ impl Server {
         x: i32,
         z: i32,
         sections: &[ChunkSection],
-        block_entities: &str,
+        block_entities: &[u8],
         batch: Batch,
     ) -> Result<u32, Error> {
         let (api, id) = (self.api(), self.host().id);
@@ -241,7 +242,7 @@ impl Ctx<'_> {
         x: i32,
         z: i32,
         sections: &[ChunkSection],
-        block_entities: &str,
+        block_entities: &[u8],
         batch: Batch,
     ) -> Result<u32, Error> {
         let (api, id, raw) = (self.api(), self.server().host().id, self.raw);

@@ -514,7 +514,7 @@ struct ChunkData size=64 align=8
   section_count: u32 @24
   section_stride: u32 @28
   block_entities_out: *constByteSink @32
-  block_entities_in: Str @40
+  block_entities_in: Bytes @40
   changed: u32 @56
 struct PluginInfo size=88 align=8
   size: u32 @0

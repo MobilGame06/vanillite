@@ -1613,15 +1613,16 @@ abi! {
             pub section_count: u32,
             /// Size of one section record in bytes.
             pub section_stride: u32,
-            /// Reads: receives the chunk's block entities as an SNBT list of compounds as
-            /// `/data get block` shows them (with `x`, `y`, `z` and `id`), `[]` without any;
-            /// null to skip them. Unused by writes.
+            /// Reads: receives the chunk's block entities as `/data get block` shows them (with
+            /// `x`, `y`, `z` and `id`) as binary NBT: an uncompressed compound with an empty name
+            /// holding the list `block_entities` (as a region file's chunk NBT is framed); null to
+            /// skip them. Unused by writes.
             pub block_entities_out: *const ByteSink,
-            /// Writes: block entity data as an SNBT list of compounds with absolute `x`, `y`,
-            /// `z`, merged after the blocks are written as `/data merge block` (positions
+            /// Writes: block entity data in the same binary form, compounds with absolute `x`,
+            /// `y`, `z`, merged after the blocks are written as `/data merge block` (positions
             /// without a block entity or outside the chunk are skipped); empty for none. Unused
             /// by reads.
-            pub block_entities_in: Str,
+            pub block_entities_in: Bytes,
             /// Writes: set to the number of blocks that changed.
             pub changed: u32,
         }
