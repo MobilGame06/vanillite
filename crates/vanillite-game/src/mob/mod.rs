@@ -1318,6 +1318,12 @@ pub fn set_parity_shuffle_seed(seed: Option<i64>) {
     SHUFFLE_SEED.set(seed);
 }
 
+/// The parity seed of [`set_parity_shuffle_seed`] (on this thread), if set: the wandering
+/// trader spawner's random takes it too, like in Vanilla's recorder.
+pub fn parity_shuffle_seed() -> Option<i64> {
+    SHUFFLE_SEED.get()
+}
+
 /// The UUID of a new entity (`Mth.createInsecureUUID` of its own fresh random): draws from no
 /// game random.
 pub fn new_uuid() -> u128 {

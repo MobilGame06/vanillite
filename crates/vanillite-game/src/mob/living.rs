@@ -2911,8 +2911,11 @@ fn push_entities(t: &mut Tick<'_, '_>) {
             sulfur_contact(t, other);
             continue;
         }
-        // `Entity.push`: nothing between passengers of the same vehicle.
-        if super::root_vehicle(t.ents, other) == root {
+        // `Entity.push`: nothing between passengers of the same vehicle; a sleeper's
+        // `LivingEntity.push(this)` does nothing.
+        if super::root_vehicle(t.ents, other) == root
+            || crate::entities::ignores_pushes(t.ents, other)
+        {
             sulfur_contact(t, other);
             if !t.exists() {
                 break;
@@ -3065,6 +3068,10 @@ pub fn player_push_entities(
     for other in ids {
         if ents.minecart(other).is_some() {
             crate::minecart::push_by(ents, other, player);
+            continue;
+        }
+        // A sleeper's `LivingEntity.push(player)` does nothing.
+        if crate::entities::ignores_pushes(ents, other) {
             continue;
         }
         let (Some(o), Some(p)) = (ents.store.get(other), ents.store.get(player)) else {

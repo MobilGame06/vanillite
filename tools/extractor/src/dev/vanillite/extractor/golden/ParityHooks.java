@@ -6,11 +6,14 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.Holder;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntitySpawnRequest;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.storage.EntityStorage;
@@ -35,7 +38,10 @@ import net.minecraft.world.level.storage.ValueInput;
  * </ul>
  */
 public final class ParityHooks {
-  /** The seed of every shuffled behaviour list's random while a scenario runs. */
+  /**
+   * The seed of every shuffled behaviour list's random (and the wandering trader spawner's)
+   * while a scenario runs.
+   */
   static final long SHUFFLE_SEED = 0x5348_5546L;
 
   private static long unique;
@@ -60,10 +66,11 @@ public final class ParityHooks {
   }
 
   /**
-   * Replaces {@code RandomSource.create()} in the {@code ShufflingList} constructors: while a
-   * scenario runs, every list's random starts from {@link #SHUFFLE_SEED}, so the shuffles of
-   * gate behaviours do not depend on the order the lists were created in. The unique seed is
-   * still taken, so the seeds of all other randoms stay the same.
+   * Replaces {@code RandomSource.create()} in the {@code ShufflingList} and {@code
+   * WanderingTraderSpawner} constructors: while a scenario runs, every such random starts from
+   * {@link #SHUFFLE_SEED}, so the shuffles of gate behaviours do not depend on the order the
+   * lists were created in. The unique seed is still taken, so the seeds of all other randoms
+   * stay the same.
    */
   public static synchronized RandomSource shuffleRandom() {
     long seed = uniqueSeed();
@@ -100,6 +107,19 @@ public final class ParityHooks {
    */
   public static <T> java.util.stream.Collector<T, ?, java.util.Set<T>> orderedSet() {
     return java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new);
+  }
+
+  /**
+   * Replaces {@code Maps.newHashMap()} for {@code PoiSection.byType}: a map that visits its
+   * {@code Holder<PoiType>} keys in registry order instead of their identity hash order.
+   */
+  @SuppressWarnings("unchecked")
+  public static <K, V> java.util.Map<K, V> poiTypeMap() {
+    return new java.util.TreeMap<>(
+        Comparator.comparingInt(
+            k ->
+                BuiltInRegistries.POINT_OF_INTEREST_TYPE.getId(
+                    ((Holder<PoiType>) k).value())));
   }
 
   /** Starts a scenario: unique seeds from the start, no entity stream yet. */
