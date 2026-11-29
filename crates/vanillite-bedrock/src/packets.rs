@@ -108,6 +108,8 @@ pub mod id {
     pub const CAMERA_INSTRUCTION: u32 = 300;
     pub const SHOW_CREDITS: u32 = 75;
     pub const MOVEMENT_EFFECT: u32 = 318;
+    pub const CONTAINER_REGISTRY_CLEANUP: u32 = 317;
+    pub const LOCATOR_BAR: u32 = 341;
     pub const POSITION_TRACKING_DB_BROADCAST: u32 = 153;
     pub const POSITION_TRACKING_DB_REQUEST: u32 = 154;
 }
@@ -154,6 +156,8 @@ pub mod container {
     pub const CARTOGRAPHY_ADDITIONAL: u8 = 56;
     pub const SMITHING_TEMPLATE: u8 = 61;
     pub const CRAFTER: u8 = 62;
+    /// A dynamic container (the contents of a bundle), named by its dynamic id.
+    pub const DYNAMIC: u8 = 63;
     pub const BEACON_PAYMENT: u8 = 8;
     pub const HORSE_EQUIP: u8 = 27;
     pub const LOOM_INPUT: u8 = 41;
@@ -1167,19 +1171,24 @@ fn read_optional_flag(r: &mut Reader<'_>, v: &Version) -> Result<bool> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotRef {
     pub container: u8,
+    /// The id of a dynamic container (0 for none).
+    pub dynamic: u32,
     pub slot: u8,
     pub net_id: i32,
 }
 
 fn read_slot_ref(r: &mut Reader<'_>) -> Result<SlotRef> {
     let container = r.u8()?;
-    if r.bool()? {
-        r.array::<4>()?;
-    }
+    let dynamic = if r.bool()? {
+        u32::from_le_bytes(r.array::<4>()?)
+    } else {
+        0
+    };
     let slot = r.u8()?;
     let net_id = i32::from_le_bytes(r.array::<4>()?);
     Ok(SlotRef {
         container,
+        dynamic,
         slot,
         net_id,
     })
@@ -1499,6 +1508,97 @@ pub fn inventory_content(window: u32, count: usize, items: &[u8]) -> Vec<u8> {
     out.extend_from_slice(items);
     out.extend_from_slice(&[0, 0]); // container name: none, not dynamic
     write_empty_item(&mut out); // storage item
+    out
+}
+
+/// `inventory_content` of a dynamic container (bundle contents) with its storage item.
+pub fn dynamic_content(
+    window: u32,
+    count: usize,
+    items: &[u8],
+    dynamic: u32,
+    storage: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(items.len().saturating_add(storage.len()).saturating_add(16));
+    io::write_varu32(&mut out, window);
+    io::write_len(&mut out, count);
+    out.extend_from_slice(items);
+    out.push(container::DYNAMIC);
+    out.push(1);
+    out.extend_from_slice(&dynamic.to_le_bytes());
+    out.extend_from_slice(storage);
+    out
+}
+
+/// Actions of a locator bar waypoint.
+pub mod waypoint {
+    pub const ADD: u8 = 1;
+    pub const REMOVE: u8 = 2;
+    pub const UPDATE: u8 = 3;
+}
+
+/// `locator_bar` with one waypoint: shown at a position (and dimension) with an optional ARGB
+/// colour, or removed.
+pub fn locator_bar(
+    handle: u128,
+    action: u8,
+    at: Option<([f32; 3], i32)>,
+    colour: Option<i32>,
+) -> Vec<u8> {
+    const VISIBLE: u32 = 1;
+    const POSITION: u32 = 2;
+    const COLOUR: u32 = 8;
+    let mut out = Vec::with_capacity(48);
+    io::write_varu32(&mut out, 1);
+    io::write_uuid(&mut out, handle);
+    let mut flags = 0u32;
+    if action != waypoint::REMOVE {
+        flags |= VISIBLE;
+        if at.is_some() {
+            flags |= POSITION;
+        }
+        if colour.is_some() {
+            flags |= COLOUR;
+        }
+    }
+    out.extend_from_slice(&flags.to_le_bytes());
+    let show = action != waypoint::REMOVE;
+    // Visible, world position, texture, icon size, colour, client authority, actor.
+    if show {
+        out.extend_from_slice(&[1, 1]);
+    } else {
+        out.push(0);
+    }
+    match at.filter(|_| show) {
+        Some((pos, dimension)) => {
+            out.push(1);
+            io::write_vec3(&mut out, pos);
+            io::write_vari32(&mut out, dimension);
+        }
+        None => out.push(0),
+    }
+    out.extend_from_slice(&[0, 0]);
+    match colour.filter(|_| show) {
+        Some(c) => {
+            out.push(1);
+            out.extend_from_slice(&c.to_le_bytes());
+        }
+        None => out.push(0),
+    }
+    out.extend_from_slice(&[0, 0]);
+    out.push(action);
+    out
+}
+
+/// `container_registry_cleanup`: dynamic containers the client forgets.
+pub fn container_registry_cleanup(dynamic: &[u32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(dynamic.len().saturating_mul(6).saturating_add(4));
+    io::write_len(&mut out, dynamic.len());
+    for &d in dynamic {
+        out.push(container::DYNAMIC);
+        out.push(1);
+        out.extend_from_slice(&d.to_le_bytes());
+    }
     out
 }
 

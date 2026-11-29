@@ -293,6 +293,7 @@ impl Frontend {
             entity_types,
             java_skins: Mutex::new(FxHashMap::default()),
             forms: Arc::clone(&forms),
+            tags: Mutex::default(),
         });
         let socket = Arc::new(socket);
         if let Some(l) = signaling {

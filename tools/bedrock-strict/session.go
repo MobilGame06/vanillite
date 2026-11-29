@@ -292,6 +292,19 @@ func (s *session) hasAnywhere(name string) func(packet.Packet) bool {
 	}
 }
 
+// held is whether the inventory holds the item with a stack f accepts.
+func (s *session) held(name string, f func(protocol.ItemStack) bool) func(packet.Packet) bool {
+	return func(packet.Packet) bool {
+		id, ok := s.items[name]
+		for _, it := range s.hotbar {
+			if ok && it.Stack.NetworkID == id && it.Stack.Count > 0 && f(it.Stack) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 func (s *session) hasItem(name string) func(packet.Packet) bool {
 	return func(packet.Packet) bool { _, _, ok := s.slotOf(name); return ok }
 }
@@ -778,17 +791,7 @@ func (s *session) run(idle time.Duration) {
 		{"item tags", func() bool {
 			s.command("clear @s")
 			s.idle(300 * time.Millisecond)
-			held := func(name string, f func(protocol.ItemStack) bool) func(packet.Packet) bool {
-				return func(packet.Packet) bool {
-					id, ok := s.items[name]
-					for _, it := range s.hotbar {
-						if ok && it.Stack.NetworkID == id && it.Stack.Count > 0 && f(it.Stack) {
-							return true
-						}
-					}
-					return false
-				}
-			}
+			held := s.held
 			// A loaded crossbow shows loaded.
 			if !s.commandThen(`give @s crossbow[charged_projectiles=[{id:"minecraft:arrow",count:1}]]`, held("minecraft:crossbow", func(st protocol.ItemStack) bool {
 				c, ok := st.NBTData["chargedItem"].(map[string]any)
@@ -814,6 +817,95 @@ func (s *session) run(idle time.Duration) {
 			return s.wait("lodestone position", 5*time.Second, is(func(b *packet.PositionTrackingDBServerBroadcast) bool {
 				return b.TrackingID == handle && b.BroadcastAction == packet.PositionTrackingDBBroadcastActionUpdate && fmt.Sprint(b.Payload["pos"]) == "[1 64 1]"
 			}))
+		}},
+		{"item looks", func() bool {
+			s.command("clear @s")
+			s.idle(300 * time.Millisecond)
+			// The glint override without enchantments: an empty ench list.
+			if !s.commandThen(`give @s stick[enchantment_glint_override=true]`, s.held("minecraft:stick", func(st protocol.ItemStack) bool {
+				_, ok := st.NBTData["ench"]
+				return ok
+			})) {
+				return false
+			}
+			// A block tag in an adventure mode list.
+			if !s.commandThen(`give @s iron_pickaxe[can_break={blocks:"#minecraft:logs"}]`, s.held("minecraft:iron_pickaxe", func(st protocol.ItemStack) bool {
+				return slices.Contains(st.CanBreak, "minecraft:oak_log")
+			})) {
+				return false
+			}
+			// An item model of another Vanilla item shows that item.
+			return s.commandThen(`give @s paper[item_model="minecraft:blaze_rod"]`, s.held("minecraft:blaze_rod", func(protocol.ItemStack) bool { return true }))
+		}},
+		{"bundle", func() bool {
+			s.command("clear @s")
+			s.command("gamemode survival")
+			defer s.command("gamemode creative")
+			// The contents are the dynamic container named by the item's bundle_id.
+			var bundle uint32
+			contents := func(f func([]protocol.ItemInstance) bool) func(packet.Packet) bool {
+				return is(func(c *packet.InventoryContent) bool {
+					id, ok := c.Container.DynamicContainerID.Value()
+					if c.WindowID != 125 || !ok || c.Container.ContainerID != protocol.ContainerDynamic || !f(c.Content) {
+						return false
+					}
+					bundle = id
+					return true
+				})
+			}
+			if !s.commandThen("give @s bundle", contents(func([]protocol.ItemInstance) bool { return true })) {
+				return false
+			}
+			if !s.wait("bundle_id of the bundle", 5*time.Second, s.held("minecraft:bundle", func(st protocol.ItemStack) bool {
+				return st.NBTData["bundle_id"] == int32(bundle)
+			})) {
+				return false
+			}
+			if !s.commandThen("give @s dirt 3", s.hasItem("minecraft:dirt")) {
+				return false
+			}
+			dirt := s.items["minecraft:dirt"]
+			slot, stack, _ := s.slotOf("minecraft:dirt")
+			dynamic := func(slot byte, net int32) protocol.StackRequestSlotInfo {
+				return protocol.StackRequestSlotInfo{Container: protocol.FullContainerName{ContainerID: protocol.ContainerDynamic, DynamicContainerID: protocol.Option(bundle)}, Slot: slot, StackNetworkID: net}
+			}
+			place := &protocol.PlaceStackRequestAction{}
+			place.Count = 3
+			place.Source = slotInfo(containerHotbar, slot, stack.StackNetworkID)
+			place.Destination = dynamic(0, 0)
+			s.stackRequest(place)
+			var inside protocol.ItemInstance
+			if !s.wait("dirt in the bundle", 5*time.Second, contents(func(c []protocol.ItemInstance) bool {
+				if len(c) > 0 && c[0].Stack.NetworkID == dirt && c[0].Stack.Count == 3 {
+					inside = c[0]
+					return true
+				}
+				return false
+			})) {
+				return false
+			}
+			take := &protocol.TakeStackRequestAction{}
+			take.Count = 3
+			take.Source = dynamic(0, inside.StackNetworkID)
+			take.Destination = slotInfo(containerHotbar, s.freeSlot(), 0)
+			s.stackRequest(take)
+			return s.wait("bundle empty again", 5*time.Second, contents(func(c []protocol.ItemInstance) bool {
+				return len(c) > 0 && c[0].Stack.Count == 0
+			})) && s.wait("dirt back in the hotbar", 5*time.Second, s.hasItem("minecraft:dirt"))
+		}},
+		{"tick freeze", func() bool {
+			// A frozen level stops the daylight cycle Bedrock runs itself.
+			daylight := func(want bool) func(packet.Packet) bool {
+				return is(func(g *packet.GameRulesChanged) bool {
+					for _, r := range g.GameRules {
+						if v, ok := r.Value.(bool); ok && r.Name == "dodaylightcycle" && v == want {
+							return true
+						}
+					}
+					return false
+				})
+			}
+			return s.commandThen("tick freeze", daylight(false)) && s.commandThen("tick unfreeze", daylight(true))
 		}},
 		{"below name", func() bool {
 			own := s.data.EntityRuntimeID

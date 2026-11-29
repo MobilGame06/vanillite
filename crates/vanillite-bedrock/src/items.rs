@@ -199,25 +199,104 @@ pub fn bedrock_enchantment(java: &str) -> Option<u8> {
 }
 
 /// Java enchantment registry ids -> Bedrock enchantment ids, from the synchronised
-/// `minecraft:enchantment` registry of the server (data packs may add or reorder entries).
-/// Cheap to clone.
+/// `minecraft:enchantment` registry of the server (data packs may add or reorder entries), and
+/// the server's [`Tags`]. Cheap to clone.
 #[derive(Debug, Default, Clone)]
-pub struct Enchantments(std::sync::Arc<[Option<u8>]>);
+pub struct Enchantments {
+    ids: std::sync::Arc<[Option<u8>]>,
+    tags: std::sync::Arc<Tags>,
+}
 
 impl Enchantments {
     pub fn from_names(names: &[String]) -> Self {
-        Self(names.iter().map(|n| bedrock_enchantment(n)).collect())
+        Self::default().with_names(names)
+    }
+
+    /// The same tags with the enchantments of a (new) registry.
+    pub fn with_names(&self, names: &[String]) -> Self {
+        Self {
+            ids: names.iter().map(|n| bedrock_enchantment(n)).collect(),
+            tags: self.tags.clone(),
+        }
+    }
+
+    /// The same enchantments with the server's tags.
+    pub fn with_tags(&self, tags: std::sync::Arc<Tags>) -> Self {
+        Self {
+            ids: self.ids.clone(),
+            tags,
+        }
+    }
+
+    pub fn tags(&self) -> &Tags {
+        &self.tags
     }
 
     /// The Bedrock id of a Java enchantment registry id.
     pub fn bedrock(&self, java: i32) -> Option<u8> {
-        self.0.get(usize::try_from(java).ok()?).copied().flatten()
+        self.ids.get(usize::try_from(java).ok()?).copied().flatten()
     }
 
     /// The Java registry id of a Bedrock enchantment id.
     pub fn java(&self, bedrock: u8) -> Option<i32> {
-        let i = self.0.iter().position(|&b| b == Some(bedrock))?;
+        let i = self.ids.iter().position(|&b| b == Some(bedrock))?;
         i32::try_from(i).ok()
+    }
+}
+
+/// Most tags and entries per tag kept from `update_tags`.
+const MAX_TAGS: usize = 4096;
+const MAX_TAG_ENTRIES: usize = 4096;
+
+/// The server's tags the item translation needs (`update_tags`): block tags for the
+/// can-place-on and can-break lists and the bundle items (`minecraft:bundles`, their contents
+/// are a Bedrock container). One copy is shared by all sessions with the same tags.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Tags {
+    blocks: rustc_hash::FxHashMap<Box<str>, Box<[u16]>>,
+    bundles: Box<[u16]>,
+}
+
+impl Tags {
+    /// The tags of an `update_tags` packet; `None` if it has no block or item tags.
+    pub fn from_update(
+        registries: &[vanillite_protocol::packets::common::RegistryTags],
+    ) -> Option<Self> {
+        let find = |name: &str| registries.iter().find(|r| r.registry.as_str() == name);
+        let (blocks, items) = (find("minecraft:block"), find("minecraft:item"));
+        if blocks.is_none() && items.is_none() {
+            return None;
+        }
+        let ids = |e: &[i32]| -> Box<[u16]> {
+            e.iter()
+                .take(MAX_TAG_ENTRIES)
+                .filter_map(|&i| u16::try_from(i).ok())
+                .collect()
+        };
+        Some(Self {
+            blocks: blocks
+                .map(|r| {
+                    r.tags
+                        .iter()
+                        .take(MAX_TAGS)
+                        .map(|t| (Box::from(t.name.as_str()), ids(&t.entries.0)))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            bundles: items
+                .and_then(|r| {
+                    r.tags
+                        .iter()
+                        .find(|t| t.name.as_str() == "minecraft:bundles")
+                })
+                .map(|t| ids(&t.entries.0))
+                .unwrap_or_default(),
+        })
+    }
+
+    /// Whether a Java item is a bundle.
+    pub fn is_bundle(&self, item: u16) -> bool {
+        self.bundles.contains(&item)
     }
 }
 
@@ -712,34 +791,42 @@ const MAX_ENCHANTMENTS: usize = 64;
 
 /// `ench`: the enchantments (or stored enchantments of a book) of a stack.
 fn enchantment_tags(nbt: &mut Nbt, stack: &ItemStack, enchantments: &Enchantments) {
-    let Some(raw) = stack
+    // `enchantment_glint_override` true: Bedrock shows the glint for an `ench` list, also an
+    // empty one. A false override cannot hide it without hiding the enchantments as well.
+    let glint = stack
+        .component(ids::ENCHANTMENT_GLINT_OVERRIDE)
+        .is_some_and(|v| v.first() == Some(&1));
+    let mut list = Vec::new();
+    if let Some(raw) = stack
         .component(ids::ENCHANTMENTS)
         .filter(|v| v.first().is_some_and(|&n| n != 0))
         .or_else(|| stack.component(ids::STORED_ENCHANTMENTS))
-    else {
-        return;
-    };
-    let mut r = vanillite_protocol::codec::Reader::new(raw);
-    let Ok(n) = r.len_prefix("enchantments", MAX_ENCHANTMENTS, 2) else {
-        return;
-    };
-    let mut list = Vec::with_capacity(n);
-    for _ in 0..n {
-        let (Ok(id), Ok(level)) = (r.varint(), r.varint()) else {
-            break;
-        };
-        if let Some(b) = enchantments.bedrock(id) {
-            list.push((b, i16::try_from(level).unwrap_or(i16::MAX)));
+    {
+        let mut r = vanillite_protocol::codec::Reader::new(raw);
+        let n = r
+            .len_prefix("enchantments", MAX_ENCHANTMENTS, 2)
+            .unwrap_or(0);
+        for _ in 0..n {
+            let (Ok(id), Ok(level)) = (r.varint(), r.varint()) else {
+                break;
+            };
+            if let Some(b) = enchantments.bedrock(id) {
+                list.push((b, i16::try_from(level).unwrap_or(i16::MAX)));
+            }
         }
     }
-    if list.is_empty() {
-        return;
+    if !list.is_empty() || glint {
+        ench_list(nbt, &list);
     }
+}
+
+/// The Bedrock `ench` list; an empty one shows the glint without enchantments.
+fn ench_list(nbt: &mut Nbt, list: &[(u8, i16)]) {
     nbt.head(9, "ench");
     nbt.0.push(10);
     nbt.0
         .extend_from_slice(&i32::try_from(list.len()).unwrap_or(0).to_le_bytes());
-    for (id, lvl) in list {
+    for &(id, lvl) in list {
         let mut e = Nbt::default();
         e.short("id", i16::from(id));
         e.short("lvl", lvl);
@@ -1013,9 +1100,14 @@ impl Items {
         out: &mut Vec<u8>,
         stack: &ItemStack,
         shield: bool,
+        net_id: i32,
         enchantments: &Enchantments,
     ) {
         let mut nbt = Nbt::default();
+        if net_id > 0 && enchantments.tags().is_bundle(stack.item) {
+            // The contents are the Bedrock dynamic container of this id (the stack id).
+            nbt.int("bundle_id", net_id);
+        }
         if let Some(d) = self.damage(stack).filter(|&d| d > 0) {
             nbt.int("Damage", d);
         }
@@ -1070,7 +1162,7 @@ impl Items {
             user.push(0);
         }
         for list in [place_on, can_break] {
-            self.block_list(&mut user, list);
+            self.block_list(&mut user, list, enchantments.tags());
         }
         if shield {
             user.extend_from_slice(&[0; 8]);
@@ -1104,15 +1196,27 @@ impl Items {
     }
 
     /// The can-place-on or can-break list of Bedrock block names of an `AdventureModePredicate`
-    /// (`can_place_on`, `can_break`): blocks listed by id. Block tags and predicates with
-    /// properties, NBT or components are left out (as by Geyser); the server decides anyway.
-    fn block_list(&self, out: &mut Vec<u8>, value: Option<&[u8]>) {
+    /// (`can_place_on`, `can_break`): blocks listed by id or by a tag of the server. Bedrock
+    /// lists only block names: predicates with state properties allow the whole block (the
+    /// Java server still decides), those with NBT or components end the list (as by Geyser).
+    fn block_list(&self, out: &mut Vec<u8>, value: Option<&[u8]>, tags: &Tags) {
         let mut names: Vec<&str> = Vec::new();
         if let Some(v) = value {
             let mut r = vanillite_protocol::codec::Reader::new(v);
-            let _ = predicate_blocks(&mut r, |block| {
-                if names.len() < MAX_BLOCK_LIST {
-                    names.push(self.block_name(block));
+            let mut add = |block: vanillite_data::block::BlockId| {
+                let name = self.block_name(block);
+                if names.len() < MAX_BLOCK_LIST && !names.contains(&name) {
+                    names.push(name);
+                }
+            };
+            let _ = predicate_blocks(&mut r, |set| match set {
+                BlockSet::Block(b) => add(b),
+                BlockSet::Tag(tag) => {
+                    for &id in tags.blocks.get(tag).map_or(&[][..], |l| l) {
+                        if usize::from(id) < vanillite_data::block::BLOCKS.len() {
+                            add(vanillite_data::block::BlockId(id));
+                        }
+                    }
                 }
             });
         }
@@ -1130,10 +1234,38 @@ impl Items {
             .map_or(java, |(n, _)| n)
     }
 
+    /// The Bedrock item of an `item_model` that names another Vanilla item: Bedrock shows that
+    /// look (other models need a Bedrock resource pack). Only between items that place no
+    /// block and are not eaten or worn, so the client predicts nothing the Java item would not.
+    fn model_item(&self, stack: &ItemStack) -> Option<(i16, u16)> {
+        let raw = stack.component(ids::ITEM_MODEL)?;
+        let name = vanillite_protocol::codec::Reader::new(raw)
+            .string(256)
+            .ok()?;
+        let model = ItemId::by_name(name).filter(|m| m.0 != stack.item)?;
+        let plain = |i: ItemId| {
+            usize::from(i.0) < vanillite_data::item::ITEMS.len() && {
+                let info = i.info();
+                info.block == u16::MAX
+                    && info.food.is_none()
+                    && info.consumable.is_none()
+                    && info.equip_slot == 255
+            }
+        };
+        if !plain(model) || !plain(ItemId(stack.item)) {
+            return None;
+        }
+        Some(self.bedrock(model.0)).filter(|b| b.0 != 0)
+    }
+
     /// Bedrock id, metadata and block runtime id of a stack; `None` for empty stacks.
     fn parts(&self, stack: &ItemStack) -> Option<(i16, u16, u32, u16)> {
         if stack.is_empty() {
             return None;
+        }
+        let count = u16::try_from(stack.count.clamp(0, 255)).unwrap_or(0);
+        if let Some((id, meta)) = self.model_item(stack) {
+            return Some((id, meta, 0, count));
         }
         let (id, mut meta) = self.bedrock(stack.item);
         if id == 0 {
@@ -1172,7 +1304,6 @@ impl Items {
             .get(usize::from(stack.item))
             .copied()
             .unwrap_or(0);
-        let count = u16::try_from(stack.count.clamp(0, 255)).unwrap_or(0);
         Some((id, meta, block, count))
     }
 
@@ -1198,7 +1329,7 @@ impl Items {
             out.push(0);
         }
         io::write_varu32(out, block);
-        self.write_user_data(out, stack, id == self.shield, enchantments);
+        self.write_user_data(out, stack, id == self.shield, net_id, enchantments);
     }
 
     /// Writes a stack as `ItemStack` (recipe outputs: no stack network id).
@@ -1212,8 +1343,14 @@ impl Items {
         out.extend_from_slice(&count.to_le_bytes());
         io::write_varu32(out, u32::from(meta));
         io::write_vari32(out, i32::try_from(block).unwrap_or(0));
-        self.write_user_data(out, stack, id == self.shield, &Enchantments::default());
+        self.write_user_data(out, stack, id == self.shield, 0, &Enchantments::default());
     }
+}
+
+/// A block or a block tag of an `AdventureModePredicate`.
+enum BlockSet<'a> {
+    Block(vanillite_data::block::BlockId),
+    Tag(&'a str),
 }
 
 /// Most block names of a can-place-on or can-break list.
@@ -1223,7 +1360,7 @@ const MAX_BLOCK_LIST: usize = 256;
 /// `BlockPredicate`s); stops at the first predicate with NBT or component matchers.
 fn predicate_blocks(
     r: &mut vanillite_protocol::codec::Reader<'_>,
-    mut f: impl FnMut(vanillite_data::block::BlockId),
+    mut f: impl FnMut(BlockSet<'_>),
 ) -> Option<()> {
     let n = r.varint().ok()?;
     for _ in 0..n.clamp(0, 64) {
@@ -1231,13 +1368,13 @@ fn predicate_blocks(
             // HolderSet: 0 = a tag, else ids + 1.
             let len = r.varint().ok()?;
             if len == 0 {
-                r.string(32_767).ok()?;
+                f(BlockSet::Tag(r.string(32_767).ok()?));
             } else {
                 for _ in 0..len.saturating_sub(1).clamp(0, 4096) {
                     let id = u16::try_from(r.varint().ok()?).ok()?;
                     let block = vanillite_data::block::BlockId(id);
                     if usize::from(id) < vanillite_data::block::BLOCKS.len() {
-                        f(block);
+                        f(BlockSet::Block(block));
                     }
                 }
             }

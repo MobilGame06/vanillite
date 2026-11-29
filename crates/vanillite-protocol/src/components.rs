@@ -136,6 +136,7 @@ pub mod ids {
     pub const PROVIDES_BANNER_PATTERNS: u16 = find("minecraft:provides_banner_patterns");
     pub const JUKEBOX_PLAYABLE: u16 = find("minecraft:jukebox_playable");
     pub const ITEM_NAME: u16 = find("minecraft:item_name");
+    pub const ITEM_MODEL: u16 = find("minecraft:item_model");
     pub const RARITY: u16 = find("minecraft:rarity");
     pub const BUNDLE_CONTENTS: u16 = find("minecraft:bundle_contents");
     pub const DYE: u16 = find("minecraft:dye");

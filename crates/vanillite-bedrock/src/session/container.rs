@@ -461,6 +461,13 @@ impl Session {
         if open.form {
             return;
         }
+        if bedrock_slot(open, i).is_none() {
+            return;
+        }
+        self.send_bundle(Target::Open(i));
+        let Some(open) = &self.inv.open else {
+            return;
+        };
         let (Some((w, s)), Some(slot)) = (bedrock_slot(open, i), open.slots.get(i)) else {
             return;
         };
@@ -483,6 +490,12 @@ impl Session {
             }
             return;
         }
+        for i in 0..open.slots.len() {
+            self.send_bundle(Target::Open(i));
+        }
+        let Some(open) = &self.inv.open else {
+            return;
+        };
         let items = self.version.palette.items();
         let mut body = Vec::with_capacity(open.slots.len().saturating_mul(12));
         for s in &open.slots {
