@@ -716,6 +716,10 @@ pub struct Chunks {
     sub_tick: i64,
     /// Live chunks with post-processing marks not handled yet.
     post_process: Vec<ChunkPos>,
+    /// Live chunks whose stored ticks wait for the chunk to tick (`startTickingChunk`).
+    unpack_ticks: Vec<ChunkPos>,
+    /// Whether a chunk became full or a level changed since [`Self::unpack_ticks`] was checked.
+    ticking_changed: bool,
     /// Chunks that passed the spawn step since the last [`Self::take_generated`].
     generated: Vec<ChunkPos>,
     /// Chunks that became live since the last [`Chunks::take_promoted`].
@@ -857,6 +861,8 @@ impl Chunks {
             game_time: 0,
             sub_tick: 0,
             post_process: Vec::new(),
+            unpack_ticks: Vec::new(),
+            ticking_changed: false,
             generated: Vec::new(),
             promoted: Vec::new(),
             generated_full: Vec::new(),
@@ -1160,6 +1166,7 @@ impl Chunks {
         if old == new {
             return;
         }
+        self.ticking_changed = true;
         if visibility_of_level(old) != visibility_of_level(new) {
             self.visibility_check.push(pos);
         }
@@ -1495,6 +1502,7 @@ impl Chunks {
                 break;
             }
         }
+        self.start_ticking();
         // What changed since the last tick ended (tasks between ticks).
         self.start_relights();
         self.unload();
@@ -1567,6 +1575,7 @@ impl Chunks {
     pub fn is_idle(&self) -> bool {
         self.in_flight == 0
             && self.encode_jobs == 0
+            && !(self.ticking_changed && !self.unpack_ticks.is_empty())
             && self.check.is_empty()
             && self.unload_candidates.is_empty()
             && self.visibility_changes.is_empty()
@@ -2413,14 +2422,39 @@ impl Chunks {
             self.post_process.push(pos);
         }
         self.promoted.push(pos);
-        // Stored ticks hold delays relative to the save; the next save writes them anew from
-        // the game time then, even if nothing else changes (the new `LevelChunk` is unsaved).
+        self.ticking_changed = true;
+        // Stored ticks hold delays relative to the save and stay pending until the chunk ticks;
+        // the next save writes them anew, even if nothing else changes (the new `LevelChunk` is
+        // unsaved).
         let ticks = !blocks.is_empty() || !fluids.is_empty();
-        self.block_ticks.add_container(pos, &blocks, self.game_time);
-        self.fluid_ticks.add_container(pos, &fluids, self.game_time);
+        self.block_ticks.add_container(pos, blocks);
+        self.fluid_ticks.add_container(pos, fluids);
         if ticks {
+            self.unpack_ticks.push(pos);
             self.mark_dirty(pos);
         }
+    }
+
+    /// `ChunkMap.prepareTickingChunk` → `startTickingChunk`: the stored ticks of chunks that
+    /// started ticking join the world's queues at the current game time, in the order the
+    /// chunks became full.
+    fn start_ticking(&mut self) {
+        if !std::mem::take(&mut self.ticking_changed) || self.unpack_ticks.is_empty() {
+            return;
+        }
+        let mut waiting = std::mem::take(&mut self.unpack_ticks);
+        waiting.retain(|&pos| {
+            if !self.block_ticks.has_pending(pos) && !self.fluid_ticks.has_pending(pos) {
+                return false;
+            }
+            if !self.is_ticking_chunk(pos) {
+                return true;
+            }
+            self.block_ticks.unpack(pos, self.game_time);
+            self.fluid_ticks.unpack(pos, self.game_time);
+            false
+        });
+        self.unpack_ticks = waiting;
     }
 
     /// Whether a chunk that became live since the start of the last [`Chunks::tick`] was
