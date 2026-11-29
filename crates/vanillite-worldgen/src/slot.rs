@@ -244,9 +244,11 @@ fn extra(chunk: &slots::ProtoChunk) -> Compound {
 /// (for chunks that come from storage) one derived from its blocks. Without the starts and
 /// references of chunks from storage; [`VanillaChunkGenerator::take`] adds them.
 fn take(chunk: &slots::ProtoChunk) -> ProtoChunk {
+    // A dense chunk's sections hold only its biomes; its blocks are shared until written.
+    let dense = chunk.chunk.dense_blocks().cloned();
     let sections: Vec<Section> = chunk
         .chunk
-        .sections()
+        .biome_sections()
         .iter()
         .map(|s| Section::clone(s))
         .collect();
@@ -258,9 +260,11 @@ fn take(chunk: &slots::ProtoChunk) -> ProtoChunk {
         Some(state) => {
             let mut proto = state.clone();
             proto.set_sections(sections);
+            proto.set_dense(dense);
             proto
         }
         None => {
+            debug_assert!(dense.is_none(), "dense chunk without generation state");
             let mut proto = ProtoChunk::from_sections(
                 chunk.pos,
                 chunk.chunk.min_y(),
@@ -307,13 +311,13 @@ fn put(chunk: &mut slots::ProtoChunk, mut proto: ProtoChunk) {
         }
         Some(map)
     });
-    let sections = proto.take_sections().into_iter().map(Arc::new).collect();
-    chunk.chunk = Chunk::from_stored(
-        chunk.chunk.min_section(),
-        sections,
-        chunk.chunk.light().clone(),
-        stored,
-    );
+    let (sections, dense) = proto.take_parts();
+    let sections = sections.into_iter().map(Arc::new).collect();
+    let (min_section, light) = (chunk.chunk.min_section(), chunk.chunk.light().clone());
+    chunk.chunk = match dense {
+        Some(dense) => Chunk::from_dense(min_section, sections, dense, light, stored),
+        None => Chunk::from_stored(min_section, sections, light, stored),
+    };
     let block_entity_of = |chunk: &Chunk, pos: BlockPos| {
         chunk
             .block((pos.x & 15) as u32, pos.y, (pos.z & 15) as u32)
@@ -430,7 +434,7 @@ fn neighbour_biomes(target: &slots::ProtoChunk, neighbours: &Neighbours<'_>) -> 
                 .chunk
         };
         chunk
-            .sections()
+            .biome_sections()
             .iter()
             .map(|s| s.biomes().clone())
             .collect()

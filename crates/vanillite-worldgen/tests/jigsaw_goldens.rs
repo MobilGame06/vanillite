@@ -393,6 +393,9 @@ struct Snapshot {
 
 impl Snapshot {
     fn of(chunk: &ProtoChunk) -> Self {
+        let mut packed = chunk.clone();
+        packed.pack_blocks();
+        let chunk = &packed;
         let sections = chunk
             .sections()
             .iter()

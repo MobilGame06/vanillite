@@ -821,7 +821,7 @@ impl FeatureSet {
         for dz in -1..=1 {
             for dx in -1..=1 {
                 let chunk = level.chunk(BlockPos::new(origin_x + dx * 16, 0, origin_z + dz * 16));
-                for section in chunk.sections() {
+                for section in chunk.biome_sections() {
                     section.biomes().for_each_count(|biome, count| {
                         if count > 0
                             && self.possible_biomes.contains(&biome)

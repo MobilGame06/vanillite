@@ -11,7 +11,8 @@ use std::sync::Arc;
 use rustc_hash::{FxHashMap, FxHashSet};
 use vanillite_base::{BlockPos, ChunkPos};
 use vanillite_chunk::{
-    BiomeId, Chunk, ChunkLight, HeightmapKind, PalettedContainer, Section, facts,
+    BiomeId, Chunk, ChunkLight, DenseBlocks, DensePool, HeightmapKind, PalettedContainer, Section,
+    facts,
 };
 use vanillite_data::block::{BlockId, BlockState};
 use vanillite_nbt::Compound;
@@ -129,7 +130,11 @@ pub struct ProtoChunk {
     /// their saved NBT (`id`, `Pos`, ...), in the order they were added.
     entities: Vec<Compound>,
     /// The blocks while the terrain stage builds them ([`Self::begin_dense`] to
-    /// [`Self::end_dense`]); the sections' blocks are stale meanwhile.
+    /// [`Self::end_dense`] or [`Self::end_terrain`]); the sections' blocks are stale meanwhile.
+    columns: Option<ColumnBlocks>,
+    /// The blocks from the end of the terrain stage until the chunk is packed
+    /// ([`Self::end_terrain`] to [`vanillite_chunk::Chunk::pack_blocks`]); the sections hold
+    /// only the biomes meanwhile (their blocks are air).
     dense: Option<DenseBlocks>,
 }
 
@@ -137,14 +142,14 @@ pub struct ProtoChunk {
 /// each bottom up, with the non-air count per section: the terrain stage writes nearly every
 /// block of a chunk, column by column, which is much cheaper here than in paletted sections.
 #[derive(Clone, Debug)]
-struct DenseBlocks {
+struct ColumnBlocks {
     states: Vec<u16>,
     non_air: Vec<u16>,
     /// Blocks per column.
     height: usize,
 }
 
-impl DenseBlocks {
+impl ColumnBlocks {
     /// The index of a position: x/z (any, the low four bits count) and `row`, the Y above the
     /// chunk's bottom (below `height`).
     #[inline]
@@ -171,7 +176,7 @@ impl ProtoChunk {
     /// are much cheaper there. [`Self::sections`] must not be read for blocks meanwhile.
     /// `spare` is a reused allocation for the buffer (taken; [`Self::end_dense`] gives it back).
     pub fn begin_dense(&mut self, spare: &mut Vec<u16>) {
-        if self.dense.is_some() {
+        if self.columns.is_some() || self.dense.is_some() {
             return;
         }
         let air = BlockState::AIR.0;
@@ -196,7 +201,7 @@ impl ProtoChunk {
             }
             non_air.push(unpacked.iter().filter(|&&s| s != air).count() as u16);
         }
-        self.dense = Some(DenseBlocks {
+        self.columns = Some(ColumnBlocks {
             states,
             non_air,
             height,
@@ -206,7 +211,7 @@ impl ProtoChunk {
     /// Packs the dense buffer of [`Self::begin_dense`] back into the sections and leaves its
     /// allocation in `spare`.
     pub fn end_dense(&mut self, spare: &mut Vec<u16>) {
-        let Some(dense) = self.dense.take() else {
+        let Some(dense) = self.columns.take() else {
             return;
         };
         let mut packed = [0u16; 4096];
@@ -226,6 +231,52 @@ impl ProtoChunk {
             *section = Section::from_containers(blocks, biomes);
         }
         *spare = dense.states;
+    }
+
+    /// The end of the terrain stage: moves the blocks of [`Self::begin_dense`] into dense
+    /// section arrays from `pool`, where they stay until the chunk is packed (the features and
+    /// the light read and write them much cheaper there), or packs them into the sections if
+    /// the pool has no room. Leaves the buffer's allocation in `spare`.
+    pub fn end_terrain(&mut self, spare: &mut Vec<u16>, pool: &Arc<DensePool>) {
+        let Some(columns) = &self.columns else {
+            return;
+        };
+        let Some(dense) = pool.from_columns(&columns.states, columns.height, |section| {
+            columns.non_air[section] == 0
+        }) else {
+            self.end_dense(spare);
+            return;
+        };
+        let columns = self.columns.take().expect("column blocks");
+        *spare = columns.states;
+        for section in &mut self.sections {
+            let biomes = std::mem::replace(section.biomes_mut(), PalettedContainer::new(0));
+            *section = Section::from_containers(PalettedContainer::new(BlockState::AIR.0), biomes);
+        }
+        self.dense = Some(dense);
+    }
+
+    /// Packs dense blocks of either kind into the sections.
+    pub fn pack_blocks(&mut self) {
+        self.end_dense(&mut Vec::new());
+        let Some(dense) = self.dense.take() else {
+            return;
+        };
+        for (index, section) in self.sections.iter_mut().enumerate() {
+            let biomes = std::mem::replace(section.biomes_mut(), PalettedContainer::new(0));
+            *section = Section::from_containers(dense.pack_section(index), biomes);
+        }
+    }
+
+    /// The dense blocks of a chunk that stays dense across stages (handed to the runtime with
+    /// [`Self::take_parts`]).
+    pub fn dense_blocks(&self) -> Option<&DenseBlocks> {
+        self.dense.as_ref()
+    }
+
+    /// Puts dense blocks taken over from the runtime's chunk back.
+    pub fn set_dense(&mut self, dense: Option<DenseBlocks>) {
+        self.dense = dense;
     }
 
     /// An empty chunk of air with every biome set to `biome`.
@@ -249,6 +300,7 @@ impl ProtoChunk {
             structure_starts: Vec::new(),
             structure_references: Vec::new(),
             entities: Vec::new(),
+            columns: None,
             dense: None,
         }
     }
@@ -277,6 +329,7 @@ impl ProtoChunk {
             structure_starts: Vec::new(),
             structure_references: Vec::new(),
             entities: Vec::new(),
+            columns: None,
             dense: None,
         };
         chunk.prime(&[
@@ -293,8 +346,20 @@ impl ProtoChunk {
     /// else (heightmaps, block entities, ticks) and must get sections back with
     /// [`Self::set_sections`] before it is used again.
     pub fn take_sections(&mut self) -> Vec<Section> {
-        self.end_dense(&mut Vec::new());
+        self.pack_blocks();
         std::mem::take(&mut self.sections)
+    }
+
+    /// [`Self::take_sections`] without packing dense section arrays: the sections and the
+    /// dense blocks, if any (then the sections hold only the biomes).
+    pub fn take_parts(&mut self) -> (Vec<Section>, Option<DenseBlocks>) {
+        self.end_dense(&mut Vec::new());
+        (std::mem::take(&mut self.sections), self.dense.take())
+    }
+
+    /// The sections for their biomes (while the blocks are dense, their blocks are air).
+    pub fn biome_sections(&self) -> &[Section] {
+        &self.sections
     }
 
     /// Puts the chunk's sections back (see [`Self::take_sections`]); they must hold the blocks
@@ -337,24 +402,32 @@ impl ProtoChunk {
 
     /// Sections, bottom first.
     pub fn sections(&self) -> &[Section] {
-        debug_assert!(self.dense.is_none(), "sections read in dense mode");
+        debug_assert!(
+            self.columns.is_none() && self.dense.is_none(),
+            "sections read in dense mode"
+        );
         &self.sections
     }
 
     /// Mutable section by index.
     pub fn section_mut(&mut self, index: usize) -> &mut Section {
-        self.end_dense(&mut Vec::new());
+        self.pack_blocks();
         self.final_heightmaps_exact = false;
         &mut self.sections[index]
     }
 
     /// `getHighestFilledSectionIndex()`: the highest section with a non-air block, or -1.
     pub fn highest_filled_section_index(&self) -> i32 {
-        if let Some(dense) = &self.dense {
+        if let Some(dense) = &self.columns {
             return dense
                 .non_air
                 .iter()
                 .rposition(|&n| n > 0)
+                .map_or(-1, |i| i as i32);
+        }
+        if let Some(dense) = &self.dense {
+            return (0..dense.sections())
+                .rposition(|i| dense.non_air(i) > 0)
                 .map_or(-1, |i| i as i32);
         }
         self.sections
@@ -369,8 +442,11 @@ impl ProtoChunk {
         if self.is_outside(y) {
             return BlockState::AIR;
         }
-        if let Some(dense) = &self.dense {
+        if let Some(dense) = &self.columns {
             return BlockState(dense.states[dense.index(x, (y - self.min_y) as usize, z)]);
+        }
+        if let Some(dense) = &self.dense {
+            return BlockState(dense.get(dense.index(x, (y - self.min_y) as usize, z)));
         }
         BlockState(self.sections[self.section_index(y)].block(
             (x & 15) as u32,
@@ -382,8 +458,12 @@ impl ProtoChunk {
     /// Appends the states of the column at world `x`, `z` from `min_y` to `max_y` (inclusive,
     /// bottom up) to `out`; air outside the height.
     pub fn column_states(&self, x: i32, z: i32, min_y: i32, max_y: i32, out: &mut Vec<BlockState>) {
-        let Some(dense) = &self.dense else {
-            out.extend((min_y..=max_y).map(|y| self.block(x, y, z)));
+        let Some(dense) = &self.columns else {
+            if let Some(dense) = &self.dense {
+                Self::dense_column_states(dense, self.min_y, x, z, min_y, max_y, out);
+            } else {
+                out.extend((min_y..=max_y).map(|y| self.block(x, y, z)));
+            }
             return;
         };
         let (bottom, top) = (self.min_y, self.max_y());
@@ -401,6 +481,37 @@ impl ProtoChunk {
         out.extend((to.max(min_y - 1) + 1..=max_y).map(|_| BlockState::AIR));
     }
 
+    /// [`Self::column_states`] of dense section arrays: section by section.
+    fn dense_column_states(
+        dense: &DenseBlocks,
+        bottom: i32,
+        x: i32,
+        z: i32,
+        min_y: i32,
+        max_y: i32,
+        out: &mut Vec<BlockState>,
+    ) {
+        let top = bottom + dense.height() as i32 - 1;
+        let (from, to) = (min_y.max(bottom), max_y.min(top));
+        out.extend((min_y..from.min(max_y + 1)).map(|_| BlockState::AIR));
+        if from <= to {
+            let column = ((((z & 15) << 4) | (x & 15)) as usize) << 4;
+            let (mut row, end) = ((from - bottom) as usize, (to - bottom) as usize + 1);
+            while row < end {
+                let section = row >> 4;
+                let stop = ((section + 1) << 4).min(end);
+                let states = &dense.section_states(section)[column..column + 16];
+                out.extend(
+                    states[row & 15..(stop - 1) % 16 + 1]
+                        .iter()
+                        .map(|&state| BlockState(state)),
+                );
+                row = stop;
+            }
+        }
+        out.extend((to.max(min_y - 1) + 1..=max_y).map(|_| BlockState::AIR));
+    }
+
     /// Writes a whole column of a chunk that is still empty, while the terrain is built in the
     /// dense buffer: `states` are the blocks at world `x`, `z` from `min_y` up. Sets the two
     /// world generation heightmaps of the column from its highest matching blocks, as the
@@ -413,7 +524,7 @@ impl ProtoChunk {
         min_y: i32,
         states: &[BlockState],
     ) -> bool {
-        let Some(dense) = &mut self.dense else {
+        let Some(dense) = &mut self.columns else {
             return false;
         };
         let column = (((z & 15) as usize) << 4) | (x & 15) as usize;
@@ -489,7 +600,7 @@ impl ProtoChunk {
     ) -> bool {
         const HEIGHTMAPS: u8 = facts::AIR | facts::BLOCKS_MOTION | facts::FLUID;
         let (old_flags, flags) = (facts::block_flags(old.0), facts::block_flags(state.0));
-        let Some(dense) = &mut self.dense else {
+        let Some(dense) = &mut self.columns else {
             return false;
         };
         if self.terrain_done
@@ -523,7 +634,7 @@ impl ProtoChunk {
     ) -> bool {
         const HEIGHTMAPS: u8 = facts::AIR | facts::BLOCKS_MOTION | facts::FLUID;
         let flags = facts::block_flags(state.0);
-        let Some(dense) = &mut self.dense else {
+        let Some(dense) = &mut self.columns else {
             return false;
         };
         if self.terrain_done || from_y < self.min_y {
@@ -573,8 +684,14 @@ impl ProtoChunk {
         }
         let index = self.section_index(y);
         let (lx, lz) = ((x & 15) as u32, (z & 15) as u32);
-        let old = if let Some(dense) = &mut self.dense {
+        let old = if let Some(dense) = &mut self.columns {
             if dense.non_air[index] == 0 && state == BlockState::AIR {
+                return state;
+            }
+            let at = dense.index(x, (y - self.min_y) as usize, z);
+            BlockState(dense.set(index, at, state.0))
+        } else if let Some(dense) = &mut self.dense {
+            if dense.non_air(index) == 0 && state == BlockState::AIR {
                 return state;
             }
             let at = dense.index(x, (y - self.min_y) as usize, z);
@@ -667,7 +784,10 @@ impl ProtoChunk {
     #[inline]
     pub fn set_block_raw(&mut self, x: i32, y: i32, z: i32, state: BlockState) {
         let index = self.section_index(y);
-        let old = if let Some(dense) = &mut self.dense {
+        let old = if let Some(dense) = &mut self.columns {
+            let at = dense.index(x, (y - self.min_y) as usize, z);
+            dense.set(index, at, state.0)
+        } else if let Some(dense) = &mut self.dense {
             let at = dense.index(x, (y - self.min_y) as usize, z);
             dense.set(index, at, state.0)
         } else {
@@ -805,8 +925,11 @@ impl ProtoChunk {
     /// height), for bulk writers that look the section up once per row.
     #[inline]
     pub(crate) fn section_block(&self, section: usize, x: i32, y: i32, z: i32) -> BlockState {
-        if let Some(dense) = &self.dense {
+        if let Some(dense) = &self.columns {
             return BlockState(dense.states[dense.index(x, (y - self.min_y) as usize, z)]);
+        }
+        if let Some(dense) = &self.dense {
+            return BlockState(dense.get(dense.index(x, (y - self.min_y) as usize, z)));
         }
         BlockState(self.sections[section].block((x & 15) as u32, (y & 15) as u32, (z & 15) as u32))
     }
@@ -821,7 +944,10 @@ impl ProtoChunk {
         z: i32,
         state: BlockState,
     ) {
-        let old = if let Some(dense) = &mut self.dense {
+        let old = if let Some(dense) = &mut self.columns {
+            let at = dense.index(x, (y - self.min_y) as usize, z);
+            dense.set(section, at, state.0)
+        } else if let Some(dense) = &mut self.dense {
             let at = dense.index(x, (y - self.min_y) as usize, z);
             dense.set(section, at, state.0)
         } else {
@@ -845,7 +971,10 @@ impl ProtoChunk {
         state: BlockState,
     ) -> BlockState {
         let index = self.section_index(y);
-        let old = if let Some(dense) = &mut self.dense {
+        let old = if let Some(dense) = &mut self.columns {
+            let at = dense.index(x, (y - self.min_y) as usize, z);
+            dense.set(index, at, state.0)
+        } else if let Some(dense) = &mut self.dense {
             let at = dense.index(x, (y - self.min_y) as usize, z);
             dense.set(index, at, state.0)
         } else {
@@ -985,7 +1114,7 @@ impl ProtoChunk {
 
     /// The finished chunk; its heightmaps are primed from the blocks.
     pub fn into_chunk(mut self) -> Chunk {
-        self.end_dense(&mut Vec::new());
+        self.pack_blocks();
         let count = self.sections.len();
         Chunk::from_sections(
             self.min_y >> 4,
