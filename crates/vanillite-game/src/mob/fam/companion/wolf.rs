@@ -251,8 +251,9 @@ fn wearing_armor(m: &MobData) -> bool {
     item_name(m.equipment.get(EquipmentSlot::Body)) == "minecraft:wolf_armor"
 }
 
-/// `Wolf.tick`: wet fur and shaking (the shake sound).
-pub fn before_tick(t: &mut Tick<'_, '_>) {
+/// `Wolf.tick` after `super.tick()`: wet fur and shaking (the shake sound, and the splash
+/// particles whose offsets are drawn on the server too).
+pub fn after_tick(t: &mut Tick<'_, '_>) {
     if !t.mob_ref().is_alive() {
         return;
     }
@@ -280,6 +281,17 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
             s.wet = false;
             s.shaking = false;
             s.shake_anim = 0.0;
+        }
+        let anim = s.shake_anim;
+        if anim > 0.4 {
+            #[allow(clippy::cast_possible_truncation)]
+            let count =
+                (vanillite_base::math::sin(f64::from((anim - 0.4) * std::f64::consts::PI as f32))
+                    * 7.0) as i32;
+            let r = &mut t.mob().random;
+            for _ in 0..count {
+                let _ = (r.next_float(), r.next_float());
+            }
         }
     }
 }

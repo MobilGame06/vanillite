@@ -435,7 +435,8 @@ impl FamilyHooks for Hooks {
             }
             Goal::TradeWithPlayer => {
                 let m = t.mob_ref();
-                if !m.is_alive() || m.fluids.in_water() || !t.on_ground() {
+                // `wasHurtRecently`: no trading while hurt.
+                if !m.is_alive() || m.fluids.in_water() || !t.on_ground() || m.hurt_time > 0 {
                     return false;
                 }
                 let Some(player) = state(m).merchant.trading_player else {

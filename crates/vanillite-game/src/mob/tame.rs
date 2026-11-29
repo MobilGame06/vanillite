@@ -179,13 +179,14 @@ pub fn teleport_near_owner(t: &mut Tick<'_, '_>, owner: Vec3) {
 fn try_to_teleport_to_owner(t: &mut Tick<'_, '_>, owner: Vec3) {
     let base = BlockPos::containing(owner.x, owner.y, owner.z);
     for _ in 0..10 {
+        // `teleportToAroundBlockPos`: the height is drawn only for a spot far enough away.
         let m = t.mob();
         let dx = m.random.next_int_between_inclusive(-3, 3);
-        let dy = m.random.next_int_between_inclusive(-1, 1);
         let dz = m.random.next_int_between_inclusive(-3, 3);
         if dx.abs() < 2 && dz.abs() < 2 {
             continue;
         }
+        let dy = m.random.next_int_between_inclusive(-1, 1);
         let pos = BlockPos::new(base.x + dx, base.y + dy, base.z + dz);
         if can_teleport_to(t, pos) {
             let p = Vec3::new(
@@ -193,37 +194,42 @@ fn try_to_teleport_to_owner(t: &mut Tick<'_, '_>, owner: Vec3) {
                 f64::from(pos.y),
                 f64::from(pos.z) + 0.5,
             );
+            // `snapTo`: also the start of the tick, so it does not count as moving.
             t.core_mut().set_pos(p);
+            t.core_mut().set_old_pos();
             t.nav().stop();
             return;
         }
     }
 }
 
-/// `canTeleportTo`: a walkable spot, not on leaves, with room for the mob.
+/// `canTeleportTo`: a `WALKABLE` spot (`WalkNodeEvaluator.getPathTypeStatic`), not on leaves
+/// unless the pet flies to its owner (`canFlyToOwner`: parrots), with room for the mob's box
+/// moved there by whole blocks.
 fn can_teleport_to(t: &mut Tick<'_, '_>, pos: BlockPos) -> bool {
+    let walkable = super::path::path_type_static(t.level, t.level.min_y(), pos.x, pos.y, pos.z)
+        == super::path::PathType::Walkable;
+    if !walkable {
+        return false;
+    }
     let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    if below.collision_shape().is_empty() || below.block().info().name.ends_with("_leaves") {
+    if t.mob_ref().kind != Kind::Parrot && below.block().info().name.ends_with("_leaves") {
         return false;
     }
-    let here = t.level.block(pos);
-    if !here.collision_shape().is_empty() {
-        return false;
-    }
-    let dims = t.core().dims();
-    let half = f64::from(dims.width) / 2.0;
-    let (x, y, z) = (
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y),
-        f64::from(pos.z) + 0.5,
+    let here = t.block_pos();
+    let (dx, dy, dz) = (
+        f64::from(pos.x - here.x),
+        f64::from(pos.y - here.y),
+        f64::from(pos.z - here.z),
     );
+    let b = t.core().aabb();
     let b = Aabb::new(
-        x - half,
-        y,
-        z - half,
-        x + half,
-        y + f64::from(dims.height),
-        z + half,
+        b.min_x + dx,
+        b.min_y + dy,
+        b.min_z + dz,
+        b.max_x + dx,
+        b.max_y + dy,
+        b.max_z + dz,
     );
     super::physics::no_collision(&t.level.view(), &b, &mut t.cx.boxes)
 }

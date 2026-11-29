@@ -345,6 +345,30 @@ fn resend_offers(ents: &mut Entities, player: EntityId) {
     }
 }
 
+/// `updateSpecialPrices(getTradingPlayer())` after the villager's gossip changed: a reputation
+/// event from the trading player (`about`, `onReputationEventFrom`) or new gossip from another
+/// villager (`gossip`, `about` none). The open menu gets the new prices.
+pub(crate) fn refresh_prices(ents: &mut Entities, id: EntityId, about: Option<u128>) {
+    let Some(player) = ents.mob(id).and_then(|m| state(m).merchant.trading_player) else {
+        return;
+    };
+    let Some((uuid, hero)) = player_facts(ents, player) else {
+        return;
+    };
+    if about.is_some_and(|u| u != uuid) {
+        return;
+    }
+    let Some(m) = ents.mob_mut(id) else {
+        return;
+    };
+    let s = state_mut(m);
+    s.merchant.trading_uuid = uuid;
+    s.merchant.trading_hero = hero;
+    if update_special_prices(m) {
+        resend_offers(ents, player);
+    }
+}
+
 /// `updateSpecialPrices` in the merchant's tick (the player's facts refreshed).
 fn update_prices_in_tick(t: &mut Tick<'_, '_>) {
     let Some(player) = state(t.mob_ref()).merchant.trading_player else {

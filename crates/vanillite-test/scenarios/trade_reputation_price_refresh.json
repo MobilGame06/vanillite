@@ -1,0 +1,135 @@
+{
+  "description": "Villager.onReputationEventFrom (#421, gap F-07): the TRADE reputation event after a trade gives the trading player 2 trading gossip, and as it is about the trading player the special prices are updated at once (updateSpecialPrices: the offers are sent again and the result recomputed), so the second trade of the same session costs one emerald less (price multiplier 0.5).",
+  "tier": "fast",
+  "dimensions": true,
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -58,
+      31
+    ]
+  ],
+  "ticks": 30,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        3,
+        -60,
+        3
+      ],
+      "to": [
+        5,
+        -59,
+        5
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "fill",
+      "from": [
+        4,
+        -60,
+        4
+      ],
+      "to": [
+        4,
+        -59,
+        4
+      ],
+      "block": "minecraft:air"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ]
+    },
+    {
+      "name": "farmer",
+      "type": "minecraft:villager",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        180,
+        0
+      ],
+      "seed": 11
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:villager,limit=1] {VillagerData:{profession:\"minecraft:farmer\",level:1,type:\"minecraft:plains\"},Xp:0,Offers:{Recipes:[{buy:{id:\"minecraft:emerald\",count:4},sell:{id:\"minecraft:bread\",count:6},maxUses:12,xp:1,priceMultiplier:0.5f}]}}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve minecraft:emerald 20"
+    },
+    {
+      "tick": 3,
+      "op": "interact",
+      "entity": "steve",
+      "target": "farmer"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "select_trade",
+      "data": "00",
+      "what": "SelectTrade { 0 }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "container_click",
+      "data": "0100000200000000",
+      "what": "ContainerClick { container 1, slot 2, button 0, PICKUP }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "select_trade",
+      "data": "00",
+      "what": "SelectTrade { 0 }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "container_click",
+      "data": "0100000200000000",
+      "what": "ContainerClick { container 1, slot 2, button 0, PICKUP }"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "container_close",
+      "data": "01",
+      "what": "ContainerClose { 1 }"
+    }
+  ]
+}

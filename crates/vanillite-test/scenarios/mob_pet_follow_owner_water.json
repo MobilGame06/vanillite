@@ -1,0 +1,163 @@
+{
+  "description": "FollowOwnerGoal (#421, gaps B-11, B-12): while it follows, a tamed wolf's water path cost is 0 (start/stop), so it swims straight across a channel instead of taking the bridge; a wolf 13 blocks away teleports next to its owner with Vanilla's draw order (x, z, then y only for a spot far enough) and canTeleportTo (WALKABLE path type, not on leaves, the box moved by whole blocks), so water and leaves spots around the owner are refused; the teleport is a snapTo (no movement for the body rotation). The wet wolf shakes when it stops (Wolf.tick after super.tick: the shake sound and the splash particle offsets draw from its random).",
+  "tier": "fast",
+  "time": 6000,
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      24,
+      -56,
+      20
+    ]
+  ],
+  "ticks": 120,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        24,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        20
+      ],
+      "to": [
+        24,
+        -58,
+        20
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        20
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        24,
+        -60,
+        0
+      ],
+      "to": [
+        24,
+        -58,
+        20
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        9,
+        -62,
+        1
+      ],
+      "to": [
+        11,
+        -61,
+        16
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "fill",
+      "from": [
+        14,
+        -61,
+        5
+      ],
+      "to": [
+        19,
+        -61,
+        5
+      ],
+      "block": "minecraft:oak_leaves[persistent=true]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        14,
+        -61,
+        11
+      ],
+      "to": [
+        19,
+        -61,
+        12
+      ],
+      "block": "minecraft:oak_leaves[persistent=true]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        19,
+        -61,
+        6
+      ],
+      "to": [
+        19,
+        -61,
+        10
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        16.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:wolf 5.5 -60 8.5 {Owner:[I;1447120457,1,0,0]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:wolf 22.5 -60 19.5 {Owner:[I;1447120457,1,0,0]}"
+    }
+  ]
+}

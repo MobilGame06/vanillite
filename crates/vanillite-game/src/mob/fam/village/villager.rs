@@ -657,9 +657,14 @@ pub fn reputation_event(
     let Some(uuid) = ents.store.get(source).map(|e| e.uuid()) else {
         return;
     };
-    if let Some(m) = ents.mob_mut(target) {
-        on_reputation_event(m, ev, uuid);
+    let Some(m) = ents.mob_mut(target) else {
+        return;
+    };
+    if m.kind != Kind::Villager {
+        return;
     }
+    on_reputation_event(m, ev, uuid);
+    merchant::refresh_prices(ents, target, Some(uuid));
 }
 
 /// `Villager.getPlayerReputation`: the gossip about a player (`GossipContainer.getReputation`
@@ -683,13 +688,17 @@ pub fn gossip(t: &mut Tick<'_, '_>, target: EntityId, now: i64) {
     };
     let m = t.mob();
     let mut random = std::mem::replace(&mut m.random, LegacyRandom::new(0));
-    vs_mut(m).gossips.transfer_from(&source, &mut random, 10);
+    let new_gossip = vs_mut(m).gossips.transfer_from(&source, &mut random, 10);
     m.random = random;
     vs_mut(m).last_gossip_time = now;
     if let Some(o) = t.ents.mob_mut(target) {
         vs_mut(o).last_gossip_time = now;
     }
     spawn_golem_if_needed(t, now, 5);
+    if new_gossip > 0 && t.exists() {
+        let me = t.id;
+        merchant::refresh_prices(t.ents, me, None);
+    }
 }
 
 /// `maybeDecayGossip`.

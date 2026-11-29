@@ -377,8 +377,7 @@ fn nearest_adult(t: &mut Tick<'_, '_>, any_type: bool) {
 
 /// `TemptingSensor`: the nearest player in the tempt range holding a temptation in a hand.
 fn tempting(t: &mut Tick<'_, '_>, tag: Option<&'static str>) {
-    // `minecraft:tempt_range` is 10 for the brain mobs.
-    let range = 10.0;
+    let range = crate::mob::tempt_range(t.mob_ref().kind.type_id());
     let area = t.aabb().inflate(range, range, range);
     let mut found = std::mem::take(&mut t.cx.ids);
     found.clear();

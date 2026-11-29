@@ -139,6 +139,10 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         let m = t.mob();
         m.was_in_powder_snow = m.in_powder_snow;
         m.in_powder_snow = false;
+        // `Entity.baseTick`: `boardingCooldown--`.
+        if m.boarding_cooldown > 0 {
+            m.boarding_cooldown -= 1;
+        }
     }
     sprint_particle(t);
     update_fluids(t);
@@ -343,7 +347,10 @@ pub fn hurt_self(t: &mut Tick<'_, '_>, source: DamageSource, amount: f32) -> boo
 fn update_fluids(t: &mut Tick<'_, '_>) {
     let p = t.pos();
     let eye = Vec3::new(p.x, t.eye_y(), p.z);
-    let pushed = super::fam::pushed_by_fluid(t.mob_ref());
+    // `Drowned.isPushedByFluid`: not while swimming.
+    let pushed = super::fam::pushed_by_fluid(t.mob_ref())
+        && !(t.mob_ref().kind == super::Kind::Drowned
+            && t.core().flags().contains(EntityFlags::SWIMMING));
     let (contact, currents) = if pushed {
         fluid_currents(t.level, t.env.facts, t.aabb(), eye)
     } else {

@@ -568,21 +568,12 @@ pub fn zoglin_was_hurt_by(t: &mut Tick<'_, '_>, attacker: EntityId) {
 
 /// `Hoglin.mobInteract`: `Animal.mobInteract` (feeding makes it persistent).
 pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
-    let pacified = ix
-        .ents
-        .mob(ix.target)
-        .and_then(|m| m.brain.as_deref())
-        .is_some_and(|b| b.has(M::Pacified));
-    let in_love_before = ix.ents.mob(ix.target).map_or(0, |m| m.in_love);
+    // `canFallInLove` (false while pacified) is checked in `animal_interact`.
     let r = crate::mob::animal::animal_interact_pub(ix);
-    if let Some(m) = ix.ents.mob_mut(ix.target) {
-        // `canFallInLove` is false while pacified.
-        if pacified && m.in_love > in_love_before {
-            m.in_love = in_love_before;
-        }
-        if r.consumes() {
-            m.persistent = true;
-        }
+    if r.consumes()
+        && let Some(m) = ix.ents.mob_mut(ix.target)
+    {
+        m.persistent = true;
     }
     r
 }

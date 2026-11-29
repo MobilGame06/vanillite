@@ -841,7 +841,9 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
         super::set_aggressive(t, attacking);
         if !brain_ref(t).has(M::RideTarget) && is_baby_riding_baby(t) {
             let me = t.id;
-            t.ents.riding.remove(me);
+            if t.ents.riding.remove(me).is_some() {
+                t.mob().boarding_cooldown = 60;
+            }
         }
         if !brain_ref(t).has(M::CelebrateLocation) {
             brain::brain(t).erase(M::Dancing);
@@ -1892,7 +1894,7 @@ pub fn trigger(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) -> bool {
     match b {
         Behavior::StopHoldingItemIfNoLongerAdmiring => {
             let off = t.mob_ref().equipment.get(EquipmentSlot::OffHand);
-            if off.is_empty() || super::is_item(off, "minecraft:shield") {
+            if off.is_empty() || crate::blocking::blocks_attacks(off).is_some() {
                 return false;
             }
             stop_holding_off_hand(t, true);

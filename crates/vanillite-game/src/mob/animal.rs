@@ -930,10 +930,14 @@ pub fn animal_interact(
     let age = m.age;
     let uuid = ents.store.get(player).map(|e| e.uuid());
     // `canFallInLove`: the happy ghast never falls in love from food, a `Turtle` not while
-    // it carries an egg.
+    // it carries an egg, a `Hoglin` not while pacified.
     let can_fall_in_love = m.in_love <= 0
         && m.kind != Kind::HappyGhast
-        && !(m.kind == Kind::Turtle && super::fam::wildlife::st(m).has_egg);
+        && !(m.kind == Kind::Turtle && super::fam::wildlife::st(m).has_egg)
+        && !(m.kind == Kind::Hoglin
+            && m.brain
+                .as_deref()
+                .is_some_and(|b| b.has(super::brain::MemoryType::Pacified)));
     if age == 0 && can_fall_in_love {
         use_player_item(ents, env, player, target, hand, stack);
         if let Some(m) = ents.mob_mut(target) {

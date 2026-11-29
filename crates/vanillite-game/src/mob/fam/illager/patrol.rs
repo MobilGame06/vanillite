@@ -120,15 +120,17 @@ fn spawn_member(level: &mut Level, input: &PatrolInput<'_>, pos: BlockPos, leade
     if !spawn::valid_empty_spawn_block(state, ids::PILLAGER) {
         return false;
     }
-    let mut random = vanillite_base::random::LegacyRandom::new(level.random().next_long());
-    if !super::super::check_spawn_rules(
-        Kind::Pillager,
-        level,
-        &input.env,
-        pos,
-        &mut random,
-        SpawnReason::Patrol,
-    ) {
+    // `checkPatrollingMonsterSpawnRules` with the level random.
+    if !spawn::with_level_random(level, |level, random| {
+        super::super::check_spawn_rules(
+            Kind::Pillager,
+            level,
+            &input.env,
+            pos,
+            random,
+            SpawnReason::Patrol,
+        )
+    }) {
         return false;
     }
     let seed = crate::mob::new_entity_seed();
@@ -160,7 +162,8 @@ fn spawn_member(level: &mut Level, input: &PatrolInput<'_>, pos: BlockPos, leade
             random,
         )
     });
-    let y_rot = level.random().next_float() * 360.0;
+    // `setPos` only: the mob keeps its constructor yaw.
+    let y_rot = crate::mob::constructor_y_rot(seed);
     spawn::add_mob_with(level, mob, at, y_rot, extra, SpawnReason::Patrol);
     true
 }
