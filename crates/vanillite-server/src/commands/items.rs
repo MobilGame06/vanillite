@@ -180,40 +180,54 @@ fn qualify(id: &str) -> String {
 }
 
 /// The wire value of a component written in an item argument (`ItemParser.readComponent`: the
-/// persistent codec of the component type, see [`components_nbt::from_nbt`]). Text components
-/// are normalised like Vanilla re-encodes them; the ranges of the persistent codecs that the
-/// wire form does not check are checked here.
-fn encode_component(name: &str, value: &Tag, env: &Env<'_>) -> Result<Vec<u8>, CommandError> {
-    let malformed = || {
-        error(
-            "arguments.item.component.malformed",
-            vec![
-                ErrArg::Str(name.to_owned()),
-                ErrArg::Str(vanillite_nbt::snbt::to_string(value)),
-            ],
-        )
+/// persistent codec of the component type, see [`components_nbt::from_nbt`]), or the codec's
+/// message. Text components are normalised like Vanilla re-encodes them; the ranges of the
+/// persistent codecs that the wire form does not check are checked here.
+pub(crate) fn encode_component(
+    name: &str,
+    value: &Tag,
+    global: &crate::global::Global,
+) -> Result<Vec<u8>, String> {
+    let shown = |tag: &Tag| vanillite_nbt::snbt::to_string(tag);
+    let malformed = || shown(value);
+    // `Codec.INT`: any number, narrowed like `Number.intValue`.
+    let number = |tag: &Tag| -> Result<i32, String> {
+        let v = tag.as_i64().ok_or_else(|| "Not a number".to_owned())?;
+        Ok(u32::try_from(v & 0xFFFF_FFFF).unwrap_or(0).cast_signed())
     };
-    let int = |tag: &Tag, min: i32, max: i32| {
-        tag.as_i64()
-            .and_then(|v| i32::try_from(v).ok())
-            .filter(|v| (min..=max).contains(v))
-            .ok_or_else(malformed)
+    // `ExtraCodecs.intRange`, `POSITIVE_INT`, `NON_NEGATIVE_INT`.
+    let range = |tag: &Tag, min: i32, max: i32| -> Result<i32, String> {
+        let v = number(tag)?;
+        if (min..=max).contains(&v) {
+            Ok(v)
+        } else if max == i32::MAX && min == 1 {
+            Err(format!("Value must be positive: {v}"))
+        } else if max == i32::MAX && min == 0 {
+            Err(format!("Value must be non-negative: {v}"))
+        } else {
+            Err(format!("Value must be within range [{min};{max}]: {v}"))
+        }
     };
     let component = |tag: &Tag| Component::try_from_nbt(tag).map_err(|_| malformed());
     let mut out = Vec::new();
     match name {
-        "minecraft:max_stack_size" => write_varint(&mut out, int(value, 1, 99)?),
-        "minecraft:max_damage" => write_varint(&mut out, int(value, 1, i32::MAX)?),
-        "minecraft:ominous_bottle_amplifier" => write_varint(&mut out, int(value, 0, 4)?),
+        "minecraft:max_stack_size" => write_varint(&mut out, range(value, 1, 99)?),
+        "minecraft:max_damage" => write_varint(&mut out, range(value, 1, i32::MAX)?),
+        "minecraft:ominous_bottle_amplifier" => write_varint(&mut out, range(value, 0, 4)?),
         "minecraft:damage" | "minecraft:repair_cost" => {
-            write_varint(&mut out, int(value, 0, i32::MAX)?);
+            write_varint(&mut out, range(value, 0, i32::MAX)?);
         }
+        // `Unit.CODEC`: any map.
         "minecraft:unbreakable" => {
-            if !matches!(value, Tag::Compound(c) if c.is_empty()) {
-                return Err(malformed());
+            if !matches!(value, Tag::Compound(_)) {
+                return Err(format!("Not a map: {}", shown(value)));
             }
         }
-        "minecraft:enchantment_glint_override" => out.push(u8::from(int(value, 0, 1)? == 1)),
+        // `Codec.BOOL`: a number, true unless its byte value is 0.
+        "minecraft:enchantment_glint_override" => {
+            let v = value.as_i64().ok_or_else(|| "Not a number".to_owned())?;
+            out.push(u8::from(v & 0xFF != 0));
+        }
         "minecraft:custom_name" | "minecraft:item_name" => component(value)?.encode(&mut out),
         "minecraft:lore" => {
             let Tag::List(lines) = value else {
@@ -229,44 +243,57 @@ fn encode_component(name: &str, value: &Tag, env: &Env<'_>) -> Result<Vec<u8>, C
         }
         "minecraft:enchantments" | "minecraft:stored_enchantments" => {
             let Tag::Compound(levels) = value else {
-                return Err(malformed());
+                return Err(format!("Not a map: {}", shown(value)));
             };
+            // `Codec.unboundedMap`: the first failing entry, with the whole input.
+            let missed = |message: String| format!("{message} missed input: {}", shown(value));
             write_varint(&mut out, count_int(levels.len()));
+            let game = global.game();
             for (enchantment, level) in levels.iter() {
-                let id = env
-                    .global
-                    .game()
+                let key = qualify(enchantment);
+                let id = game
                     .enchantments
-                    .get(&qualify(enchantment))
+                    .get(&key)
                     .and_then(|id| i32::try_from(*id).ok())
-                    .ok_or_else(malformed)?;
+                    .ok_or_else(|| {
+                        missed(format!(
+                            "Failed to get element {key} from registry minecraft:enchantment"
+                        ))
+                    })?;
                 write_varint(&mut out, id);
-                write_varint(&mut out, int(level, 1, 255)?);
+                let level = number(level).map_err(missed)?;
+                if !(1..=255).contains(&level) {
+                    return Err(missed(format!("Value {level} outside of range [1:255]")));
+                }
+                write_varint(&mut out, level);
             }
         }
         "minecraft:rarity" => {
+            let Some(text) = value.as_str() else {
+                return Err("Not a string".to_owned());
+            };
             let rarity = ["common", "uncommon", "rare", "epic"]
                 .iter()
-                .position(|r| value.as_str() == Some(*r))
-                .ok_or_else(malformed)?;
+                .position(|r| text == *r)
+                .ok_or_else(|| format!("Unknown element name:{text}"))?;
             write_varint(&mut out, count_int(rarity));
         }
-        "minecraft:custom_data" => {
-            if !matches!(value, Tag::Compound(_)) {
-                return Err(malformed());
+        "minecraft:custom_data" => match value {
+            Tag::Compound(_) => {
+                vanillite_nbt::write::write_network(value, &mut out).map_err(|_| malformed())?;
             }
-            vanillite_nbt::write::write_network(value, &mut out).map_err(|_| malformed())?;
-        }
+            Tag::String(_) => return Err(malformed()),
+            _ => {
+                return Err(format!(
+                    "Failed to parse either. First: Not a compound tag: {}; Second: Not a string",
+                    shown(value)
+                ));
+            }
+        },
         _ => {
             let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;
-            return components_nbt::from_nbt(type_id, value, &InstalledRegistries)
-                .map(Vec::from)
-                .map_err(|e| {
-                    error(
-                        "arguments.item.component.malformed",
-                        vec![ErrArg::Str(name.to_owned()), ErrArg::Str(e.to_string())],
-                    )
-                });
+            return components_nbt::from_nbt_message(type_id, value, &InstalledRegistries)
+                .map(Vec::from);
         }
     }
     let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;
@@ -349,7 +376,12 @@ impl ItemInput {
                 .ok_or_else(|| unsupported(&format!("item component {component}")))?;
             match value {
                 Some(value) => {
-                    let bytes = encode_component(component, value, env)?;
+                    let bytes = encode_component(component, value, env.global).map_err(|m| {
+                        error(
+                            "arguments.item.component.malformed",
+                            vec![ErrArg::Str(component.clone()), ErrArg::Str(m)],
+                        )
+                    })?;
                     // The hover text shows the decoded value, as Vanilla encodes the patch.
                     let names = ServerNames(env.global.game());
                     let shown = components_nbt::to_nbt(type_id, &bytes, &names)

@@ -111,7 +111,16 @@ impl ItemParser<'_, '_, '_> {
                 self.r.expect('=')?;
                 self.suggest = ItemSuggest::Nothing;
                 self.r.skip_whitespace();
+                let cursor = self.r.cursor();
                 let value = snbt::parse_tag(self.r, self.ctx.limits)?;
+                if let Err(message) = self.ctx.source.check_item_component(&id, &value) {
+                    self.r.set_cursor(cursor);
+                    return Err(CommandError::new(
+                        "arguments.item.component.malformed",
+                        vec![Arg::from(id), Arg::from(message)],
+                    )
+                    .at(self.r));
+                }
                 self.visit(id, Some(value))?;
                 self.r.skip_whitespace();
             }

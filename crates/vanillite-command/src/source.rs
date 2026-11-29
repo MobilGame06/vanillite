@@ -53,6 +53,16 @@ pub trait Source {
     fn suggest_custom(&self, _provider: &str, _args: &Args, _builder: &mut SuggestionsBuilder<'_>) {
     }
 
+    /// `ItemParser.readComponent`: the component's codec checks a value of an item argument at
+    /// parse time; `Err` holds the codec's message. Without a game every value passes.
+    fn check_item_component(
+        &self,
+        _component: &str,
+        _value: &vanillite_nbt::Tag,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Whether a registry has an entry (resource arguments resolve at parse time).
     fn resource_exists(&self, registry: &str, id: &str) -> bool {
         vanillite_data::registry::Registry::by_name(registry).is_none_or(|r| r.id(id).is_some())

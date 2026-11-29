@@ -1763,7 +1763,11 @@ fn place_player_tickets(
     spectators_generate_chunks: bool,
     moved: bool,
 ) {
-    if !spectators_generate_chunks && player.game_mode == vanillite_config::GameMode::Spectator {
+    // `ChunkMap.removeEntity` → `updatePlayerStatus(false)`: a dead player removed at the end
+    // of `tickDeath` holds no tickets until it respawns.
+    if player.survival.removed
+        || !spectators_generate_chunks && player.game_mode == vanillite_config::GameMode::Spectator
+    {
         if let Some(old) = player_tickets.remove(&id) {
             chunks.remove_spawn_player(old);
             release_center(chunks, centers, old);

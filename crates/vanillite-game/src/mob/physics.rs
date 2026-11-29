@@ -479,18 +479,24 @@ pub fn collide_axis(boxes: &[Aabb], aabb: &Aabb, axis: usize, delta: f64) -> f64
             continue;
         }
         let (lo, hi) = (axis_min(b, axis), axis_max(b, axis));
+        // `Shapes.box` makes an `ArrayVoxelShape` (no cell lines inside) of a box that reaches
+        // past its block on any axis (fences and walls are 1.5 high).
+        let cube = (0..3).all(|a| {
+            let min = axis_min(b, a);
+            axis_max(b, a) - (min + EPSILON).floor() <= 1.000_000_1
+        });
         if delta > 0.0 {
             let top = axis_max(aabb, axis);
             if lo >= top - EPSILON {
                 delta = delta.min(lo - top);
-            } else if let Some(line) = grid_line_above(lo, hi, top - EPSILON) {
+            } else if let Some(line) = grid_line_above(lo, hi, top - EPSILON).filter(|_| cube) {
                 delta = delta.min(line - top);
             }
         } else {
             let bottom = axis_min(aabb, axis);
             if hi <= bottom + EPSILON {
                 delta = delta.max(hi - bottom);
-            } else if let Some(line) = grid_line_below(lo, hi, bottom + EPSILON) {
+            } else if let Some(line) = grid_line_below(lo, hi, bottom + EPSILON).filter(|_| cube) {
                 delta = delta.max(line - bottom);
             }
         }

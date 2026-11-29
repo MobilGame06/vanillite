@@ -1,0 +1,225 @@
+{
+  "description": "SNBT syntax errors with Vanilla's packrat grammar messages (argument.literal.incorrect, snbt.parser.*) and cursor: strings, escapes, numbers and suffixes, arrays, builtin operations, maps and lists in summon, setblock, tellraw, give and data.",
+  "tier": "fast",
+  "dimensions": true,
+  "feedback": true,
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -58,
+      31
+    ]
+  ],
+  "ticks": 2,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        1.5,
+        -60.0,
+        2.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {CustomName:\"abc}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {CustomName:'abc}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Tags:[\"a\" \"b\"]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Health:1e999f}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Health:1e999}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:05}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:2147483648}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:300b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:-1ub}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:0x}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:0xFFFFFFFFFFu}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:1_}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:0b2}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:1.5b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:-}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {Age:1.0e}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:[B;1,2L]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:[I;1L]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:[L;1,2.5]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:\"\\q\"}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:\"\\x4\"}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:\"\\U00110000\"}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:foo(1)}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:bool(\"x\")}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:uuid(1)}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:uuid(\"nope\")}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {\"\":1}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:1,,B:2}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A 1}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon pig ~ ~ ~ {A:[1,2}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 0 -60 0 chest{Items:[{id:\"stone\",count:1b]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 0 -60 0 stone{"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "tellraw @a {text:\"a\""
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "tellraw @a \"a\\u12\""
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "tellraw @a ['a',"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[custom_data={a:]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity steve {A:2147483648L5}"
+    }
+  ]
+}

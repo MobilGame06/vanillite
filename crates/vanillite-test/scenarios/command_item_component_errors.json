@@ -1,0 +1,135 @@
+{
+  "description": "Invalid item component values in item arguments fail while parsing like Vanilla's ItemParser.readComponent: arguments.item.component.malformed with the codec message and the context at the value (give, item replace).",
+  "tier": "fast",
+  "dimensions": true,
+  "feedback": true,
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -58,
+      31
+    ]
+  ],
+  "ticks": 2,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        1.5,
+        -60.0,
+        2.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve trident[attribute_modifiers=[{id:\"mining_efficiency\",type:\"player.mining_efficiency\",amount:999,operation:\"add_value\"}]]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve trident[custom_name='{\"text\":\"Reset\"}',unbreakable={},attribute_modifiers=[{id:\"a\",type:\"nope\",amount:1,operation:\"add_value\"}],tool={default_mining_speed:2}] 1"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[max_stack_size=100]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[max_stack_size=0]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[max_damage=0]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[damage=-1]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[repair_cost=-5]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[rarity=\"nope\"]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[rarity=1]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[enchantments={\"minecraft:nope\":1}]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[enchantments={sharpness:0}]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[enchantments={sharpness:256}]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[unbreakable=1]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[enchantment_glint_override=\"x\"]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[custom_data=1]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[ominous_bottle_amplifier=5]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[max_stack_size=5,max_stack_size=6]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[nope=1]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity steve weapon.mainhand with stone[damage=-1]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "give steve stone[max_stack_size=100"
+    }
+  ]
+}

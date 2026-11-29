@@ -215,24 +215,45 @@ pub fn fly_into_wall_damage(last_speed: f64, new_speed: f64) -> Option<f32> {
     (damage > 0.0).then_some(damage)
 }
 
-/// `Player.updatePlayerPose` without the fit test: sleeping and dying stay, then swimming, fall
-/// flying, the riptide spin, crouching, standing.
-pub fn update_player_pose(entity: &mut EntityMut<'_>, spin_attack: bool, scale: f64) {
+/// `Player.updatePlayerPose`: sleeping and dying stay; nothing changes unless the swimming box
+/// fits (`fits`: `canPlayerFitWithinBlocksAndEntitiesWhen`); then the desired pose (swimming,
+/// fall flying, the riptide spin, crouching with the shift key unless flying, standing) when
+/// it fits or the player is exempt (a spectator or passenger), else crouching or swimming.
+pub fn update_player_pose(
+    entity: &mut EntityMut<'_>,
+    spin_attack: bool,
+    flying: bool,
+    exempt: bool,
+    scale: f64,
+    fits: &mut dyn FnMut(Vec3, vanillite_world::entity::Dimensions) -> bool,
+) {
     let current = entity.as_ref().pose();
     if matches!(current, Pose::Sleeping | Pose::Dying) {
         return;
     }
+    let pos = entity.as_ref().pos();
+    let mut fits_as = |pose: Pose| fits(pos, crate::player::scaled_dimensions(pose, scale));
+    if !fits_as(Pose::Swimming) {
+        return;
+    }
     let flags = entity.as_ref().flags();
-    let pose = if flags.contains(EntityFlags::SWIMMING) {
+    let desired = if flags.contains(EntityFlags::SWIMMING) {
         Pose::Swimming
     } else if flags.contains(EntityFlags::FALL_FLYING) {
         Pose::FallFlying
     } else if spin_attack {
         Pose::SpinAttack
-    } else if flags.contains(EntityFlags::CROUCHING) {
+    } else if flags.contains(EntityFlags::CROUCHING) && !flying {
         Pose::Crouching
     } else {
         Pose::Standing
+    };
+    let pose = if exempt || fits_as(desired) {
+        desired
+    } else if fits_as(Pose::Crouching) {
+        Pose::Crouching
+    } else {
+        Pose::Swimming
     };
     if pose != current {
         entity.set_pose(pose);

@@ -1,3 +1,3 @@
-tick = 556
-cause = "give with an invalid item component value: Vanilla fails while parsing the item argument (a syntax error with context, the command block keeps the context line as LastOutput), Vanillite checks the component values when the command runs and sends no context"
-owner = "game-systems-developer #394"
+tick = 828
+cause = "command blocks that run /summon keep the summoned entity's UUID in their LastOutput (show_entity hover and insertion); entity UUIDs are unseeded in Vanilla too, the harness does not mask them yet"
+owner = "tooling-developer #397"

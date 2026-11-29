@@ -127,6 +127,14 @@ impl vanillite_command::Source for CommandSource {
         self.level
     }
 
+    fn check_item_component(
+        &self,
+        component: &str,
+        value: &vanillite_nbt::Tag,
+    ) -> Result<(), String> {
+        super::items::encode_component(component, value, &self.global).map(|_| ())
+    }
+
     fn online_player_names(&self) -> Vec<String> {
         self.global
             .players

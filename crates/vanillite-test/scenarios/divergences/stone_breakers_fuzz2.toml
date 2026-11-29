@@ -1,3 +1,3 @@
-tick = 194
-cause = "the player's position (x by 0.011) and body rotation differ two ticks after it stepped on the pressure plate at -11 16 18 (pushed by entities?); cause not found yet"
-owner = "gameplay-developer #395"
+tick = 493
+cause = "a zombie villager jumps in Vanillite (motion y 0.1176, Vanilla -0.0784) after the fuzzer stepped on the plate at 3 4 17; cause not found yet"
+owner = "gameplay-developer #398"
