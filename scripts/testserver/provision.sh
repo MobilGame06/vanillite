@@ -22,9 +22,9 @@
 #   drop-in vanillite@30001.service.d/bedrock.conf), and on UDP 30020 the Bedrock frontend of
 #   the proxy (`[bedrock]` in /opt/vanillite-proxy/proxy.toml).
 # - vanillite-autodeploy (timer, every 30 minutes): builds the newest green dev commit in
-#   /opt/vanillite-build and deploys it to 30001, 30002, 30030, 30040 and the proxy on 30010, with a
-#   chat announcement and rollback; log in /var/log/vanillite-autodeploy.log. Skips a round while a
-#   benchmark holds the lock of `vanillite-bench lock`. Manual deploys of a
+#   /opt/vanillite-build and deploys it to 30001, 30002, 30030, 30040, 30100 and the proxy on
+#   30010, with a chat announcement and rollback; log in /var/log/vanillite-autodeploy.log.
+#   Skips a round while a benchmark holds the lock of `vanillite-bench lock`. Manual deploys of a
 #   branch go to 30003-30099.
 # - Vanillite 30030: chunk generation test server (own world, flight allowed, all server-side
 #   movement checks off so fast flying is never teleported back; drop-in chunk-test.conf).
@@ -32,10 +32,17 @@
 #   the native example plugins and the Bukkit/Paper layer of the private repository
 #   vanillite-bukkit (JVM, HelloBukkit, VBench), both rebuilt by vanillite-autodeploy. Plugins are
 #   added and removed with `vanillite-plugin 30040 add|remove|list`. No other instance has the layer.
-# - Session recording on Vanillite 30001 (drop-in session-recording.conf, #152): every player
-#   session goes to /opt/vanillite/30001/recordings/<start>/ for `cargo xtask parity replay
-#   30001:latest`; vanillite-recordings-prune (at every start and daily) keeps 7 days, at most
-#   40 sessions.
+# - Vanillite 30100: public test server for friends (#375; own world, survival, difficulty normal,
+#   no whitelist, profile vanilla, session recording; drop-in public.conf with tighter memory and
+#   CPU limits, no forced creative mode; daily world reset at 05:00 Europe/Berlin).
+# - Join info on 30001, 30002, 30030, 30040 and 30100 (vanillite-join-notice@<port>): links,
+#   version and dev commit, profile, hardware share, distances, daily reset, recording notice and
+#   how to report bugs, in chat for every player who joins.
+# - Session recording on Vanillite 30001 and 30100 (drop-ins session-recording.conf and
+#   public.conf, #152): every player session goes to /opt/vanillite/<port>/recordings/<start>/ for
+#   `cargo xtask parity replay <port>:latest`; vanillite-recordings-prune (at every start and
+#   hourly) keeps 7 days, at most 40 sessions per server, and deletes the oldest while less than
+#   10 GiB of disk are free. vanillite-test2 replays them at night (/srv/vanillite-recordings).
 # - vanillite-incidents (service): saves every crash and suspicious disconnect of the Vanillite
 #   instances and the proxy as a bundle in /var/lib/vanillite-incidents (`vanillite-incidents
 #   list|show`, `cargo xtask testserver incidents`).
@@ -82,7 +89,7 @@ if [ "$role" = bench ] && command -v cloud-init > /dev/null; then
     cloud-init status --wait > /dev/null || true
 fi
 missing=()
-for pkg in openjdk-25-jre-headless openjdk-25-jdk-headless curl rsync jq python3 git build-essential; do
+for pkg in openjdk-25-jre-headless openjdk-25-jdk-headless curl rsync jq python3 git build-essential zstd; do
     dpkg -s "$pkg" > /dev/null 2>&1 || missing+=("$pkg")
 done
 if [ ${#missing[@]} -gt 0 ]; then
@@ -482,8 +489,9 @@ write_if_changed /usr/local/bin/vanillite-deploy 755 <<'EOF'
 # this test setup needs into server.properties, copies Paper's whitelist and ops and (re)starts
 # vanillite@<port>.service. Port 30901 is the load test instance: offline mode without
 # whitelist, started but not enabled (`cargo xtask loadtest` stops it after the run).
-# 30001, 30002, 30030 and 30040 belong to vanillite-autodeploy (newest green dev), which sets
-# VANILLITE_DEPLOY_AUTO=1 and the MOTD in VANILLITE_DEPLOY_MOTD.
+# 30001, 30002, 30030, 30040 and 30100 belong to vanillite-autodeploy (newest green dev), which
+# sets VANILLITE_DEPLOY_AUTO=1 and the MOTD in VANILLITE_DEPLOY_MOTD. 30100 is public: no
+# whitelist and no forced creative mode.
 # Installed by scripts/testserver/provision.sh.
 set -euo pipefail
 port=${1:?usage: vanillite-deploy <port> < binary}
@@ -491,8 +499,8 @@ if ! [[ "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 30001 ] || [ "$port" -gt 30999 ]
     echo "port must be 30001-30999 (30000 is Paper)" >&2
     exit 2
 fi
-if [[ " 30001 30002 30030 30040 " == *" $port "* ]] && [ "${VANILLITE_DEPLOY_AUTO:-}" != 1 ]; then
-    echo "30001, 30002, 30030 and 30040 run the newest green dev (vanillite-autodeploy): land on dev instead," >&2
+if [[ " 30001 30002 30030 30040 30100 " == *" $port "* ]] && [ "${VANILLITE_DEPLOY_AUTO:-}" != 1 ]; then
+    echo "30001, 30002, 30030, 30040 and 30100 run the newest green dev (vanillite-autodeploy): land on dev instead," >&2
     echo "or test a branch on a port in 30003-30099 and stop it afterwards" >&2
     exit 2
 fi
@@ -520,6 +528,11 @@ if [ "$port" = 30901 ]; then
     # The shared benchmark settings (seed, offline mode, distances), like the references.
     vanillite-bench props vanillite
     rm -f "$dir/tick.log"
+elif [ "$port" = 30100 ]; then
+    # The public test server: everyone may join.
+    set_prop online-mode true
+    set_prop white-list false
+    set_prop enforce-whitelist false
 else
     set_prop online-mode true
     set_prop white-list true
@@ -540,8 +553,12 @@ if [ "$port" = 30901 ]; then
     systemctl restart "vanillite@$port"
     exit 0
 fi
-systemctl enable --quiet "vanillite@$port" "vanillite-creative@$port.path"
-systemctl start "vanillite-creative@$port.path"
+if [ "$port" = 30100 ]; then
+    systemctl enable --quiet "vanillite@$port"
+else
+    systemctl enable --quiet "vanillite@$port" "vanillite-creative@$port.path"
+    systemctl start "vanillite-creative@$port.path"
+fi
 systemctl restart "vanillite@$port"
 sleep 1
 systemctl --no-pager --lines=10 status "vanillite@$port" || true
@@ -1881,24 +1898,52 @@ sleep 1
 systemctl --no-pager --lines=10 status vanillite-proxy.service || true
 EOF
 
-echo "== session recording (Vanillite 30001, #152)"
-# Every session of the players on 30001 is recorded (world snapshot + packets) for replays
-# against Vanilla (`cargo xtask parity replay 30001:latest`). Old sessions are pruned.
+echo "== session recording (Vanillite 30001 and 30100, #152)"
+# Every session of the players on 30001 and 30100 is recorded (world snapshot + packets) for
+# replays against Vanilla (`cargo xtask parity replay 30001:latest`). Old sessions are pruned.
+recording_ports=(30001 30100)
 write_if_changed /usr/local/bin/vanillite-recordings-prune 755 <<'EOF'
 #!/usr/bin/env bash
 # Prunes the session recordings of the Vanillite test servers: older than 7 days, and all but
-# the newest 40 per server.
+# the newest 40 per server; then the oldest of all servers while less than 10 GiB are free.
 set -euo pipefail
 for dir in /opt/vanillite/*/recordings; do
     [ -d "$dir" ] || continue
     find "$dir" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
-    ls -1d "$dir"/*/ 2>/dev/null | sort -r | tail -n +41 | xargs -r rm -rf
+    { ls -1d "$dir"/*/ 2>/dev/null || true; } | sort -r | tail -n +41 | xargs -r rm -rf
+done
+while [ "$(df --output=avail -B1G /opt/vanillite | tail -n 1)" -lt 10 ]; do
+    oldest=$({ ls -1d /opt/vanillite/*/recordings/*/ 2>/dev/null || true; } \
+        | awk -F/ '{print $(NF-1) " " $0}' | sort | head -n 1 | cut -d' ' -f2)
+    [ -n "$oldest" ] || break
+    rm -rf "$oldest"
 done
 EOF
 # vanillite-test2 copies the recordings for its nightly replay (#257) with its own key, which
-# may only read them (rrsync -ro). `cargo xtask testserver provision` passes the key.
+# may only read them (rrsync -ro): /srv/vanillite-recordings/<port> is a read-only bind mount of
+# the recordings of each recorded instance (rrsync refuses links out of its folder).
+# `cargo xtask testserver provision` passes the key.
+install -d -m 755 /srv/vanillite-recordings
+for port in "${recording_ports[@]}"; do
+    install -d -o vanillite -g vanillite "/opt/vanillite/$port" "/opt/vanillite/$port/recordings"
+    [ -L "/srv/vanillite-recordings/$port" ] && rm "/srv/vanillite-recordings/$port"
+    mount_unit=$(systemd-escape -p --suffix=mount "/srv/vanillite-recordings/$port")
+    write_if_changed "/etc/systemd/system/$mount_unit" <<EOF
+[Unit]
+Description=Session recordings of Vanillite $port for the nightly replay (read-only)
+[Mount]
+What=/opt/vanillite/$port/recordings
+Where=/srv/vanillite-recordings/$port
+Type=none
+Options=bind,ro
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable --quiet --now "$mount_unit"
+done
 if [ -n "${VANILLITE_RECORDINGS_READER:-}" ]; then
-    reader="restrict,command=\"/usr/bin/rrsync -ro /opt/vanillite/30001/recordings\" $VANILLITE_RECORDINGS_READER"
+    reader="restrict,command=\"/usr/bin/rrsync -ro /srv/vanillite-recordings\" $VANILLITE_RECORDINGS_READER"
     install -d -m 700 /root/.ssh
     touch /root/.ssh/authorized_keys
     if ! grep -qxF "$reader" /root/.ssh/authorized_keys; then
@@ -1923,10 +1968,10 @@ ExecStart=/usr/local/bin/vanillite-recordings-prune
 EOF
 write_if_changed /etc/systemd/system/vanillite-recordings-prune.timer <<'EOF'
 [Unit]
-Description=Prune the session recordings of the Vanillite test servers daily
+Description=Prune the session recordings of the Vanillite test servers hourly
 
 [Timer]
-OnCalendar=daily
+OnCalendar=hourly
 Persistent=true
 
 [Install]
@@ -1952,6 +1997,369 @@ props30030=/opt/vanillite/30030/server.properties
 for kv in allow-flight=true view-distance=16 simulation-distance=10 spawn-protection=0; do
     grep -q "^${kv%%=*}=" "$props30030" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30030" \
         || echo "$kv" >> "$props30030"
+done
+
+echo "== public test server (Vanillite 30100: friends, session recording, #375)"
+# Public: no whitelist, survival, difficulty normal, a world of its own (random seed, Anvil), profile
+# vanilla so its recorded sessions replay against Vanilla. The test accounts keep OP 4 (ops.json
+# from Paper) but are not forced into creative mode here. Tighter limits than the other
+# instances, so a crowd of players cannot starve them (4 cores, 10 GiB on this machine).
+install -d /etc/systemd/system/vanillite@30100.service.d
+write_if_changed /etc/systemd/system/vanillite@30100.service.d/public.conf <<'EOF'
+[Service]
+Environment=VANILLITE_DEBUG__SESSION_RECORDING=true
+# Session recordings need the world in Vanilla's region files.
+Environment=VANILLITE_STORAGE__WORLD_FORMAT=anvil
+# Replaces the unit's ExecStartPre (testserver-creative): nobody is forced into creative here.
+ExecStartPre=
+ExecStartPre=-/usr/local/bin/vanillite-recordings-prune
+MemoryMax=1536M
+MemorySwapMax=0
+CPUQuota=150%
+CPUWeight=50
+IOWeight=50
+EOF
+install -d -o vanillite -g vanillite /opt/vanillite/30100
+props30100=/opt/vanillite/30100/server.properties
+[ -f "$props30100" ] || install -o vanillite -g vanillite -m 644 /dev/null "$props30100"
+for kv in white-list=false enforce-whitelist=false gamemode=survival force-gamemode=false \
+    difficulty=normal view-distance=10 simulation-distance=10; do
+    grep -q "^${kv%%=*}=" "$props30100" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30100" \
+        || echo "$kv" >> "$props30100"
+done
+# Two lines with legacy colour codes, escaped for server.properties (\u00A7 = section sign):
+# "✦ Vanillite ✦ Vanilla Minecraft, written in Rust" (gold, the name bold yellow) and
+# "Public test · sessions recorded anonymously" (grey and aqua). Both fit the server list.
+motd30100='\u00A76\u2726 \u00A7e\u00A7lVanillite\u00A76 \u2726 Vanilla Minecraft, written in Rust\n\u00A77Public test \u00A78\u00B7 \u00A7bsessions recorded anonymously'
+if ! grep -qxF "motd=$motd30100" "$props30100"; then
+    sed -i '/^motd=/d' "$props30100"
+    printf 'motd=%s\n' "$motd30100" >> "$props30100"
+fi
+# Configuration and data cache like 30001, without its test bot.
+if [ ! -f /opt/vanillite/30100/vanillite.toml ] && [ -f /opt/vanillite/30001/vanillite.toml ]; then
+    grep -v '^test-bots' /opt/vanillite/30001/vanillite.toml > /opt/vanillite/30100/vanillite.toml
+    chown vanillite:vanillite /opt/vanillite/30100/vanillite.toml
+fi
+if [ ! -d /opt/vanillite/30100/cache ] && [ -d /opt/vanillite/30001/cache ]; then
+    cp -a /opt/vanillite/30001/cache /opt/vanillite/30100/cache
+fi
+# Every player who joins gets a short info in chat (vanillite-join-notice@<port>, see below).
+rm -rf /etc/vanillite-test/join-notice
+
+echo "== daily world reset of the public server (Vanillite 30100, 05:00 Europe/Berlin)"
+# Warns in chat 10 min, 1 min and 10 s ahead, stops the server, archives the world as tar.zst in
+# /var/lib/vanillite-world-archive/<port>/ (newest 7 kept, resets.log: time, old and new seed)
+# and starts it with a new random seed. Everything outside the world folder stays: recordings/
+# (and with it the nightly replay's copy source), ops, whitelist, icon, configuration.
+write_if_changed /usr/local/bin/vanillite-world-reset 755 <<'EOF'
+#!/usr/bin/env bash
+# Usage: vanillite-world-reset <port> [--now]
+# Resets the world of Vanillite instance <port>: chat warnings 10 min, 1 min and 10 s ahead
+# (left out with --now), clean stop, the world folders archived to
+# /var/lib/vanillite-world-archive/<port>/<time>.tar.zst (newest 7 kept), start with a new random
+# seed (level-seed empty), a line in resets.log there. Waits for a running vanillite-autodeploy.
+# Installed by scripts/testserver/provision.sh.
+set -uo pipefail
+port=${1:?usage: vanillite-world-reset <port> [--now]}
+dir=/opt/vanillite/$port
+archive=/var/lib/vanillite-world-archive/$port
+install -d -m 750 "$archive"
+say() { vanillite-console "$port" "say $*" > /dev/null 2>&1 || true; }
+if [ "${2:-}" != --now ]; then
+    say "Daily world reset in 10 minutes: the world starts fresh with a new seed."
+    sleep 540
+    say "Daily world reset in 1 minute."
+    sleep 50
+    say "Daily world reset in 10 seconds."
+    sleep 10
+fi
+# Never while vanillite-autodeploy builds or restarts the instances (its lock).
+exec 9> /var/lib/vanillite-autodeploy/lock
+flock -w 1800 9 || { echo "vanillite-autodeploy holds its lock for 30 minutes, no reset" >&2; exit 1; }
+level=$(sed -n 's/^level-name=//p' "$dir/server.properties")
+level=${level:-world}
+old_seed=$(cat "$archive/seed" 2> /dev/null || echo unknown)
+systemctl stop "vanillite@$port"
+stamp=$(date -u '+%F_%H-%M')
+worlds=()
+for w in "$level" "${level}_nether" "${level}_the_end"; do
+    [ -d "$dir/$w" ] && worlds+=("$w")
+done
+if [ ${#worlds[@]} -gt 0 ]; then
+    if ! tar -C "$dir" -I 'zstd -T2 -10' -cf "$archive/$stamp.tar.zst.part" "${worlds[@]}"; then
+        rm -f "$archive/$stamp.tar.zst.part"
+        systemctl start "vanillite@$port"
+        echo "$(date -u '+%F %T UTC') FAILED: cannot archive the world, nothing reset" >> "$archive/resets.log"
+        exit 1
+    fi
+    mv "$archive/$stamp.tar.zst.part" "$archive/$stamp.tar.zst"
+    for w in "${worlds[@]}"; do rm -rf "${dir:?}/$w"; done
+fi
+sed -i 's/^level-seed=.*/level-seed=/' "$dir/server.properties"
+since=$(date '+%F %T')
+systemctl start "vanillite@$port"
+new_seed=unknown
+for _ in $(seq 120); do
+    seed=$(journalctl -q -u "vanillite@$port" --since "$since" -o cat \
+        | sed -n 's/.*New world: .*seed \(-\{0,1\}[0-9]*\).*/\1/p' | tail -n 1)
+    [ -n "$seed" ] && { new_seed=$seed; break; }
+    sleep 1
+done
+echo "$new_seed" > "$archive/seed"
+echo "$(date -u '+%F %T UTC') old-seed=$old_seed new-seed=$new_seed archive=$stamp.tar.zst" >> "$archive/resets.log"
+ls -1t "$archive"/*.tar.zst 2> /dev/null | tail -n +8 | xargs -r rm -f
+EOF
+write_if_changed /etc/systemd/system/vanillite-world-reset@.service <<'EOF'
+[Unit]
+Description=Daily world reset of Vanillite instance %i
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/vanillite-world-reset %i
+TimeoutStartSec=1h
+Nice=10
+IOWeight=20
+EOF
+write_if_changed /etc/systemd/system/vanillite-world-reset@.timer <<'EOF'
+[Unit]
+Description=Daily world reset of Vanillite instance %i at 05:00 Europe/Berlin
+[Timer]
+# The reset itself is 10 minutes later, after the chat warnings.
+OnCalendar=*-*-* 04:50:00 Europe/Berlin
+AccuracySec=1s
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --quiet --now vanillite-world-reset@30100.timer
+
+echo "== join info (vanillite-join-notice@<port>: info in chat for every player who joins)"
+# Vanillite has no join message setting yet: a watcher follows the instance's journal and sends
+# the info with tellraw through the console: a framed header, aligned rows (version and dev
+# commit, update time, profile and distances, the instance's hardware share), notices (daily
+# reset, recording with details on hover, how to report bugs) and the links as clickable words.
+# All read when the player joins, so it is never stale; every line fits the chat width.
+write_if_changed /usr/local/bin/vanillite-join-notice 755 <<'EOF'
+#!/usr/bin/env python3
+"""Usage: vanillite-join-notice <port> (vanillite-join-notice@<port>.service)
+
+Sends a short welcome (tellraw) to every player who logs in to Vanillite instance <port>:
+a framed header, label/value rows (version, update, profile, hardware), notices and the links.
+Every line fits the default chat width (320 px; measured with the glyph widths below).
+Installed by scripts/testserver/provision.sh."""
+import json, os, re, subprocess, sys, threading, time
+
+port = sys.argv[1] if len(sys.argv) > 1 else "30001"
+unit = f"vanillite@{port}.service"
+LOGIN = re.compile(r"\]: ([.A-Za-z0-9_]{1,17})\[[^\]]*\] logged in with entity id ")
+WIDTH = 300  # px; the chat is 320 px wide at the default settings, the rest is slack
+# Advance in px of the default font (glyph + 1 px); 6 for everything else in ASCII. Symbols
+# outside it come from the Unicode font (9). Bold adds 1 px per character.
+NARROW = {" ": 4, "!": 2, "'": 2, ",": 2, ".": 2, ":": 2, ";": 2, "|": 2, "i": 2, "`": 3,
+          "l": 3, "\"": 4, "(": 4, ")": 4, "*": 4, "I": 4, "[": 4, "]": 4, "t": 4, "{": 4,
+          "}": 4, "<": 5, ">": 5, "f": 5, "k": 5, "@": 7, "~": 7, "·": 2}
+
+
+def px(text, bold=False):
+    return sum(NARROW.get(c, 6 if ord(c) < 128 else 9) + bold for c in text)
+
+
+def t(text, color="gray", **style):
+    return {"text": text, "color": color, **style}
+
+
+def gap(width, color="gray", strike=False):
+    """Components of exactly `width` px of (struck-through) spaces."""
+    width = max(width, 12)
+    bold = width % 4  # 5 px spaces: 4a + 5b = width
+    parts = [t(" " * ((width - 5 * bold) // 4), color, strikethrough=strike)]
+    if bold:
+        parts.append(t(" " * bold, color, bold=True, strikethrough=strike))
+    return parts
+
+
+def width_of(parts):
+    return sum(px(p["text"], p.get("bold", False)) for p in parts)
+
+
+def rule(middle):
+    """A centred line: a gold rule on both sides of `middle` (components)."""
+    side = (WIDTH - width_of(middle) - 2 * 4) // 2
+    return gap(side, "gold", True) + [t(" ")] + middle + [t(" ")] + gap(side, "gold", True)
+
+
+def show(prop):
+    return subprocess.run(["systemctl", "show", unit, "-p", prop, "--value"],
+                          capture_output=True, text=True).stdout.strip()
+
+
+def props():
+    out = {}
+    try:
+        for line in open(f"/opt/vanillite/{port}/server.properties"):
+            k, _, v = line.strip().partition("=")
+            out[k] = v
+    except OSError:
+        pass
+    return out
+
+
+def ago(seconds):
+    m = int(seconds // 60)
+    if m < 1:
+        return "just now"
+    if m < 60:
+        return f"{m} min ago"
+    if m < 48 * 60:
+        return f"{m // 60} h ago"
+    return f"{m // 1440} days ago"
+
+
+def message():
+    log = subprocess.run(["journalctl", "-q", "-u", unit, "-n", "3000", "-o", "cat"],
+                         capture_output=True, text=True).stdout
+    m = re.findall(r"Starting Vanillite (\S+) \(Minecraft [^,]+, (\w+)\)", log)
+    version, sha = m[-1] if m else ("?", "?")
+    try:
+        mtime = os.path.getmtime(f"/opt/vanillite/{port}/vanillite")
+        updated = time.strftime("%-d %b %H:%M UTC", time.gmtime(mtime)) + " · " + ago(time.time() - mtime)
+    except OSError:
+        updated = "?"
+    env = show("Environment")
+    profile = (re.findall(r"VANILLITE_PROFILE=(\S+)", env) or ["paper"])[-1]
+    cpu = "CPU"
+    for line in open("/proc/cpuinfo"):
+        if line.startswith("model name"):
+            cpu = line.split(":", 1)[1]
+            cpu = re.sub(r"\(R\)|\(TM\)|CPU|@.*|\d+-Core Processor|Processor|^\s*(AMD|Intel)", "", cpu)
+            cpu = " ".join(cpu.split())
+            break
+    quota = show("CPUQuotaPerSecUSec")
+    cores = float(quota[:-1]) if re.fullmatch(r"[\d.]+s", quota) else os.cpu_count()
+    mem = show("MemoryMax")
+    ram = f"{int(mem) / 2**30:g} GiB" if mem.isdigit() else "no limit"
+    p = props()
+    dot = " · "
+    public = port == "30100"
+
+    rows = [("Version", f"{version}{dot}dev {sha}"),
+            ("Updated", updated),
+            ("Profile", f"{profile}{dot}view {p.get('view-distance', '10')}{dot}sim {p.get('simulation-distance', '10')}"),
+            ("Hardware", f"{cpu}{dot}{cores:g} cores{dot}{ram}")]
+    indent = 12
+    label_w = max(px(label) for label, _ in rows) + 12
+    lines = [[t("")],
+             rule([t("✦ Vanillite ✦", "gold", bold=True), t(" "),
+                   t("Public test server" if public else "Test server", "gray")])]
+    for label, value in rows:
+        while px(value) > WIDTH - indent - label_w and len(value) > 4:
+            value = value[:-2] + "…"
+        lines.append(gap(indent) + [t(label, "gold")] + gap(label_w - px(label)) + [t(value, "white")])
+    lines.append([t("")])
+    notices = []
+    if subprocess.run(["systemctl", "is-enabled", "--quiet", f"vanillite-world-reset@{port}.timer"]).returncode == 0:
+        notices.append([t("⟳ ", "gold"), t("World resets daily at 05:00 (Berlin)", "gray")])
+    if "VANILLITE_DEBUG__SESSION_RECORDING=true" in env:
+        hover = t("Your gameplay is recorded to replay it against Vanilla\nand find differences. "
+                  "No chat, names, UUIDs or\naddresses are stored.", "gray")
+        notices.append([t("● ", "red"), t("Sessions recorded anonymously", "gray", underlined=False,
+                                               hover_event={"action": "show_text", "value": hover})])
+    issues = "https://github.com/hthoene/vanillite/issues/new/choose"
+    notices.append([t("✎ ", "aqua"), t("Found a bug? ", "gray"),
+                    t("Report it on GitHub", "aqua", underlined=True,
+                      click_event={"action": "open_url", "url": issues},
+                      hover_event={"action": "show_text", "value": t(
+                          "Opens GitHub issues – please add time, place and what happened",
+                          "gray")})])
+    for n in notices:
+        lines.append(gap(indent) + n)
+
+    def link(word, url):
+        return t(word, "aqua", underlined=True,
+                 click_event={"action": "open_url", "url": url},
+                 hover_event={"action": "show_text", "value": t(url, "gray")})
+    lines.append(rule([link("Website", "https://vanillite.org"), t(dot, "dark_gray"),
+                       link("Docs", "https://docs.vanillite.org")]))
+    lines.append([t("")])
+    out = [""]
+    for i, line in enumerate(lines):
+        out += ([t("\n")] if i else []) + line
+    return out, lines
+
+
+def send(name):
+    try:
+        out, _ = message()
+    except Exception as e:  # never stop the watcher
+        print(f"join info for {name}: {e}", file=sys.stderr)
+        return
+    subprocess.run(["vanillite-console", port, f"tellraw {name} {json.dumps(out, ensure_ascii=False)}"],
+                   capture_output=True)
+
+
+if __name__ == "__main__":
+    journal = subprocess.Popen(["journalctl", "-q", "-f", "-n", "0", "-o", "cat", "-u", unit],
+                               stdout=subprocess.PIPE, text=True)
+    for line in journal.stdout:
+        m = LOGIN.search(line)
+        if m:
+            # The client shows chat once it has loaded the world.
+            threading.Timer(3, send, (m.group(1),)).start()
+EOF
+write_if_changed /etc/systemd/system/vanillite-join-notice@.service <<'EOF'
+[Unit]
+Description=Info in chat for players who join Vanillite instance %i
+After=systemd-journald.service
+[Service]
+ExecStart=/usr/local/bin/vanillite-join-notice %i
+Restart=always
+RestartSec=10
+MemoryMax=64M
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+for port in 30001 30002 30030 30040 30100; do
+    systemctl enable --quiet "vanillite-join-notice@$port.service"
+    systemctl restart "vanillite-join-notice@$port.service"
+done
+
+echo "== server icon (the Vanillite logo, 64x64, on every Vanillite test instance)"
+# Read at start: an instance shows it after its next restart (deploy). Not on the benchmark
+# instance 30901 nor on the Paper servers.
+base64 -d > /etc/vanillite-test/server-icon.png <<'EOF'
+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
+ckH2SDztaxcAAAAASUVORK5CYII=
+EOF
+for dir in /opt/vanillite/30[0-9][0-9][0-9]; do
+    [ "${dir##*/}" = 30901 ] && continue
+    cmp -s /etc/vanillite-test/server-icon.png "$dir/server-icon.png" \
+        || install -o vanillite -g vanillite -m 644 /etc/vanillite-test/server-icon.png "$dir/server-icon.png"
 done
 
 echo "== plugin test server (Vanillite 30040: native example plugins and the Bukkit layer, #192)"
@@ -2094,7 +2502,7 @@ case "${1:-}" in
 esac
 EOF
 
-echo "== auto-deploy of dev (vanillite-autodeploy: 30001, 30002, 30030, 30040, proxy 30010)"
+echo "== auto-deploy of dev (vanillite-autodeploy: 30001, 30002, 30030, 30040, 30100, proxy 30010)"
 id vanillite-build > /dev/null 2>&1 \
     || useradd --system --home-dir /opt/vanillite-build --create-home --shell /usr/sbin/nologin vanillite-build
 install -d -o vanillite-build -g vanillite-build /opt/vanillite-build
@@ -2119,8 +2527,8 @@ write_if_changed /usr/local/bin/vanillite-autodeploy 755 <<'EOF'
 # the head of vanillite-bukkit's main branch. If one of them is newer than the deployed one, builds
 # vanillite, vanillite-proxy and the native example plugins (release-fast) in /opt/vanillite-build
 # and, when it changed, the Bukkit layer (/opt/vanillite-build/bukkit, scripts/build.sh), announces
-# the restart in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins) and the
-# proxy on 30010 (only those whose binary or plugins changed) and rolls all of them back if one
+# the restart in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100
+# and the proxy on 30010 (only those whose binary or plugins changed) and rolls all of them back if one
 # does not come up. An unbuildable or rolled back commit is not tried again; the next one is. An
 # unbuildable layer keeps the previous one.
 # Log: /var/log/vanillite-autodeploy.log. Installed by scripts/testserver/provision.sh.
@@ -2129,10 +2537,11 @@ repo=https://github.com/hthoene/vanillite.git
 api=https://api.github.com/repos/hthoene/vanillite
 bukkit_repo=git@github.com:hthoene/vanillite-bukkit.git
 bukkit_branch=main
-ports=(30001 30002 30030 30040)
+ports=(30001 30002 30030 30040 30100)
 declare -A motd=([30001]="Vanillite test: own worldgen" [30002]="Vanillite test: Paper world import"
     [30030]="Vanillite test: chunk generation, no movement checks"
     [30040]="Vanillite test: plugins (native + Bukkit layer)")
+# Instances without an entry keep the MOTD that provision.sh writes (30100: two coloured lines).
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
 native_examples=(hello-plugin packet-plugin)
@@ -2321,7 +2730,7 @@ sleep 10
 deploy_server() { # <port> <binary> <commit label>
     local port=$1 since
     since=$(date '+%F %T')
-    VANILLITE_DEPLOY_AUTO=1 VANILLITE_DEPLOY_MOTD="${motd[$port]} - dev $3" \
+    VANILLITE_DEPLOY_AUTO=1 VANILLITE_DEPLOY_MOTD="${motd[$port]:+${motd[$port]} - dev $3}" \
         vanillite-deploy "$port" < "$2" > /dev/null 2>&1 || return 1
     for _ in $(seq "$start_timeout"); do
         journalctl -q -u "vanillite@$port" --since "$since" -o cat | grep -q 'Done (' && return 0
@@ -2388,7 +2797,7 @@ log "ok: deployed to ${changed[*]}$($proxy_changed && echo ' proxy')$($bukkit_bu
 EOF
 write_if_changed /etc/systemd/system/vanillite-autodeploy.service <<'EOF'
 [Unit]
-Description=Deploy the newest green dev to Vanillite 30001, 30002, 30030, 30040 and the proxy (vanillite-autodeploy)
+Description=Deploy the newest green dev to Vanillite 30001, 30002, 30030, 30040, 30100 and the proxy (vanillite-autodeploy)
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -2452,6 +2861,7 @@ AUTODEPLOYED = {
     "vanillite@30002.service",
     "vanillite@30030.service",
     "vanillite@30040.service",
+    "vanillite@30100.service",
     "vanillite-proxy.service",
 }
 NO_DISCONNECT = {"vanillite@30901.service"}  # load test bots come and go
@@ -2839,9 +3249,20 @@ systemctl restart paper-proxy.service
 systemctl enable --quiet --now paper-creative.timer
 for dir in /opt/vanillite/30[0-9][0-9][0-9]; do
     port=${dir##*/}
-    [ "$port" = 30901 ] || systemctl enable --quiet --now "vanillite-creative@$port.path"
+    case $port in
+        30901) ;;
+        # The public server forces nobody into creative mode.
+        30100) systemctl disable --quiet --now "vanillite-creative@$port.path" 2> /dev/null || true ;;
+        *) systemctl enable --quiet --now "vanillite-creative@$port.path" ;;
+    esac
 done
 systemctl enable --quiet --now vanillite-autodeploy.timer
+# A new auto-deployed instance gets the deployed dev binary of 30001 right away, not only with
+# the next green dev commit.
+if [ ! -x /opt/vanillite/30100/vanillite ] && [ -x /opt/vanillite/30001/vanillite ] \
+    && [ -s /var/lib/vanillite-autodeploy/deployed ]; then
+    VANILLITE_DEPLOY_AUTO=1 vanillite-deploy 30100 < /opt/vanillite/30001/vanillite
+fi
 # A changed proxy unit needs a restart: only now when nobody is connected, otherwise at the next
 # proxy deploy. A changed proxy.toml is reloaded in place.
 if [ -n "$proxy_unit_changed" ] && systemctl is-active --quiet vanillite-proxy; then

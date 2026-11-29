@@ -27,8 +27,8 @@ pub mod world;
 
 pub use chunks::{ChunkSource, PlayerChunks};
 pub use connection::{
-    AdminRequest, ChatContext, ChatRequest, Connection, EntityAction, Handled, PlayerChatState,
-    PlayerState, SignedCommand, VehicleInput, effective_view_distance,
+    AdminRequest, AttackPose, ChatContext, ChatRequest, Connection, EntityAction, Handled,
+    PlayerChatState, PlayerState, SignedCommand, VehicleInput, effective_view_distance,
 };
 pub use movement::{Body, Kick, MoveContext, MoveRequest, Movement};
 pub use sink::PacketSink;
@@ -206,10 +206,12 @@ pub fn scaled_dimensions(pose: Pose, scale: f64) -> Dimensions {
 }
 
 /// Fires a player event of `kind` (`vanillite_abi::event`; `entity` the player) when a plugin
-/// listens: `fill` sets the kind's other fields. Returns the event with the handlers'
-/// changes, `None` when nobody listens (nothing is built then).
+/// listens: `fill` sets the kind's other fields; handlers may read `world` (the player's).
+/// Returns the event with the handlers' changes, `None` when nobody listens (nothing is built
+/// then).
 pub fn player_event(
     hooks: &dyn crate::hooks::GameHooks,
+    world: crate::hooks::HookWorld<'_>,
     kind: u32,
     player: u128,
     fill: impl FnOnce(&mut crate::hooks::Event),
@@ -223,6 +225,6 @@ pub fn player_event(
         ..crate::hooks::Event::new(kind)
     };
     fill(&mut event);
-    hooks.event(crate::hooks::HookWorld::NONE, &mut event);
+    hooks.event(world, &mut event);
     Some(event)
 }

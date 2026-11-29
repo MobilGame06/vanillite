@@ -230,7 +230,7 @@ fn packet_plugin_listens_rewrites_and_cancels() {
         .find(&["punch"])
         .and_then(|node| dispatcher.node(node).unwrap().command)
         .expect("/punch exists");
-    host.enable_all();
+    host.enable_all(&mut vanillite_plugin_host::NoWorlds);
     let tap = Arc::clone(host.packet_tap());
     let sign_update = vanillite_data::packets::play::serverbound::SIGN_UPDATE;
     let chat = vanillite_data::packets::play::serverbound::CHAT;

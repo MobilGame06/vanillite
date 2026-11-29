@@ -937,6 +937,7 @@ impl WorldPlayers {
                         && !drop.stack.is_empty()
                         && vanillite_game::player::player_event(
                             &hooks,
+                            vanillite_game::player::world::PlayLevel::hook_world(&level),
                             vanillite_abi::event::PLAYER_DROP_ITEM,
                             actor.uuid,
                             |e| e.item = vanillite_game::hooks::item_snbt(&drop.stack),
@@ -1480,6 +1481,7 @@ impl WorldPlayers {
                             && let Some(item_uuid) = store.get(item_id).map(|e| e.uuid())
                             && vanillite_game::player::player_event(
                                 &hooks,
+                                vanillite_game::hooks::HookWorld::NONE,
                                 vanillite_abi::event::ENTITY_PICKUP_ITEM,
                                 uuid,
                                 |e| {
@@ -2317,7 +2319,7 @@ fn touch_orb(
                 value: i64::from(points),
                 ..vanillite_game::hooks::Event::new(vanillite_abi::event::PLAYER_EXP_CHANGE)
             };
-            hooks.event(vanillite_game::hooks::HookWorld::NONE, &mut ev);
+            hooks.event(vanillite_game::hooks::HookWorld::of(level), &mut ev);
             points = i32::try_from(ev.value.clamp(0, i64::from(i32::MAX))).unwrap_or(0);
         }
         if points <= 0 {

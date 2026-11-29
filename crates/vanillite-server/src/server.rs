@@ -117,6 +117,9 @@ enum WorldMsg {
         deadline: u64,
     },
     Task(WorldTask),
+    /// Lends the world to the server thread for global plugin callbacks and waits until it is
+    /// given back ([`lent`]).
+    Lend(Sender<lent::LentWorld>),
     /// Saves (chunks only with `save`) and ends the thread.
     Stop {
         save: bool,
@@ -913,7 +916,10 @@ impl ServerBuilder {
                 log::error!("Cannot load the extra world {:?}: {e}", world.name);
             }
         }
-        server.global.plugins.enable_all();
+        let global = Arc::clone(&server.global);
+        global
+            .plugins
+            .enable_all(&mut lent::LentWorlds::new(&mut server));
         phases.lap("extra worlds, plugins");
         let bots = server.config.server.debug.test_bots;
         if bots > 0
@@ -1089,6 +1095,7 @@ fn world_loop(
                 let _ = server.send(ServerMsg::WorldTicked(world.id(), outbox));
             }
             WorldMsg::Task(task) => task(world),
+            WorldMsg::Lend(reply) => lent::lend(world, reply, || heartbeat.leave()),
             WorldMsg::Stop { save } => {
                 world.save(true, !save);
                 heartbeat.leave();
@@ -1503,7 +1510,11 @@ impl Server {
                 other => self.dispatch(other),
             }
         }
-        self.global.plugins.run_global_tasks(self.tick_count);
+        let global = Arc::clone(&self.global);
+        let tick = self.tick_count;
+        global
+            .plugins
+            .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
         self.add_late_plugin_commands();
     }
 
@@ -2255,7 +2266,8 @@ impl Server {
                     self.global.dimensions.name_or_overworld(world),
                 ),
             };
-            if !sources.contains(&dir) {
+            // A world Paper created lies inside the default world's folder.
+            if !sources.iter().any(|s| dir.starts_with(s)) {
                 sources.push(dir);
             }
         }
@@ -2299,19 +2311,48 @@ impl Server {
         spec: &crate::worlds::WorldSpec,
         create: bool,
     ) -> Result<WorldId, StartError> {
+        let key = crate::worlds::dimension_key(&spec.name).map_err(StartError::Io)?;
+        if let Some(id) = self.global.dimensions.world(&key)
+            && self.global.dimensions.is_loaded(id)
+        {
+            // Opened at once by a plugin in a global callback (`world_open`).
+            return Ok(id);
+        }
+        let id = self.open_world_unannounced(spec, create)?;
+        self.announce_world(id);
+        Ok(id)
+    }
+
+    /// [`Server::open_world`] without its [`vanillite_abi::event::WORLD_LOAD`] (a loaded world
+    /// is returned as it is).
+    pub(crate) fn open_world_unannounced(
+        &mut self,
+        spec: &crate::worlds::WorldSpec,
+        create: bool,
+    ) -> Result<WorldId, StartError> {
         self.open_world_with(spec, create, false)
     }
 
     /// [`Server::open_world`] while the server runs (plugins' `world_create`/`world_load`): a
     /// world that still searches its spawn or loads the chunks of its saved tickets does that
-    /// on its own thread and is attached in a later global phase, so the server thread and the
-    /// ticking worlds never wait for its chunks.
+    /// on its own thread and is attached (and announced) in a later global phase, so the server
+    /// thread and the ticking worlds never wait for its chunks.
     pub(crate) fn open_world_in_background(
         &mut self,
         spec: &crate::worlds::WorldSpec,
         create: bool,
     ) -> Result<WorldId, StartError> {
-        self.open_world_with(spec, create, true)
+        let key = crate::worlds::dimension_key(&spec.name).map_err(StartError::Io)?;
+        if let Some(id) = self.global.dimensions.world(&key)
+            && self.global.dimensions.is_loaded(id)
+        {
+            return Ok(id);
+        }
+        let id = self.open_world_with(spec, create, true)?;
+        if self.global.dimensions.is_loaded(id) {
+            self.announce_world(id);
+        }
+        Ok(id)
     }
 
     fn open_world_with(
@@ -2327,6 +2368,11 @@ impl Server {
         }
         let level_name = &self.config.properties.level_name;
         let dims = &self.global.dimensions;
+        if let Some(id) = dims.world(&key)
+            && dims.is_loaded(id)
+        {
+            return Ok(id);
+        }
         let taken = dims
             .worlds()
             .filter(|&w| dims.folder(w).is_none())
@@ -2342,9 +2388,10 @@ impl Server {
                 "{name} is a folder of the default world"
             )));
         }
-        let folder = self.dir.join(name);
+        let place = crate::worlds::world_folder(&self.dir, level_name, name, &key);
+        let folder = place.path.clone();
         let packs = self.factory.packs.clone();
-        let saved = crate::worlds::saved_world(&folder, &key)?;
+        let saved = crate::worlds::saved_world(&folder, &key, spec.environment)?;
         let new_world = saved.is_none();
         let (kind, world_gen, files) = match saved {
             Some(saved) => (saved.kind, saved.world_gen, saved.files),
@@ -2386,10 +2433,16 @@ impl Server {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(key.clone(), world_gen.clone());
+        if place.in_default {
+            log::info!(
+                "World {name} is a world Paper created: opened in place, in {}",
+                place.relative(&self.dir)
+            );
+        }
         let built = self.build_extra(
             id,
             (&key, &kind),
-            &folder,
+            &place,
             &files,
             &world_gen,
             (&spec.generator, new_world),
@@ -2414,8 +2467,9 @@ impl Server {
                     world
                 });
                 handle.run_global(move |server| {
-                    if let Err(e) = server.finish_open(id, &key, lock, prepared) {
-                        log::error!("Cannot load the world {key}: {e}");
+                    match server.finish_open(id, &key, lock, prepared) {
+                        Ok(id) => server.announce_world(id),
+                        Err(e) => log::error!("Cannot load the world {key}: {e}"),
                     }
                 });
             });
@@ -2466,37 +2520,47 @@ impl Server {
         self.extra_locks.insert(id, lock);
         let name = self.global.dimensions.folder(id).unwrap_or(key).to_owned();
         log::info!("Loaded world {name} ({key})");
-        let mut ev = vanillite_game::hooks::Event {
-            key: key.to_owned(),
-            text: name,
-            ..vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_LOAD)
-        };
-        crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
         Ok(id)
     }
 
-    /// Builds the extra world `id` stored in `folder` (chunks in the folder of the dimension
+    /// Tells plugins that an extra world was loaded ([`vanillite_abi::event::WORLD_LOAD`]).
+    pub(crate) fn announce_world(&self, id: WorldId) {
+        let dims = &self.global.dimensions;
+        let (Some(key), Some(name)) = (dims.name(id), dims.folder(id)) else {
+            return;
+        };
+        let mut ev = vanillite_game::hooks::Event {
+            key: key.to_owned(),
+            text: name.to_owned(),
+            ..vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_LOAD)
+        };
+        crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
+    }
+
+    /// Builds the extra world `id` stored in `place` (chunks in the folder of the dimension
     /// `files`) with its generator choice (`generator` of its spec, whether it is new), and
     /// what it still prepares before it ticks.
     fn build_extra(
         &mut self,
         id: WorldId,
         (key, kind): (&str, &str),
-        folder: &Path,
+        place: &crate::worlds::WorldFolder,
         files: &str,
         world_gen: &crate::world_setup::WorldGen,
         (generator, new_world): (&str, bool),
     ) -> Result<(ServerWorld, WorldPrep), StartError> {
+        let folder = place.path.as_path();
         let name = folder
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let relative = place.relative(&self.dir);
         let packs = self.factory.packs.clone();
-        let dir = vanillite_storage::dimension_dir(folder, files);
+        let dir = place.dimension_dir(files);
         let plan = crate::world_format::plan_in(
             &self.config,
             &self.dir,
-            &name,
+            &relative,
             std::slice::from_ref(&dir),
         )?;
         let format = if plan.convert_to.is_some() {
@@ -2511,7 +2575,7 @@ impl Server {
                 plan,
                 &self.config,
                 &self.dir,
-                &name,
+                &relative,
                 &[info],
                 self.compute.scheduler().workers(),
             )
@@ -2523,8 +2587,15 @@ impl Server {
                 .map_err(|e| StartError::Io(format!("world \"{name}\": {e}")))?,
             WorldFormat::Anvil => vanillite_storage::upgrade::Upgrades::none(),
         };
-        let mut level_data = vanillite_storage::level_dat::LevelData::read(folder)
-            .map_err(|e| StartError::io(folder, e))?;
+        let mut level_data = match vanillite_storage::level_dat::LevelData::read(folder) {
+            // Paper keeps the spawn of the worlds it creates in `data/paper/level_overrides.dat`.
+            Ok(None) if place.in_default => {
+                vanillite_storage::read_saved_data(folder, "paper:level_overrides")
+                    .map(|data| data.map(vanillite_storage::level_dat::LevelData::from_nbt))
+            }
+            other => other,
+        }
+        .map_err(|e| StartError::io(folder, e))?;
         let saved_spawn = level_data.as_ref().and_then(|l| l.spawn.clone());
         let generation = self.config.world_rules(key).generation;
         let (generator, store) = crate::generator_choice::resolve(
@@ -2990,6 +3061,23 @@ impl Server {
         }
     }
 
+    /// [`ServerWorld::move_player`] (`ServerChunkCache.move`) in a world (sequential
+    /// dimensions only).
+    ///
+    /// # Panics
+    ///
+    /// If the dimensions tick in parallel or the world does not exist.
+    pub fn move_player(&mut self, world: WorldId, id: vanillite_world::entity::EntityId) {
+        let global = &self.global;
+        match &mut self.worlds {
+            Worlds::Sequential(worlds) => worlds[world.index()]
+                .as_mut()
+                .expect("world not loaded")
+                .move_player(global, id),
+            Worlds::Parallel(_) => panic!("the harness needs sequential dimensions"),
+        }
+    }
+
     /// A world for reading (sequential dimensions only).
     ///
     /// # Panics
@@ -3110,6 +3198,9 @@ impl Server {
         tx
     }
 }
+
+#[path = "server/lent.rs"]
+mod lent;
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]

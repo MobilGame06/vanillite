@@ -291,7 +291,7 @@ impl Conn {
     }
 
     /// Logs the last packets sent when the client dropped the connection soon after joining
-    /// (warn) or the connection failed (debug). A Java client sends no reason when it gives up
+    /// (warn), on a connection error in play (info) or otherwise (debug). A Java client sends no reason when it gives up
     /// on a packet it cannot handle, so these are the best hint (#135).
     fn report_drop(&self, end: &End) {
         let why = match end {
@@ -310,10 +310,16 @@ impl Conn {
                 at.elapsed().as_secs_f32(),
                 self.out.sent_log().dump()
             ),
-            // A client that leaves closes the connection the same way as one that failed on
-            // a packet ("Network Protocol Error"), so every close in play names the packets
-            // the client got last; a failing one is among them (#243).
-            Some((at, name)) if matches!(end, End::Closed(_)) => log::info!(
+            // A connection error in play names the packets the client got last (#243).
+            Some((at, name)) if matches!(end, End::Closed(Some(_))) => log::info!(
+                "{name} ({}) dropped {:.0}s after joining: {why}; last packets sent: {}",
+                self.addr,
+                at.elapsed().as_secs_f32(),
+                self.out.sent_log().dump_last(LAST_PACKETS_ON_CLOSE)
+            ),
+            // A clean close is how a client quits; Vanilla logs only "<name> lost connection",
+            // but a client failing on a packet closes the same way, so keep the hint at debug.
+            Some((at, name)) if matches!(end, End::Closed(None)) => log::debug!(
                 "{name} ({}) dropped {:.0}s after joining: {why}; last packets sent: {}",
                 self.addr,
                 at.elapsed().as_secs_f32(),

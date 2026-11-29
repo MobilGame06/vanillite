@@ -25,6 +25,8 @@ pub fn vanilla_data() {
         rerun_if_changed(&data.join("version.toml"));
         write_module(&out, crate::codegen::generate(&data)?)?;
         println!("cargo::rustc-env=VANILLITE_VANILLA_DATA={}", data.display());
+        // For the build scripts of dependents (`vanillite-worldgen`'s density kernels).
+        println!("cargo::metadata=dir={}", data.display());
         Ok(())
     });
 }

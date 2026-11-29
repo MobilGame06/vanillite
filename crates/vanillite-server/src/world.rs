@@ -360,52 +360,18 @@ impl ServerWorld {
     /// (they see what others keep loaded).
     fn update_player_tickets(&mut self, spectators_generate_chunks: bool) {
         let chunks = &mut self.level.chunks;
-        let level = chunks.player_ticket_level();
-        let simulation = chunks.player_simulation_level();
-        let centers = &mut self.center_tickets;
         for (id, player) in self.level.entities.players.iter() {
-            if !spectators_generate_chunks
-                && player.game_mode == vanillite_config::GameMode::Spectator
-            {
-                if let Some(old) = self.player_tickets.remove(&id) {
-                    release_center(chunks, centers, old);
-                }
-                continue;
-            }
             // `ChunkMap.move`: the tickets stay where the player entered the world or the
             // server took its last client move (`updatePlayerStatus`, `move`).
-            let center = player.chunk_view.center;
-            let old = self.player_tickets.get(&id).copied();
-            if old == Some(center) || old.is_some() && !player.connection.movement.chunk_move {
-                continue;
-            }
-            self.player_tickets.insert(id, center);
-            let alone = old.and_then(|old| {
-                centers
-                    .get(&old)
-                    .is_some_and(|entry| entry.0 == 1)
-                    .then_some(old)
-            });
-            if let Some(entry) = centers.get_mut(&center) {
-                entry.0 += 1;
-            } else if let Some(old) = alone {
-                // The only player at its old centre: move those tickets, touching only the
-                // chunks whose level changes.
-                if let Some(entry) = centers.remove(&old) {
-                    chunks.move_ticket(entry.1, center);
-                    chunks.move_simulation_ticket(entry.2, center);
-                    centers.insert(center, entry);
-                }
-                continue;
-            } else {
-                let ticket = chunks.add_ticket(center, level);
-                let sim = chunks.add_simulation_ticket(center, simulation);
-                centers.insert(center, (1, ticket, sim));
-            }
-            // The new tickets first, then the old ones: chunks in both views stay loaded.
-            if let Some(old) = old {
-                release_center(chunks, centers, old);
-            }
+            place_player_tickets(
+                chunks,
+                &mut self.center_tickets,
+                &mut self.player_tickets,
+                id,
+                player,
+                spectators_generate_chunks,
+                player.connection.movement.chunk_move,
+            );
         }
         // Moving views order the chunk work ahead of them first.
         let focus = &mut self.focus;
@@ -420,13 +386,70 @@ impl ServerWorld {
         );
         chunks.set_focus(focus);
         let entities = &self.level.entities;
+        let centers = &mut self.center_tickets;
         self.player_tickets.retain(|&id, &mut center| {
             let alive = entities.player(id).is_some();
             if !alive {
+                chunks.remove_spawn_player(center);
                 release_center(chunks, centers, center);
             }
             alive
         });
+    }
+
+    /// `ServerChunkCache.move` outside a client move (a player the server placed itself): the
+    /// player's chunk view and its tickets follow its position at once, so the chunk work
+    /// before the next tick already loads around it.
+    pub fn move_player(&mut self, global: &Global, id: EntityId) {
+        let Some(pos) = self.level.entities.store.get(id).map(|e| e.pos()) else {
+            return;
+        };
+        let view_distance = self.players.view_distance();
+        let Some(player) = self.level.entities.player_mut(id) else {
+            return;
+        };
+        let view = vanillite_game::player::ChunkView {
+            center: ChunkPos::new(
+                vanillite_base::math::floor(pos.x) >> 4,
+                vanillite_base::math::floor(pos.z) >> 4,
+            ),
+            view_distance: vanillite_game::player::effective_view_distance(
+                &player.client,
+                view_distance,
+            ),
+        };
+        if view != player.chunk_view {
+            player.chunk_view = view;
+            player.connection.chunks.update_view(
+                view.center,
+                view.view_distance,
+                player.connection.sink.as_ref(),
+            );
+        }
+        let spectators_generate_chunks = global
+            .level
+            .rules()
+            .bool(vanillite_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS);
+        let Some(player) = self.level.entities.player(id) else {
+            return;
+        };
+        place_player_tickets(
+            &mut self.level.chunks,
+            &mut self.center_tickets,
+            &mut self.player_tickets,
+            id,
+            player,
+            spectators_generate_chunks,
+            true,
+        );
+    }
+
+    /// The players `entity` was shown to at the last tracker update (`ServerEntity.seenBy`).
+    pub(crate) fn seen_by(
+        &self,
+        entity: vanillite_world::entity::EntityId,
+    ) -> &[vanillite_world::entity::EntityId] {
+        self.tracker.seen_by(entity)
     }
 
     /// The entities of this world.
@@ -1724,6 +1747,64 @@ impl<'a> TickContext<'a> {
 }
 
 /// Drops one player from the tickets at `pos`; the last one removes them.
+/// One player's step of [`ServerWorld::update_player_tickets`]: its load and simulation
+/// tickets at its view centre, moved there only when `moved` (`ChunkMap.move`) or when it has
+/// none yet.
+fn place_player_tickets(
+    chunks: &mut Chunks,
+    centers: &mut FxHashMap<ChunkPos, (u32, TicketId, TicketId)>,
+    player_tickets: &mut FxHashMap<EntityId, ChunkPos>,
+    id: EntityId,
+    player: &vanillite_game::player::PlayerData,
+    spectators_generate_chunks: bool,
+    moved: bool,
+) {
+    if !spectators_generate_chunks && player.game_mode == vanillite_config::GameMode::Spectator {
+        if let Some(old) = player_tickets.remove(&id) {
+            chunks.remove_spawn_player(old);
+            release_center(chunks, centers, old);
+        }
+        return;
+    }
+    let center = player.chunk_view.center;
+    let old = player_tickets.get(&id).copied();
+    if old == Some(center) || old.is_some() && !moved {
+        return;
+    }
+    player_tickets.insert(id, center);
+    // `ChunkMap.move`: `removePlayer` at the old chunk, then `addPlayer` at the new one.
+    if let Some(old) = old {
+        chunks.remove_spawn_player(old);
+    }
+    chunks.add_spawn_player(center);
+    let alone = old.and_then(|old| {
+        centers
+            .get(&old)
+            .is_some_and(|entry| entry.0 == 1)
+            .then_some(old)
+    });
+    if let Some(entry) = centers.get_mut(&center) {
+        entry.0 += 1;
+    } else if let Some(old) = alone {
+        // The only player at its old centre: move those tickets, touching only the chunks
+        // whose level changes.
+        if let Some(entry) = centers.remove(&old) {
+            chunks.move_ticket(entry.1, center);
+            chunks.move_simulation_ticket(entry.2, center);
+            centers.insert(center, entry);
+        }
+        return;
+    } else {
+        let ticket = chunks.add_ticket(center, chunks.player_ticket_level());
+        let sim = chunks.add_simulation_ticket(center, chunks.player_simulation_level());
+        centers.insert(center, (1, ticket, sim));
+    }
+    // The new tickets first, then the old ones: chunks in both views stay loaded.
+    if let Some(old) = old {
+        release_center(chunks, centers, old);
+    }
+}
+
 fn release_center(
     chunks: &mut Chunks,
     centers: &mut FxHashMap<ChunkPos, (u32, TicketId, TicketId)>,

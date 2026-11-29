@@ -21,8 +21,8 @@ use vanillite_nbt::{Budget, Compound, List, Tag};
 
 use vanillite_base::{BlockPos, ChunkPos};
 use vanillite_chunk::slots::{
-    self, BlockEntityData, ChunkGenerator, ChunkStatus, GenerationState, Neighbours, SavedTick,
-    WorldInfo,
+    self, BlockEntityData, ChunkGenerator, ChunkStatus, FeatureSteps, GenerationState, Neighbours,
+    SavedTick, TerrainChunk, TerrainHook, TerrainSteps, WorldInfo,
 };
 use vanillite_chunk::{Chunk, Heightmap, HeightmapKind, Section};
 use vanillite_data::block::{BlockId, BlockState};
@@ -652,40 +652,129 @@ impl ChunkGenerator for VanillaChunkGenerator {
                     self.put(target, proto);
                 }
             }
-            ChunkStatus::Terrain => {
-                let mut batch: Vec<TerrainJob> = targets
-                    .iter()
-                    .map(|target| {
-                        let chunk = self.take(target);
-                        let structures = ReferencedStarts::collect_with(&chunk, |pos, s| {
-                            self.start_at(target, neighbours, pos, s)
-                        });
-                        TerrainJob {
-                            chunk,
-                            neighbours: neighbour_biomes(target, neighbours),
-                            structures,
-                        }
-                    })
-                    .collect();
-                self.terrain.get().generate_terrain(&mut batch);
-                for (target, job) in targets.iter_mut().zip(batch) {
-                    self.put(target, job.chunk);
-                }
-            }
+            ChunkStatus::Terrain => self.terrain_step(targets, neighbours, None),
             ChunkStatus::Features => {
                 // One target at a time: the features of a chunk write into its 3×3 area.
                 for target in targets.iter_mut() {
-                    self.decorate(target, neighbours);
+                    self.decorate(target, neighbours, FeatureSteps::ALL);
                 }
             }
             _ => {}
         }
     }
+
+    fn generate_terrain_steps(
+        &self,
+        targets: &mut [slots::ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        steps: TerrainSteps,
+        hook: TerrainHook<'_>,
+    ) {
+        self.terrain_step(targets, neighbours, Some((steps, hook)));
+    }
+
+    fn generate_features_steps(
+        &self,
+        targets: &mut [slots::ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        steps: FeatureSteps,
+    ) {
+        for target in targets.iter_mut() {
+            self.decorate(target, neighbours, steps);
+        }
+    }
+}
+
+/// A chunk of the terrain step as the slot's hook sees it.
+struct HookChunk<'a>(&'a mut ProtoChunk);
+
+impl TerrainChunk for HookChunk<'_> {
+    fn pos(&self) -> ChunkPos {
+        self.0.pos()
+    }
+
+    fn read_blocks(&self, out: &mut [u32]) {
+        let (min_y, base) = (self.0.min_y(), self.0.pos());
+        let (bx, bz) = (base.x << 4, base.z << 4);
+        for (i, slot) in out.iter_mut().enumerate() {
+            let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
+            *slot = u32::from(self.0.block(bx + x, min_y + y, bz + z).0);
+        }
+    }
+
+    fn write_blocks(&mut self, blocks: &[u32]) {
+        let (min_y, base) = (self.0.min_y(), self.0.pos());
+        let (bx, bz) = (base.x << 4, base.z << 4);
+        for (i, &state) in blocks.iter().enumerate() {
+            let Ok(id) = u16::try_from(state) else {
+                continue;
+            };
+            let state = BlockState(id);
+            if !state.is_valid() {
+                continue;
+            }
+            let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
+            let (x, y, z) = (bx + x, min_y + y, bz + z);
+            if self.0.block(x, y, z) != state {
+                self.0.set_block(x, y, z, state);
+            }
+        }
+    }
+
+    fn read_biomes(&self, out: &mut [u32]) {
+        let (qmin, base) = (self.0.min_y() >> 2, self.0.pos());
+        let (qx0, qz0) = (base.x << 2, base.z << 2);
+        for (i, slot) in out.iter_mut().enumerate() {
+            let (x, z, y) = ((i % 4) as i32, ((i / 4) % 4) as i32, (i / 16) as i32);
+            *slot = u32::from(self.0.noise_biome(qx0 + x, qmin + y, qz0 + z));
+        }
+    }
 }
 
 impl VanillaChunkGenerator {
-    /// `applyBiomeDecoration` for `target` with its 3×3 area.
-    fn decorate(&self, target: &mut slots::ProtoChunk, neighbours: &mut Neighbours<'_>) {
+    /// The terrain step of a batch; with `hook` only its parts, the hook after each part.
+    fn terrain_step(
+        &self,
+        targets: &mut [slots::ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        hook: Option<(TerrainSteps, TerrainHook<'_>)>,
+    ) {
+        let mut batch: Vec<TerrainJob> = targets
+            .iter()
+            .map(|target| {
+                let chunk = self.take(target);
+                let structures = ReferencedStarts::collect_with(&chunk, |pos, s| {
+                    self.start_at(target, neighbours, pos, s)
+                });
+                TerrainJob {
+                    chunk,
+                    neighbours: neighbour_biomes(target, neighbours),
+                    structures,
+                }
+            })
+            .collect();
+        match hook {
+            None => self.terrain.get().generate_terrain(&mut batch),
+            Some((steps, hook)) => {
+                self.terrain
+                    .get()
+                    .generate_terrain_steps(&mut batch, steps, &mut |step, chunk| {
+                        hook(step, &mut HookChunk(chunk))
+                    })
+            }
+        }
+        for (target, job) in targets.iter_mut().zip(batch) {
+            self.put(target, job.chunk);
+        }
+    }
+
+    /// `applyBiomeDecoration` for `target` with its 3×3 area (only the parts of `steps`).
+    fn decorate(
+        &self,
+        target: &mut slots::ProtoChunk,
+        neighbours: &mut Neighbours<'_>,
+        steps: FeatureSteps,
+    ) {
         let center = target.pos;
         let positions: [ChunkPos; 9] = std::array::from_fn(|i| {
             ChunkPos::new(center.x + i as i32 % 3 - 1, center.z + i as i32 / 3 - 1)
@@ -704,9 +793,11 @@ impl VanillaChunkGenerator {
             self.start_at(target, neighbours, pos, s)
         });
         let [a0, a1, a2, a3, a4, a5, a6, a7, a8] = &mut area;
-        self.terrain
-            .get()
-            .generate_features([a0, a1, a2, a3, a4, a5, a6, a7, a8], &structures);
+        self.terrain.get().generate_features_steps(
+            [a0, a1, a2, a3, a4, a5, a6, a7, a8],
+            &structures,
+            steps,
+        );
         for (i, proto) in area.into_iter().enumerate() {
             if i == 4 {
                 self.put(target, proto);

@@ -13,6 +13,7 @@ use vanillite_base::math::{floor_div, floor_mod};
 use vanillite_base::pos::BlockPos;
 
 use super::function::{Axis, DistanceMetric, leaky_relu, squeeze};
+use super::kernel::{Fused, MAX_LEAVES, ops};
 use super::program::{ContextField, GradientTiling, Op, OpIndex, Program};
 use super::spline::SplineProgram;
 use crate::mth::{
@@ -1064,6 +1065,9 @@ impl Program {
         v: &DensityVolume,
         mask: Mask<'_>,
     ) {
+        if let Some(fused) = self.fused.get(op as usize).and_then(Option::as_ref) {
+            return self.fused_volume(ctx, fused, out, v, mask);
+        }
         match self.ops[op as usize] {
             Op::Constant { value } => out.fill(value),
             Op::ContextBound { field, fallback } => ctx.context_volume(field, fallback, out, v),
@@ -1236,16 +1240,16 @@ impl Program {
                 }
             }
             Op::Add { left, right } => {
-                self.binary_volume(ctx, left, right, out, v, mask, |l, r| l + r);
+                self.binary_volume(ctx, left, right, out, v, mask, ops::add);
             }
             Op::Sub { left, right } => {
-                self.binary_volume(ctx, left, right, out, v, mask, |l, r| l + -r);
+                self.binary_volume(ctx, left, right, out, v, mask, ops::sub);
             }
             Op::Mul { left, right } => {
-                self.binary_volume(ctx, left, right, out, v, mask, |l, r| l * r);
+                self.binary_volume(ctx, left, right, out, v, mask, ops::mul);
             }
             Op::Div { left, right } => {
-                self.binary_volume(ctx, left, right, out, v, mask, |l, r| l / r);
+                self.binary_volume(ctx, left, right, out, v, mask, ops::div);
             }
             Op::Min {
                 left,
@@ -1269,15 +1273,7 @@ impl Program {
                     }
                     ctx.release(right_buffer);
                 } else {
-                    self.binary_volume(
-                        ctx,
-                        left,
-                        right,
-                        out,
-                        v,
-                        mask,
-                        |l, r| if r < l { r } else { l },
-                    );
+                    self.binary_volume(ctx, left, right, out, v, mask, ops::min);
                 }
             }
             Op::Max {
@@ -1301,52 +1297,48 @@ impl Program {
                     }
                     ctx.release(right_buffer);
                 } else {
-                    self.binary_volume(
-                        ctx,
-                        left,
-                        right,
-                        out,
-                        v,
-                        mask,
-                        |l, r| if r > l { r } else { l },
-                    );
+                    self.binary_volume(ctx, left, right, out, v, mask, ops::max);
                 }
             }
             Op::ConstAdd { input, value } => {
                 self.volume_masked(ctx, input, out, v, mask);
-                map_in_place(out, |x| x + value);
+                map_in_place(out, |x| ops::cadd(x, value));
             }
             Op::ConstSub { value, input } => {
                 self.volume_masked(ctx, input, out, v, mask);
-                map_in_place(out, |x| value - x);
+                map_in_place(out, |x| ops::csub(value, x));
             }
             Op::ConstMul { input, value } => {
                 self.volume_masked(ctx, input, out, v, mask);
-                map_in_place(out, |x| x * value);
+                map_in_place(out, |x| ops::cmul(x, value));
             }
             Op::ConstDiv { value, input } => {
                 self.volume_masked(ctx, input, out, v, mask);
-                map_in_place(out, |x| value / x);
+                map_in_place(out, |x| ops::cdiv(value, x));
             }
             Op::ConstMin { input, value } => {
                 self.volume_masked(ctx, input, out, v, mask);
-                map_in_place(out, |x| if value < x { value } else { x });
+                map_in_place(out, |x| ops::cmin(x, value));
             }
             Op::ConstMax { input, value } => {
                 self.volume_masked(ctx, input, out, v, mask);
-                map_in_place(out, |x| if value > x { value } else { x });
+                map_in_place(out, |x| ops::cmax(x, value));
             }
-            Op::Abs { input } => self.unary_volume(ctx, input, out, v, mask, f32::abs),
-            Op::Square { input } => self.unary_volume(ctx, input, out, v, mask, square_f),
-            Op::Cube { input } => self.unary_volume(ctx, input, out, v, mask, cube_f),
-            Op::Sqrt { input } => self.unary_volume(ctx, input, out, v, mask, sqrt_f),
+            Op::Abs { input } => self.unary_volume(ctx, input, out, v, mask, ops::abs),
+            Op::Square { input } => self.unary_volume(ctx, input, out, v, mask, ops::square),
+            Op::Cube { input } => self.unary_volume(ctx, input, out, v, mask, ops::cube),
+            Op::Sqrt { input } => self.unary_volume(ctx, input, out, v, mask, ops::sqrt),
             Op::LeakyRelu {
                 input,
                 negative_factor,
-            } => self.unary_volume(ctx, input, out, v, mask, |x| leaky_relu(negative_factor, x)),
-            Op::Reciprocal { input } => self.unary_volume(ctx, input, out, v, mask, |x| 1.0 / x),
-            Op::Negate { input } => self.unary_volume(ctx, input, out, v, mask, |x| -x),
-            Op::Squeeze { input } => self.unary_volume(ctx, input, out, v, mask, squeeze),
+            } => self.unary_volume(ctx, input, out, v, mask, |x| {
+                ops::leaky_relu(x, negative_factor)
+            }),
+            Op::Reciprocal { input } => {
+                self.unary_volume(ctx, input, out, v, mask, ops::reciprocal)
+            }
+            Op::Negate { input } => self.unary_volume(ctx, input, out, v, mask, ops::negate),
+            Op::Squeeze { input } => self.unary_volume(ctx, input, out, v, mask, ops::squeeze),
             Op::Log { input } => {
                 self.unary_volume(ctx, input, out, v, mask, |x| f64::from(x).ln() as f32);
             }
@@ -1428,7 +1420,7 @@ impl Program {
                 ctx.release(first_buffer);
             }
             Op::Clamp { input, min, max } => {
-                self.unary_volume(ctx, input, out, v, mask, |x| clamp_f(x, min, max));
+                self.unary_volume(ctx, input, out, v, mask, |x| ops::clamp(x, min, max));
             }
             Op::RangeChoice {
                 input,
@@ -1479,11 +1471,13 @@ impl Program {
                 when_out_of_range,
             } => {
                 self.unary_volume(ctx, input, out, v, mask, |x| {
-                    if in_range(x, min_inclusive, max_exclusive) {
-                        when_in_range
-                    } else {
-                        when_out_of_range
-                    }
+                    ops::range_choice(
+                        x,
+                        min_inclusive,
+                        max_exclusive,
+                        when_in_range,
+                        when_out_of_range,
+                    )
                 });
             }
             Op::IntervalSelectSingle {
@@ -1675,6 +1669,37 @@ impl Program {
             Op::Spline { spline } => {
                 self.spline_volume(ctx, &self.splines[spline as usize], out, v, mask);
             }
+        }
+    }
+
+    /// A region with its kernel: the leaves in the interpreter's order with the same mask, the
+    /// first into `out`, then the fused pass.
+    fn fused_volume(
+        &self,
+        ctx: &mut SamplerContext,
+        fused: &Fused,
+        out: &mut [f32],
+        v: &DensityVolume,
+        mask: Mask<'_>,
+    ) {
+        let base = ctx.slots.len();
+        if let Some((&first, rest)) = fused.leaves.split_first() {
+            self.volume_masked(ctx, first, out, v, mask);
+            for &leaf in rest {
+                let mut buffer = ctx.acquire(out.len());
+                self.volume_masked(ctx, leaf, &mut buffer, v, mask);
+                ctx.slots.push(buffer);
+            }
+        }
+        let mut leaves: [&[f32]; MAX_LEAVES] = [&[]; MAX_LEAVES];
+        let count = ctx.slots.len() - base;
+        for (leaf, buffer) in leaves.iter_mut().zip(&ctx.slots[base..]) {
+            *leaf = buffer;
+        }
+        (fused.kernel)(out, &leaves[..count], &fused.consts);
+        while ctx.slots.len() > base {
+            let buffer = ctx.slots.pop().expect("slot");
+            ctx.release(buffer);
         }
     }
 

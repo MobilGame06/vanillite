@@ -189,7 +189,7 @@ impl Trace {
             index: HashMap::new(),
             frames: Vec::new(),
             blessed_for: None,
-            clients: crate::client_view::ClientViews::with_attributes(true),
+            clients: crate::client_view::ClientViews::with_attributes(true).with_combat(true),
         }
     }
 

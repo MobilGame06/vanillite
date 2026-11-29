@@ -238,18 +238,9 @@ fn wrap_degrees(v: f32) -> f32 {
     }
 }
 
-/// `SetWorldSpawnCommand.setSpawn` with `MinecraftServer.setRespawnData`: `level.dat`, the
-/// server's command position, every world's spawn and the clients.
-pub(super) fn set_world_spawn(
-    args: &Args,
-    source: &CommandSource,
-    env: &mut Env<'_>,
-) -> Result<i32, CommandError> {
-    let pos = spawn_pos(args, source)?;
-    let (yaw, pitch) = rotation(args, source);
-    let (yaw, pitch) = (wrap_degrees(yaw), pitch.clamp(-90.0, 90.0));
-    let dimension = dimension_name(env.global, source.world);
-    let global = env.global;
+/// `MinecraftServer.setRespawnData`: `level.dat`, the server's command position, every world's
+/// spawn and the clients (`/setworldspawn`, plugins' `world_set_spawn`).
+pub(crate) fn set_respawn(global: &Global, dimension: &str, pos: BlockPos, yaw: f32, pitch: f32) {
     let spawn = Spawn {
         dimension: dimension.to_owned(),
         pos: [pos.x, pos.y, pos.z],
@@ -285,6 +276,21 @@ pub(super) fn set_world_spawn(
             );
         }
     }
+}
+
+/// `SetWorldSpawnCommand.setSpawn` with `MinecraftServer.setRespawnData`: `level.dat`, the
+/// server's command position, every world's spawn and the clients.
+pub(super) fn set_world_spawn(
+    args: &Args,
+    source: &CommandSource,
+    env: &mut Env<'_>,
+) -> Result<i32, CommandError> {
+    let pos = spawn_pos(args, source)?;
+    let (yaw, pitch) = rotation(args, source);
+    let (yaw, pitch) = (wrap_degrees(yaw), pitch.clamp(-90.0, 90.0));
+    let dimension = dimension_name(env.global, source.world);
+    let global = env.global;
+    set_respawn(global, dimension, pos, yaw, pitch);
     source.send_success(
         global,
         Component::translatable_args(

@@ -33,6 +33,9 @@ use std::time::Instant;
 use vanillite_base::ChunkPos;
 use vanillite_chunk::slots::WorldInfo;
 use vanillite_chunk::store::{ChunkCodec, RecordMeta, Stream};
+use vanillite_chunk::{
+    Biomes, BlockStates, LightNibbles, PalettedContainer, ProtoChunk, Section, Strategy,
+};
 use vanillite_data::version::DATA_VERSION;
 
 use crate::compression::{Compression, zstd_compress, zstd_decompress};
@@ -992,6 +995,37 @@ fn hash(bytes: &[u8]) -> u64 {
     twox_hash::XxHash3_64::oneshot(bytes)
 }
 
+/// The digest of a chunk as the conversion verifies it: its own-format record in one form for
+/// what both formats store alike. An Anvil record keeps what Vanilla's keeps: block and biome
+/// containers with a compacted palette, no block light layers at level 0 (Vanilla's empty
+/// `DataLayer`, read as 0 like a missing one) and post-processing marks grouped by section.
+/// Every block, biome, light level and mark still has to match.
+fn chunk_digest(codec: &OwnCodec, chunk: &ProtoChunk) -> u64 {
+    let mut chunk = chunk.clone();
+    let c = &mut chunk.chunk;
+    let mut blocks = [0; BlockStates::ENTRIES];
+    let mut biomes = [0; Biomes::ENTRIES];
+    for index in 0..c.sections().len() {
+        let section = &c.sections()[index];
+        if section.blocks().single().is_some() && section.biomes().single().is_some() {
+            continue;
+        }
+        section.blocks().copy_to(&mut blocks);
+        section.biomes().copy_to(&mut biomes);
+        *c.section_mut(index) = Section::from_containers(
+            PalettedContainer::from_values(&blocks),
+            PalettedContainer::from_values(&biomes),
+        );
+    }
+    for layer in c.light_mut().block_mut() {
+        if *layer == LightNibbles::Uniform(0) {
+            *layer = LightNibbles::Absent;
+        }
+    }
+    chunk.post_processing.sort_by_key(|pos| pos.y >> 4);
+    hash(&codec.encode_raw(&chunk).1)
+}
+
 /// Converts one region file and verifies the result.
 fn convert_file(
     job: &Job,
@@ -1022,7 +1056,7 @@ fn convert_file(
         if job.stream == Stream::Chunk {
             let chunk = decode_chunk(codecs, from, pos, &read.meta, &record).map_err(at)?;
             let (meta, raw) = codecs.own.encode_raw(&chunk);
-            expected[read.slot] = Some(hash(&raw));
+            expected[read.slot] = Some(chunk_digest(&codecs.own, &chunk));
             let (meta, stored) = match to {
                 WorldFormat::Vanillite => (meta, zstd_compress(&raw, settings.level)?),
                 WorldFormat::Anvil => {
@@ -1070,7 +1104,7 @@ fn convert_file(
         found += 1;
         let digest = if job.stream == Stream::Chunk {
             let chunk = decode_chunk(codecs, to, pos, &read.meta, &record)?;
-            hash(&codecs.own.encode_raw(&chunk).1)
+            chunk_digest(&codecs.own, &chunk)
         } else {
             hash(&decode_nbt(to, &record)?)
         };
@@ -1460,6 +1494,151 @@ mod tests {
             Some(WorldFormat::Anvil)
         );
         assert_eq!(count_files(&level, WorldFormat::Vanillite), 0);
+        fs::remove_dir_all(server).unwrap();
+    }
+
+    /// A chunk as the server generates it: block palettes that grew past what the sections
+    /// still hold, block light layers at level 0 and post-processing marks across sections.
+    fn generated_chunk(info: &WorldInfo, pos: ChunkPos, status: ChunkStatus) -> ProtoChunk {
+        let mut chunk = ProtoChunk::empty(pos, info);
+        chunk.status = status;
+        chunk.light_on = status >= ChunkStatus::InitializeLight;
+        chunk.inhabited_time = 40;
+        let c = &mut chunk.chunk;
+        for index in [1, 3] {
+            let section = c.section_mut(index);
+            for i in 0..20 {
+                section.set_block(i, i % 16, (i + index as u32) % 16, 1 + i as u16);
+            }
+            // Unused palette entries: Anvil keeps only the used ones, sorted.
+            for i in 0..6 {
+                section.set_block(i, i % 16, (i + index as u32) % 16, 1);
+            }
+            section.biomes_mut().set(7, 1);
+        }
+        let light = c.light_mut();
+        for layer in light.block_mut().iter_mut() {
+            *layer = LightNibbles::Uniform(0);
+        }
+        let mut lit = LightNibbles::Uniform(0);
+        lit.set(3, 4, 5, 14);
+        light.block_mut()[4] = lit;
+        if info.has_sky_light {
+            for layer in light.sky_mut().iter_mut() {
+                *layer = LightNibbles::Uniform(15);
+            }
+        }
+        let min_y = info.min_y;
+        chunk.post_processing = [(1, 40), (2, 3), (5, 41), (9, 4), (2, 70)]
+            .into_iter()
+            .map(|(x, y)| vanillite_base::BlockPos::new(pos.x * 16 + x, min_y + y, pos.z * 16 + 7))
+            .collect();
+        chunk
+    }
+
+    /// An own-format world as the server generates it (#343), over four regions and two
+    /// dimensions, converted to Anvil and back keeps every block, biome, light level and mark.
+    #[test]
+    fn generated_world_converts_both_ways() {
+        let server = temp("generated");
+        let level = server.join("world");
+        let base = codec(&golden()).info().clone();
+        let dim = |name: &str| level.join("dimensions/minecraft").join(name);
+        let infos = [
+            WorldInfo {
+                dir: dim("overworld"),
+                ..base.clone()
+            },
+            WorldInfo {
+                dimension: "minecraft:the_nether".to_owned(),
+                dir: dim("the_nether"),
+                min_y: 0,
+                height: 256,
+                has_sky_light: false,
+                ..base.clone()
+            },
+        ];
+        let statuses = [
+            ChunkStatus::Full,
+            ChunkStatus::InitializeLight,
+            ChunkStatus::Features,
+            ChunkStatus::Terrain,
+        ];
+        let positions = [(-1, -1), (-2, -1), (0, -1), (-1, 0), (0, 0), (1, 0)];
+        let mut originals = Vec::new();
+        for info in &infos {
+            let own = OwnCodec::new(info, 3);
+            for (i, &(x, z)) in positions.iter().enumerate() {
+                let pos = ChunkPos::new(x, z);
+                let chunk = generated_chunk(info, pos, statuses[i % statuses.len()]);
+                let path = region_path(&info.dir, "region", pos, "vwr");
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                let mut file = OpenFile::open(WorldFormat::Vanillite, &path, true)
+                    .unwrap()
+                    .unwrap();
+                let (meta, raw) = own.encode_raw(&chunk);
+                file.write(pos, meta, &zstd_compress(&raw, 3).unwrap())
+                    .unwrap();
+                file.commit(true).unwrap();
+                originals.push((info.clone(), chunk));
+            }
+        }
+        mark_own_format(&level).unwrap();
+        fs::write(level.join("level.dat"), b"level").unwrap();
+
+        for to in [WorldFormat::Anvil, WorldFormat::Vanillite] {
+            let stats = convert_world(&server, &level, &infos, to, &settings(None)).unwrap();
+            assert_eq!(stats.chunks, 12, "to {}", to.name());
+            for info in &infos {
+                assert_eq!(count_files(&info.dir, to), 4, "{}", info.dimension);
+                assert_eq!(count_files(&info.dir, to.other()), 0, "{}", info.dimension);
+            }
+        }
+        for (info, chunk) in &originals {
+            let own = OwnCodec::new(info, 3);
+            let pos = chunk.pos;
+            let file = OpenFile::open(
+                WorldFormat::Vanillite,
+                &region_path(&info.dir, "region", pos, "vwr"),
+                false,
+            )
+            .unwrap()
+            .unwrap();
+            let mut back = None;
+            read_all(&file, pos.region(), |read| {
+                if pos_of(pos.region(), read.slot) == pos {
+                    let record = read.record?.unwrap();
+                    back = Some(own.decode(pos, &read.meta, &record)?);
+                }
+                Ok(())
+            })
+            .unwrap();
+            let back = back.unwrap();
+            let at = format!("{} {pos:?}", info.dimension);
+            assert_eq!(chunk_digest(&own, &back), chunk_digest(&own, chunk), "{at}");
+            assert_eq!(
+                (back.status, back.light_on, back.inhabited_time),
+                (chunk.status, chunk.light_on, chunk.inhabited_time),
+                "{at}"
+            );
+            let (mut a, mut b) = ([0; 4096], [0; 4096]);
+            for (x, y) in chunk.chunk.sections().iter().zip(back.chunk.sections()) {
+                x.blocks().copy_to(&mut a);
+                y.blocks().copy_to(&mut b);
+                assert_eq!(a, b, "{at}");
+                assert_eq!(x.biomes().get(7), y.biomes().get(7), "{at}");
+            }
+            let light = |c: &ProtoChunk| {
+                let l = c.chunk.light();
+                (l.sky().to_vec(), l.block()[4].get(3, 4, 5))
+            };
+            assert_eq!(light(&back), light(chunk), "{at}");
+            let mut marks = chunk.post_processing.clone();
+            let mut marks_back = back.post_processing.clone();
+            marks.sort();
+            marks_back.sort();
+            assert_eq!(marks_back, marks, "{at}");
+        }
         fs::remove_dir_all(server).unwrap();
     }
 

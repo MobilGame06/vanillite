@@ -543,13 +543,7 @@ impl WorldSurvival {
                 data.connection.movement.moves.clear();
                 continue;
             };
-            let moves = std::mem::take(&mut data.connection.movement.moves);
-            for mv in &moves {
-                player::on_move(&mut entity, data, &mut env, *mv);
-            }
-            let mut moves = moves;
-            moves.clear();
-            data.connection.movement.moves = moves;
+            player::apply_moves(&mut entity, data, &mut env);
         }
         world.restore_random(random);
         self.deliver(world, global);

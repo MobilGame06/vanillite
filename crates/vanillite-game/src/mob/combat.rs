@@ -1564,10 +1564,16 @@ pub(crate) fn custom_named_item(stack: &crate::item::ItemStack) -> Option<Compon
 /// The names of a damage source's entities for the death message of a player.
 pub fn source_names(ents: &Entities, env: &Env<'_>, source: &DamageSource) -> SourceNames {
     let name = |id: Option<EntityId>| id.and_then(|id| attacker_name(ents, env, id));
+    let network_id = |id: Option<EntityId>| {
+        id.and_then(|id| ents.store.get(id))
+            .map(|e| e.network_id().0)
+    };
     SourceNames {
         cause: name(source.cause),
         direct: name(source.direct).map(|a| a.name),
         responsible: name(source.responsible_player).map(|a| a.name),
+        cause_id: network_id(source.cause),
+        direct_id: network_id(source.direct),
     }
 }
 
@@ -1718,28 +1724,30 @@ pub fn knock_living(
         knock_mob(ents, env, target, power, xd, zd, by);
         return;
     }
-    // `KNOCKBACK_RESISTANCE` of the player's equipment (netherite armour).
-    let resistance = ents.player(target).map_or(0.0, |p| {
-        crate::player::play::equipment_attribute(
-            &p.inventory,
-            "minecraft:knockback_resistance",
-            0.0,
-        )
-    });
-    if let Some(mut e) = ents.store.get_mut(target) {
-        let on_ground = e.as_ref().flags().contains(EntityFlags::ON_GROUND);
-        if let Some(v) = knockback(
-            e.as_ref().velocity(),
-            on_ground,
-            power,
-            xd,
-            zd,
-            resistance,
-            env.random,
-        ) {
-            e.set_velocity(v);
-            e.set_flags(EntityFlags::HURT_MARKED, true);
-        }
+    // `KNOCKBACK_RESISTANCE`: netherite armour, attribute modifiers and commands.
+    let resistance = super::attack::knockback_resistance(ents, target);
+    let Entities { store, players, .. } = ents;
+    let Some(mut e) = store.get_mut(target) else {
+        return;
+    };
+    let Some(p) = players.get_mut(e.as_ref().kind_row()) else {
+        return;
+    };
+    let on_ground = e.as_ref().flags().contains(EntityFlags::ON_GROUND);
+    // `this.random`: the player's own.
+    if let Some(v) = knockback(
+        e.as_ref().velocity(),
+        on_ground,
+        power,
+        xd,
+        zd,
+        resistance,
+        &mut p.survival.random,
+    ) {
+        // `needsSync`: the viewers get the motion; the player itself only through the
+        // `hurtMarked` of a hit that took full damage.
+        e.set_velocity(v);
+        e.set_flags(EntityFlags::HAS_IMPULSE, true);
     }
 }
 

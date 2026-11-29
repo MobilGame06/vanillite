@@ -25,6 +25,12 @@
 //!   `set_display_objective`, `set_score`, `reset_score`, `set_player_team`);
 //!   `map_item_data <bytes> <hash>`: a map update by its size and FNV-1a hash of its body.
 //!
+//! - With `client_combat`: `motion <entity> <x> <y> <z>` (`set_entity_motion`, 4 decimals),
+//!   `hurt_animation <entity> <yaw>`, `damage_event <entity> <type> <cause> <direct> <pos>`,
+//!   `animate <entity> <action>`, `teleport <x> <y> <z> <y_rot> <x_rot> <relatives>`
+//!   (`player_position`) and `rotation <y_rot> <relative> <x_rot> <relative>`
+//!   (`player_rotation`); the entity is `self`, the type of another entity, or `-` for none.
+//!
 //! Entity ids, packet order and batching within a tick, chunk data, light, keep-alives and
 //! everything else are left out. So is the game mode the player joins in: the Java recorder
 //! joins players in the world's creative mode and then sets the scenario's (a `game_event 3`
@@ -50,6 +56,8 @@ pub struct ClientView {
     slots: BTreeMap<String, String>,
     /// Whether `update_attributes` counts (`client_attributes`).
     with_attributes: bool,
+    /// Whether the combat packets count (`client_combat`).
+    with_combat: bool,
     /// The player's own network id (`login`).
     own_id: Option<i32>,
     /// The player's own attribute values by attribute name.
@@ -147,7 +155,8 @@ impl ClientView {
             }
         }
         if !std::mem::replace(&mut self.joined, true) {
-            events.retain(|e| !e.starts_with("game_event 3 "));
+            // The join's teleports (spawn search, then the scenario position) differ by run.
+            events.retain(|e| !e.starts_with("game_event 3 ") && !e.starts_with("teleport "));
         }
         events.sort();
         events
@@ -251,6 +260,67 @@ impl ClientView {
                     p.flags, p.flying_speed, p.walking_speed
                 ));
             }
+            cb::SetEntityMotion::ID if self.with_combat => {
+                let p: cb::SetEntityMotion = decode(r)?;
+                let v = p.movement.0;
+                let f = |v: f64| format!("{:.4}", (v * 10_000.0).round() / 10_000.0 + 0.0);
+                events.push(format!(
+                    "motion {} {} {} {}",
+                    self.who(p.entity_id),
+                    f(v.x),
+                    f(v.y),
+                    f(v.z)
+                ));
+            }
+            cb::HurtAnimation::ID if self.with_combat => {
+                let p: cb::HurtAnimation = decode(r)?;
+                events.push(format!(
+                    "hurt_animation {} {}",
+                    self.who(p.entity_id),
+                    round(f64::from(p.yaw))
+                ));
+            }
+            cb::DamageEvent::ID if self.with_combat => {
+                let p: cb::DamageEvent = decode(r)?;
+                let pos = p.source_position.map_or_else(
+                    || "-".to_owned(),
+                    |v| format!("{},{},{}", round(v.x), round(v.y), round(v.z)),
+                );
+                events.push(format!(
+                    "damage_event {} {} {} {} {pos}",
+                    self.who(p.entity_id),
+                    p.source_type,
+                    self.who(p.source_cause_id),
+                    self.who(p.source_direct_id)
+                ));
+            }
+            cb::Animate::ID if self.with_combat => {
+                let p: cb::Animate = decode(r)?;
+                events.push(format!("animate {} {}", self.who(p.entity_id), p.action));
+            }
+            cb::PlayerPosition::ID if self.with_combat => {
+                let p: cb::PlayerPosition = decode(r)?;
+                let c = &p.change;
+                events.push(format!(
+                    "teleport {} {} {} {} {} {}",
+                    round(c.position.x),
+                    round(c.position.y),
+                    round(c.position.z),
+                    round(f64::from(c.y_rot)),
+                    round(f64::from(c.x_rot)),
+                    p.relatives
+                ));
+            }
+            cb::PlayerRotation::ID if self.with_combat => {
+                let p: cb::PlayerRotation = decode(r)?;
+                events.push(format!(
+                    "rotation {} {} {} {}",
+                    round(f64::from(p.y_rot)),
+                    p.relative_y,
+                    round(f64::from(p.x_rot)),
+                    p.relative_x
+                ));
+            }
             cb::UpdateAttributes::ID if self.with_attributes => {
                 let p: cb::UpdateAttributes = decode(r)?;
                 self.update_attributes(&p.body)
@@ -300,6 +370,21 @@ impl ClientView {
             _ => {}
         }
         Ok(())
+    }
+
+    /// An entity of a combat event: `self`, the type of a known entity, `?` for an unknown
+    /// one, `-` for none.
+    fn who(&self, id: i32) -> String {
+        if id < 0 {
+            "-".to_owned()
+        } else if Some(id) == self.own_id {
+            "self".to_owned()
+        } else {
+            self.entities
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(|| "?".to_owned())
+        }
     }
 
     /// `update_attributes` of the player itself: per attribute the value the client computes
@@ -419,13 +504,21 @@ fn state(id: i32) -> String {
 
 /// The client views of a scenario's players, by name.
 #[derive(Clone, Debug, Default)]
-pub struct ClientViews(BTreeMap<String, ClientView>, bool);
+pub struct ClientViews(BTreeMap<String, ClientView>, bool, bool);
 
 impl ClientViews {
     /// Views that also show the players' own attributes (`client_attributes`); a golden holds
     /// `update_attributes` only when its scenario asked for them.
     pub fn with_attributes(attributes: bool) -> Self {
-        Self(BTreeMap::new(), attributes)
+        Self(BTreeMap::new(), attributes, false)
+    }
+
+    /// Views that also show the combat packets (`client_combat`); like the attributes, a
+    /// golden holds them only when its scenario asked for them.
+    #[must_use]
+    pub fn with_combat(mut self, combat: bool) -> Self {
+        self.2 = combat;
+        self
     }
 
     /// The frame's view of every player's packets (`(player, packets)`), `<player> <event>`
@@ -436,9 +529,10 @@ impl ClientViews {
     ) -> Vec<String> {
         let mut out = Vec::new();
         for (name, packets) in players {
-            let attributes = self.1;
+            let (attributes, combat) = (self.1, self.2);
             let view = self.0.entry(name.to_owned()).or_insert_with(|| ClientView {
                 with_attributes: attributes,
+                with_combat: combat,
                 ..ClientView::default()
             });
             out.extend(

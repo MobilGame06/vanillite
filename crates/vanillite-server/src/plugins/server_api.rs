@@ -178,10 +178,63 @@ pub(super) fn scoreboard(global: &Global, op: ScoreboardOp<'_>) -> Result<ScoreR
                 Some(team) => ScoreReply::Team(team.name.clone()),
                 None => return Err(status::NOT_FOUND),
             },
+            ScoreboardOp::Teams => {
+                let names: Vec<&str> = board.teams().map(|t| t.name.as_str()).collect();
+                return Ok(ScoreReply::Json(serde_json::json!(names).to_string()));
+            }
+            ScoreboardOp::TeamInfo { team } => {
+                let team = board.team(team).ok_or(status::NOT_FOUND)?;
+                return Ok(ScoreReply::Json(team_json(team)));
+            }
         }
     };
     crate::scoreboard::flush(global);
     Ok(reply)
+}
+
+/// A team as the JSON object of `team_info`, its options under their `/team modify` names.
+fn team_json(team: &Team) -> String {
+    let color = team
+        .color
+        .and_then(|c| COLOR_NAMES.get(usize::from(c)).copied())
+        .unwrap_or("reset");
+    serde_json::json!({
+        "name": team.name,
+        "displayName": team.display_name.to_json(),
+        "prefix": team.prefix.to_json(),
+        "suffix": team.suffix.to_json(),
+        "color": color,
+        "friendlyFire": team.allow_friendly_fire,
+        "seeFriendlyInvisibles": team.see_friendly_invisibles,
+        "nametagVisibility": team.nametag_visibility.name(),
+        "deathMessageVisibility": team.death_message_visibility.name(),
+        "collisionRule": team.collision_rule.name(),
+        "players": team.players,
+    })
+    .to_string()
+}
+
+/// The custom boss bar keys (`None`) or one boss bar, as the JSON of `bossbar_list` and
+/// `bossbar_info`.
+pub(super) fn boss_bar_query(global: &Global, key: Option<&str>) -> Result<String> {
+    let bars = global.systems.bossbars();
+    let Some(key) = key else {
+        let keys: Vec<&str> = bars.events().map(|b| b.custom_id.as_str()).collect();
+        return Ok(serde_json::json!(keys).to_string());
+    };
+    let bar = bars.get(key).ok_or(status::NOT_FOUND)?;
+    let players: Vec<String> = bar.shown().iter().map(|p| Uuid(*p).to_string()).collect();
+    Ok(serde_json::json!({
+        "key": bar.custom_id,
+        "name": bar.name().to_json(),
+        "value": bar.value(),
+        "max": bar.max(),
+        "color": crate::bossbars::color_id(bar.color()),
+        "style": crate::bossbars::overlay_id(bar.overlay()),
+        "visible": bar.visible(),
+        "players": players,
+    })
+    .to_string())
 }
 
 /// A random version 4 UUID for a plugin's boss bar.

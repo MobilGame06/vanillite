@@ -506,6 +506,38 @@ pub(super) fn attribute(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result
     Ok((base, value))
 }
 
+/// `AttributeInstance.getModifiers` as the JSON of `entity_attribute_modifiers`.
+pub(super) fn attribute_modifiers(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result<String> {
+    use vanillite_game::effect::attribute_map as map;
+    let entities = w.0.entities();
+    let id = any_entity(entities, entity)?;
+    let a = attribute_of(entities, id, name)?;
+    let list: Vec<serde_json::Value> = map::modifiers_of(entities, id, a)
+        .map_err(|_| status::INVALID_ARGUMENT)?
+        .iter()
+        .map(|m| {
+            let op = match m.operation {
+                Operation::AddValue => attribute_op::ADD_VALUE,
+                Operation::AddMultipliedBase => attribute_op::ADD_MULTIPLIED_BASE,
+                Operation::AddMultipliedTotal => attribute_op::ADD_MULTIPLIED_TOTAL,
+            };
+            serde_json::json!({ "id": &*m.id, "amount": m.amount, "operation": op })
+        })
+        .collect();
+    Ok(serde_json::Value::Array(list).to_string())
+}
+
+/// The players an entity is shown to: the tracker's `seenBy` of the last update.
+pub(super) fn viewers(w: &PluginWorld<'_>, entity: u128) -> Result<Vec<u128>> {
+    let entities = w.0.entities();
+    let id = any_entity(entities, entity)?;
+    Ok(w.0
+        .seen_by(id)
+        .iter()
+        .filter_map(|&p| entities.store.get(p).map(|e| e.uuid()))
+        .collect())
+}
+
 /// `/attribute ... base set`; a base outside the attribute's range is `INVALID_ARGUMENT`.
 pub(super) fn set_attribute_base(
     w: &mut PluginWorld<'_>,

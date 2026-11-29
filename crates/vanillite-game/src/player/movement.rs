@@ -7,6 +7,8 @@
 //! Not yet ported: the kick for floating too long (`movement.flying-kick`), and collisions
 //! with entities (boats, shulkers) in these checks.
 
+use std::time::{Duration, Instant};
+
 use vanillite_base::Vec3;
 use vanillite_config::MovementRules;
 use vanillite_protocol::packets::play::clientbound::{PlayerPosition, PositionMoveRotation};
@@ -138,7 +140,16 @@ pub struct Movement {
     /// log shows one per second and player, with a count of the rest.
     wrongly_logged: Option<i32>,
     wrongly_held: u32,
+    /// Move packets the client may still send in real time (`movement.too-fast-lag-compensation`):
+    /// one per 50 ms since `lag_clock`, at most [`LAG_BURST_PACKETS`].
+    lag_allowance: u32,
+    lag_clock: Option<Instant>,
 }
+
+/// The most move packets of one batch the lag compensation counts, and its burst allowance.
+const LAG_BURST_PACKETS: u32 = 20;
+/// Real time per client tick.
+const CLIENT_TICK: Duration = Duration::from_millis(50);
 
 /// Ticks between two "moved wrongly" warnings of one player.
 const WRONGLY_LOG_INTERVAL: i32 = 20;
@@ -198,6 +209,8 @@ impl Movement {
             received_movement_this_tick: false,
             chunk_move: false,
             path: Vec::new(),
+            lag_allowance: LAG_BURST_PACKETS,
+            lag_clock: None,
             wrongly_logged: None,
             wrongly_held: 0,
         }
@@ -477,6 +490,35 @@ impl Movement {
         Ok(())
     }
 
+    /// Counts a move packet against the moves the client can send in real time
+    /// (`movement.too-fast-lag-compensation`): one per 50 ms, with a burst of up to
+    /// [`LAG_BURST_PACKETS`]. True while the client stays within them.
+    fn spend_lag_allowance(&mut self, now: Instant) -> bool {
+        let clock = *self.lag_clock.get_or_insert(now);
+        let ticks = now
+            .saturating_duration_since(clock)
+            .as_millis()
+            .checked_div(CLIENT_TICK.as_millis())
+            .unwrap_or(0);
+        let earned = u32::try_from(ticks).unwrap_or(u32::MAX);
+        if earned > 0 {
+            self.lag_allowance = self
+                .lag_allowance
+                .saturating_add(earned)
+                .min(LAG_BURST_PACKETS);
+            self.lag_clock = Some(
+                clock
+                    .checked_add(CLIENT_TICK.saturating_mul(earned))
+                    .unwrap_or(now),
+            );
+        }
+        let Some(left) = self.lag_allowance.checked_sub(1) else {
+            return false;
+        };
+        self.lag_allowance = left;
+        true
+    }
+
     /// `shouldCheckPlayerMovement`: the game rules, and the server's own switches on top.
     fn should_check_movement(ctx: MoveContext<'_>, fall_flying: bool) -> bool {
         ctx.movement_check
@@ -511,7 +553,10 @@ impl Movement {
             let mut delta_packets = self
                 .received_move_packets
                 .wrapping_sub(self.known_move_packets);
-            if delta_packets > 5 {
+            let real_time =
+                ctx.rules.too_fast_lag_compensation && self.spend_lag_allowance(Instant::now());
+            if delta_packets > 5 && !(real_time && delta_packets <= LAG_BURST_PACKETS.cast_signed())
+            {
                 log::debug!(
                     "Player is sending move packets too frequently ({delta_packets} packets since last tick)"
                 );
@@ -1161,5 +1206,55 @@ mod tests {
         // Without the new stamp the old answers would let the player into the wall.
         world.epoch.set(0);
         assert_ne!(serial, handle(&world, &packets, Some(&ahead)));
+    }
+
+    /// #365: ten moves of fast creative flight (1.09 blocks per client tick) handled in one
+    /// server tick that came 500 ms late. Vanilla counts the batch as one packet and teleports
+    /// the player back ("moved too quickly"); `too-fast-lag-compensation` counts all ten as
+    /// long as the client sent no more than real time allows.
+    #[test]
+    fn lagging_tick_counts_fast_flight_in_real_time() {
+        use vanillite_config::Profile;
+        for (profile, elapsed_ms, arrives) in [
+            (Profile::Vanilla, 500, false),
+            (Profile::Paper, 500, true),
+            (Profile::Paper, 0, false),
+        ] {
+            let rules =
+                <vanillite_config::WorldRules as vanillite_config::RuleSet>::for_profile(profile)
+                    .movement;
+            let world = World::default();
+            let (mut movement, mut body) = start();
+            body.on_ground = false;
+            let sink = Sink::default();
+            movement.tick(&body);
+            movement.lag_allowance = 0;
+            movement.lag_clock = Instant::now().checked_sub(Duration::from_millis(elapsed_ms));
+            let target = |i: u32| Vec3::new(0.5 + 1.09 * f64::from(i), 64.0, 0.5);
+            for i in 1..=10 {
+                movement.client_tick_end();
+                let request = MoveRequest {
+                    pos: Some(target(i)),
+                    rot: None,
+                    on_ground: false,
+                    horizontal_collision: false,
+                };
+                let ctx = MoveContext {
+                    blocks: None,
+                    ..ctx(&rules, &world)
+                };
+                movement
+                    .handle_move(request, &mut body, ctx, &sink)
+                    .unwrap();
+            }
+            let expected = if arrives { target(10) } else { target(9) };
+            assert_eq!(body.pos, expected, "{profile:?} after {elapsed_ms} ms");
+            let sent = sink.0.into_inner().unwrap();
+            assert_eq!(
+                sent.is_empty(),
+                arrives,
+                "{profile:?} after {elapsed_ms} ms"
+            );
+        }
     }
 }

@@ -507,6 +507,15 @@ rules! {
             /// The "moved too quickly" check also applies while gliding with an elytra.
             /// Vanilla's `elytraMovementCheck` game rule.
             elytra_too_fast_check: bool = "elytra-too-fast-check", Security, vanilla = true;
+            /// The "moved too quickly" check counts the moves a client sent in real time.
+            /// Vanilla allows one move's distance per move packet handled since the last tick,
+            /// but counts a batch of more than 5 as a single packet: on a lagging server, or
+            /// behind a link that delivers packets in bursts, a player flying fast is teleported
+            /// back. Deviation: up to 20 packets of a batch count as long as the client sent no
+            /// more moves than 20 per second of real time (with a burst of up to 20); a client
+            /// that sends more is still counted like Vanilla.
+            too_fast_lag_compensation: bool = "too-fast-lag-compensation", Fix,
+                vanilla = false, paper = true, spigot = true;
             /// Players whose movement does not match the server's collision result ("moved
             /// wrongly") or that move into a block are teleported back, like Vanilla's
             /// `handleMovePlayer`. Off accepts every move that passes the other checks.

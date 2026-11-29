@@ -263,3 +263,62 @@ fn new_worlds_prepare_off_the_server_thread() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn global_callbacks_use_every_world_and_open_worlds_at_once() {
+    use vanillite_plugin_host::GlobalWorlds;
+    for (name, toml) in [
+        ("lend-sequential", ""),
+        (
+            "lend-parallel",
+            "[performance.tick]\nparallel-dimensions = true\n",
+        ),
+    ] {
+        let (dir, mut server) = start(name, toml);
+        server.step_once();
+        let dims = server.global.dimensions.clone();
+        let creator = WorldCreator {
+            name: "Arena",
+            environment: environment::NORMAL,
+            generator: "void",
+            seed: Some(7),
+            structures: true,
+        };
+        {
+            let mut worlds = lent::LentWorlds::new(&mut server);
+            worlds.lend();
+            for world in 0..3 {
+                let mut seen = None;
+                let found = worlds.with_world(world, &mut |w| {
+                    seen = Some(w.id());
+                    status::OK
+                });
+                assert_eq!((found, seen), (status::OK, Some(world)), "{name}");
+            }
+            assert_eq!(worlds.with_world(9, &mut |_| status::OK), status::NOT_FOUND);
+
+            // Bukkit's createWorld: loaded and usable before the call returns.
+            let arena = worlds.open_world(&creator, true).unwrap();
+            assert!(dims.is_loaded(WorldId(u16::try_from(arena).unwrap())));
+            let mut spawn = None;
+            let found = worlds.with_world(arena, &mut |w| {
+                spawn = w.spawn().ok();
+                status::OK
+            });
+            assert_eq!((found, spawn.map(|s| s.world)), (status::OK, Some(arena)));
+            assert_eq!(worlds.open_world(&creator, true), Ok(arena));
+            let missing = WorldCreator {
+                name: "missing",
+                ..creator
+            };
+            assert_eq!(worlds.open_world(&missing, false), Err(status::NOT_FOUND));
+        }
+        // The worlds tick again after they were given back.
+        for _ in 0..2 {
+            server.step_once();
+        }
+        assert_eq!(dims.world("minecraft:arena").map(|w| w.0), Some(3));
+        server.shutdown();
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

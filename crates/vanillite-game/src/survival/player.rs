@@ -1186,6 +1186,7 @@ pub fn hurt_with(
         damage = f32::MAX;
     }
     let cause_name = names.cause.as_ref().map(|a| a.name.clone());
+    let source_ids = (names.cause_id, names.direct_id);
     let responsible_name = names.responsible.clone();
     let s = &mut player.survival;
     let took_full = if s.damage_cooldown > 10 && !types.is(kind, tag::BYPASSES_COOLDOWN) {
@@ -1262,13 +1263,18 @@ pub fn hurt_with(
             packet: SharedPacket::of(&DamageEvent {
                 entity_id: entity.as_ref().network_id().0,
                 source_type: i32::from(kind.0),
-                source_cause_id: -1,
-                source_direct_id: -1,
-                source_position: source.position.map(|p| vanillite_protocol::types::Vec3 {
-                    x: p.x,
-                    y: p.y,
-                    z: p.z,
-                }),
+                source_cause_id: source_ids.0.unwrap_or(-1),
+                source_direct_id: source_ids.1.unwrap_or(-1),
+                // `sourcePositionRaw`: only a position without entities (a source with
+                // entities takes theirs).
+                source_position: source
+                    .position
+                    .filter(|_| source.cause.is_none() && source.direct.is_none())
+                    .map(|p| vanillite_protocol::types::Vec3 {
+                        x: p.x,
+                        y: p.y,
+                        z: p.z,
+                    }),
             }),
         });
     }
@@ -1293,7 +1299,9 @@ pub fn hurt_with(
                 &mut player.survival.random,
             );
             if let Some(v) = v {
+                // `needsSync`: the viewers get the motion.
                 entity.set_velocity(v);
+                entity.set_flags(EntityFlags::HAS_IMPULSE, true);
             }
             if !blocked {
                 // `ServerPlayer.indicateDamage`: the camera tilts away from the source.
@@ -2366,8 +2374,14 @@ pub fn do_tick_ai(
                 simulate_travel(entity, player, env);
             }
         } else {
-            player.survival.server_step = server_step(entity, env);
-            travel_motion(entity, player, env);
+            let (step, vertical) = server_step(entity, env);
+            player.survival.server_step = step;
+            travel_motion(entity, player, env, vertical);
+            // `Entity.move` → `setOnGroundWithMovement(verticalCollisionBelow)`: the server's
+            // own move lands the player until its client's next move says otherwise.
+            if vertical.below && !spectator {
+                entity.set_flags(EntityFlags::ON_GROUND, true);
+            }
         }
     }
     // `autoSpinAttackTicks` count down after the travel (the hits are the world's:
@@ -3049,6 +3063,7 @@ pub fn on_move(
         } else {
             exhaustion::JUMP
         };
+        jump_from_ground(entity, player, env, mv.from, sprinting);
         player.stats.award(custom::JUMP, 1);
         cause_food_exhaustion(player, cost);
     }
@@ -3067,6 +3082,79 @@ pub fn on_move(
     }
     update_climbable(entity, player, env);
     movement_statistics(player, entity, env, mv);
+}
+
+/// `LivingEntity.jumpFromGround` of a jump the client reported, from where it jumped: the jump
+/// power (`JUMP_STRENGTH` times the block's jump factor plus Jump Boost) as upward motion, a
+/// push in the facing while sprinting, and the viewers get the motion (`needsSync`). A hit
+/// in the air then keeps the jump's motion like in Vanilla.
+fn jump_from_ground(
+    entity: &mut EntityMut<'_>,
+    player: &PlayerData,
+    env: &Env<'_>,
+    from: Vec3,
+    sprinting: bool,
+) {
+    let factor = |pos: BlockPos| {
+        env.blocks
+            .block_state(pos)
+            .map_or(1.0, |s| s.block().info().jump_factor)
+    };
+    let here = factor(block_pos(from));
+    let block_factor = if here == 1.0 {
+        factor(pos_below_affecting_movement(from))
+    } else {
+        here
+    };
+    let strength = crate::mob::attack::player_data_attribute(
+        player,
+        "minecraft:jump_strength",
+        f64::from(0.42_f32),
+        0.0,
+        32.0,
+    );
+    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
+    let boost = player
+        .survival
+        .effects
+        .amplifier(crate::effect::MobEffect::JUMP_BOOST)
+        .map_or(0.0, |a| 0.1 * (a as f32 + 1.0));
+    #[allow(clippy::cast_possible_truncation)]
+    let power = strength as f32 * block_factor + boost;
+    if power <= 1.0e-5 {
+        return;
+    }
+    let v = entity.as_ref().velocity();
+    let mut v = Vec3::new(v.x, f64::from(power).max(v.y), v.z);
+    if sprinting {
+        let angle = f64::from(entity.as_ref().rot().y_rot * crate::mob::DEG_TO_RAD);
+        v.x += f64::from(-vanillite_base::math::sin(angle)) * 0.2;
+        v.z += f64::from(vanillite_base::math::cos(angle)) * 0.2;
+    }
+    entity.set_velocity(v);
+    entity.set_flags(EntityFlags::HAS_IMPULSE, true);
+}
+
+/// [`on_move`] of the tick's accepted client moves of a player, in order. An attack of the
+/// tick learns the fall distance of the moves before its packet
+/// ([`crate::player::AttackPose::fall_distance`]: a falling hit stays critical when the
+/// client lands in the same batch).
+pub fn apply_moves(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
+    let moves = std::mem::take(&mut player.connection.movement.moves);
+    for (i, mv) in moves.iter().enumerate() {
+        let fall = player.survival.fall_distance;
+        for action in &mut player.connection.entity_actions {
+            if let crate::player::EntityAction::Attack { pose, .. } = action
+                && pose.moves == i
+            {
+                pose.fall_distance = Some(fall);
+            }
+        }
+        on_move(entity, player, env, *mv);
+    }
+    let mut moves = moves;
+    moves.clear();
+    player.connection.movement.moves = moves;
 }
 
 /// `Entity.applyMovementEmissionAndPlaySound` for a player's move: the step and swim sounds
@@ -3648,10 +3736,19 @@ fn simulate_travel(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
     }
 }
 
+/// The vertical collision of the server's own move of a player (`Entity.move`).
+#[derive(Clone, Copy, Debug, Default)]
+struct VerticalCollision {
+    /// `verticalCollision`: the move hit a block above or below.
+    any: bool,
+    /// `verticalCollisionBelow`.
+    below: bool,
+}
+
 /// The `Entity.move(MoverType.SELF, deltaMovement)` of `Player.travel` for a player its client
 /// moves: how far the motion takes it past the blocks in the way (after the small motion
-/// cut-off of `aiStep`).
-fn server_step(entity: &EntityMut<'_>, env: &Env<'_>) -> Vec3 {
+/// cut-off of `aiStep`), and its vertical collision.
+fn server_step(entity: &EntityMut<'_>, env: &Env<'_>) -> (Vec3, VerticalCollision) {
     let v = entity.as_ref().velocity();
     let (x, z) = if v.x * v.x + v.z * v.z < 9.0e-6 {
         (0.0, 0.0)
@@ -3670,12 +3767,18 @@ fn server_step(entity: &EntityMut<'_>, env: &Env<'_>) -> Vec3 {
         entity.as_ref().flags().contains(EntityFlags::ON_GROUND),
         &mut scratch,
     );
+    let any = delta.y != movement.y;
+    let vertical = VerticalCollision {
+        any,
+        below: any && delta.y < 0.0,
+    };
     let length = movement.length_sqr();
-    if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
+    let step = if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
         movement
     } else {
         Vec3::ZERO
-    }
+    };
+    (step, vertical)
 }
 
 /// `LivingEntity.aiStep` → `Player.travel` without input for a player its client moves
@@ -3683,7 +3786,12 @@ fn server_step(entity: &EntityMut<'_>, env: &Env<'_>) -> Vec3 {
 /// movement packet replaces the position. Knockback and other impulses decay with friction and
 /// gravity like in Vanilla, so the motion sent with a later hurt (`syncVelocity`, e.g. fall
 /// damage) and the next knockback start from it instead of from a stale impulse.
-fn travel_motion(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
+fn travel_motion(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    vertical: VerticalCollision,
+) {
     let v = entity.as_ref().velocity();
     let (x, z) = if v.x * v.x + v.z * v.z < 9.0e-6 {
         (0.0, 0.0)
@@ -3706,8 +3814,13 @@ fn travel_motion(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut 
     let gravity = player_gravity(entity, player);
     let fluids = player.survival.fluids;
     let on_ground = flags.contains(EntityFlags::ON_GROUND);
-    // The move into the ground collides and stops the fall.
-    let fall = if on_ground && v.y < 0.0 { 0.0 } else { v.y };
+    // A move into a block above or below stops the vertical motion
+    // (`updateEntityMovementAfterFallOn`); the ground the client reports does too.
+    let fall = if vertical.any || (on_ground && v.y < 0.0) {
+        0.0
+    } else {
+        v.y
+    };
     let m = if fluids.in_water() {
         let slow_down = if player
             .survival
@@ -4149,12 +4262,15 @@ fn tick_head_turn(entity: &EntityMut<'_>, s: &mut Survival) {
     }
 }
 
-/// `getAttributeValue(KNOCKBACK_RESISTANCE)` of a player: its equipment's modifiers.
+/// `getAttributeValue(KNOCKBACK_RESISTANCE)` of a player: its equipment's and effects'
+/// modifiers on the base.
 fn knockback_resistance(player: &PlayerData) -> f64 {
-    crate::player::play::equipment_attribute(
-        &player.inventory,
+    crate::mob::attack::player_data_attribute(
+        player,
         "minecraft:knockback_resistance",
         0.0,
+        0.0,
+        1.0,
     )
 }
 

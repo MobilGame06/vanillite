@@ -14,6 +14,7 @@
 //!   A reload builds a new [`Config`]; the server swaps it at a tick boundary.
 
 mod catalogue;
+pub mod migrate;
 pub mod properties;
 mod rule;
 
@@ -191,18 +192,34 @@ impl Config {
     }
 
     fn load_with(dir: &Path, write: bool) -> Result<Config, ConfigError> {
-        let properties = load_properties(&dir.join(PROPERTIES_FILE), write)?;
         let toml_path = dir.join(VANILLITE_FILE);
-        let text = match fs::read_to_string(&toml_path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let text = default_vanillite_toml();
+        let existing = match fs::read_to_string(&toml_path) {
+            Ok(text) => Some(text),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(ConfigError::io(&toml_path, e)),
+        };
+        let migrating = existing.is_none() && migrate::is_bukkit_folder(dir);
+        if migrating && write {
+            backup_properties(dir)?;
+        }
+        let properties = load_properties(&dir.join(PROPERTIES_FILE), write)?;
+        let text = match existing {
+            Some(text) => text,
+            None => {
+                let migration = migrating
+                    .then(|| migrate::migrate(dir, &properties))
+                    .flatten();
+                let text = migration
+                    .as_ref()
+                    .map_or_else(default_vanillite_toml, |m| m.toml.clone());
                 if write {
                     fs::write(&toml_path, &text).map_err(|e| ConfigError::io(&toml_path, e))?;
+                    for line in migration.iter().flat_map(|m| &m.log) {
+                        log::info!("{line}");
+                    }
                 }
                 text
             }
-            Err(e) => return Err(ConfigError::io(&toml_path, e)),
         };
         let mut table: toml::Table = text.parse().map_err(|e: toml::de::Error| ConfigError {
             path: toml_path.clone(),
@@ -528,10 +545,49 @@ fn with_vanilla_profile(text: &str) -> String {
     format!("{comments}{newline}{PROFILE_HINT}profile = \"vanilla\"\n{rest}")
 }
 
+/// Keeps the original `server.properties` of a Bukkit, Spigot or Paper server in
+/// [`migrate::BACKUP_DIR`] before Vanillite writes it back with its keys (once).
+fn backup_properties(dir: &Path) -> Result<(), ConfigError> {
+    let from = dir.join(PROPERTIES_FILE);
+    let backup = dir.join(migrate::BACKUP_DIR);
+    let to = backup.join(PROPERTIES_FILE);
+    if !from.is_file() || to.exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(&backup).map_err(|e| ConfigError::io(&backup, e))?;
+    fs::copy(&from, &to).map_err(|e| ConfigError::io(&to, e))?;
+    log::info!(
+        "Kept the original {PROPERTIES_FILE} in {}/",
+        migrate::BACKUP_DIR
+    );
+    Ok(())
+}
+
+/// Whether `name` can be the name of an extra world: letters, digits, `_`, `-` and `.`, at
+/// most 64, not starting with `.`.
+pub fn valid_world_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
 /// The `vanillite.toml` written on first start: the default profile and every rule, commented
 /// out with its documentation and its value in that profile.
 pub fn default_vanillite_toml() -> String {
-    let profile = Profile::default();
+    vanillite_toml(Profile::default(), &BTreeMap::new(), "")
+}
+
+/// A `vanillite.toml` of `profile`: every rule commented out with its documentation and its
+/// value in that profile, except the rules of `set` (key → value and where it comes from),
+/// which are set. `intro` is added to the leading comment.
+pub(crate) fn vanillite_toml(
+    profile: Profile,
+    set: &BTreeMap<String, (toml::Value, String)>,
+    intro: &str,
+) -> String {
     let mut out = String::from(
         "# Vanillite configuration. Vanilla's options are in server.properties.\n\
          #\n\
@@ -547,15 +603,20 @@ pub fn default_vanillite_toml() -> String {
          # \"large_biomes\" | a data pack dimension key | \"plugin:<name>[:<id>]\" |\n\
          # \"bukkit:<Plugin>[:<id>]\", seed = \"\", generate-structures.\n\
          # Environment variables VANILLITE_<KEY> override the file, e.g.\n\
-         # VANILLITE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n\n",
+         # VANILLITE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
     );
+    let _ = writeln!(out, "{intro}");
     let _ = writeln!(out, "{PROFILE_HINT}profile = \"{profile}\"");
-    render_rules(&mut out, &ServerRules::for_profile(profile));
-    render_rules(&mut out, &WorldRules::for_profile(profile));
+    render_rules(&mut out, &ServerRules::for_profile(profile), set);
+    render_rules(&mut out, &WorldRules::for_profile(profile), set);
     out
 }
 
-fn render_rules<R: RuleSet>(out: &mut String, rules: &R) {
+fn render_rules<R: RuleSet>(
+    out: &mut String,
+    rules: &R,
+    set: &BTreeMap<String, (toml::Value, String)>,
+) {
     let mut group = "";
     for info in R::RULES {
         if info.group != group {
@@ -571,7 +632,10 @@ fn render_rules<R: RuleSet>(out: &mut String, rules: &R) {
         if info.restart {
             let _ = writeln!(out, "# Needs a restart.");
         }
-        if let Some(value) = rules.get(info.key) {
+        if let Some((value, source)) = set.get(info.key) {
+            let _ = writeln!(out, "# Migrated from {source}.");
+            let _ = writeln!(out, "{} = {value}", info.name);
+        } else if let Some(value) = rules.get(info.key) {
             let _ = writeln!(out, "#{} = {value}", info.name);
         }
     }

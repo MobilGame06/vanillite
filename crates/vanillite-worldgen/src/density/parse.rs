@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::{Map, Value};
-use vanillite_datapack::LoadedPacks;
 
 use super::function::{
     Axis, BinaryOp, DensityFunction, DistanceMetric, F32, F64, Holder, Kind, NoiseRef, RoundMode,
@@ -95,10 +94,16 @@ fn axis(name: &str) -> Result<Axis, Error> {
     }
 }
 
+/// The registries a [`DensityParser`] resolves references in: the JSON of a
+/// `worldgen/density_function` or `worldgen/noise` entry.
+pub trait DensityRegistries {
+    /// The JSON text of entry `id` (namespaced) of registry `registry`.
+    fn entry_json(&self, registry: &str, id: &str) -> Option<&str>;
+}
+
 /// Parses density functions, resolving registry references against loaded data packs.
-#[derive(Debug)]
 pub struct DensityParser<'a> {
-    packs: &'a LoadedPacks,
+    packs: &'a dyn DensityRegistries,
     /// Registry entries already parsed, as references (one holder per id).
     references: FxHashMap<String, DensityFunction>,
     /// Entries being parsed, to reject reference cycles.
@@ -106,9 +111,17 @@ pub struct DensityParser<'a> {
     noises: FxHashMap<String, NoiseRef>,
 }
 
+impl std::fmt::Debug for DensityParser<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DensityParser")
+            .field("references", &self.references.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a> DensityParser<'a> {
     /// A parser over the `worldgen/density_function` and `worldgen/noise` registries of `packs`.
-    pub fn new(packs: &'a LoadedPacks) -> Self {
+    pub fn new(packs: &'a dyn DensityRegistries) -> Self {
         Self {
             packs,
             references: FxHashMap::default(),
@@ -138,11 +151,9 @@ impl<'a> DensityParser<'a> {
         }
         let entry = self
             .packs
-            .registry(DENSITY_FUNCTION_REGISTRY)
-            .and_then(|r| r.get(&id))
+            .entry_json(DENSITY_FUNCTION_REGISTRY, &id)
             .ok_or_else(|| err(format!("unknown density function {id}")))?;
-        let json: Value =
-            serde_json::from_str(entry.json.get()).map_err(|e| err(format!("{id}: {e}")))?;
+        let json: Value = serde_json::from_str(entry).map_err(|e| err(format!("{id}: {e}")))?;
         let value = self.parse(&json);
         self.in_progress.remove(&id);
         let function = DensityFunction::new(Kind::Reference(Arc::new(Holder {
@@ -165,11 +176,9 @@ impl<'a> DensityParser<'a> {
         }
         let entry = self
             .packs
-            .registry(NOISE_REGISTRY)
-            .and_then(|r| r.get(&id))
+            .entry_json(NOISE_REGISTRY, &id)
             .ok_or_else(|| err(format!("unknown noise {id}")))?;
-        let json: Value =
-            serde_json::from_str(entry.json.get()).map_err(|e| err(format!("{id}: {e}")))?;
+        let json: Value = serde_json::from_str(entry).map_err(|e| err(format!("{id}: {e}")))?;
         let noise = NoiseRef {
             id: id.as_str().into(),
             params: Arc::new(NormalNoise::from_json(&json)?),

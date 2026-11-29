@@ -9,7 +9,7 @@ use vanillite_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource
 use vanillite_datapack::LoadedPacks;
 
 use crate::Error;
-use crate::density::CompileContext;
+use crate::density::{CompileContext, DensityRegistries};
 use crate::noise::{Noise, NormalNoise};
 use crate::random::{AnyPositional, AnyRandom};
 
@@ -144,5 +144,13 @@ impl CompileContext for RandomState {
 
     fn create_end_island_random(&self) -> LegacyRandom {
         RandomState::create_end_island_random(self)
+    }
+}
+
+impl DensityRegistries for LoadedPacks {
+    fn entry_json(&self, registry: &str, id: &str) -> Option<&str> {
+        self.registry(registry)
+            .and_then(|r| r.get(id))
+            .map(|e| e.json.get())
     }
 }

@@ -50,11 +50,34 @@ pub struct PlayerState {
     pub flying: bool,
 }
 
+/// The attacker as its `attack` packet found it. Vanilla handles the attack when it arrives,
+/// before the move and the `STOP_SPRINTING` the client sends after its own attack in the same
+/// client tick; the world resolves attacks after all of the tick's packets, with this state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AttackPose {
+    pub pos: Vec3,
+    pub y_rot: f32,
+    pub x_rot: f32,
+    pub on_ground: bool,
+    pub sprinting: bool,
+    pub fall_flying: bool,
+    /// The selected hotbar slot.
+    pub selected: usize,
+    pub known_movement: Vec3,
+    /// The moves of the tick handled before the attack (`Movement::moves`).
+    pub moves: usize,
+    /// [`Connection::sprint_changes`] at the attack.
+    pub sprint_changes: u32,
+    /// `fallDistance` after those moves, filled in when the moves are applied; `None`: the
+    /// current one.
+    pub fall_distance: Option<f64>,
+}
+
 /// An attack or interaction of a player with an entity, by network id.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EntityAction {
     /// `attack`.
-    Attack(i32),
+    Attack { entity: i32, pose: AttackPose },
     /// `interact`: hand, hit location relative to the entity, sneaking.
     Interact {
         entity: i32,
@@ -275,6 +298,9 @@ pub struct Connection {
     /// Attacks and interactions with entities since the last tick (`attack`, `interact`), in
     /// packet order; the world resolves them with the entities.
     pub entity_actions: Vec<EntityAction>,
+    /// Sprint changes by `player_command` so far (wrapping), to tell whether one came after
+    /// an attack of the tick ([`AttackPose::sprint_changes`]).
+    pub sprint_changes: u32,
     /// `STOP_SLEEPING` (leave bed) arrived; the world wakes the player after its packets.
     pub leave_bed: bool,
     /// `ServerPlayer.camera`: the entity a spectator watches through (`None`: itself).
@@ -351,6 +377,7 @@ impl Connection {
             chunks: PlayerChunks::new(memory_connection),
             chat: PlayerChatState::new(chat, inbox),
             entity_actions: Vec::new(),
+            sprint_changes: 0,
             leave_bed: false,
             camera: None,
             vehicle: VehicleInput::default(),
@@ -509,10 +536,16 @@ impl Connection {
         }
         let from = crate::hooks::Place::looking(before.pos, before.y_rot, before.x_rot);
         let to = crate::hooks::Place::looking(body.pos, body.y_rot, body.x_rot);
-        let Some(ev) = super::player_event(play.hooks, event::PLAYER_MOVE, play.actor.uuid, |e| {
-            e.from = from;
-            e.to = to;
-        }) else {
+        let Some(ev) = super::player_event(
+            play.hooks,
+            play.level.hook_world(),
+            event::PLAYER_MOVE,
+            play.actor.uuid,
+            |e| {
+                e.from = from;
+                e.to = to;
+            },
+        ) else {
             return;
         };
         let sink = self.sink.as_ref();
@@ -668,6 +701,7 @@ impl Connection {
                     if p.0.shift != state.shift_key_down {
                         super::player_event(
                             play.hooks,
+                            play.level.hook_world(),
                             vanillite_abi::event::PLAYER_TOGGLE_SNEAK,
                             play.actor.uuid,
                             |e| e.flags = u32::from(p.0.shift),
@@ -691,7 +725,24 @@ impl Connection {
             ServerboundPlay::Attack(p) => {
                 // `handleAttack`: bounded like the other per-tick packet budgets.
                 if self.movement.has_client_loaded() && self.entity_actions.len() < 16 {
-                    self.entity_actions.push(EntityAction::Attack(p.entity_id));
+                    let body = &state.body;
+                    let pose = AttackPose {
+                        pos: body.pos,
+                        y_rot: body.y_rot,
+                        x_rot: body.x_rot,
+                        on_ground: body.on_ground,
+                        sprinting: state.sprinting,
+                        fall_flying: body.fall_flying,
+                        selected: play.inventory.selected,
+                        known_movement: self.movement.known_movement,
+                        moves: self.movement.moves.len(),
+                        sprint_changes: self.sprint_changes,
+                        fall_distance: None,
+                    };
+                    self.entity_actions.push(EntityAction::Attack {
+                        entity: p.entity_id,
+                        pose,
+                    });
                 }
             }
             ServerboundPlay::Interact(p) => {
@@ -728,10 +779,12 @@ impl Connection {
                             if sprinting != state.sprinting {
                                 super::player_event(
                                     play.hooks,
+                                    play.level.hook_world(),
                                     vanillite_abi::event::PLAYER_TOGGLE_SPRINT,
                                     play.actor.uuid,
                                     |e| e.flags = u32::from(sprinting),
                                 );
+                                self.sprint_changes = self.sprint_changes.wrapping_add(1);
                             }
                             state.sprinting = sprinting;
                         }
@@ -858,6 +911,7 @@ impl Connection {
                     let old = play.inventory.selected;
                     let cancelled = super::player_event(
                         play.hooks,
+                        play.level.hook_world(),
                         vanillite_abi::event::PLAYER_ITEM_HELD,
                         play.actor.uuid,
                         |e| {
@@ -997,6 +1051,7 @@ impl Connection {
                 let cancelled = flying != state.flying
                     && super::player_event(
                         play.hooks,
+                        play.level.hook_world(),
                         vanillite_abi::event::PLAYER_TOGGLE_FLIGHT,
                         play.actor.uuid,
                         |e| e.flags = u32::from(flying),
@@ -1062,6 +1117,7 @@ impl Connection {
             ServerboundPlay::ResourcePack(p) => {
                 super::player_event(
                     play.hooks,
+                    play.level.hook_world(),
                     vanillite_abi::event::PLAYER_RESOURCE_PACK,
                     play.actor.uuid,
                     |e| {
@@ -1139,6 +1195,7 @@ impl Connection {
                 if !spectator
                     && !super::player_event(
                         play.hooks,
+                        play.level.hook_world(),
                         vanillite_abi::event::PLAYER_SWAP_HANDS,
                         play.actor.uuid,
                         |e| {

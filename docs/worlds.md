@@ -74,13 +74,20 @@ its own folder, as Bukkit keeps a world:
 | `<name>/dimensions/minecraft/<name>/` | Its chunks, entities and POI, in the format it was found in (new worlds in `storage.world-format`). |
 | `<name>/session.lock` | Held while it is loaded. |
 
+A world Paper 26 created (with Multiverse or a plugin) is a dimension folder of the default
+world instead, `<level>/dimensions/minecraft/<name>/` with its chunks and its own `data/`
+directly in it: when `<name>/` holds no world, Vanillite opens it there, in place, with the
+spawn of Paper's `data/paper/level_overrides.dat`. A world a Bukkit server created keeps
+Vanilla's dimension keys in its files; the one of its environment is used.
+
 Its dimension key is `minecraft:<name in lower case>` (for `/execute in`, `/tp` and data
 packs), and its rules come from `[worlds."minecraft:<name>"]` like those of any dimension.
 Time, weather, game rules, difficulty and the player data are the server's, as Vanilla shares
 them between its dimensions: one player data file per player, as Bukkit keeps it. Without
 extra worlds nothing changes.
 
-Extra worlds are declared in `vanillite.toml` and loaded at startup:
+Extra worlds are declared in `vanillite.toml` and loaded at startup (the first start in a Paper
+or Spigot folder declares that server's worlds, see [Moving from Paper or Spigot](migration.md)):
 
 ```toml
 [extra-worlds.lobby]

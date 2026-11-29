@@ -47,6 +47,16 @@ pub(crate) fn overlay_of(id: u8) -> BossBarOverlay {
         .map_or(BossBarOverlay::Progress, |o| o.0)
 }
 
+/// The command-order id of a colour (inverse of [`color_of`]).
+pub(crate) fn color_id(color: BossBarColor) -> usize {
+    COLORS.iter().position(|c| c.0 == color).unwrap_or(0)
+}
+
+/// The command-order id of an overlay (inverse of [`overlay_of`]).
+pub(crate) fn overlay_id(overlay: BossBarOverlay) -> usize {
+    OVERLAYS.iter().position(|o| o.0 == overlay).unwrap_or(0)
+}
+
 /// Packets for players, by UUID.
 pub(crate) type Outbox = Vec<(u128, Arc<SharedPacket>)>;
 

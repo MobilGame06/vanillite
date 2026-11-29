@@ -365,7 +365,8 @@ impl ServerWorld {
             players: Vec::new(),
             selected_player: WorldId(0),
             captures: Vec::new(),
-            clients: crate::client_view::ClientViews::with_attributes(spec.client_attributes),
+            clients: crate::client_view::ClientViews::with_attributes(spec.client_attributes)
+                .with_combat(spec.client_combat),
             use_echoes: Vec::new(),
             client_players: Vec::new(),
         };
@@ -613,6 +614,9 @@ impl ServerWorld {
             // The same random for the throws (`own_random`), as `GameWorld` seeds it.
             p.survival.own_random = p.survival.random.state();
         }
+        // `getChunkSource().move(player)` after the recorder's `snapTo`: the view and the
+        // tickets follow the player before the settle of the first tick.
+        self.server.move_player(WorldId(0), id);
         Ok(())
     }
 }

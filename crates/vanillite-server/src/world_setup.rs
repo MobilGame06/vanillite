@@ -70,7 +70,7 @@ pub(crate) fn random_seed() -> i64 {
 }
 
 /// Saved data id of Vanilla's `WorldGenSettings`.
-const WORLD_GEN_SETTINGS: &str = "minecraft:world_gen_settings";
+pub(crate) const WORLD_GEN_SETTINGS: &str = "minecraft:world_gen_settings";
 
 /// Vanilla's `WorldGenSettings` of a world: the seed and the dimensions (`LevelStem`s) the server
 /// loads, with each one's dimension type and generator.
@@ -1085,14 +1085,22 @@ fn spawn_entry(e: &serde_json::Value) -> Option<vanillite_game::mob::spawn::Spaw
             .and_then(|v| i32::try_from(v).ok())
     };
     let weight = int(e.get("weight")).unwrap_or(1);
-    let (min, max) = match e.get("count") {
+    // `IntProviders.CODEC`: a plain number or `constant` is a `ConstantInt`.
+    let (min, max, constant) = match e.get("count") {
+        Some(serde_json::Value::Object(o))
+            if o.get("type").and_then(serde_json::Value::as_str) == Some("minecraft:constant") =>
+        {
+            let n = int(o.get("value")).unwrap_or(1);
+            (n, n, true)
+        }
         Some(serde_json::Value::Object(o)) => (
             int(o.get("min_inclusive")).unwrap_or(1),
             int(o.get("max_inclusive")).unwrap_or(1),
+            false,
         ),
         other => {
             let n = int(other).unwrap_or(1);
-            (n, n)
+            (n, n, true)
         }
     };
     Some(vanillite_game::mob::spawn::SpawnEntry {
@@ -1100,6 +1108,7 @@ fn spawn_entry(e: &serde_json::Value) -> Option<vanillite_game::mob::spawn::Spaw
         weight,
         min,
         max,
+        constant,
     })
 }
 

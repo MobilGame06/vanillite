@@ -416,7 +416,7 @@ fn example_plugin_runs_through_the_abi() {
     let name_node = dispatcher.node(name).unwrap();
     let (name_command, provider) = (name_node.command.unwrap(), name_node.suggests.unwrap());
 
-    host.enable_all();
+    host.enable_all(&mut vanillite_plugin_host::NoWorlds);
     // Enabling creates the objective (shown in the player list), the boss bar and the MOTD.
     assert_eq!(
         server.called("scoreboard"),
@@ -787,10 +787,10 @@ fn example_plugin_runs_through_the_abi() {
 
     // The periodic background task runs every 6000 ticks.
     let before = server.online_calls.load(Ordering::Relaxed);
-    host.run_global_tasks(5999);
+    host.run_global_tasks(5999, &mut vanillite_plugin_host::NoWorlds);
     assert_eq!(server.online_calls.load(Ordering::Relaxed), before);
-    host.run_global_tasks(6000);
-    host.run_global_tasks(12000);
+    host.run_global_tasks(6000, &mut vanillite_plugin_host::NoWorlds);
+    host.run_global_tasks(12000, &mut vanillite_plugin_host::NoWorlds);
     assert_eq!(server.online_calls.load(Ordering::Relaxed), before + 2);
 
     let (id, provider) = host
@@ -825,7 +825,9 @@ fn example_plugin_runs_through_the_abi() {
         .expect("the example registers it");
     assert_eq!(named.plugin(), "hello");
     let farm = world("minecraft:farm");
-    let generator = named.create(&farm, "farm", "70").unwrap();
+    let generator = named
+        .create(&farm, "farm", "70", &FlatGeneratorProvider)
+        .unwrap();
     let mut chunk = generator.new_chunk(ChunkPos::new(-1, 4));
     generator.generate(
         ChunkStatus::Terrain,
@@ -837,9 +839,13 @@ fn example_plugin_runs_through_the_abi() {
         Some(id("minecraft:grass_block"))
     );
     assert_eq!(chunk.chunk.block(0, 71, 0), Some(0));
-    assert!(named.create(&farm, "farm", "").is_ok());
+    assert!(
+        named
+            .create(&farm, "farm", "", &FlatGeneratorProvider)
+            .is_ok()
+    );
     let error = named
-        .create(&farm, "farm", "high")
+        .create(&farm, "farm", "high", &FlatGeneratorProvider)
         .err()
         .expect("no generator");
     assert!(error.contains("no generator \"high\""), "{error}");

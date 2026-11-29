@@ -804,10 +804,11 @@ impl FeatureSet {
     /// `applyBiomeDecoration`: decorates the centre chunk of `level`. Each decoration step
     /// (at least the 11 of `GenerationStep.Decoration`) first calls
     /// `structures(level, random, decorationSeed, step)`, which places the structures of the
-    /// step, then places the step's features.
+    /// step, then places the step's features (none without `features`).
     pub fn decorate(
         &self,
         level: &mut WorldGenRegion<'_>,
+        features: bool,
         structures: &mut dyn FnMut(&mut WorldGenRegion<'_>, &mut DecorationRandom, i64, usize),
     ) {
         let center = level.center();
@@ -837,6 +838,9 @@ impl FeatureSet {
         let generation_steps = DECORATION_STEPS.max(self.steps.len());
         for step in 0..generation_steps {
             structures(level, &mut random, decoration_seed, step);
+            if !features {
+                continue;
+            }
             let Some(features) = self.steps.get(step) else {
                 continue;
             };

@@ -9,6 +9,8 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish = false
+# Passes the data directory to the build scripts of dependents (`DEP_VANILLITE_DATA_DIR`).
+links = "vanillite_data"
 
 [build-dependencies]
 vanillite-datagen.workspace = true

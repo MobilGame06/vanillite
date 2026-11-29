@@ -1,0 +1,262 @@
+{
+  "description": "PvP knockback end to end (#368): two client players; a plain sword hit (sweep), a sprint hit whose attack packet comes before the client's turn and STOP_SPRINTING in the same tick (Vanilla handles the attack as it arrives: sprint knockback in the old facing), a sprint reset (stop and start sprinting in the tick of the hit keeps sprinting for the next hit), a falling hit whose landing move comes in the same tick (critical), a weak hit after a punch followed by a stronger Knockback II hit during the damage cool-down (knockback without motion for the victim, only its viewers see it) and a full Knockback II hit. The victim wears a netherite chestplate (knockback resistance) and has Resistance V; its client reports being in the air once, so only the server's own move puts it on the ground (vertical knockback). The client view holds the motion, hurt animation and damage events the players get.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_combat": true,
+  "rules": {
+    "spawn_monsters": "false",
+    "natural_health_regeneration": "false"
+  },
+  "region": [
+    [
+      2,
+      -61,
+      0
+    ],
+    [
+      14,
+      -55,
+      12
+    ]
+  ],
+  "ticks": 250,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:iron_sword",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        6.5
+      ],
+      "rot": [
+        180,
+        0
+      ],
+      "seed": 3,
+      "inventory": [
+        [
+          38,
+          "minecraft:netherite_chestplate",
+          1
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "effect give 56414e49-0000-0002-0000-000000000003 minecraft:resistance infinite 4 true"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401200000000000001",
+      "what": "MovePlayerPos 8.5 -60.0 4.5 on_ground=True"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401a00000000000000",
+      "what": "MovePlayerPos 8.5 -60.0 6.5 on_ground=False"
+    },
+    {
+      "tick": 70,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "attack",
+      "data": "00",
+      "target": "alex",
+      "what": "Attack alex"
+    },
+    {
+      "tick": 94,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_command",
+      "data": "000100",
+      "target": "steve",
+      "what": "StartSprinting"
+    },
+    {
+      "tick": 95,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "attack",
+      "data": "00",
+      "target": "alex",
+      "what": "Attack alex"
+    },
+    {
+      "tick": 95,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_rot",
+      "data": "422000000000000001",
+      "what": "MovePlayerRot 40.0 0.0"
+    },
+    {
+      "tick": 95,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_command",
+      "data": "000200",
+      "target": "steve",
+      "what": "StopSprinting"
+    },
+    {
+      "tick": 96,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_rot",
+      "data": "000000000000000001",
+      "what": "MovePlayerRot 0.0 0.0"
+    },
+    {
+      "tick": 119,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_command",
+      "data": "000100",
+      "target": "steve",
+      "what": "StartSprinting"
+    },
+    {
+      "tick": 120,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "attack",
+      "data": "00",
+      "target": "alex",
+      "what": "Attack alex"
+    },
+    {
+      "tick": 120,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_command",
+      "data": "000200",
+      "target": "steve",
+      "what": "StopSprinting"
+    },
+    {
+      "tick": 120,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_command",
+      "data": "000100",
+      "target": "steve",
+      "what": "StartSprinting"
+    },
+    {
+      "tick": 145,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "attack",
+      "data": "00",
+      "target": "alex",
+      "what": "Attack alex"
+    },
+    {
+      "tick": 145,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_command",
+      "data": "000200",
+      "target": "steve",
+      "what": "StopSprinting"
+    },
+    {
+      "tick": 170,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d800000000000401200000000000000",
+      "what": "MovePlayerPos 8.5 -59.0 4.5 on_ground=False"
+    },
+    {
+      "tick": 171,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04da00000000000401200000000000000",
+      "what": "MovePlayerPos 8.5 -59.25 4.5 on_ground=False"
+    },
+    {
+      "tick": 172,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "attack",
+      "data": "00",
+      "target": "alex",
+      "what": "Attack alex"
+    },
+    {
+      "tick": 172,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401200000000000001",
+      "what": "MovePlayerPos 8.5 -60.0 4.5 on_ground=True"
+    },
+    {
+      "tick": 200,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 201,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "attack",
+      "data": "00",
+      "target": "alex",
+      "what": "Attack alex"
+    },
+    {
+      "tick": 206,
+      "op": "attack_entity",
+      "entity": "steve",
+      "target": "alex",
+      "item": "minecraft:iron_sword",
+      "components": "{\"minecraft:enchantments\":{\"minecraft:knockback\":2}}"
+    },
+    {
+      "tick": 240,
+      "op": "attack_entity",
+      "entity": "steve",
+      "target": "alex"
+    }
+  ]
+}

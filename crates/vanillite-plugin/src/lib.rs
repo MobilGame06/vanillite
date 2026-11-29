@@ -68,7 +68,9 @@ pub use events::{
     PlayersMoved, PluginMessage,
 };
 pub use game::{ChunkPopulator, GameEvent, Goal, GoalAction, GoalMob};
-pub use generator::{ChunkBlocks, ChunkGenerator, ChunkGeneratorProvider, WorldInfo};
+pub use generator::{
+    ChunkBlocks, ChunkGenerator, ChunkGeneratorProvider, GenSteps, Steps, WorldInfo,
+};
 pub use registrar::{Permission, PermissionDefault, Registrar};
 pub use server::{
     BossBar, Ctx, Environment, Owner, RayHit, Server, TaskId, WorldBorder, WorldCreator,
