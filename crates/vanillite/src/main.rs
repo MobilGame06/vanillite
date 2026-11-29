@@ -15,13 +15,88 @@ use vanillite_server::{ServerBuilder, StartError};
 // does its glibc build for plugins (vanillite-gnu, feature `mimalloc`).
 #[cfg(any(target_env = "musl", feature = "mimalloc"))]
 #[global_allocator]
-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL: Allocator = Allocator;
+
+/// mimalloc, with blocks of 128-512 KiB on pages of their own (#412).
+///
+/// mimalloc keeps blocks of 84-512 KiB on shared 4 MiB pages and hands a page back only once
+/// all its blocks are free: a few long-lived buffers of that size kept whole pages resident
+/// with freed buffers around them (about 12 MiB after a player walked). A block of more than
+/// 512 KiB gets a page of its own, which goes back as soon as the block is freed, and only its
+/// touched part is resident; so blocks from 128 KiB on are asked for at that size (below
+/// 128 KiB this saved nothing more). With the purge delay below, a freed page is reused
+/// before it goes back while such blocks come often (generating chunks), so they cost no
+/// more than on a shared page.
+#[cfg(any(target_env = "musl", feature = "mimalloc"))]
+struct Allocator;
+
+#[cfg(any(target_env = "musl", feature = "mimalloc"))]
+impl Allocator {
+    /// The smallest block that gets a page of its own.
+    const OWN_PAGE_MIN: usize = 128 * 1024;
+    /// The size a block with a page of its own is asked for: just above mimalloc's largest
+    /// block on shared pages (`MI_LARGE_MAX_OBJ_SIZE`, 512 KiB on 64-bit).
+    const OWN_PAGE: usize = 512 * 1024 + 1;
+
+    #[inline]
+    fn size(size: usize) -> usize {
+        if (Self::OWN_PAGE_MIN..Self::OWN_PAGE).contains(&size) {
+            Self::OWN_PAGE
+        } else {
+            size
+        }
+    }
+}
+
+#[cfg(any(target_env = "musl", feature = "mimalloc"))]
+mod mi {
+    use core::ffi::c_void;
+
+    // Part of the mimalloc library the global allocator links.
+    unsafe extern "C" {
+        pub fn mi_malloc_aligned(size: usize, alignment: usize) -> *mut c_void;
+        pub fn mi_realloc_aligned(p: *mut c_void, size: usize, alignment: usize) -> *mut c_void;
+    }
+}
+
+// SAFETY: mimalloc's functions as `mimalloc::MiMalloc` calls them; a block is only asked for
+// larger than the layout, and mimalloc frees and reallocates any of its blocks whatever size it
+// was asked for.
+#[cfg(any(target_env = "musl", feature = "mimalloc"))]
+unsafe impl std::alloc::GlobalAlloc for Allocator {
+    #[inline]
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        // SAFETY: see the impl.
+        unsafe { mi::mi_malloc_aligned(Self::size(layout.size()), layout.align()).cast() }
+    }
+
+    #[inline]
+    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        // At its own size: zeroing a reused page of its own would touch all of it.
+        // SAFETY: see the impl.
+        unsafe { std::alloc::GlobalAlloc::alloc_zeroed(&mimalloc::MiMalloc, layout) }
+    }
+
+    #[inline]
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        // SAFETY: see the impl.
+        unsafe { std::alloc::GlobalAlloc::dealloc(&mimalloc::MiMalloc, ptr, layout) }
+    }
+
+    #[inline]
+    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new: usize) -> *mut u8 {
+        // SAFETY: see the impl.
+        unsafe { mi::mi_realloc_aligned(ptr.cast(), Self::size(new), layout.align()).cast() }
+    }
+}
 
 /// mimalloc's defaults for this server, set before mimalloc reads its options (the program's
 /// first constructors run before mimalloc's own); `MIMALLOC_<OPTION>` variables still win.
-/// Committing arena memory only on use and returning freed pages at once keeps transparent
-/// huge pages from filling and stops freed memory from staying resident (#313: 20-60 MiB
-/// less RSS at idle and under load, at the tick time of the default, #164).
+/// Committing arena memory only on use keeps transparent huge pages from filling and freed
+/// memory from staying resident (#313: 20-60 MiB less RSS at idle and under load, #164).
+/// Freed pages go back after 10 ms (mimalloc's default; 100 ms for arena pages) instead of at
+/// once: the same RSS after load (the server's memory releases force it), and a page of its
+/// own ([`Allocator`]) freed and asked for again soon after is not faulted in anew (#412).
 #[cfg(all(target_os = "linux", any(target_env = "musl", feature = "mimalloc")))]
 #[used]
 #[unsafe(link_section = ".init_array.00100")]
@@ -36,7 +111,7 @@ static MIMALLOC_DEFAULTS: extern "C" fn() = {
         // SAFETY: only sets the default values of two options; allocates nothing.
         unsafe {
             mi_option_set_default(ARENA_EAGER_COMMIT, 0);
-            mi_option_set_default(PURGE_DELAY, 0);
+            mi_option_set_default(PURGE_DELAY, 10);
         }
     }
     set
