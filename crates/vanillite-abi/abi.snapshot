@@ -1,4 +1,4 @@
-abi 1.29
+abi 1.30
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -431,6 +431,13 @@ const entity_prop::NPC_AI: u32 = 30
 const entity_prop::NAVIGATING: u32 = 31
 const entity_prop::JUMP: u32 = 32
 const entity_prop::NPC_LISTED: u32 = 33
+const entity_prop::ITEM_USE_HAND: u32 = 34
+const entity_prop::ITEM_USE_REMAINING: u32 = 35
+const entity_prop::ITEM_USE_START: u32 = 36
+const entity_prop::ITEM_USE_END: u32 = 37
+const item_use_end::STOP: u32 = 0
+const item_use_end::RELEASE: u32 = 1
+const item_use_end::COMPLETE: u32 = 2
 const attribute_op::ADD_VALUE: u32 = 0
 const attribute_op::ADD_MULTIPLIED_BASE: u32 = 1
 const attribute_op::ADD_MULTIPLIED_TOTAL: u32 = 2

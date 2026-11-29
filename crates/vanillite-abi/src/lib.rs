@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 29;
+pub const ABI_MINOR: u16 = 30;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -1363,6 +1363,31 @@ abi! {
             JUMP = 32,
             /// Whether a player NPC is shown in the tab list. Since ABI 1.27.
             NPC_LISTED = 33,
+            /// The hand ([`hand`]) whose item a living entity uses now (`isUsingItem`,
+            /// `getUsedItemHand`; Bukkit's `getActiveItemHand`), -1 while it uses none (read
+            /// only). Since ABI 1.30.
+            ITEM_USE_HAND = 34,
+            /// Ticks the item use still takes (`useItemRemaining`; 0 while none goes on). Set
+            /// (players): the use going on ends that many ticks from now. Since ABI 1.30.
+            ITEM_USE_REMAINING = 35,
+            /// Setting it to a hand ([`hand`]) starts using the item in that hand as
+            /// `LivingEntity.startUsingItem` does: nothing while an item is in use or the hand
+            /// is empty (players; reads 0). Since ABI 1.30.
+            ITEM_USE_START = 36,
+            /// Setting it ends the item use as one of [`item_use_end`] says; nothing while none
+            /// goes on. Mobs take only [`item_use_end::STOP`] (reads 0). Since ABI 1.30.
+            ITEM_USE_END = 37,
+        }
+        /// How [`entity_prop::ITEM_USE_END`] ends an item use. Since ABI 1.30.
+        pub mod item_use_end: u32 {
+            /// `stopUsingItem`: the use stops without its effect (Bukkit's `clearActiveItem`).
+            STOP = 0,
+            /// `releaseUsingItem`, as when the client lets go: a drawn bow shoots, a trident
+            /// is thrown, a crossbow loaded just in time stays loaded.
+            RELEASE = 1,
+            /// `completeUsingItem`: the use finishes now, a consumable is consumed (Bukkit's
+            /// `completeUsingActiveItem`); with another item in the hand it is released.
+            COMPLETE = 2,
         }
         /// Attribute modifier operations (`entity_attribute_modifier`), as `/attribute`.
         /// Since ABI 1.6.

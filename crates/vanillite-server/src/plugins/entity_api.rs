@@ -7,7 +7,9 @@
 //! does not keep is refused rather than faked.
 
 use super::ReadWorld;
-use vanillite_abi::{self as abi, attribute_op, entity_prop, event, player_prop, status};
+use vanillite_abi::{
+    self as abi, attribute_op, entity_prop, event, hand, item_use_end, player_prop, status,
+};
 use vanillite_data::entity::ATTRIBUTES;
 use vanillite_game::effect::Operation;
 use vanillite_game::effect::attribute::Attribute;
@@ -15,8 +17,10 @@ use vanillite_game::entities::Entities;
 use vanillite_game::hooks::{GoalAction, GoalMob, PluginGoal as GamePluginGoal};
 use vanillite_game::mob::goals::plugin;
 use vanillite_game::mob::{Family, Kind, Tick};
+use vanillite_game::player::using;
 use vanillite_nbt::{Compound, Tag};
 use vanillite_plugin_host::{PluginGoal, Text};
+use vanillite_protocol::packets::play::serverbound::Hand;
 use vanillite_protocol::text::Component;
 use vanillite_world::entity::{EntityFlags, EntityId};
 
@@ -134,6 +138,15 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
             p::FREEZE_TICKS => f64::from(s.ticks_frozen),
             p::FALL_DISTANCE => s.fall_distance,
             p::TICKS_LIVED => f64::from(s.tick_count),
+            p::ITEM_USE_HAND => s.using_item.map_or(-1.0, |u| match u.hand {
+                Hand::MainHand => f64::from(hand::MAIN),
+                Hand::OffHand => f64::from(hand::OFF),
+            }),
+            p::ITEM_USE_REMAINING => f64::from(
+                s.using_item
+                    .map_or(0, |u| u.duration.saturating_sub(u.ticks)),
+            ),
+            p::ITEM_USE_START | p::ITEM_USE_END => 0.0,
             // Players here are never silent, invulnerable as an entity or name-tagged.
             p::SILENT | p::INVULNERABLE | p::CUSTOM_NAME_VISIBLE => 0.0,
             _ => return Err(status::INVALID_ARGUMENT),
@@ -153,6 +166,10 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
             p::PERSISTENT => flag(m.persistent),
             p::AGE if m.kind.ageable() => f64::from(m.age),
             p::TICKS_LIVED => f64::from(m.tick_count),
+            // Mobs use their bow or crossbow in the main hand.
+            p::ITEM_USE_HAND if m.using_item >= 0 => f64::from(hand::MAIN),
+            p::ITEM_USE_HAND => -1.0,
+            p::ITEM_USE_END => 0.0,
             // Mobs here keep neither flag: none is invulnerable or shows its name always.
             p::INVULNERABLE | p::CUSTOM_NAME_VISIBLE => 0.0,
             _ => return Err(status::INVALID_ARGUMENT),
@@ -187,8 +204,15 @@ pub(super) fn entity_set(
             | p::NETWORK_ID
             | p::WIDTH
             | p::HEIGHT
+            | p::ITEM_USE_HAND
     ) {
         return Err(status::INVALID_ARGUMENT);
+    }
+    if matches!(
+        prop,
+        p::ITEM_USE_REMAINING | p::ITEM_USE_START | p::ITEM_USE_END
+    ) {
+        return set_item_use(w, id, prop, value);
     }
     let is_flag = matches!(
         prop,
@@ -305,6 +329,61 @@ fn set_player(
     if let Some(mut e) = entities.store.get_mut(id) {
         e.mark_data_dirty();
     }
+    Ok(())
+}
+
+/// The item use of a player (`startUsingItem`, `stopUsingItem`, `releaseUsingItem`,
+/// `completeUsingItem`, `useItemRemaining`) with its effects as in the tick; a mob's use can
+/// only be stopped.
+fn set_item_use(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Result<()> {
+    use entity_prop as p;
+    let arg = match prop {
+        p::ITEM_USE_START => whole(value, 0..=1)?,
+        p::ITEM_USE_END => whole(value, 0..=2)?,
+        _ => whole(value, 0..=i32::MAX)?,
+    };
+    let code = u32::try_from(arg).map_err(|_| status::INVALID_ARGUMENT)?;
+    let entities = w.0.entities_mut();
+    if entities.player(id).is_none() {
+        let m = entities.mob_mut(id).ok_or(status::INVALID_ARGUMENT)?;
+        if prop != p::ITEM_USE_END || code != item_use_end::STOP {
+            return Err(status::UNSUPPORTED);
+        }
+        // `stopUsingItem` (`projectile::stop_using_item`).
+        if m.using_item >= 0 {
+            m.using_item = -1;
+            m.stabbed = Vec::new();
+            if let Some(mut e) = entities.store.get_mut(id) {
+                e.mark_data_dirty();
+            }
+        }
+        return Ok(());
+    }
+    if prop == p::ITEM_USE_REMAINING {
+        let s = &mut entities.player_mut(id).ok_or(status::NOT_FOUND)?.survival;
+        if let Some(u) = s.using_item.as_mut() {
+            u.ticks = u.duration.saturating_sub(arg);
+        }
+        return Ok(());
+    }
+    let dimension = w.0.dimension().to_owned();
+    WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |level, ents, env, _| {
+        let network_ids = level.network_ids();
+        if prop == p::ITEM_USE_START {
+            let hand = if code == hand::OFF {
+                Hand::OffHand
+            } else {
+                Hand::MainHand
+            };
+            using::start_hand(ents, env, id, hand);
+            return;
+        }
+        match code {
+            item_use_end::RELEASE => using::release(ents, env, network_ids, id),
+            item_use_end::COMPLETE => using::complete(ents, env, network_ids, id),
+            _ => using::stop_current(ents, env, id),
+        }
+    });
     Ok(())
 }
 

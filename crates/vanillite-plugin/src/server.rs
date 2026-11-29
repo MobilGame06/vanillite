@@ -18,6 +18,7 @@ mod v18;
 mod v26;
 mod v27;
 mod v28;
+mod v30;
 pub use v16::{RayHit, WorldBorder};
 pub use v18::{Environment, WorldCreator, WorldDetails};
 pub use v26::{Batch, ChunkSection, ChunkSnapshot};
