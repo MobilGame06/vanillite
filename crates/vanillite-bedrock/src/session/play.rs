@@ -332,6 +332,10 @@ impl Session {
         if act == action::RESPAWN {
             self.request_respawn();
         }
+        if act == action::DIMENSION_CHANGE_DONE {
+            // The client sometimes stays in the loading screen without a second spawn status.
+            self.send(id::PLAY_STATUS, &bp::play_status(bp::status::PLAYER_SPAWN));
+        }
         if act == action::STOP_SLEEPING
             && let Some(w) = &self.world
         {
@@ -1602,6 +1606,9 @@ impl Session {
             .unwrap_or_else(|| r.spawn.dimension.as_str().to_owned());
         let layout = super::layout_for(r.spawn.dimension.as_str(), &dim_type);
         self.reset_world(layout, r.spawn.game_mode, false);
+        // Bedrock sends no `set_local_player_as_initialized` again: without this the server
+        // ignores moves and inputs until its load timeout after a respawn.
+        self.java_send(&psb::PlayerLoaded);
     }
 
     /// A new world on the Java side (respawn, dimension change or a server switch through a
@@ -1678,15 +1685,22 @@ impl Session {
             return;
         };
         let eye = f3([target[0], target[1] + EYE, target[2]]);
-        if same {
+        let own = self.own_runtime();
+        let dims = if same {
             // Bedrock drops its chunks only on a dimension change: pass through another one.
-            let other = if dim == 0 { 1 } else { 0 };
+            [Some(if dim == 0 { 1 } else { 0 }), Some(dim)]
+        } else {
+            [Some(dim), None]
+        };
+        for d in dims.into_iter().flatten() {
+            self.send(id::CHANGE_DIMENSION, &bp::change_dimension(d, eye, false));
+            // Since 1.19.50 the server acks the change; without it the client keeps the
+            // loading screen up until its own timeout (the player stands in the portal).
             self.send(
-                id::CHANGE_DIMENSION,
-                &bp::change_dimension(other, eye, false),
+                id::PLAYER_ACTION,
+                &bp::player_action(own, action::DIMENSION_CHANGE_DONE),
             );
         }
-        self.send(id::CHANGE_DIMENSION, &bp::change_dimension(dim, eye, false));
         self.send(id::PLAY_STATUS, &bp::play_status(bp::status::PLAYER_SPAWN));
         self.send_own_box();
     }
