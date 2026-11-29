@@ -10,6 +10,7 @@
 use crate::Result;
 use crate::common::Registries;
 use crate::io;
+use crate::legacy::V1_20_5;
 use crate::step::{V1_21, V1_21_2, V1_21_4, V1_21_5, V26_1};
 use crate::table::Tables;
 use vanillite_protocol::Error;
@@ -144,6 +145,9 @@ impl Items<'_> {
 
     /// `ItemStack.OPTIONAL_STREAM_CODEC`: count, then item and patch unless empty.
     pub(crate) fn stack(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
+        if self.to() < V1_20_5 {
+            return crate::legacy::stack(self, r, out);
+        }
         let count = r.varint()?;
         if count <= 0 {
             write_varint(out, 0);
@@ -296,6 +300,9 @@ impl Items<'_> {
     /// A stack a client sends for its creative inventory: trusted codec before 1.21.5,
     /// length-prefixed values from then on.
     pub(crate) fn client_stack(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
+        if self.from() < V1_20_5 {
+            return crate::legacy::client_stack(self, r, out, true);
+        }
         let count = r.varint()?;
         if count <= 0 {
             write_varint(out, 0);
@@ -353,6 +360,9 @@ impl Items<'_> {
     /// components left out (from 1.21.5 on the server only compares hashes and sends the slot
     /// again when they differ).
     pub(crate) fn click_stack(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
+        if self.from() < V1_20_5 {
+            return crate::legacy::client_stack(self, r, out, false);
+        }
         let count = r.varint()?;
         if count <= 0 {
             if self.to() >= V1_21_5 {

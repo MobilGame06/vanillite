@@ -24,6 +24,8 @@ pub(crate) struct Registries {
     pub dropped: Vec<(String, Vec<String>)>,
     /// The stonecutter of a client before 1.21.2 (step 1.21.1 ↔ 1.21.2).
     pub cutter: crate::recipe::Cutter,
+    /// What the steps below 1.20.5 keep.
+    pub legacy: crate::legacy::Shared,
 }
 
 impl Registries {

@@ -18,10 +18,10 @@ vanillite-data.workspace = true
 vanillite-nbt.workspace = true
 vanillite-protocol.workspace = true
 log.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 vanillite-server.workspace = true
-serde_json.workspace = true
 tokio.workspace = true
 
 # SEC-07: input-handling crate. Cargo cannot extend `[lints] workspace = true`,

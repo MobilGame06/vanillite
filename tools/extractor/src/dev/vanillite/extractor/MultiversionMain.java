@@ -22,21 +22,19 @@ import java.util.Locale;
 import java.util.function.Function;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.ProtocolInfo;
-import net.minecraft.network.protocol.PacketType;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializer;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.server.Bootstrap;
-import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 
 /**
  * The extractor subset the multi-version data needs ({@code cargo xtask multiversion add}): entity
  * type facts, the synchronised registries, the packet shapes and the packet ids, in the files and
- * shapes of the full extractor and the data generator. It uses only API that every version from 1.20.5 on has (older jars are remapped
- * with Mojang's mappings first), so it also runs where the full extractor does not compile.
+ * shapes of the full extractor and the data generator. What changed between versions is read by
+ * reflection, so it compiles against every version from 1.20 on (older jars are remapped with
+ * Mojang's mappings first) and also runs where the full extractor does not compile.
  *
  * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries>
  * dev.vanillite.extractor.MultiversionMain <out>}
@@ -63,17 +61,21 @@ public final class MultiversionMain {
     System.out.println("extractor: wrote " + out.toAbsolutePath());
   }
 
-  private static JsonObject entities() {
+  private static JsonObject entities() throws Exception {
     JsonArray types = new JsonArray();
     for (int id = 0; id < BuiltInRegistries.ENTITY_TYPE.size(); id++) {
       EntityType<?> t = BuiltInRegistries.ENTITY_TYPE.byId(id);
-      EntityDimensions d = t.getDimensions();
+      Object d = t.getDimensions();
+      float width = (Float) member(d, "width");
+      float height = (Float) member(d, "height");
+      // Before 1.20.5 the eye height is the entity's; most use Vanilla's default of 0.85.
+      Object eye = member(d, "eyeHeight");
       JsonObject o = new JsonObject();
       o.addProperty("name", BuiltInRegistries.ENTITY_TYPE.getKey(t).toString());
       o.addProperty("category", t.getCategory().getName());
-      o.addProperty("width", d.width());
-      o.addProperty("height", d.height());
-      o.addProperty("eye_height", d.eyeHeight());
+      o.addProperty("width", width);
+      o.addProperty("height", height);
+      o.addProperty("eye_height", eye != null ? (Float) eye : height * 0.85f);
       types.add(o);
     }
     JsonObject root = new JsonObject();
@@ -81,13 +83,49 @@ public final class MultiversionMain {
     return root;
   }
 
+  /**
+   * A record component, getter or field of {@code o} ({@code width()}, {@code getWidth()} or
+   * {@code width}); {@code null} if it has none.
+   */
+  static Object member(Object o, String name) throws Exception {
+    String getter = "get" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    for (String m : new String[] {name, getter}) {
+      try {
+        Method method = o.getClass().getMethod(m);
+        method.setAccessible(true);
+        return method.invoke(o);
+      } catch (NoSuchMethodException ignored) {
+        // Not this one.
+      }
+    }
+    for (Class<?> k = o.getClass(); k != null; k = k.getSuperclass()) {
+      try {
+        Field f = k.getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+      } catch (NoSuchFieldException ignored) {
+        // Not declared here.
+      }
+    }
+    return null;
+  }
+
   @SuppressWarnings("unchecked")
   private static JsonObject registries() throws Exception {
     JsonArray a = new JsonArray();
-    for (RegistryDataLoader.RegistryData<?> d :
-        (List<RegistryDataLoader.RegistryData<?>>)
-            RegistryDataLoader.class.getField("SYNCHRONIZED_REGISTRIES").get(null)) {
-      Object key = d.key();
+    // `RegistryDataLoader.SYNCHRONIZED_REGISTRIES` from 1.20.5, the networkable registries of
+    // `RegistrySynchronization` before.
+    List<Object> keys = new java.util.ArrayList<>();
+    try {
+      for (Object d : (List<Object>) RegistryDataLoader.class.getField("SYNCHRONIZED_REGISTRIES").get(null)) {
+        keys.add(member(d, "key"));
+      }
+    } catch (NoSuchFieldException e) {
+      Field f = Class.forName("net.minecraft.core.RegistrySynchronization").getDeclaredField("NETWORKABLE_REGISTRIES");
+      f.setAccessible(true);
+      keys.addAll(((Map<Object, Object>) f.get(null)).keySet());
+    }
+    for (Object key : keys) {
       // `location()` until 1.21.10, `identifier()` from 1.21.11.
       Method m;
       try {
@@ -139,12 +177,13 @@ public final class MultiversionMain {
               continue;
             }
             f.setAccessible(true);
-            EntityDataAccessor<?> a = (EntityDataAccessor<?>) f.get(null);
+            Object a = f.get(null);
+            int index = (Integer) member(a, "id");
             JsonArray item = new JsonArray();
-            item.add(a.id());
-            item.add(serializerNames.getOrDefault(a.serializer(), "unknown"));
+            item.add(index);
+            item.add(serializerNames.getOrDefault(member(a, "serializer"), "unknown"));
             item.add(k.getSimpleName() + "." + f.getName());
-            byIndex.putIfAbsent(a.id(), item);
+            byIndex.putIfAbsent(index, item);
           }
         }
         byIndex.values().forEach(items::add);
@@ -224,40 +263,98 @@ public final class MultiversionMain {
    * Packet ids in the shape of the data generator's packet report, which versions before 1.21
    * lack: {@code {state: {flow: {name: {protocol_id}}}}}.
    */
-  @SuppressWarnings("unchecked")
   private static JsonObject packetIds() throws Exception {
+    try {
+      Class.forName("net.minecraft.network.ProtocolInfo");
+    } catch (ClassNotFoundException e) {
+      return legacyPacketIds();
+    }
     JsonObject root = new JsonObject();
     for (String holder : PROTOCOLS) {
       Class<?> c = Class.forName("net.minecraft.network.protocol." + holder);
+      Class<?> protocolInfo = Class.forName("net.minecraft.network.ProtocolInfo");
       for (Field f : c.getDeclaredFields()) {
         if (!Modifier.isStatic(f.getModifiers()) || !Modifier.isPublic(f.getModifiers())) {
           continue;
         }
         Object info = f.get(null);
-        if (!(info instanceof ProtocolInfo<?>)) {
+        if (!protocolInfo.isInstance(info)) {
           info = bind(info);
         }
-        if (!(info instanceof ProtocolInfo<?> p)) {
+        if (!protocolInfo.isInstance(info)) {
           continue;
         }
-        Object2IntMap<Object> ids = (Object2IntMap<Object>) find(p.codec(), 0);
+        @SuppressWarnings("unchecked")
+        Object2IntMap<Object> ids = (Object2IntMap<Object>) find(member(info, "codec"), 0);
         if (ids == null) {
           throw new IllegalStateException("no packet ids in " + holder + "." + f.getName());
         }
-        String state = p.id().id();
-        String flow = p.flow().name().toLowerCase(Locale.ROOT);
+        String state = member(member(info, "id"), "id").toString();
+        String flow = ((Enum<?>) member(info, "flow")).name().toLowerCase(Locale.ROOT);
         JsonObject s = root.has(state) ? root.getAsJsonObject(state) : new JsonObject();
         root.add(state, s);
         JsonObject packets = new JsonObject();
         for (Object2IntMap.Entry<Object> e : ids.object2IntEntrySet()) {
           JsonObject o = new JsonObject();
           o.addProperty("protocol_id", e.getIntValue());
-          packets.add(((PacketType<?>) e.getKey()).id().toString(), o);
+          packets.add(member(e.getKey(), "id").toString(), o);
         }
         s.add(flow, packets);
       }
     }
     return root;
+  }
+
+  /**
+   * Packet ids before 1.20.5, where packets are registered by class in {@code
+   * ConnectionProtocol}: the name is the one 1.20.5 gave the class ({@code
+   * ClientboundAddEntityPacket} → {@code minecraft:add_entity}).
+   */
+  @SuppressWarnings("unchecked")
+  private static JsonObject legacyPacketIds() throws Exception {
+    JsonObject root = new JsonObject();
+    Class<?> protocols = Class.forName("net.minecraft.network.ConnectionProtocol");
+    for (Object protocol : protocols.getEnumConstants()) {
+      String state = ((Enum<?>) protocol).name().toLowerCase(Locale.ROOT);
+      if (state.equals("handshaking")) {
+        state = "handshake";
+      }
+      Field flowsField = protocols.getDeclaredField("flows");
+      flowsField.setAccessible(true);
+      JsonObject s = new JsonObject();
+      for (Map.Entry<Object, Object> flow : ((Map<Object, Object>) flowsField.get(protocol)).entrySet()) {
+        Object set = flow.getValue();
+        Object inner = member(set, "packetSet");
+        if (inner != null) {
+          set = inner;
+        }
+        Object2IntMap<Class<?>> ids = (Object2IntMap<Class<?>>) member(set, "classToId");
+        JsonObject packets = new JsonObject();
+        for (Object2IntMap.Entry<Class<?>> e : ids.object2IntEntrySet()) {
+          JsonObject o = new JsonObject();
+          o.addProperty("protocol_id", e.getIntValue());
+          packets.add(legacyName(e.getKey()), o);
+        }
+        s.add(((Enum<?>) flow.getKey()).name().toLowerCase(Locale.ROOT), packets);
+      }
+      root.add(state, s);
+    }
+    return root;
+  }
+
+  /** {@code ClientboundMoveEntityPacket$Pos} → {@code minecraft:move_entity_pos}. */
+  private static String legacyName(Class<?> c) {
+    String name = c.getName().substring(c.getName().lastIndexOf('.') + 1);
+    if (name.equals("ClientIntentionPacket")) {
+      return "minecraft:intention";
+    }
+    String[] parts = name.split("\\$");
+    String base = parts[0].replaceFirst("^(Clientbound|Serverbound)", "").replaceFirst("Packet$", "");
+    StringBuilder b = new StringBuilder(base);
+    for (int i = 1; i < parts.length; i++) {
+      b.append(parts[i]);
+    }
+    return "minecraft:" + b.toString().replaceAll("(?<!^)(?=[A-Z])", "_").toLowerCase(Locale.ROOT);
   }
 
   /** Binds an unbound protocol; its buffer decorator is never called. */

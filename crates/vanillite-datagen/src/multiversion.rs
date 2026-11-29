@@ -76,6 +76,14 @@ const ENTITY_STAND_INS: &[(&str, &[&str])] = &[
     ("minecraft:mannequin", &["minecraft:armor_stand"]),
     ("minecraft:sulfur_cube", &["minecraft:slime"]),
     ("minecraft:cushion", &["minecraft:interaction"]),
+    ("minecraft:bogged", &["minecraft:skeleton"]),
+    ("minecraft:armadillo", &["minecraft:pig"]),
+    ("minecraft:breeze", &["minecraft:blaze"]),
+    (
+        "minecraft:breeze_wind_charge",
+        &["minecraft:wind_charge", "minecraft:small_fireball"],
+    ),
+    ("minecraft:wind_charge", &["minecraft:small_fireball"]),
 ];
 
 /// Stand-ins for blocks and items an older version lacks and that name similarity would map to
@@ -106,6 +114,7 @@ fn stand_ins(name: &str) -> Vec<String> {
         ("copper_nugget", &["iron_nugget"]),
         ("netherite_horse_armor", &["diamond_horse_armor"]),
         ("sulfur_spike", &["pointed_dripstone"]),
+        ("crafter", &["dropper"]),
     ];
     if let Some((_, c)) = EXACT.iter().find(|(n, _)| *n == path) {
         return c.iter().map(|c| mc(c)).collect();
@@ -218,6 +227,8 @@ struct Facts {
     entity_data: Option<Value>,
     /// `packet_fields.json`: the Java shape of every packet.
     packet_fields: Option<Value>,
+    /// `registry_data.json` (before 1.20.5): the built-in data of the synchronised entries.
+    registry_data: Option<Value>,
 }
 
 struct Block {
@@ -311,6 +322,7 @@ impl Facts {
         };
         let entity_data = optional("entity_data.json")?;
         let packet_fields = optional("packet_fields.json")?;
+        let registry_data = optional("registry_data.json")?;
         let synchronized = dir
             .join("synchronized.json")
             .exists()
@@ -333,6 +345,7 @@ impl Facts {
             synchronized,
             entity_data,
             packet_fields,
+            registry_data,
         })
     }
 
@@ -722,6 +735,11 @@ fn step(old: &Facts, new: &Facts, cb: &[String], sb: &[String]) -> Result<String
         old.entries("minecraft:enchantment")
     );
 
+    let legacy = old.registry_data.is_some();
+    if legacy {
+        legacy_tables(&mut o, old, new)?;
+    }
+
     // Everything above for the step code that works on any step.
     let has = |t: &str| tables.iter().any(|(_, c)| c == t);
     let _ = writeln!(
@@ -741,6 +759,7 @@ fn step(old: &Facts, new: &Facts, cb: &[String], sb: &[String]) -> Result<String
          \x20   old_enchantments: OLD_ENCHANTMENTS,\n\
          \x20   old_string_parser: OLD_STRING_PARSER,\n\
          \x20   old_intentionally_empty: OLD_SOUND_EVENT_INTENTIONALLY_EMPTY,\n\
+         \x20   legacy: {},\n\
          }};",
         if has("SOUND_EVENT") {
             "SOUND_EVENT_ADDED"
@@ -762,8 +781,164 @@ fn step(old: &Facts, new: &Facts, cb: &[String], sb: &[String]) -> Result<String
         } else {
             "&[]"
         },
+        if legacy { "Some(&LEGACY)" } else { "None" },
     );
     Ok(o)
+}
+
+/// What the steps below 1.20.5 need beyond the id tables: names of registry entries that the
+/// older version writes as names (sounds, attributes and the ids inside item NBT), and for the
+/// step to the first version with data packs on the network the built-in data the older
+/// version must be sent of every synchronised entry (network NBT).
+fn legacy_tables(o: &mut String, old: &Facts, new: &Facts) -> Result<()> {
+    let names = |o: &mut String, name: &str, what: &str, list: &[String]| {
+        let _ = writeln!(o, "/// {what}\npub static {name}: &[&str] = &[");
+        for e in list {
+            let _ = writeln!(o, "    {e:?},");
+        }
+        o.push_str("];\n\n");
+    };
+    names(
+        o,
+        "NEW_SOUND_EVENTS",
+        "`minecraft:sound_event` names of the newer version by id.",
+        &new.entries("minecraft:sound_event"),
+    );
+    names(
+        o,
+        "NEW_ATTRIBUTES",
+        "`minecraft:attribute` names of the newer version by id.",
+        &new.entries("minecraft:attribute"),
+    );
+    names(
+        o,
+        "NEW_POTIONS",
+        "`minecraft:potion` names of the newer version by id.",
+        &new.entries("minecraft:potion"),
+    );
+    names(
+        o,
+        "NEW_MOB_EFFECTS",
+        "`minecraft:mob_effect` names of the newer version by id.",
+        &new.entries("minecraft:mob_effect"),
+    );
+    names(
+        o,
+        "NEW_ENCHANTMENTS",
+        "`minecraft:enchantment` names of the newer version by id (a static registry).",
+        &new.entries("minecraft:enchantment"),
+    );
+    names(
+        o,
+        "OLD_ITEMS",
+        "`minecraft:item` names of the older version by id.",
+        &old.entries("minecraft:item"),
+    );
+    o.push_str(
+        "/// The built-in data of the synchronised registries' entries (network NBT), for the\n\
+         /// step whose newer version receives only the entries' names: (registry, entries).\n\
+         pub static REGISTRY_DATA: &[(&str, crate::table::Entries)] = &[\n",
+    );
+    if new.registry_data.is_none()
+        && let Some(data) = old.registry_data.as_ref().and_then(Value::as_object)
+    {
+        for (registry, entries) in data {
+            let _ = writeln!(o, "    ({registry:?}, &[");
+            for (name, value) in entries.as_object().into_iter().flatten() {
+                let mut nbt = Vec::new();
+                json_to_nbt(value, &mut nbt, true)?;
+                let _ = writeln!(o, "        ({name:?}, &{nbt:?}),");
+            }
+            o.push_str("    ]),\n");
+        }
+    }
+    o.push_str("];\n\n");
+    o.push_str(
+        "/// The tables only the steps below 1.20.5 use.\n\
+         pub static LEGACY: crate::table::Legacy = crate::table::Legacy {\n\
+         \x20   new_sound_events: NEW_SOUND_EVENTS,\n    new_attributes: NEW_ATTRIBUTES,\n\
+         \x20   new_potions: NEW_POTIONS,\n    new_mob_effects: NEW_MOB_EFFECTS,\n\
+         \x20   new_enchantments: NEW_ENCHANTMENTS,\n    old_items: OLD_ITEMS,\n\
+         \x20   registry_data: REGISTRY_DATA,\n};\n\n",
+    );
+    Ok(())
+}
+
+/// A data file's JSON as network NBT (with the tag type in front when `typed`): objects become
+/// compounds, booleans bytes, integers ints (longs when larger), other numbers doubles, arrays
+/// lists of the first element's type (doubles if numbers of both kinds mix). The game's codecs
+/// read every numeric tag as any number.
+fn json_to_nbt(v: &Value, out: &mut Vec<u8>, typed: bool) -> Result<()> {
+    fn kind(v: &Value) -> u8 {
+        match v {
+            Value::Null | Value::Bool(_) => 1,
+            Value::Number(n) if n.is_i64() || n.is_u64() => match n.as_i64() {
+                Some(i) if i32::try_from(i).is_ok() => 3,
+                _ => 4,
+            },
+            Value::Number(_) => 6,
+            Value::String(_) => 8,
+            Value::Array(_) => 9,
+            Value::Object(_) => 10,
+        }
+    }
+    fn string(out: &mut Vec<u8>, s: &str) -> Result<()> {
+        let len = u16::try_from(s.len()).map_err(|_| "string too long for NBT")?;
+        out.extend_from_slice(&len.to_be_bytes());
+        out.extend_from_slice(s.as_bytes());
+        Ok(())
+    }
+    fn payload(v: &Value, k: u8, out: &mut Vec<u8>) -> Result<()> {
+        match (v, k) {
+            (Value::Bool(b), _) => out.push(u8::from(*b)),
+            (Value::Null, _) => out.push(0),
+            (Value::Number(n), 3) => {
+                let i = i32::try_from(n.as_i64().unwrap_or(0)).unwrap_or(0);
+                out.extend_from_slice(&i.to_be_bytes());
+            }
+            (Value::Number(n), 4) => out.extend_from_slice(&n.as_i64().unwrap_or(0).to_be_bytes()),
+            (Value::Number(n), _) => {
+                out.extend_from_slice(&n.as_f64().unwrap_or(0.0).to_be_bytes())
+            }
+            (Value::String(s), _) => string(out, s)?,
+            (Value::Array(a), _) => {
+                let kinds: Vec<u8> = a.iter().map(kind).collect();
+                let mut element = kinds.first().copied().unwrap_or(0);
+                if kinds.iter().all(|k| matches!(k, 3 | 4 | 6))
+                    && kinds.iter().any(|k| *k != element)
+                {
+                    element = 6;
+                }
+                if kinds
+                    .iter()
+                    .any(|k| *k != element && !(element == 6 && matches!(k, 3 | 4)))
+                {
+                    return Err("mixed list in registry data".to_owned());
+                }
+                out.push(element);
+                let len = i32::try_from(a.len()).map_err(|_| "list too long")?;
+                out.extend_from_slice(&len.to_be_bytes());
+                for e in a {
+                    payload(e, element, out)?;
+                }
+            }
+            (Value::Object(m), _) => {
+                for (key, e) in m {
+                    let k = kind(e);
+                    out.push(k);
+                    string(out, key)?;
+                    payload(e, k, out)?;
+                }
+                out.push(0);
+            }
+        }
+        Ok(())
+    }
+    let k = kind(v);
+    if typed {
+        out.push(k);
+    }
+    payload(v, k, out)
 }
 
 /// Entity data tables: serializer names on both sides and, per newer entity type, where each
@@ -961,6 +1136,7 @@ const RENAMED: &[(&str, &str)] = &[
     ("minecraft:login_finished", "minecraft:game_profile"),
     ("minecraft:set_held_slot", "minecraft:set_carried_item"),
     ("minecraft:mount_screen_open", "minecraft:horse_screen_open"),
+    ("minecraft:custom_query_answer", "minecraft:custom_query"),
 ];
 
 /// An attribute name without the `generic.`, `player.` or `zombie.` prefix (1.21.2 dropped
