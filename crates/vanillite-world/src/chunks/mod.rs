@@ -1432,7 +1432,7 @@ impl Chunks {
     /// keeps the chunk's `unknown` ticket for the next purge. Free once every ticket was read.
     #[inline]
     fn note_read(&self, pos: ChunkPos) {
-        if self.unread.load(Ordering::Relaxed) != 0 {
+        if !self.reads_are_pure() {
             self.mark_read(pos);
         }
     }
@@ -1456,8 +1456,10 @@ impl Chunks {
     /// changes nothing. Code that skips reads it knows the answer of (memos, palette checks)
     /// only does so then. Reads that merely run on other threads or in another order need no
     /// check: they keep the tickets exactly like the serial reads ([`Chunks::unknown`]).
+    #[inline]
     pub fn reads_are_pure(&self) -> bool {
-        self.unread.load(Ordering::Relaxed) == 0
+        // The plain check first: block reads without tickets stay as cheap as before (#427).
+        self.unknown.is_empty() || self.unread.load(Ordering::Relaxed) == 0
     }
 
     /// What [`Chunks::block`] at every one of `positions` does besides reading: it keeps the
