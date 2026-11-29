@@ -21,7 +21,8 @@ use vanillite_game::player::{Body, ChunkView, PlayerData, effective_view_distanc
 use vanillite_game::portal::{self, EntryPortal, PearlArrival, PortalKind, TravelRequest};
 use vanillite_game::survival::rules::Rule;
 use vanillite_protocol::packets::play::clientbound::{
-    RemoveEntities, Respawn, SetChunkCacheRadius, SetExperience, SetHeldSlot, SetSimulationDistance, relative,
+    RemoveEntities, Respawn, SetChunkCacheRadius, SetExperience, SetHeldSlot,
+    SetSimulationDistance, relative,
 };
 use vanillite_world::chunks::{FULL_LEVEL, TicketId};
 use vanillite_world::entity::{EntityFlags, EntityId, NetworkId, Rotation};
