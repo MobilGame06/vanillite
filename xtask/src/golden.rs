@@ -489,6 +489,13 @@ pub fn regen(root: &Path, args: &[&str]) -> Result<()> {
                 })
                 .collect::<Result<Vec<()>>>()
         })?;
+        for e in &scenarios {
+            if let Source::Scenario(p) = &e.source
+                && crate::read_json(p)?["world"]["generated"] == true
+            {
+                record_alternatives(&java, p, &e.out)?;
+            }
+        }
         if let Some(dir) = &set.dir {
             let (stored, mut entries) = read_keys(dir)?;
             if !stored.is_some_and(|k| same_key(&k, &key)) {
@@ -517,6 +524,62 @@ pub fn regen(root: &Path, args: &[&str]) -> Result<()> {
         ));
     }
     check(root)
+}
+
+/// Vanilla recordings of a fresh-site scenario at most (`world.generated`, #406).
+const FRESH_RECORDINGS: usize = 5;
+
+/// Vanilla generates chunks of fresh sites (`world.generated`) differently from run to run
+/// (#388): records such a scenario again, up to [`FRESH_RECORDINGS`] times in all, and keeps
+/// the recordings that differ as `<golden>.alt<k>.json` next to its golden; the runner accepts
+/// any of them (#406). Three equal first recordings mean Vanilla is deterministic there.
+fn record_alternatives(
+    java: &dyn Fn(&str) -> Command,
+    scenario: &Path,
+    golden: &Path,
+) -> Result<()> {
+    let alt = |k: usize| golden.with_extension(format!("alt{k}.json"));
+    for k in 1.. {
+        if !alt(k).exists() {
+            break;
+        }
+        std::fs::remove_file(alt(k)).map_err(|e| format!("{}: {e}", alt(k).display()))?;
+    }
+    let mut kept = vec![ticks_as_sets(crate::read_json(golden)?)];
+    let next = golden.with_extension("next.json");
+    for recording in 2..=FRESH_RECORDINGS {
+        run(java("dev.vanillite.extractor.golden.ScenarioRecorder")
+            .arg(scenario)
+            .arg(&next))?;
+        let trace = ticks_as_sets(crate::read_json(&next)?);
+        if kept.contains(&trace) {
+            std::fs::remove_file(&next).map_err(|e| format!("{}: {e}", next.display()))?;
+            if recording == 3 && kept.len() == 1 {
+                break;
+            }
+            continue;
+        }
+        std::fs::rename(&next, alt(kept.len())).map_err(|e| format!("{}: {e}", next.display()))?;
+        kept.push(trace);
+    }
+    println!(
+        "goldens: {}: {} different Vanilla recording(s)",
+        golden.display(),
+        kept.len()
+    );
+    Ok(())
+}
+
+/// A trace with the block and fluid ticks of every frame sorted (they compare as sets).
+fn ticks_as_sets(mut trace: serde_json::Value) -> serde_json::Value {
+    for frame in trace["frames"].as_array_mut().into_iter().flatten() {
+        for key in ["block_ticks", "fluid_ticks"] {
+            if let Some(ticks) = frame[key].as_array_mut() {
+                ticks.sort_by_cached_key(|t| t.to_string());
+            }
+        }
+    }
+    trace
 }
 
 /// Packs the recorder's Java agent (`golden/ParityAgent.java`, makes Vanilla's random seeds
