@@ -1839,7 +1839,7 @@ fn player_entity_event(
             target_pos.z + at.z,
         ));
     }
-    hooks.event(vanillite_game::hooks::HookWorld::NONE, &mut ev);
+    hooks.event(vanillite_game::hooks::HookWorld::entities(ents), &mut ev);
     ev.cancelled
 }
 

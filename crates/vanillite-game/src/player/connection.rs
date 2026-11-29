@@ -536,10 +536,16 @@ impl Connection {
         }
         let from = crate::hooks::Place::looking(before.pos, before.y_rot, before.x_rot);
         let to = crate::hooks::Place::looking(body.pos, body.y_rot, body.x_rot);
-        let Some(ev) = super::player_event(play.hooks, event::PLAYER_MOVE, play.actor.uuid, |e| {
-            e.from = from;
-            e.to = to;
-        }) else {
+        let Some(ev) = super::player_event(
+            play.hooks,
+            play.level.hook_world(),
+            event::PLAYER_MOVE,
+            play.actor.uuid,
+            |e| {
+                e.from = from;
+                e.to = to;
+            },
+        ) else {
             return;
         };
         let sink = self.sink.as_ref();
@@ -695,6 +701,7 @@ impl Connection {
                     if p.0.shift != state.shift_key_down {
                         super::player_event(
                             play.hooks,
+                            play.level.hook_world(),
                             vanillite_abi::event::PLAYER_TOGGLE_SNEAK,
                             play.actor.uuid,
                             |e| e.flags = u32::from(p.0.shift),
@@ -772,6 +779,7 @@ impl Connection {
                             if sprinting != state.sprinting {
                                 super::player_event(
                                     play.hooks,
+                                    play.level.hook_world(),
                                     vanillite_abi::event::PLAYER_TOGGLE_SPRINT,
                                     play.actor.uuid,
                                     |e| e.flags = u32::from(sprinting),
@@ -903,6 +911,7 @@ impl Connection {
                     let old = play.inventory.selected;
                     let cancelled = super::player_event(
                         play.hooks,
+                        play.level.hook_world(),
                         vanillite_abi::event::PLAYER_ITEM_HELD,
                         play.actor.uuid,
                         |e| {
@@ -1042,6 +1051,7 @@ impl Connection {
                 let cancelled = flying != state.flying
                     && super::player_event(
                         play.hooks,
+                        play.level.hook_world(),
                         vanillite_abi::event::PLAYER_TOGGLE_FLIGHT,
                         play.actor.uuid,
                         |e| e.flags = u32::from(flying),
@@ -1107,6 +1117,7 @@ impl Connection {
             ServerboundPlay::ResourcePack(p) => {
                 super::player_event(
                     play.hooks,
+                    play.level.hook_world(),
                     vanillite_abi::event::PLAYER_RESOURCE_PACK,
                     play.actor.uuid,
                     |e| {
@@ -1184,6 +1195,7 @@ impl Connection {
                 if !spectator
                     && !super::player_event(
                         play.hooks,
+                        play.level.hook_world(),
                         vanillite_abi::event::PLAYER_SWAP_HANDS,
                         play.actor.uuid,
                         |e| {

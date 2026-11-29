@@ -689,6 +689,10 @@ fn consume(
     if let Some(uuid) = ents.store.get(player).map(|e| e.uuid())
         && super::player_event(
             env.hooks,
+            crate::hooks::HookWorld {
+                level: env.hook_world.level,
+                entities: Some(ents),
+            },
             vanillite_abi::event::PLAYER_ITEM_CONSUME,
             uuid,
             |e| {
