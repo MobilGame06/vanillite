@@ -14,6 +14,12 @@ const HEAVY_HOST: &str = "vanillite-test2";
 /// SSH host of the dedicated benchmark server (#186): provisioned with the role `bench` of
 /// scripts/testserver/provision.sh.
 const BENCH_HOST: &str = "vanillite-bench";
+/// SSH host of the user's benchmark mini-PC (#437, LXC container behind a reverse SSH tunnel):
+/// the same role `bench`.
+const MINIPC_HOST: &str = "vanillite-minipc";
+/// The benchmark machine whose vanillite-bench-auto timer runs the nightly series (#437); on the
+/// other one it stays off.
+const NIGHTLY_BENCH_HOST: &str = MINIPC_HOST;
 /// The checkout `testserver run` copies the local one to (scripts/testserver/provision-test2.sh).
 const WORK_SRC: &str = "/opt/vanillite-work/src";
 /// Port of the main Vanillite dev server. Paper runs on 30000.
@@ -166,7 +172,8 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
                 read(&root.join("scripts/testserver/disk-guard.sh"))?,
                 read(&script)?
             );
-            let role = if host == BENCH_HOST { "bench" } else { "test" };
+            let bench = host == BENCH_HOST || host == MINIPC_HOST;
+            let role = if bench { "bench" } else { "test" };
             // The nightly session replay on vanillite-test2 copies the recordings of
             // vanillite-test with its own key, read-only (#257): test2 learns the address of
             // vanillite-test, vanillite-test the key of test2.
@@ -199,6 +206,14 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
             cmd.arg(host.as_str())
                 .arg(format!("VANILLITE_TESTSERVER_ROLE={role}"))
                 .args(recordings)
+                .args(bench.then(|| {
+                    let on = if host == NIGHTLY_BENCH_HOST {
+                        "on"
+                    } else {
+                        "off"
+                    };
+                    format!("VANILLITE_BENCH_AUTO={on}")
+                }))
                 .args(["bash", "-s"])
                 .stdin(Stdio::piped());
             let mut child = cmd.spawn().map_err(|e| format!("{cmd:?}: {e}"))?;
@@ -214,12 +229,12 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
                 Err(format!("{cmd:?} failed: {status}"))
             }
         }
-        ["status"] if host == BENCH_HOST => ssh(
+        ["status"] if host == BENCH_HOST || host == MINIPC_HOST => ssh(
             &host,
             "systemctl --no-pager --all list-units 'vanillite@*' '*-loadtest.service'; echo; \
              ss -ltnp | grep -E ':30[0-9]{3} ' || true; echo; \
              echo \"lock: $(cat /run/vanillite-bench.owner 2> /dev/null || echo free)\"; \
-             ufw status | head -n 1; vanillite-disk-guard short; ls -1t /opt/vanillite/bench/suite | head -n 3",
+             ufw status 2> /dev/null | head -n 1; vanillite-disk-guard short; ls -1t /opt/vanillite/bench/suite | head -n 3",
         ),
         ["status"] if host == HEAVY_HOST => ssh(
             &host,
