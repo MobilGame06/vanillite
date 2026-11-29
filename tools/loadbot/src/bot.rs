@@ -572,6 +572,21 @@ impl Bot {
                         } else {
                             *y = new.min(*y + CLIMB_STEP);
                         }
+                    } else if matches!(movement, Movement::Straight { .. } | Movement::Spread { .. })
+                        && speed > 0.0
+                    {
+                        // Like the game client, which does not move in chunks it does not
+                        // have: the bot waits at the edge of its chunks.
+                        let chunk = ((*x / 16.0).floor() as i32, (*z / 16.0).floor() as i32);
+                        if loaded.contains(&chunk) {
+                            let cm = (*x - old_x).hypot(*z - old_z) * 100.0;
+                            self.metrics.flown_cm.fetch_add(cm as u64, Ordering::Relaxed);
+                        } else {
+                            *x = old_x;
+                            *z = old_z;
+                            self.metrics.stalled_ticks.fetch_add(1, Ordering::Relaxed);
+                        }
+                        self.metrics.flight_ticks.fetch_add(1, Ordering::Relaxed);
                     } else if matches!(movement, Movement::Random | Movement::Survival)
                         && let Some(new) = ground_at(&ground, *x, *z)
                     {

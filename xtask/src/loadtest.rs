@@ -1085,6 +1085,13 @@ fn aggregate(
             "chunks_per_s_per_bot": round(bot_rate("chunks", true)),
             "chunks_forgotten_per_s": round(bot_rate("chunks_forgotten", false)),
             "teleports": delta("teleports"),
+            // Flying bots wait where their chunks end, like the game client: the speed they
+            // reached and the share of ticks they waited.
+            "flight_blocks_per_s_per_bot": round(bot_rate("flown_cm", true).map(|v| v / 100.0)),
+            "stalled_percent": round({
+                let ticks = delta("flight_ticks");
+                (ticks > 0).then(|| delta("stalled_ticks") as f64 * 100.0 / ticks as f64)
+            }),
             // Chunks that entered a bot's view and left it again before they arrived.
             "chunks_missed_percent": round({
                 let entered = delta("view_entered");

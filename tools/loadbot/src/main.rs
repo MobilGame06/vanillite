@@ -169,6 +169,11 @@ pub struct Metrics {
     /// for), and those of them that left the view again before they arrived.
     pub view_entered: AtomicU64,
     pub view_missed: AtomicU64,
+    /// Straight and spread flight: the horizontal distance flown (cm), the ticks with a move,
+    /// and those of them the bot waited because the next position's chunk had not arrived.
+    pub flown_cm: AtomicU64,
+    pub flight_ticks: AtomicU64,
+    pub stalled_ticks: AtomicU64,
     /// Round trips of `ping_request` in milliseconds since the last report.
     pub rtt_ms: Mutex<Vec<f64>>,
     /// Failure and disconnect reasons since the last report.
@@ -217,6 +222,9 @@ impl Metrics {
             "near_missing": load(&self.near_missing),
             "view_entered": load(&self.view_entered),
             "view_missed": load(&self.view_missed),
+            "flown_cm": load(&self.flown_cm),
+            "flight_ticks": load(&self.flight_ticks),
+            "stalled_ticks": load(&self.stalled_ticks),
             "bytes_in": load(&self.bytes_in),
             "bytes_out": load(&self.bytes_out),
             "packets_in": load(&self.packets_in),
