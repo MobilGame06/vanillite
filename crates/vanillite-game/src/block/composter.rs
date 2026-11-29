@@ -202,7 +202,7 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 }
 
 /// The compostable provider of a stack's item, if any.
-pub(super) fn compostable(stack: &ItemStack) -> Option<IntProvider> {
+pub(crate) fn compostable(stack: &ItemStack) -> Option<IntProvider> {
     if stack.is_empty() {
         return None;
     }

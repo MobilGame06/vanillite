@@ -193,9 +193,13 @@ pub fn living_cause(t: &Tick<'_, '_>, source: &DamageSource) -> Option<EntityId>
         .filter(|&c| t.ents.player(c).is_some() || t.ents.mob(c).is_some())
 }
 
-/// `PIGLINS_ZOMBIFY`: the dimension type's `gameplay/piglins_zombify` attribute.
+/// `getValue(PIGLINS_ZOMBIFY, position())`: the `gameplay/piglins_zombify` attribute of the
+/// biome at the mob, else the dimension type's.
 pub fn zombifies(t: &Tick<'_, '_>) -> bool {
-    t.level.settings.piglins_zombify
+    let p = t.pos();
+    crate::mob::spawn::biome_at(t.level, vanillite_base::BlockPos::containing(p.x, p.y, p.z))
+        .and_then(|b| b.piglins_zombify)
+        .unwrap_or(t.level.settings.piglins_zombify)
 }
 
 /// `Mob.convertTo(type, ConversionParams.single(this, keepEquipment, preserveLoot))`: the new

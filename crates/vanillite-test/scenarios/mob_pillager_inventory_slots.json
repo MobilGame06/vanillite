@@ -1,0 +1,140 @@
+{
+ "description": "The inventories of pillagers (5 slots) and villagers (8) as getSlot(300 + i) reaches them (#453, gaps E-12, F-21): a pillager keeps its Inventory NBT, /item reads and writes its villager.N slots (villager.5 is none) and reads a villager's, and /data shows the result.",
+ "tier": "fast",
+ "time": 6000,
+ "feedback": true,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   12,
+   -56,
+   12
+  ]
+ ],
+ "ticks": 10,
+ "rules": {
+  "spawn_monsters": "false"
+ },
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    12,
+    -58,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    12
+   ],
+   "to": [
+    12,
+    -58,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -58,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    12,
+    -60,
+    0
+   ],
+   "to": [
+    12,
+    -58,
+    12
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "entities": [
+  {
+   "name": "villager",
+   "type": "minecraft:villager",
+   "pos": [
+    8.5,
+    -60.0,
+    8.5
+   ],
+   "seed": 21,
+   "finalize": false
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:pillager 3.5 -60 3.5 {UUID:[I;1,4,53,13],NoAI:1b,PersistenceRequired:1b,Inventory:[{id:\"minecraft:emerald\",count:3},{id:\"minecraft:white_banner\",count:1}]}"
+  },
+  {
+   "tick": 3,
+   "op": "command",
+   "command": "data get entity 00000001-0000-0004-0000-00350000000d Inventory"
+  },
+  {
+   "tick": 4,
+   "op": "command",
+   "command": "item replace entity 00000001-0000-0004-0000-00350000000d villager.4 with minecraft:diamond 2"
+  },
+  {
+   "tick": 4,
+   "op": "command",
+   "command": "item replace entity 00000001-0000-0004-0000-00350000000d villager.5 with minecraft:diamond 2"
+  },
+  {
+   "tick": 5,
+   "op": "command",
+   "command": "item replace entity 00000001-0000-0004-0000-00350000000d weapon.mainhand from entity 00000001-0000-0004-0000-00350000000d villager.0"
+  },
+  {
+   "tick": 6,
+   "op": "command",
+   "command": "item replace entity 00000001-0000-0004-0000-00350000000d villager.1 from entity @e[type=minecraft:villager,limit=1] villager.7"
+  },
+  {
+   "tick": 6,
+   "op": "command",
+   "command": "item replace entity 00000001-0000-0004-0000-00350000000d villager.2 from entity @e[type=minecraft:villager,limit=1] villager.8"
+  },
+  {
+   "tick": 7,
+   "op": "command",
+   "command": "data get entity 00000001-0000-0004-0000-00350000000d Inventory"
+  },
+  {
+   "tick": 7,
+   "op": "command",
+   "command": "data get entity 00000001-0000-0004-0000-00350000000d equipment"
+  }
+ ]
+}

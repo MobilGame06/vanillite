@@ -520,63 +520,62 @@ fn move_entity_by(
         });
         return;
     }
-    let Some((pos, aabb, dims, on_ground)) = level.entities.store.get(id).map(|e| {
+    let mut boxes = std::mem::take(&mut level.pistons.boxes);
+    let mut ents = std::mem::take(&mut level.entities);
+    let moved = move_other(level, &mut ents, &mut boxes, id, wanted, piston);
+    level.entities = ents;
+    level.pistons.boxes = boxes;
+    if piston.is_some()
+        && let Some((pos, to, dims)) = moved
+    {
+        effects_along(level, id, dims, pos, to);
+    }
+}
+
+/// `entity.move(type, wanted)` of an entity that is no mob, no decoration and no item without
+/// physics (the entities out of `level` in `ents`, `boxes` scratch space), moved by a piston
+/// along `piston` or else by a shulker box lid or a shulker: the block and entity collisions,
+/// the ground flag and the stopped motion. Returns where it was and is, with its size.
+pub fn move_other(
+    level: &Level,
+    ents: &mut crate::entities::Entities,
+    boxes: &mut Vec<crate::mob::physics::Collider>,
+    id: EntityId,
+    wanted: Vec3,
+    piston: Option<Direction>,
+) -> Option<(Vec3, Vec3, vanillite_world::entity::Dimensions)> {
+    let (pos, aabb, dims, on_ground) = ents.store.get(id).map(|e| {
         (
             e.pos(),
             e.aabb(),
             e.dims(),
             e.flags().contains(EntityFlags::ON_GROUND),
         )
-    }) else {
-        return;
-    };
+    })?;
     #[allow(clippy::cast_possible_truncation)]
-    let step = level
-        .entities
-        .mob(id)
-        .map_or(0.0, |m| m.attrs.step_height as f32);
-    let mut boxes = std::mem::take(&mut level.pistons.boxes);
-    let solid = entity_collisions(level, id, aabb, wanted);
+    let step = ents.mob(id).map_or(0.0, |m| m.attrs.step_height as f32);
+    let solid = entity_collisions(level, ents, id, aabb, wanted);
     NOCLIP.set(piston);
-    let moved = if solid.is_empty() {
+    let moved = if !solid.is_empty() {
+        collide_with_entities(level, aabb, wanted, &solid, boxes)
+    } else {
         crate::mob::physics::collide_in_context(
             &level.view(),
             aabb,
             wanted,
             step,
             on_ground,
-            &mut boxes,
+            boxes,
             false,
             crate::mob::physics::SnowCollision::None,
             true,
         )
-    } else {
-        // `collideBoundingBox` with the entity collisions (no step up off a mob).
-        use crate::mob::physics;
-        boxes.clear();
-        boxes.extend(
-            solid
-                .iter()
-                .map(|&b| crate::mob::physics::Collider::from(b)),
-        );
-        let area = aabb.expand_towards(wanted.x, wanted.y, wanted.z);
-        physics::border_boxes(&level.border, &aabb, &area, &mut boxes);
-        physics::colliders_for(
-            &level.view(),
-            &area,
-            &mut boxes,
-            None,
-            physics::SnowCollision::None,
-            Some(aabb.min_y),
-        );
-        physics::collide_with_shapes(wanted, aabb, &boxes)
     };
     NOCLIP.set(None);
-    level.pistons.boxes = boxes;
     let length = moved.length_sqr();
     let to = pos + moved;
     if (length > 1.0e-7 || wanted.length_sqr() - length < 1.0e-7)
-        && let Some(mut entity) = level.entities.store.get_mut(id)
+        && let Some(mut entity) = ents.store.get_mut(id)
     {
         entity.set_pos(to);
     }
@@ -587,7 +586,7 @@ fn move_entity_by(
     let below = vertical && wanted.y < 0.0;
     let x_collision = !java_equal(wanted.x, moved.x);
     let z_collision = !java_equal(wanted.z, moved.z);
-    if let Some(mut entity) = level.entities.store.get_mut(id) {
+    if let Some(mut entity) = ents.store.get_mut(id) {
         entity.set_flags(EntityFlags::ON_GROUND, below);
         if vertical && wanted.y != 0.0 || x_collision || z_collision {
             let mut v = entity.as_ref().velocity();
@@ -603,9 +602,7 @@ fn move_entity_by(
             entity.set_velocity(v);
         }
     }
-    if piston.is_some() {
-        effects_along(level, id, dims, pos, to);
-    }
+    Some((pos, to, dims))
 }
 
 /// `applyEffectsFromBlocks(previousPos, position())`.
@@ -649,14 +646,44 @@ fn effects_along(
 /// boats and minecarts collide with what `AbstractBoat.canVehicleCollide` allows, other
 /// entities with boats, live shulkers and adult happy ghasts (`canBeCollidedWith`); never
 /// with an entity of the same root vehicle.
-fn entity_collisions(level: &Level, id: EntityId, aabb: Aabb, movement: Vec3) -> Vec<Aabb> {
+/// `collideBoundingBox(entity, movement, box, level, entityColliders)` with the entity
+/// collisions `solid` (no step up off them): the blocks, the world border and `solid`.
+pub(crate) fn collide_with_entities(
+    level: &Level,
+    aabb: Aabb,
+    wanted: Vec3,
+    solid: &[Aabb],
+    boxes: &mut Vec<crate::mob::physics::Collider>,
+) -> Vec3 {
+    use crate::mob::physics;
+    boxes.clear();
+    boxes.extend(solid.iter().map(|&b| physics::Collider::from(b)));
+    let area = aabb.expand_towards(wanted.x, wanted.y, wanted.z);
+    physics::border_boxes(&level.border, &aabb, &area, boxes);
+    physics::colliders_for(
+        &level.view(),
+        &area,
+        boxes,
+        None,
+        physics::SnowCollision::None,
+        Some(aabb.min_y),
+    );
+    physics::collide_with_shapes(wanted, aabb, boxes)
+}
+
+pub(crate) fn entity_collisions(
+    level: &Level,
+    ents: &crate::entities::Entities,
+    id: EntityId,
+    aabb: Aabb,
+    movement: Vec3,
+) -> Vec<Aabb> {
     let area = aabb.expand_towards(movement.x, movement.y, movement.z);
     let size = (area.max_x - area.min_x + area.max_y - area.min_y + area.max_z - area.min_z) / 3.0;
     let mut out = Vec::new();
     if size < 1.0e-7 {
         return out;
     }
-    let ents = &level.entities;
     let root = |mut e: EntityId| {
         while let Some(v) = ents.vehicle_of(e) {
             e = v;

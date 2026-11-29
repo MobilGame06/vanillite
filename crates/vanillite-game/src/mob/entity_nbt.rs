@@ -283,11 +283,12 @@ pub fn invulnerable_to(
             .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative)
 }
 
-/// `Entity.isInvulnerable` by the `Invulnerable` tag.
+/// `Entity.isInvulnerable`: the `Invulnerable` tag or a mob's `invulnerable_time`.
 pub fn is_invulnerable(ents: &Entities, id: EntityId) -> bool {
     ents.store
         .get(id)
         .is_some_and(|e| e.flags().contains(EntityFlags::INVULNERABLE))
+        || ents.mob(id).is_some_and(|m| m.invulnerable_time > 0)
 }
 
 /// The `attributes` a mob was given (by NBT or a base value change), which its save keeps.
@@ -415,6 +416,13 @@ impl NbtAttributes {
     /// Keeps what the `attributes` list of a mob of `kind` says, for its save.
     pub fn read(&mut self, kind: Kind, tag: Option<&Tag>) {
         self.read_type(kind.type_id(), tag);
+        // The shulker's covered armour comes and goes with its shell (saved from the mob).
+        if kind == Kind::Shulker
+            && let Some(a) = self.get_mut(Attribute::ARMOR)
+        {
+            a.modifiers
+                .retain(|x| &*x.id != super::fam::illager::shulker::COVERED_ARMOR);
+        }
     }
 
     /// [`Self::read`] for an entity type (players).

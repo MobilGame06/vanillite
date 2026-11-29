@@ -1,0 +1,103 @@
+{
+ "description": "A NoAI warden keeps the source UUID of a loaded vibration (#453, gap G-40): VibrationInfo holds UUIDs, so the listener NBT still shows it while the vibration travels (the cow it names comes later); a NoAI warden gets no anger, and an empty suspect list is left out of its anger NBT (found T-15).",
+ "tier": "fast",
+ "time": 18000,
+ "feedback": true,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   16,
+   -54,
+   16
+  ]
+ ],
+ "ticks": 30,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    16
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    16,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:warden 4.5 -60 4.5 {UUID:[I;1,4,53,40],NoAI:1b,PersistenceRequired:1b,listener:{event:{game_event:\"minecraft:step\",distance:6.0f,pos:[10.5d,-60.0d,4.5d],source:[I;1,4,53,41]},event_delay:8,selector:{tick:-1L}}}"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "data get entity 00000001-0000-0004-0000-003500000028 listener"
+  },
+  {
+   "tick": 3,
+   "op": "command",
+   "command": "summon minecraft:cow 12.5 -60 12.5 {UUID:[I;1,4,53,41],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 12,
+   "op": "command",
+   "command": "data get entity 00000001-0000-0004-0000-003500000028 anger"
+  }
+ ]
+}

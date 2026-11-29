@@ -137,6 +137,47 @@ pub fn tempt_range(kind: EntityTypeId) -> f64 {
     ranges.get(usize::from(kind.0)).copied().unwrap_or(10.0)
 }
 
+/// The `SimpleContainer` of a mob that has one (`InventoryCarrier`), as `getSlot(300 + i)`
+/// reaches it: villagers and wandering traders (8 slots), pillagers (5).
+pub fn inventory(m: &MobData) -> Option<&[crate::item::ItemStack]> {
+    static EMPTY: [crate::item::ItemStack; 5] = [const { crate::item::ItemStack::EMPTY }; 5];
+    match m.kind {
+        Kind::Villager | Kind::WanderingTrader => {
+            Some(&fam::village::state(m).merchant.inventory[..])
+        }
+        Kind::Pillager => Some(
+            fam::illager::st(m)
+                .inventory
+                .as_deref()
+                .map_or(&EMPTY[..], |i| &i[..]),
+        ),
+        _ => None,
+    }
+}
+
+/// [`inventory`], mutably.
+pub fn inventory_mut(m: &mut MobData) -> Option<&mut [crate::item::ItemStack]> {
+    match m.kind {
+        Kind::Villager | Kind::WanderingTrader => {
+            Some(&mut fam::village::state_mut(m).merchant.inventory[..])
+        }
+        Kind::Pillager => Some(
+            &mut fam::illager::st_mut(m)
+                .inventory
+                .get_or_insert_with(Default::default)[..],
+        ),
+        _ => None,
+    }
+}
+
+/// `getAttributeValue(TEMPT_RANGE)` of `m`: the type's value with the mob's own base value and
+/// modifiers (`/attribute`, NBT).
+pub fn mob_tempt_range(m: &MobData) -> f64 {
+    let base = tempt_range(m.kind.type_id());
+    m.effects
+        .attribute(crate::effect::attribute::Attribute::TEMPT_RANGE, base)
+}
+
 /// The kind data of a mob (`Dense<MobData>`).
 ///
 /// This is the record every mob carries: what every living mob ticks, plus the layers several
@@ -153,8 +194,10 @@ pub struct MobData {
     pub health: f32,
     pub tick_count: i32,
     pub hurt_time: i32,
-    /// `invulnerableTime` / `damageCooldownTime`.
+    /// `damageCooldownTime`.
     pub damage_cooldown: i32,
+    /// `Entity.invulnerableTime`: ticks of full invulnerability (`isTemporarilyInvulnerable`).
+    pub invulnerable_time: i32,
     pub last_hurt: f32,
     pub death_time: i32,
     pub dead: bool,
@@ -340,6 +383,7 @@ impl MobData {
             tick_count: 0,
             hurt_time: 0,
             damage_cooldown: 0,
+            invulnerable_time: 0,
             last_hurt: 0.0,
             death_time: 0,
             dead: false,
@@ -878,6 +922,12 @@ pub enum WorldAction {
     SetBlock(BlockPos, BlockState, u32),
     /// `destroyBlock(pos, drop)`.
     DestroyBlock(BlockPos, bool),
+    /// `setBlockAndUpdate(pos, Block.updateFromNeighbourShapes(state, level, pos))` (an
+    /// enderman putting its block down).
+    PlaceShaped(BlockPos, BlockState),
+    /// `CopperGolemStatueBlockEntity.createStatue`: the statue keeps the golem's custom name
+    /// (network NBT) as its `custom_name` component.
+    StatueName(BlockPos, Option<Box<[u8]>>),
     /// `levelEvent(event, pos, data)`.
     LevelEvent(i32, BlockPos, i32),
     /// `convertCommon`'s team: the converted mob (UUID `to`) joins the team of the mob it was
@@ -944,6 +994,8 @@ pub enum WorldAction {
     },
     /// `CreakingHeartBlockEntity.creakingHurt` of the heart at the position.
     CreakingHurt(BlockPos),
+    /// `BlockAttachedEntity.move` of an item frame or painting a shulker pushed: it breaks.
+    BreakDecoration(EntityId),
     /// `container.startOpen(user)` (`true`) or `stopOpen(user)` of a block container by a mob.
     ContainerOpen(crate::block::container::ContainerRef, bool, EntityId),
     /// `setItem` of the given slots of a block container by a mob, then `setChanged`.
@@ -978,6 +1030,24 @@ impl WorldAction {
             }
             WorldAction::DestroyBlock(pos, drop) => {
                 level.destroy_block(pos, drop, None);
+            }
+            WorldAction::PlaceShaped(pos, state) => {
+                let state =
+                    vanillite_worldgen::behaviour::update_from_neighbour_shapes(level, state, pos);
+                level.set_block(pos, state, 3);
+            }
+            WorldAction::StatueName(pos, ref name) => {
+                if let Some(crate::level::block_entity::BlockEntity::CopperGolemStatue(c)) =
+                    level.block_entity_mut(pos)
+                {
+                    let mut components = c.take().map(|b| *b).unwrap_or_default();
+                    components.remove("minecraft:custom_name");
+                    if let Some(tag) = name.as_deref().and_then(nbt::component_tag) {
+                        components.insert("minecraft:custom_name", tag);
+                    }
+                    *c = (!components.is_empty()).then(|| Box::new(components));
+                    level.block_entity_changed(pos);
+                }
             }
             WorldAction::LevelEvent(event, pos, data) => {
                 level.level_event(None, event, pos, data);
@@ -1049,6 +1119,7 @@ impl WorldAction {
             WorldAction::CreakingHurt(pos) => {
                 crate::block::creaking_heart::creaking_hurt(level, pos)
             }
+            WorldAction::BreakDecoration(id) => crate::decoration::break_in_level(level, id),
             WorldAction::ContainerOpen(c, open, by) => {
                 let halves = match c {
                     crate::block::container::ContainerRef::Block(p) => [Some(p), None],
@@ -1754,7 +1825,12 @@ pub fn tick(
         return;
     }
     nav::take_moved_path(&mut t);
-    t.mob().tick_count += 1;
+    // `commonTick`.
+    let m = t.mob();
+    if m.invulnerable_time > 0 {
+        m.invulnerable_time -= 1;
+    }
+    m.tick_count += 1;
     // `Entity.rideTick` of a passenger: no motion of its own before the tick, and
     // `LivingEntity.rideTick` resets the fall distance after it.
     let passenger = t.ents.vehicle_of(id).is_some();

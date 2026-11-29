@@ -257,7 +257,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
             .stuck_arrows
             .get_mut(&id)
             .is_some_and(super::projectile::StuckArrows::tick);
-        if t.ents.stuck_arrows.get(&id).is_some_and(|a| a.count == 0) {
+        if t.ents.stuck_arrows.get(&id).is_some_and(|a| a.is_empty()) {
             t.ents.stuck_arrows.remove(&id);
         }
         if changed {
@@ -296,12 +296,13 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     }
     // `Mob.baseTick`: the ambient sound (armor stands and mannequins are no `Mob`).
     if t.mob_ref().is_alive() && t.mob_ref().kind.family() != super::Family::Decor {
+        let vehicle = !t.ents.riding.passengers_of(t.id).is_empty();
         let m = t.mob();
         let roll = m.random.next_int_bounded(1000);
         let time = m.ambient_sound_time;
         m.ambient_sound_time += 1;
         if roll < time {
-            m.ambient_sound_time = -m.kind.ambient_sound_interval();
+            m.ambient_sound_time = -kinds::ambient_sound_interval(m.kind, vehicle);
             kinds::play_ambient_sound(t);
         }
     }
@@ -1953,9 +1954,7 @@ fn play_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
         }
         Kind::Frog => ("minecraft:entity.frog.step", 0.15),
         Kind::Goat => ("minecraft:entity.goat.step", 0.15),
-        Kind::Zombie | Kind::ZombifiedPiglin | Kind::Giant => {
-            ("minecraft:entity.zombie.step", 0.15)
-        }
+        Kind::Zombie | Kind::ZombifiedPiglin => ("minecraft:entity.zombie.step", 0.15),
         Kind::Husk => ("minecraft:entity.husk.step", 0.15),
         Kind::Drowned => ("minecraft:entity.drowned.step", 0.15),
         Kind::ZombieVillager => ("minecraft:entity.zombie_villager.step", 0.15),
@@ -2880,8 +2879,11 @@ fn push_entities(t: &mut Tick<'_, '_>) {
         crate::decoration::stand::push_minecarts(t.ents, id);
         return;
     }
-    // `Bat.pushEntities` does nothing.
-    if t.mob_ref().kind == super::Kind::Bat {
+    // `Bat.pushEntities` does nothing; the dragon (`noPhysics`) pushes nobody.
+    if matches!(
+        t.mob_ref().kind,
+        super::Kind::Bat | super::Kind::EnderDragon
+    ) {
         return;
     }
     let mut ids = std::mem::take(&mut t.cx.ids);
@@ -2894,10 +2896,11 @@ fn push_entities(t: &mut Tick<'_, '_>) {
     let level = t.level;
     let chunks = &level.chunks;
     ids.retain(|&o| {
-        t.ents
-            .mob(o)
-            .is_some_and(|m| crate::entities::mob_pushable(chunks, t.ents, o, m))
-            || t.ents.minecart(o).is_some()
+        t.ents.mob(o).is_some_and(|m| {
+            // `Entity.push` does nothing with the dragon, which has `noPhysics`.
+            m.kind != super::Kind::EnderDragon
+                && crate::entities::mob_pushable(chunks, t.ents, o, m)
+        }) || t.ents.minecart(o).is_some()
             || t.ents.boat(o).is_some()
             || t.ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
@@ -2964,13 +2967,14 @@ fn push_entities(t: &mut Tick<'_, '_>) {
             continue;
         }
         if t.ents.boat(other).is_some() {
-            // `AbstractBoat.push(this)`: a mob below the boat's top pushes and is pushed.
+            // `AbstractBoat.push(this)`: a mob whose bottom is not above the boat's pushes and
+            // is pushed (`Entity.push`: not a passenger of the same vehicle).
             let below = t
                 .ents
                 .store
                 .get(other)
-                .is_some_and(|b| aabb.min_y < b.aabb().max_y);
-            if below && t.ents.vehicle_of(id) != Some(other) {
+                .is_some_and(|b| aabb.min_y <= b.aabb().min_y);
+            if below && super::root_vehicle(t.ents, other) != root {
                 crate::vehicle::push_apart(t.ents, other, id);
             }
             sulfur_contact(t, other);
@@ -3098,6 +3102,10 @@ pub fn player_ai_step_end(
     {
         e.set_pos(home);
     }
+    // `Player.aiStep` ends with `handleShoulderEntities`.
+    let mut ids = std::mem::take(&mut cx.ids);
+    crate::survival::shoulder::handle(ents, env, player, &mut ids);
+    cx.ids = ids;
 }
 
 /// `EntitySelector.pushableBy(id)`, the team part: keeps the entities whose and `id`'s team
@@ -3139,9 +3147,9 @@ pub fn player_push_entities(
         if super::root_vehicle(ents, o) == root {
             return false;
         }
-        ents.mob(o)
-            .is_some_and(|m| crate::entities::mob_pushable(chunks, ents, o, m))
-            || ents.minecart(o).is_some()
+        ents.mob(o).is_some_and(|m| {
+            m.kind != super::Kind::EnderDragon && crate::entities::mob_pushable(chunks, ents, o, m)
+        }) || ents.minecart(o).is_some()
             || ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
                     && p.game_mode != vanillite_config::GameMode::Spectator
@@ -3182,8 +3190,11 @@ pub fn player_push_entities(
         let synced = ents
             .player(other)
             .is_none_or(|p| p.survival.simulate_movement);
+        // Each side moves only if it carries nobody (`!isVehicle()`).
         for (id, x, z, sync) in [(other, -xa, -za, synced), (player, xa, za, true)] {
-            if let Some(mut e) = ents.store.get_mut(id) {
+            if ents.riding.passengers_of(id).is_empty()
+                && let Some(mut e) = ents.store.get_mut(id)
+            {
                 let v = e.as_ref().velocity();
                 e.set_velocity(Vec3::new(v.x + x, v.y, v.z + z));
                 if sync {

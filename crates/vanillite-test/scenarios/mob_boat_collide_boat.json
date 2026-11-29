@@ -1,0 +1,125 @@
+{
+ "description": "A drifting boat collides with what AbstractBoat.canCollideWith allows (#453, gap H-12): Entity.collide adds the entity collisions, so it stops at another boat, a minecart and a NoAI zombie (pushable) instead of moving into them.",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   24,
+   -56,
+   12
+  ]
+ ],
+ "ticks": 80,
+ "rules": {
+  "spawn_monsters": "false"
+ },
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -58,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    12
+   ],
+   "to": [
+    24,
+    -58,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -58,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    24,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -58,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    1,
+    -60,
+    1
+   ],
+   "to": [
+    23,
+    -60,
+    11
+   ],
+   "block": "minecraft:water"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 3.5 -60 2.5 {UUID:[I;1,4,53,50],Motion:[0.6d,0.0d,0.0d]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 10.5 -60 2.5 {UUID:[I;1,4,53,51]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 3.5 -60 6.5 {UUID:[I;1,4,53,52],Motion:[0.6d,0.0d,0.0d]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:minecart 10.5 -60 6.5 {UUID:[I;1,4,53,53]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 3.5 -60 9.5 {UUID:[I;1,4,53,54],Motion:[0.6d,0.0d,0.0d]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 10.5 -60 9.5 {UUID:[I;1,4,53,55],NoAI:1b,PersistenceRequired:1b}"
+  }
+ ]
+}

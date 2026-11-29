@@ -116,31 +116,71 @@ pub fn remove_entities(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     entity.mark_data_dirty();
 }
 
-/// `ServerPlayer.handleShoulderEntities`: an occasional parrot sound (one in 200 ticks per
-/// non-silent shoulder entity; the imitation of nearby mobs is not done here), and the
-/// shoulders empty when the player falls, is in water, sleeps or spectates.
+/// `ServerPlayer.handleShoulderEntities` at the end of `Player.aiStep`: an occasional sound
+/// (one in 200 ticks per non-silent shoulder entity, with the player's random) of a parrot,
+/// which first tries to imitate a mob nearby (with the level's random) and else plays its
+/// own; the shoulders empty when the player falls, is in water, sleeps or spectates.
 pub fn handle(
-    entity: &mut EntityMut<'_>,
-    player: &mut PlayerData,
+    ents: &mut crate::entities::Entities,
     env: &mut Env<'_>,
-    sleeping: bool,
+    id: vanillite_world::entity::EntityId,
+    ids: &mut Vec<vanillite_world::entity::EntityId>,
 ) {
-    if player.survival.shoulders.is_empty() {
+    let Some((row, pos, aabb)) = ents
+        .store
+        .get(id)
+        .map(|e| (e.kind_row(), e.pos(), e.aabb()))
+    else {
+        return;
+    };
+    if ents
+        .players
+        .get(row)
+        .is_none_or(|p| p.survival.shoulders.is_empty())
+    {
         return;
     }
-    let pos = entity.as_ref().pos();
     for left in [true, false] {
+        let Some(player) = ents.players.get_mut(row) else {
+            return;
+        };
         let s = &player.survival.shoulders;
         let tag = if left { &s.left } else { &s.right };
         if tag.is_empty() || matches!(tag.get("Silent"), Some(Tag::Byte(b)) if *b != 0) {
             continue;
         }
-        if env.random.next_int_bounded(200) != 0 || parrot_variant(tag).is_none() {
+        let parrot = parrot_variant(tag).is_some();
+        if player.survival.random.next_int_bounded(200) != 0 || !parrot {
             continue;
         }
-        // `Parrot.getAmbient(level, random)` and `getPitch(random)`.
-        let sound = crate::mob::fam::companion::parrot::ambient(env.difficulty, &mut *env.random);
-        let pitch = (env.random.next_float() - env.random.next_float()) * 0.2 + 1.0;
+        let alive = !player.survival.is_dead_or_dying();
+        // `Parrot.imitateNearbyMobs(level, player)`.
+        if alive {
+            let area = aabb.inflate(20.0, 20.0, 20.0);
+            let imitated =
+                crate::mob::fam::companion::parrot::imitation(ents, &area, &mut *env.random, ids);
+            if let Some((sound, pitch)) = imitated {
+                let seed = crate::survival::sound_seed();
+                crate::survival::play_sound(
+                    env.out,
+                    None,
+                    pos,
+                    sound,
+                    vanillite_protocol::packets::play::clientbound::SoundSource::Players,
+                    0.7,
+                    pitch,
+                    seed,
+                );
+                continue;
+            }
+        }
+        let Some(player) = ents.players.get_mut(row) else {
+            return;
+        };
+        // `Parrot.getAmbient(level, random)` and `getPitch(random)` with the player's random.
+        let random = &mut player.survival.random;
+        let sound = crate::mob::fam::companion::parrot::ambient(env.difficulty, &mut *random);
+        let pitch = (random.next_float() - random.next_float()) * 0.2 + 1.0;
         let seed = crate::survival::sound_seed();
         crate::survival::play_sound(
             env.out,
@@ -153,6 +193,12 @@ pub fn handle(
             seed,
         );
     }
+    let crate::entities::Entities { store, players, .. } = ents;
+    let (Some(mut entity), Some(player)) = (store.get_mut(id), players.get_mut(row)) else {
+        return;
+    };
+    let entity = &mut entity;
+    let sleeping = player.survival.sleeping_pos.is_some();
     // `setGameMode(SPECTATOR)` drops them too; here at the next tick.
     let spectator = player.game_mode == vanillite_config::GameMode::Spectator;
     let s = &player.survival;

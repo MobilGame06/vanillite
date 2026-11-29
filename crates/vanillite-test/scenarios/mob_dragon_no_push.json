@@ -1,0 +1,164 @@
+{
+ "description": "The ender dragon has noPhysics (#453, found T-16): Entity.push does nothing between it and the NoAI zombies its big box covers, and a NoAI dragon neither knocks back nor hurts them.",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   -8,
+   -62,
+   -8
+  ],
+  [
+   24,
+   -44,
+   24
+  ]
+ ],
+ "ticks": 40,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team add drake"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team modify drake friendlyFire false"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:ender_dragon 8.5 -59.5 8.5 {UUID:[I;1,4,53,19],NoAI:1b,DragonPhase:10,Rotation:[0f,0f]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-003500000013"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 8.5 -60 14.5 {UUID:[I;1,4,53,20],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-003500000014"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 8.5 -58 14.5 {UUID:[I;1,4,53,21],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 12.7 -60 12.7 {UUID:[I;1,4,53,22],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 12.7 -58 12.7 {UUID:[I;1,4,53,23],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-003500000017"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 14.5 -60 8.5 {UUID:[I;1,4,53,24],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-003500000018"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 14.5 -58 8.5 {UUID:[I;1,4,53,25],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 12.7 -60 4.3 {UUID:[I;1,4,53,26],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 12.7 -58 4.3 {UUID:[I;1,4,53,27],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-00350000001b"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 8.5 -60 2.5 {UUID:[I;1,4,53,28],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-00350000001c"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 8.5 -58 2.5 {UUID:[I;1,4,53,29],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 4.3 -60 4.3 {UUID:[I;1,4,53,30],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 4.3 -58 4.3 {UUID:[I;1,4,53,31],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-00350000001f"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 2.5 -60 8.5 {UUID:[I;1,4,53,32],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-003500000020"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 2.5 -58 8.5 {UUID:[I;1,4,53,33],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 4.3 -60 12.7 {UUID:[I;1,4,53,34],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 4.3 -58 12.7 {UUID:[I;1,4,53,35],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join drake 00000001-0000-0004-0000-003500000023"
+  }
+ ]
+}

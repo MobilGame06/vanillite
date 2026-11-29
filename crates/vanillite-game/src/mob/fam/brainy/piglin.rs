@@ -840,10 +840,9 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
         let attacking = brain_ref(t).has(M::AttackTarget);
         super::set_aggressive(t, attacking);
         if !brain_ref(t).has(M::RideTarget) && is_baby_riding_baby(t) {
+            // `stopRiding`: off at the dismount location.
             let me = t.id;
-            if t.ents.riding.remove(me).is_some() {
-                t.mob().boarding_cooldown = 60;
-            }
+            crate::riding::stop_riding(t.ents, t.env, me);
         }
         if !brain_ref(t).has(M::CelebrateLocation) {
             brain::brain(t).erase(M::Dancing);

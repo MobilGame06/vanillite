@@ -1,0 +1,102 @@
+{
+ "description": "Baby piglins and a baby hoglin (#453, gap E-27): a baby put on the hoglin without a ride target gets off at once through stopRiding (its dismount location); Mount goes through startRiding, where Piglin.startRiding climbs to the top passenger of a hoglin and canAddPassenger keeps a second rider off.",
+ "tier": "fast",
+ "time": 6000,
+ "level_rng": true,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   16,
+   -54,
+   16
+  ]
+ ],
+ "ticks": 333,
+ "rules": {
+  "spawn_monsters": "false"
+ },
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    16
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    16,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:hoglin 8.5 -60 8.5 {UUID:[I;1,4,53,15],Age:-24000,IsImmuneToZombification:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:piglin 8.5 -60 8.5 {UUID:[I;1,4,53,16],IsBaby:1b,IsImmuneToZombification:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-003500000010 mount 00000001-0000-0004-0000-00350000000f"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:piglin 6.5 -60 8.5 {UUID:[I;1,4,53,17],IsBaby:1b,IsImmuneToZombification:1b,PersistenceRequired:1b}"
+  }
+ ]
+}

@@ -22,6 +22,8 @@ use vanillite_base::random::{LegacyRandom, RandomSource};
 use vanillite_base::{BlockPos, Vec3};
 use vanillite_data::entity::ATTRIBUTES;
 use vanillite_nbt::{Compound, Tag};
+
+use crate::item::ItemStack;
 use vanillite_world::entity::{Dimensions, EntityId};
 
 use super::super::common::{self, CommonGoal};
@@ -66,6 +68,8 @@ pub struct State {
     pub speed_before_drinking: Option<f64>,
     // Pillager.
     pub charging_crossbow: bool,
+    /// The pillager's `SimpleContainer(5)` (`Inventory`); `None` while empty.
+    pub inventory: Option<Box<[ItemStack; 5]>>,
     /// The loading sounds the crossbow played.
     pub crossbow_sounds: crate::crossbow::UseFlags,
     // Vindicator.
@@ -102,8 +106,6 @@ pub struct State {
     pub color: u8,
     pub current_peek: f32,
     pub old_peek: f32,
-    /// The closed shell's armour modifier is on.
-    pub covered: bool,
 }
 
 impl Default for State {
@@ -123,6 +125,7 @@ impl Default for State {
             heal_cooldown: 0,
             speed_before_drinking: None,
             charging_crossbow: false,
+            inventory: None,
             crossbow_sounds: crate::crossbow::UseFlags::default(),
             johnny: false,
             spell_ticks: 0,
@@ -148,7 +151,6 @@ impl Default for State {
             color: 16,
             current_peek: 0.0,
             old_peek: 0.0,
-            covered: false,
         }
     }
 }
@@ -165,7 +167,7 @@ pub fn st(m: &MobData) -> &State {
 /// The family state of a mob, created when missing.
 pub fn st_mut(m: &mut MobData) -> &mut State {
     if !matches!(m.ext, Ext::Illager(_)) {
-        m.ext = Ext::Illager(State::default());
+        m.ext = Ext::Illager(Box::default());
     }
     match &mut m.ext {
         Ext::Illager(s) => s,
@@ -446,7 +448,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn init(m: &mut MobData) {
-        m.ext = Ext::Illager(State::default());
+        m.ext = Ext::Illager(Box::default());
         match m.kind {
             Kind::Vex => {
                 m.move_ctl.kind = MoveKind::Custom;
@@ -737,6 +739,17 @@ impl FamilyHooks for Hooks {
                 "ExplosionPower",
                 i8::try_from(s.explosion_power).unwrap_or(1),
             ),
+            Kind::Pillager => {
+                // `writeInventoryToTag`: the stacks that are not empty.
+                let items: Vec<Tag> = s
+                    .inventory
+                    .iter()
+                    .flat_map(|i| i.iter())
+                    .filter(|i| !i.is_empty())
+                    .map(|i| Tag::Compound(crate::item_nbt::stack_to_nbt(i)))
+                    .collect();
+                out.insert("Inventory", vanillite_nbt::List(items));
+            }
             Kind::Shulker => {
                 out.insert("AttachFace", i8::try_from(s.attach_face).unwrap_or(0));
                 out.insert("Peek", i8::try_from(s.peek).unwrap_or(0));
@@ -773,6 +786,17 @@ impl FamilyHooks for Hooks {
                 s.roar_tick = int("RoarTick").unwrap_or(0);
             }
             Kind::Ghast => s.explosion_power = int("ExplosionPower").unwrap_or(1),
+            Kind::Pillager => {
+                // `readInventoryFromTag` (`fromItemList`: cleared, then each stack added).
+                if let Some(Tag::List(list)) = tag.get("Inventory") {
+                    let mut inv: [ItemStack; 5] = Default::default();
+                    for c in list.0.iter().filter_map(Tag::as_compound) {
+                        let stack = crate::item_nbt::stack_from_nbt(c);
+                        let _ = crate::mob::fam::village::merchant::container_add(&mut inv, stack);
+                    }
+                    s.inventory = inv.iter().any(|i| !i.is_empty()).then(|| Box::new(inv));
+                }
+            }
             Kind::Shulker => {
                 s.attach_face =
                     u8::try_from(int("AttachFace").unwrap_or(0).clamp(0, 5)).unwrap_or(0);

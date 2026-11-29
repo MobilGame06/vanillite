@@ -18,7 +18,7 @@
    24
   ]
  ],
- "ticks": 24,
+ "ticks": 100,
  "setup": [
   {
    "op": "fill",

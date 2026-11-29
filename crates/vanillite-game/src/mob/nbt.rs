@@ -211,6 +211,9 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
             out.insert("TicksFrozen", m.ticks_frozen);
         }
         out.insert("HurtTime", m.hurt_time as i16);
+        if m.invulnerable_time > 0 {
+            out.insert("invulnerable_time", m.invulnerable_time);
+        }
         out.insert("DeathTime", m.death_time as i16);
     }
     if m.silent {
@@ -361,6 +364,27 @@ fn created_attributes(m: &MobData) -> Vec<Tag> {
         c.insert("modifiers", vanillite_nbt::List(vec![Tag::Compound(bonus)]));
         list.push(Tag::Compound(c));
     }
+    // `Shulker.COVERED_ARMOR_MODIFIER` of a closed shulker.
+    if m.kind == Kind::Shulker
+        && let Some(x) = m
+            .effects
+            .modifiers
+            .of(crate::effect::attribute::Attribute::ARMOR)
+            .find(|x| &*x.id == super::fam::illager::shulker::COVERED_ARMOR)
+    {
+        let mut modifier = Compound::new();
+        modifier.insert("id", super::fam::illager::shulker::COVERED_ARMOR);
+        modifier.insert("amount", x.amount);
+        modifier.insert("operation", "add_value");
+        let mut c = Compound::new();
+        c.insert("id", "minecraft:armor");
+        c.insert("base", super::Attrs::of(m.kind.type_id()).armor);
+        c.insert(
+            "modifiers",
+            vanillite_nbt::List(vec![Tag::Compound(modifier)]),
+        );
+        list.push(Tag::Compound(c));
+    }
     if m.tick_count > 0 {
         let base = crate::effect::living::mob_attribute_base(
             m,
@@ -462,6 +486,7 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
         .or_else(|| double(tag, "FallDistance"))
         .unwrap_or(0.0);
     m.hurt_time = int(tag, "HurtTime").unwrap_or(0);
+    m.invulnerable_time = int(tag, "invulnerable_time").unwrap_or(0);
     m.death_time = int(tag, "DeathTime").unwrap_or(0);
     // Elder guardians are persistent from birth (`setPersistenceRequired`), also when
     // generated monuments store them without the key.

@@ -595,6 +595,7 @@ fn knock_back(t: &mut Tick<'_, '_>, area: Aabb) {
         }
     });
     let sitting = st_ref(t).phase.is_sitting();
+    let team = crate::mob::attack::team_of(t.ents, t.env, me);
     for id in hit {
         if !living_target(t.ents, id) {
             continue;
@@ -620,7 +621,10 @@ fn knock_back(t: &mut Tick<'_, '_>, area: Aabb) {
         let recently = t.ents.mob(id).is_some_and(|m| {
             m.last_hurt_by_mob.is_some() && m.last_hurt_by_mob_time >= m.tick_count - 2
         });
-        if !sitting && !recently {
+        if !sitting
+            && !recently
+            && crate::mob::attack::teams_allow_damage(t.ents, t.env, team.as_ref(), id)
+        {
             let source = combat::entity_source(t.ents, t.env.types.mob_attack, me, me);
             combat::hurt(t.level, t.ents, t.env, t.cx, id, source, 5.0);
             crate::mob::attack::post_attack_effects(t.level, t.ents, t.env, t.cx, id, &source);
@@ -640,8 +644,11 @@ fn hurt_touching(t: &mut Tick<'_, '_>, area: Aabb) {
             hit.push(id);
         }
     });
+    let team = crate::mob::attack::team_of(t.ents, t.env, me);
     for id in hit {
-        if !living_target(t.ents, id) {
+        if !living_target(t.ents, id)
+            || !crate::mob::attack::teams_allow_damage(t.ents, t.env, team.as_ref(), id)
+        {
             continue;
         }
         let source = combat::entity_source(t.ents, t.env.types.mob_attack, me, me);

@@ -185,14 +185,10 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
     }
 }
 
-/// A kind's own `MoveControl.tick` (the wither's `FlyingMoveControl`): returns `true` when it
-/// replaced the ground move control.
+/// A kind's own `MoveControl.tick` (the guardians'): returns `true` when it replaced the
+/// shared move control.
 pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
     match t.mob_ref().kind {
-        Kind::Wither => {
-            wither::move_control(t);
-            true
-        }
         Kind::Guardian | Kind::ElderGuardian => {
             guardian::tick_move_control(t);
             true

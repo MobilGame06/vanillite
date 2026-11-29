@@ -688,6 +688,7 @@ fn board_nearby(
         return;
     };
     let area = e.aabb().inflate(0.2, -0.01, 0.2);
+    let bottom = e.aabb().min_y;
     let width = e.dims().width;
     let Some(max) = ents.boat(id).map(|b| b.kind.max_passengers()) else {
         return;
@@ -717,7 +718,11 @@ fn board_nearby(
             );
         if boards {
             crate::riding::start_riding(ents, env, o, id, false);
-        } else {
+        } else if ents.store.get(o).is_some_and(|e| e.aabb().min_y <= bottom)
+            && crate::mob::root_vehicle(ents, o) != crate::mob::root_vehicle(ents, id)
+        {
+            // `AbstractBoat.push(entity)`: only what is not above the boat's bottom, nothing
+            // of the same vehicle (`Entity.push`).
             push_apart(ents, id, o);
         }
     }
@@ -832,14 +837,25 @@ fn move_boat(
     let aabb = e.aabb();
     let on_ground = e.flags().contains(EntityFlags::ON_GROUND);
     let pos = e.pos();
-    let movement = physics::collide(
-        &level.view(),
-        aabb,
-        delta,
-        0.0,
-        on_ground,
-        &mut cx.colliders,
-    );
+    // `Entity.collide`: the entities a boat collides with (`canVehicleCollide`: boats,
+    // minecarts, shulkers, pushable mobs and players) are solid too.
+    let solid = crate::block::piston::entity_collisions(level, ents, id, aabb, delta);
+    let movement = if solid.is_empty() {
+        physics::collide(
+            &level.view(),
+            aabb,
+            delta,
+            0.0,
+            on_ground,
+            &mut cx.colliders,
+        )
+    } else {
+        let mut boxes = std::mem::take(&mut cx.colliders);
+        let moved =
+            crate::block::piston::collide_with_entities(level, aabb, delta, &solid, &mut boxes);
+        cx.colliders = boxes;
+        moved
+    };
     let mut v = delta;
     // `Mth.equal`: a difference below 1e-5 is no collision.
     let eps = f64::from(1.0e-5_f32);

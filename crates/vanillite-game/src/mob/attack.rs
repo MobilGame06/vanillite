@@ -372,6 +372,20 @@ pub fn is_allied(ents: &Entities, env: &Env<'_>, a: EntityId, b: EntityId) -> bo
     a == b || considers_ally(ents, env, a, b) || considers_ally(ents, env, b, a)
 }
 
+/// `Entity.doTeamsAllowDamage(other)` of an entity in `team` (its [`team_of`]): without a
+/// team, or towards other teams, always; within its team only with friendly fire.
+pub fn teams_allow_damage(
+    ents: &Entities,
+    env: &Env<'_>,
+    team: Option<&crate::scoreboard::TeamFacts>,
+    other: EntityId,
+) -> bool {
+    let Some(team) = team else {
+        return true;
+    };
+    team.friendly_fire || team_of(ents, env, other).is_none_or(|t| t.name != team.name)
+}
+
 /// `ServerPlayer.canHarmPlayer(target)`: the pvp rule, then `doTeamsAllowDamage` (members of
 /// one team hurt each other only with friendly fire).
 pub fn can_harm_player(

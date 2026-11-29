@@ -104,13 +104,24 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
 /// Adds a lightning bolt at `pos` (`EntityTypes.LIGHTNING_BOLT.create`): it draws its seed and
 /// flashes from its own random.
 pub fn spawn(level: &mut Level, pos: Vec3, visual_only: bool) -> EntityId {
-    let mut random = level.new_entity_random();
+    let network_ids = std::sync::Arc::clone(level.network_ids_arc());
+    spawn_in(&mut level.entities, &network_ids, pos, visual_only)
+}
+
+/// [`spawn`] into the entities of a level (from inside an entity's tick).
+pub fn spawn_in(
+    ents: &mut Entities,
+    network_ids: &vanillite_world::entity::NetworkIds,
+    pos: Vec3,
+    visual_only: bool,
+) -> EntityId {
+    let mut random = LegacyRandom::new(crate::mob::new_entity_seed());
     let seed = random.next_long();
     let flashes = random.next_int_bounded(3) + 1;
     // The bolt's random took the entity's seed: the UUID takes none.
     let uuid = crate::mob::new_uuid();
-    let network_id = level.network_ids().next();
-    level.entities.spawn_bolt(
+    let network_id = network_ids.next();
+    ents.spawn_bolt(
         NewEntity::new(ids::LIGHTNING_BOLT, network_id, uuid, pos),
         LightningData {
             life: 2,

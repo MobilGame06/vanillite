@@ -1,9 +1,8 @@
 //! The wither (`WitherBoss`): summoning, the charge-up, its heads and skulls, block breaking
 //! and the boss bar.
 //!
-//! Its navigation is `FlyingPathNavigation` reduced to a straight flight to the destination
-//! (with Vanilla's stuck detection): the wither steers itself towards its target in `aiStep`,
-//! the path only matters for idle wandering.
+//! It flies with the shared `FlyingPathNavigation` and `FlyingMoveControl(this, 10, false)`;
+//! it also steers itself towards its target in `aiStep`.
 
 use std::sync::OnceLock;
 
@@ -14,7 +13,7 @@ use vanillite_data::entity::ids as entity_ids;
 use vanillite_nbt::{Compound, Tag};
 use vanillite_protocol::packets::play::clientbound::{BossBarColor, BossBarFlags, BossBarOverlay};
 use vanillite_protocol::text::Component;
-use vanillite_world::entity::{EntityFlags, EntityId, NewEntity, Rotation};
+use vanillite_world::entity::{EntityId, NewEntity, Rotation};
 use vanillite_worldgen::behaviour::StateExt;
 
 use super::data;
@@ -25,7 +24,7 @@ use crate::entities::Entities;
 use crate::level::explosion::BlockResistance;
 use crate::level::{Level, update};
 use crate::mob::goals::{Goal, flag};
-use crate::mob::nav::{self, Operation};
+use crate::mob::nav;
 use crate::mob::path::{malus_of, path_type_static};
 use crate::mob::physics::{self, Blocks};
 use crate::mob::{
@@ -47,16 +46,8 @@ mod event {
     pub const BLOCK_DESTROY: i32 = 2001;
 }
 
-/// The wither's flying navigation: where it flies and how fast (`FlyingPathNavigation`
-/// reduced to the destination).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Flight {
-    pub target: Vec3,
-    pub speed: f64,
-}
-
 /// The kind state.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct State {
     /// `DATA_ID_INV`: ticks of the charge-up left.
     pub invulnerable_ticks: i32,
@@ -70,29 +61,6 @@ pub struct State {
     pub destroy_blocks_tick: i32,
     /// The boss bar's UUID (`Mth.createInsecureUUID(random)`).
     pub bar_id: u128,
-    /// The navigation's destination; `None` when done.
-    pub flight: Option<Flight>,
-    /// Stuck detection of the navigation (`lastStuckCheck`, `lastStuckCheckPos`).
-    pub nav_tick: i32,
-    pub last_stuck_check: i32,
-    pub last_stuck_check_pos: Vec3,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        State {
-            invulnerable_ticks: 0,
-            targets: [None; 3],
-            next_head_update: [0; 2],
-            idle_head_updates: [0; 2],
-            destroy_blocks_tick: 0,
-            bar_id: 0,
-            flight: None,
-            nav_tick: 0,
-            last_stuck_check: 0,
-            last_stuck_check_pos: Vec3::ZERO,
-        }
-    }
 }
 
 impl State {
@@ -441,7 +409,14 @@ pub fn register_goals(m: &mut MobData) {
             target_mob: None,
         }),
     );
-    // `FlyingPathNavigation.setCanFloat(true)`.
+    // `FlyingMoveControl(this, 10, false)`; `FlyingPathNavigation` with `setCanOpenDoors(false)`
+    // and `setCanFloat(true)`.
+    m.move_ctl.kind = nav::MoveKind::Flying {
+        max_turn: 10,
+        hovers: false,
+    };
+    m.nav.kind = nav::NavKind::Flying;
+    m.nav.can_open_doors = false;
     m.nav.can_float = true;
 }
 
@@ -579,9 +554,9 @@ pub fn goal_can_continue(t: &mut Tick<'_, '_>, g: &mut WitherGoal) -> bool {
             if let WitherGoal::RangedAttack { target, .. } = g {
                 *target = previous;
             }
-            alive && !nav_is_done(t)
+            alive && !t.mob_ref().nav.is_done()
         }
-        WitherGoal::RandomFly { .. } => !nav_is_done(t),
+        WitherGoal::RandomFly { .. } => !t.mob_ref().nav.is_done(),
         WitherGoal::NearestLiving { target_mob, .. } => {
             // `TargetGoal.canContinueToUse` without `mustSee`.
             let Some(target) = t.mob_ref().target.or(*target_mob) else {
@@ -609,7 +584,7 @@ pub fn goal_start(t: &mut Tick<'_, '_>, g: &mut WitherGoal) {
         WitherGoal::DoNothing | WitherGoal::RangedAttack { .. } => {}
         WitherGoal::RandomFly { wanted } => {
             let w = *wanted;
-            nav_move_to(t, w, 1.0);
+            nav::move_to_pos(t, w, 1.0);
         }
         WitherGoal::NearestLiving { found, .. } => {
             let reason = crate::mob::goals::closest_reason(t, *found);
@@ -631,7 +606,7 @@ pub fn goal_stop(t: &mut Tick<'_, '_>, g: &mut WitherGoal) {
             *see_time = 0;
             *attack_time = -1;
         }
-        WitherGoal::RandomFly { .. } => nav_stop(t),
+        WitherGoal::RandomFly { .. } => t.mob().nav.stop(),
         WitherGoal::NearestLiving { target_mob, .. } => {
             t.mob().target = None;
             *target_mob = None;
@@ -662,9 +637,9 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut WitherGoal) {
     }
     let radius_sqr = f64::from(ATTACK_RADIUS * ATTACK_RADIUS);
     if dist_sqr <= radius_sqr && *see_time >= 5 {
-        nav_stop(t);
+        t.mob().nav.stop();
     } else {
-        nav_move_to(t, o.pos, 1.0);
+        nav::move_to_entity(t, o.pos, 1, 1.0);
     }
     t.mob()
         .look
@@ -685,111 +660,6 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut WitherGoal) {
 }
 
 // --- Navigation and movement ----------------------------------------------------------------
-
-fn nav_is_done(t: &Tick<'_, '_>) -> bool {
-    state(t.mob_ref()).is_none_or(|s| s.flight.is_none())
-}
-
-fn nav_stop(t: &mut Tick<'_, '_>) {
-    if let Some(s) = state_mut(t.mob()) {
-        s.flight = None;
-    }
-}
-
-fn nav_move_to(t: &mut Tick<'_, '_>, target: Vec3, speed: f64) {
-    let pos = t.pos();
-    if let Some(s) = state_mut(t.mob()) {
-        if s.flight.is_none() {
-            s.last_stuck_check = s.nav_tick;
-            s.last_stuck_check_pos = pos;
-        }
-        s.flight = Some(Flight { target, speed });
-    }
-}
-
-/// `PathNavigation.tick` of the straight flight: reaching the destination ends it, being
-/// stuck for 100 ticks stops it; otherwise the move control flies on.
-fn nav_tick(t: &mut Tick<'_, '_>) {
-    let pos = t.pos();
-    let width = f64::from(t.core().dims().width);
-    let speed = t.mob_ref().speed;
-    let Some(s) = state_mut(t.mob()) else {
-        return;
-    };
-    s.nav_tick += 1;
-    let Some(flight) = s.flight else {
-        return;
-    };
-    // `maxDistanceToWaypoint`.
-    let reach = if width > 0.75 {
-        width / 2.0
-    } else {
-        0.75 - width / 2.0
-    };
-    let d = flight.target - pos;
-    if d.x.abs() < reach && d.z.abs() < reach && d.y.abs() < 1.0 {
-        s.flight = None;
-        return;
-    }
-    // `doStuckDetection`.
-    if s.nav_tick - s.last_stuck_check > 100 {
-        let effective = if speed >= 1.0 { speed } else { speed * speed };
-        let threshold = f64::from(effective * 100.0 * 0.25);
-        let stuck = pos.distance_to_sqr(s.last_stuck_check_pos) < threshold * threshold;
-        s.last_stuck_check = s.nav_tick;
-        s.last_stuck_check_pos = pos;
-        if stuck {
-            s.flight = None;
-            return;
-        }
-    }
-    t.mob()
-        .move_ctl
-        .set_wanted_position(flight.target, flight.speed);
-}
-
-/// `FlyingMoveControl(this, 10, false).tick()`; replaces the ground move control.
-pub fn move_control(t: &mut Tick<'_, '_>) {
-    nav_tick(t);
-    let ctl = t.mob_ref().move_ctl;
-    if ctl.operation == Operation::MoveTo {
-        t.mob().move_ctl.operation = Operation::Wait;
-        t.core_mut().set_flags(EntityFlags::NO_GRAVITY, true);
-        let p = t.pos();
-        let xd = ctl.wanted.x - p.x;
-        let yd = ctl.wanted.y - p.y;
-        let zd = ctl.wanted.z - p.z;
-        let dd = xd * xd + yd * yd + zd * zd;
-        if dd < f64::from(2.500_000_3e-7_f32) {
-            let m = t.mob();
-            m.yya = 0.0;
-            m.zza = 0.0;
-            return;
-        }
-        #[allow(clippy::cast_possible_truncation)]
-        let y_rot_d = atan2_deg(zd, xd) as f32 - 90.0;
-        let mut rot = t.core().rot();
-        rot.y_rot = nav::rotlerp(rot.y_rot, y_rot_d, 90.0);
-        // Flying speed and movement speed are both 0.6 for the wither.
-        #[allow(clippy::cast_possible_truncation)]
-        let speed = (ctl.speed_modifier * t.mob_ref().attrs.movement_speed) as f32;
-        t.mob().speed = speed;
-        let sd = (xd * xd + zd * zd).sqrt();
-        if yd.abs() > f64::from(1.0e-5_f32) || sd.abs() > f64::from(1.0e-5_f32) {
-            #[allow(clippy::cast_possible_truncation)]
-            let x_rot_d = -(atan2_deg(yd, sd) as f32);
-            rot.x_rot = nav::clamp_x_rot(nav::rotlerp(rot.x_rot, x_rot_d, 10.0));
-            t.mob().yya = if yd > 0.0 { speed } else { -speed };
-        }
-        t.core_mut().set_rot(rot);
-        t.mob().zza = speed;
-    } else {
-        t.core_mut().set_flags(EntityFlags::NO_GRAVITY, false);
-        let m = t.mob();
-        m.yya = 0.0;
-        m.zza = 0.0;
-    }
-}
 
 /// `getViewVector(0)` from the rotation.
 fn view_vector(t: &Tick<'_, '_>) -> Vec3 {
@@ -1266,53 +1136,11 @@ fn set_alternative_target(t: &mut Tick<'_, '_>, head: usize, target: Option<Enti
 }
 
 /// `level.globalLevelEvent(1023, blockPosition(), 0)`: with `globalSoundEvents` every player
-/// of the dimension hears it from at most 32 blocks away in its direction.
+/// of every dimension hears it (from at most 32 blocks away in its direction).
 fn global_spawn_event(t: &mut Tick<'_, '_>) {
-    static RULE: OnceLock<Option<Rule>> = OnceLock::new();
-    let rule = *RULE.get_or_init(|| Rule::by_name("global_sound_events"));
     let pos = t.block_pos();
-    if !rule.is_some_and(|r| t.env.rules.bool(r)) {
-        t.cx.actions
-            .push(WorldAction::LevelEvent(event::WITHER_SPAWNED, pos, 0));
-        return;
-    }
-    let center = Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    );
-    let players: Vec<(EntityId, Vec3)> = t
-        .ents
-        .players
-        .iter()
-        .filter_map(|(id, _)| t.ents.store.get(id).map(|e| (id, e.pos())))
-        .collect();
-    for (player, p) in players {
-        let sound_pos = if p.distance_to_sqr(center) < 32.0 * 32.0 {
-            center
-        } else {
-            p + (center - p).normalize() * 32.0
-        };
-        let packet = vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::LevelEvent {
-                event: event::WITHER_SPAWNED,
-                pos: wire_pos(BlockPos::containing(sound_pos.x, sound_pos.y, sound_pos.z)),
-                data: 0,
-                global: true,
-            },
-        );
-        t.env
-            .out
-            .push(crate::survival::Effect::To { player, packet });
-    }
-}
-
-fn wire_pos(p: BlockPos) -> vanillite_protocol::types::BlockPos {
-    vanillite_protocol::types::BlockPos {
-        x: p.x,
-        y: p.y,
-        z: p.z,
-    }
+    t.cx.actions
+        .push(WorldAction::GlobalLevelEvent(event::WITHER_SPAWNED, pos, 0));
 }
 
 // --- Boss bar -------------------------------------------------------------------------------
@@ -1709,6 +1537,12 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
         // owner's look.
         crate::mob::attack::aim_deflect(t.ents, target, skull.owner, skull.owner);
         skull_hit_entity(t, &skull, target);
+        let at = hit_entity.map_or(pos, |(_, at)| at);
+        crate::mob::missile::land_event(t.env.out, t.level, id, skull.owner, None, at);
+    } else if let Some((block, at)) = block_hit {
+        // `Projectile.onHitBlock`: the block's `onProjectileHit`, then `PROJECTILE_LAND`.
+        crate::mob::missile::hit_block(t.level, t.cx, id, block, at);
+        crate::mob::missile::land_event(t.env.out, t.level, id, skull.owner, Some(block), at);
     }
     // `onHit`: the explosion, then the skull is gone.
     // `getIndirectSourceEntity`: the living owner.

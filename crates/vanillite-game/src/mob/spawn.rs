@@ -173,6 +173,8 @@ pub struct BiomeSpawns {
     pub snow_golem_melts: Option<bool>,
     /// `minecraft:gameplay/increased_fire_burnout` where the biome sets it.
     pub increased_fire_burnout: Option<bool>,
+    /// `minecraft:gameplay/piglins_zombify` where the biome sets it (else the dimension's).
+    pub piglins_zombify: Option<bool>,
 }
 
 impl BiomeSpawns {
@@ -564,6 +566,15 @@ struct NewMob {
     /// The block position, with the charge of the mob's spawn cost.
     block: BlockPos,
     charge: f64,
+    /// The school leader of the spawn group this fish follows (`SchoolSpawnGroupData`).
+    follows: Option<Placed>,
+}
+
+/// A mob a spawn round placed: added to the world, or the index in a tile's list.
+#[derive(Clone, Copy, Debug)]
+enum Placed {
+    Id(EntityId),
+    Index(usize),
 }
 
 /// Where a spawn round reads, draws its random numbers and puts its mobs: the world itself in
@@ -590,7 +601,13 @@ trait Round {
     /// `canSpawnForCategoryLocal`.
     fn can_spawn_local(&self, c: Category, nearby: &NearbyPlayers, chunk: ChunkPos) -> bool;
     /// `addFreshEntityWithPassengers` and `afterSpawn`: the mob, its charge and the counts.
-    fn spawned(&mut self, nearby: &NearbyPlayers, chunk: ChunkPos, c: Category, new: NewMob);
+    fn spawned(
+        &mut self,
+        nearby: &NearbyPlayers,
+        chunk: ChunkPos,
+        c: Category,
+        new: NewMob,
+    ) -> Placed;
 }
 
 /// A spawn round on the world itself: mobs are added at once and the level's random is used
@@ -650,8 +667,14 @@ impl Round for WorldRound<'_> {
         self.state.local.can_spawn(c, nearby, chunk)
     }
 
-    fn spawned(&mut self, nearby: &NearbyPlayers, chunk: ChunkPos, c: Category, new: NewMob) {
-        add_mob_looking(
+    fn spawned(
+        &mut self,
+        nearby: &NearbyPlayers,
+        chunk: ChunkPos,
+        c: Category,
+        new: NewMob,
+    ) -> Placed {
+        let id = add_mob_looking(
             self.level,
             new.mob,
             new.pos,
@@ -659,12 +682,16 @@ impl Round for WorldRound<'_> {
             new.extra,
             SpawnReason::Natural,
         );
+        if let Some(Placed::Id(leader)) = new.follows {
+            super::fam::wildlife::fish::follow_from_spawn(&mut self.level.entities, id, leader);
+        }
         self.potential.add(new.block, new.charge);
         self.spawns += 1;
         self.state.counts[c.index()] += 1;
         for &slot in self.close.get(nearby, chunk) {
             self.state.local.add(slot, c, 1);
         }
+        Placed::Id(id)
     }
 }
 
@@ -734,12 +761,19 @@ impl Round for TileRound<'_> {
             })
     }
 
-    fn spawned(&mut self, nearby: &NearbyPlayers, chunk: ChunkPos, c: Category, new: NewMob) {
+    fn spawned(
+        &mut self,
+        nearby: &NearbyPlayers,
+        chunk: ChunkPos,
+        c: Category,
+        new: NewMob,
+    ) -> Placed {
         self.potential.add(new.block, new.charge);
         for &slot in self.close.get(nearby, chunk) {
             self.added.entry(slot).or_insert([0; 7])[c.index()] += 1;
         }
         self.out.push(new);
+        Placed::Index(self.out.len() - 1)
     }
 }
 
@@ -1076,6 +1110,7 @@ pub fn tick_tiled(
                 crate::lightning::tick_thunder(level, chunk, input.thunder);
             }
         }
+        let mut added = Vec::with_capacity(mobs.len());
         for mut new in mobs {
             // A mount another mob of this tick took already is not taken twice.
             new.extra.retain(|e| match e.relation {
@@ -1085,7 +1120,7 @@ pub fn tick_tiled(
                 }
                 _ => true,
             });
-            add_mob_looking(
+            let id = add_mob_looking(
                 level,
                 new.mob,
                 new.pos,
@@ -1093,6 +1128,12 @@ pub fn tick_tiled(
                 new.extra,
                 SpawnReason::Natural,
             );
+            if let Some(Placed::Index(i)) = new.follows
+                && let Some(&leader) = added.get(i)
+            {
+                super::fam::wildlife::fish::follow_from_spawn(&mut level.entities, id, leader);
+            }
+            added.push(id);
         }
     }
     spawner.chunks = chunks;
@@ -1323,6 +1364,7 @@ fn spawn_category_for_chunk<R: Round>(
         let mut max = (round.random().next_float() * 4.0).ceil() as i32;
         let mut group_index = 0u32;
         let mut group = GroupData::None;
+        let mut members: Vec<Placed> = Vec::new();
         let mut group_size = 0;
         let mut ll = 0;
         while ll < max {
@@ -1400,6 +1442,8 @@ fn spawn_category_for_chunk<R: Round>(
                 let _ = round.level().network_ids().next();
                 continue;
             }
+            let follows = super::fam::wildlife::fish::school_leader(kind, group)
+                .and_then(|l| members.get(usize::try_from(l).ok()?).copied());
             let extra = round.with_level_random(|level, random| {
                 finalize_in_group(
                     level,
@@ -1434,7 +1478,7 @@ fn spawn_category_for_chunk<R: Round>(
             let group_reached = super::fam::is_max_group_size_reached(&mob, group_size);
             *here = None;
             // `afterSpawn`: the charge, the counts.
-            round.spawned(
+            let placed = round.spawned(
                 nearby,
                 chunk,
                 category,
@@ -1446,8 +1490,10 @@ fn spawn_category_for_chunk<R: Round>(
                     extra,
                     block: pos,
                     charge: cost.map_or(0.0, |c| c.0),
+                    follows,
                 },
             );
+            members.push(placed);
             if cluster >= max_spawn_cluster_size(kind) {
                 return;
             }
@@ -1847,6 +1893,7 @@ pub fn check_spawn_obstruction(level: &Level, env: &Environment, mob: &MobData, 
         | Kind::ZombieNautilus
         | Kind::Axolotl
         | Kind::Guardian
+        | Kind::ElderGuardian
         | Kind::Strider
         | Kind::Drowned => unobstructed(),
         Kind::Ravager | Kind::ZombifiedPiglin => !liquid(),

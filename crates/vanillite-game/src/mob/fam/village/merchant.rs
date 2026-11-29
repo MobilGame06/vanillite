@@ -87,11 +87,16 @@ fn slot_max(stack: &ItemStack) -> i32 {
 
 /// `SimpleContainer.addItem`: the rest that did not fit.
 pub fn add_item(m: &mut Merchant, stack: ItemStack) -> ItemStack {
+    container_add(&mut m.inventory, stack)
+}
+
+/// `SimpleContainer.addItem` of the container `slots`: the rest that did not fit.
+pub fn container_add(slots: &mut [ItemStack], stack: ItemStack) -> ItemStack {
     if stack.is_empty() {
         return ItemStack::EMPTY;
     }
     let mut rest = stack;
-    for slot in &mut m.inventory {
+    for slot in slots.iter_mut() {
         if !slot.is_empty() && slot.same_item_same_components(&rest) {
             let room = (slot_max(slot) - slot.count).max(0);
             let moved = rest.count.min(room);
@@ -104,7 +109,7 @@ pub fn add_item(m: &mut Merchant, stack: ItemStack) -> ItemStack {
             }
         }
     }
-    if let Some(slot) = m.inventory.iter_mut().find(|s| s.is_empty()) {
+    if let Some(slot) = slots.iter_mut().find(|s| s.is_empty()) {
         *slot = std::mem::take(&mut rest);
     }
     rest

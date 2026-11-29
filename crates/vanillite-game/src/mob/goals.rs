@@ -894,16 +894,17 @@ pub(crate) fn nearest_player_with(
 /// `TemptGoal.canUse`: the nearest player (not a spectator) within the tempt range holding a
 /// tempting item in either hand.
 pub(crate) fn tempting_player(t: &mut Tick<'_, '_>, items: TemptItems) -> Option<EntityId> {
-    let range = super::tempt_range(t.mob_ref().kind.type_id());
+    let range = super::mob_tempt_range(t.mob_ref());
     let p = t.pos();
-    let at = Vec3::new(p.x, t.eye_y(), p.z);
+    // `TargetingConditions.test`: at least 2 blocks, whatever the range and visibility.
+    let reach = range.max(2.0);
     let area = Aabb::new(
-        p.x - range,
-        p.y - range,
-        p.z - range,
-        p.x + range,
-        p.y + range,
-        p.z + range,
+        p.x - reach,
+        p.y - reach,
+        p.z - reach,
+        p.x + reach,
+        p.y + reach,
+        p.z + reach,
     );
     let mut candidates = std::mem::take(&mut t.cx.ids);
     candidates.clear();
@@ -942,8 +943,11 @@ pub(crate) fn tempting_player(t: &mut Tick<'_, '_>, items: TemptItems) -> Option
         let Some(e) = t.ents.store.get(id) else {
             continue;
         };
-        let d = e.pos().distance_to_sqr(at);
-        if d > range * range {
+        // `getNearestPlayer(conditions, mob)`: distances from the mob's feet, the range scaled
+        // by the player's visibility (`forNonCombat` tests invisibility).
+        let d = e.pos().distance_to_sqr(p);
+        let visible = (range * super::brain::sensing::visibility_percent(t, id)).max(2.0);
+        if d > visible * visible {
             continue;
         }
         if best.is_none_or(|(_, b)| d < b) {

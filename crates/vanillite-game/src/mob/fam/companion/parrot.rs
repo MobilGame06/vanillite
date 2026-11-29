@@ -213,14 +213,32 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
 
 /// `imitateNearbyMobs`: half the time a sound of a random imitable mob within 20 blocks.
 fn imitate_nearby(t: &mut Tick<'_, '_>) {
-    if !t.mob_ref().is_alive() || t.mob_ref().silent || t.env.random.next_int_bounded(2) != 0 {
+    if !t.mob_ref().is_alive() || t.mob_ref().silent {
         return;
     }
     let area = t.aabb().inflate(20.0, 20.0, 20.0);
     let mut ids = std::mem::take(&mut t.cx.ids);
+    let found = imitation(t.ents, &area, &mut *t.env.random, &mut ids);
+    t.cx.ids = ids;
+    if let Some((s, pitch)) = found {
+        crate::mob::kinds::play_sound(t, s, 0.7, pitch);
+    }
+}
+
+/// `imitateNearbyMobs` of a living, non-silent entity whose box inflated by 20 is `area`,
+/// with the level's `random`: the imitated sound and its pitch, `None` when it plays none
+/// (`ids` is scratch space).
+pub fn imitation(
+    ents: &crate::entities::Entities,
+    area: &vanillite_base::Aabb,
+    random: &mut impl RandomSource,
+    ids: &mut Vec<EntityId>,
+) -> Option<(&'static str, f32)> {
+    if random.next_int_bounded(2) != 0 {
+        return None;
+    }
     ids.clear();
-    let ents = &*t.ents;
-    ents.store.for_each_in(&area, false, |id| {
+    ents.store.for_each_in(area, false, |id| {
         if ents
             .mob(id)
             .is_some_and(|m| imitated_sound(m.kind).is_some())
@@ -228,24 +246,17 @@ fn imitate_nearby(t: &mut Tick<'_, '_>) {
             ids.push(id);
         }
     });
-    if !ids.is_empty() {
-        let n = i32::try_from(ids.len()).unwrap_or(i32::MAX);
-        let i = usize::try_from(t.env.random.next_int_bounded(n)).unwrap_or(0);
-        let chosen = ids[i];
-        let sound = t
-            .ents
-            .mob(chosen)
-            .filter(|m| !m.silent)
-            .and_then(|m| imitated_sound(m.kind));
-        if let Some(s) = sound {
-            let pitch = {
-                let r = &mut *t.env.random;
-                (r.next_float() - r.next_float()) * 0.2 + 1.0
-            };
-            crate::mob::kinds::play_sound(t, s, 0.7, pitch);
-        }
+    if ids.is_empty() {
+        return None;
     }
-    t.cx.ids = ids;
+    let n = i32::try_from(ids.len()).unwrap_or(i32::MAX);
+    let i = usize::try_from(random.next_int_bounded(n)).unwrap_or(0);
+    let sound = ents
+        .mob(ids[i])
+        .filter(|m| !m.silent)
+        .and_then(|m| imitated_sound(m.kind))?;
+    let pitch = (random.next_float() - random.next_float()) * 0.2 + 1.0;
+    Some((sound, pitch))
 }
 
 /// Parrots ignore `doHurtTarget` overrides.
@@ -544,5 +555,47 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 nav::move_to_pos(t, back, 1.0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use vanillite_base::random::LegacyRandom;
+    use vanillite_world::entity::{NetworkId, NewEntity};
+
+    use super::*;
+
+    fn spawn(ents: &mut crate::entities::Entities, kind: Kind, nid: i32, x: f64) -> EntityId {
+        let new = NewEntity::new(kind.type_id(), NetworkId(nid), 0, Vec3::new(x, 64.0, 0.0));
+        ents.spawn_mob(new, MobData::new(kind, 1))
+    }
+
+    /// `imitateNearbyMobs` (also of a parrot on a player's shoulder): half the time a sound of
+    /// an imitable mob within the area, never of the others, then its pitch.
+    #[test]
+    fn imitates_only_imitable_mobs() {
+        let mut ents = crate::entities::Entities::default();
+        spawn(&mut ents, Kind::Cow, 1, 2.0);
+        let area = vanillite_base::Aabb::new(-20.0, 44.0, -20.0, 20.0, 84.0, 20.0);
+        let mut ids = Vec::new();
+        for seed in 0..20 {
+            let mut r = LegacyRandom::new(seed);
+            assert_eq!(imitation(&ents, &area, &mut r, &mut ids), None);
+        }
+        spawn(&mut ents, Kind::Zombie, 2, 3.0);
+        let mut found = 0;
+        for i in 0..20_i64 {
+            let seed = i.wrapping_mul(0x5DEE_CE66_D1CE_4E5B);
+            let mut r = LegacyRandom::new(seed);
+            let first_half = LegacyRandom::new(seed).next_int_bounded(2) == 0;
+            let got = imitation(&ents, &area, &mut r, &mut ids);
+            assert_eq!(got.is_some(), first_half);
+            if let Some((sound, pitch)) = got {
+                assert_eq!(sound, "minecraft:entity.parrot.imitate.zombie");
+                assert!((0.8..=1.2).contains(&pitch));
+                found += 1;
+            }
+        }
+        assert!(found > 0);
     }
 }

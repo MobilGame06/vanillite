@@ -1054,6 +1054,9 @@ pub(crate) enum EntitySlot {
     Equipment(EquipmentSlot),
     /// The item of an item frame (`ItemFrame.getSlot(0)`).
     Frame,
+    /// A slot of a mob's inventory (`getSlot(300 + i)` of villagers, wandering traders and
+    /// pillagers).
+    MobInventory(usize),
 }
 
 /// The slot `index` of an entity, if it has it.
@@ -1065,7 +1068,13 @@ pub(crate) fn entity_slot(entities: &Entities, id: EntityId, index: i32) -> Opti
     if vanillite_game::decoration::hanging::held_item(entities, id).is_some() {
         return (index == 0).then_some(EntitySlot::Frame);
     }
-    if entities.mob(id).is_some() {
+    if let Some(m) = entities.mob(id) {
+        // `SimpleContainer.getSlot(slot - 300)` of the inventory carriers.
+        if let Some(i) = index.checked_sub(300).and_then(|i| usize::try_from(i).ok())
+            && vanillite_game::mob::inventory(m).is_some_and(|inv| i < inv.len())
+        {
+            return Some(EntitySlot::MobInventory(i));
+        }
         // `LivingEntity.getEquipmentSlot(slot)`.
         return Some(EntitySlot::Equipment(match index {
             98 => EquipmentSlot::MainHand,
@@ -1105,6 +1114,9 @@ pub(crate) fn slot_get(entities: &Entities, id: EntityId, slot: EntitySlot) -> I
         EntitySlot::Craft(i) => entities.player(id).and_then(|p| p.inventory.craft.get(i)),
         EntitySlot::Equipment(e) => entities.mob(id).map(|m| m.equipment.get(e)),
         EntitySlot::Frame => vanillite_game::decoration::hanging::held_item(entities, id),
+        EntitySlot::MobInventory(i) => entities
+            .mob(id)
+            .and_then(|m| vanillite_game::mob::inventory(m)?.get(i)),
     };
     stack.cloned().unwrap_or_default()
 }
@@ -1124,6 +1136,15 @@ pub(crate) fn slot_set(
     }
     if let EntitySlot::Frame = slot {
         return vanillite_game::decoration::hanging::set_frame_item(entities, id, stack);
+    }
+    if let EntitySlot::MobInventory(i) = slot {
+        return entities
+            .mob_mut(id)
+            .and_then(|m| vanillite_game::mob::inventory_mut(m)?.get_mut(i))
+            .is_some_and(|s| {
+                *s = stack;
+                true
+            });
     }
     if let EntitySlot::Equipment(e) = slot {
         // `createEquipmentSlotAccess`: below the head only items for that slot.
@@ -1160,7 +1181,10 @@ pub(crate) fn slot_set(
         EntitySlot::EnderChest(i) => inventory.ender_chest.get_mut(i),
         EntitySlot::Cursor => Some(&mut inventory.menu.carried),
         EntitySlot::Craft(i) => inventory.craft.get_mut(i),
-        EntitySlot::ItemEntity | EntitySlot::Equipment(_) | EntitySlot::Frame => None,
+        EntitySlot::ItemEntity
+        | EntitySlot::Equipment(_)
+        | EntitySlot::Frame
+        | EntitySlot::MobInventory(_) => None,
     };
     target.is_some_and(|t| {
         *t = stack;

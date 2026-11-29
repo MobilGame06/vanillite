@@ -133,17 +133,36 @@ pub(super) fn finalize_spawn_own(m: &mut MobData) {
     }
 }
 
-/// `finalizeSpawn` of tropical fish (variant).
+/// `AbstractSchoolingFish.finalizeSpawn`: the first member of a spawn group leads it (its
+/// group data names it), the later ones follow it ([`school_leader`]); then the variant of
+/// tropical fish.
 pub(super) fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+    use crate::mob::fam::GroupData;
+    if !is_schooling(m.kind) {
+        return;
+    }
+    if !matches!(ctx.group, GroupData::School { .. }) {
+        ctx.group = GroupData::School {
+            leader: ctx.group_index,
+            variant: None,
+        };
+    }
     if m.kind != Kind::TropicalFish {
         return;
     }
-    let variant = if let crate::mob::fam::GroupData::TropicalFish(v) = ctx.group {
+    let variant = if let GroupData::School {
+        variant: Some(v), ..
+    } = ctx.group
+    {
         v
     } else if m.random.next_float() < 0.9 {
         let i = usize::try_from(m.random.next_int_bounded(22)).unwrap_or(0);
         let v = common_variant(i);
-        ctx.group = crate::mob::fam::GroupData::TropicalFish(v);
+        // `new TropicalFishGroupData(this, variant)`: this fish leads the next ones.
+        ctx.group = GroupData::School {
+            leader: ctx.group_index,
+            variant: Some(v),
+        };
         v
     } else {
         st_mut(m).is_school = false;
@@ -153,6 +172,36 @@ pub(super) fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         pack_variant(PATTERNS[p], base, color)
     };
     st_mut(m).variant = variant;
+}
+
+/// The group index of the leader a schooling fish follows from its spawn (`group` is the
+/// group data before its `finalizeSpawn`): `startFollowing(groupData.leader)`.
+pub fn school_leader(kind: Kind, group: crate::mob::fam::GroupData) -> Option<u32> {
+    match group {
+        crate::mob::fam::GroupData::School { leader, .. } if is_schooling(kind) => Some(leader),
+        _ => None,
+    }
+}
+
+/// `startFollowing(leader)` of a fish spawned with its school's leader.
+pub fn follow_from_spawn(
+    ents: &mut crate::entities::Entities,
+    follower: EntityId,
+    leader: EntityId,
+) {
+    if follower == leader || ents.mob(leader).is_none_or(|m| !is_schooling(m.kind)) {
+        return;
+    }
+    let Some(m) = ents.mob_mut(follower) else {
+        return;
+    };
+    if !is_schooling(m.kind) {
+        return;
+    }
+    st_mut(m).leader = Some(leader);
+    if let Some(m) = ents.mob_mut(leader) {
+        st_mut(m).school_size += 1;
+    }
 }
 
 /// `WaterAnimal.checkSurfaceWaterAnimalSpawnRules`: within 13 blocks below the sea level, in
@@ -727,4 +776,50 @@ pub(super) fn load(m: &mut MobData, tag: &Compound) {
 /// `setFromBucket(true)` of the released fish.
 pub(crate) fn from_bucket(m: &mut MobData) {
     st_mut(m).from_bucket = true;
+}
+
+#[cfg(test)]
+mod school_tests {
+    use vanillite_world::entity::{NetworkId, NewEntity};
+
+    use super::*;
+    use crate::mob::fam::{GroupData, SpawnReason};
+    use crate::survival::rules::Difficulty;
+
+    /// `AbstractSchoolingFish.finalizeSpawn`: the first cod of a spawn group leads it, the
+    /// later ones follow it once added (`startFollowing`); fish of other kinds never do.
+    #[test]
+    fn spawn_group_follows_its_first_member() {
+        let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
+        let mut first = MobData::new(Kind::Cod, 1);
+        let before = ctx.group;
+        finalize_spawn(&mut first, &mut ctx);
+        assert_eq!(school_leader(Kind::Cod, before), None);
+        assert_eq!(
+            ctx.group,
+            GroupData::School {
+                leader: 0,
+                variant: None
+            }
+        );
+        ctx.group_index = 1;
+        let mut second = MobData::new(Kind::Cod, 2);
+        let before = ctx.group;
+        finalize_spawn(&mut second, &mut ctx);
+        assert_eq!(school_leader(Kind::Cod, before), Some(0));
+        assert_eq!(school_leader(Kind::Pufferfish, before), None);
+        let mut ents = crate::entities::Entities::default();
+        let at = Vec3::new(0.0, 60.0, 0.0);
+        let lead = ents.spawn_mob(
+            NewEntity::new(Kind::Cod.type_id(), NetworkId(1), 0, at),
+            first,
+        );
+        let follow = ents.spawn_mob(
+            NewEntity::new(Kind::Cod.type_id(), NetworkId(2), 1, at),
+            second,
+        );
+        follow_from_spawn(&mut ents, follow, lead);
+        assert_eq!(ents.mob(follow).map(|m| st(m).leader), Some(Some(lead)));
+        assert_eq!(ents.mob(lead).map(|m| st(m).school_size), Some(2));
+    }
 }

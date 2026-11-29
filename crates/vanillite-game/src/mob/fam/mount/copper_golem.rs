@@ -226,8 +226,8 @@ fn can_turn_to_statue(t: &mut Tick<'_, '_>) -> bool {
     t.level.block(pos).is_air() && t.env.random.next_float() <= TURN_TO_STATUE_CHANCE
 }
 
-/// `turnToStatue`: an oxidized statue in a random pose facing the golem's way; the golem is
-/// gone (the statue's block entity does not keep the golem yet).
+/// `turnToStatue`: an oxidized statue in a random pose facing the golem's way, keeping its
+/// name; the golem is gone.
 fn turn_to_statue(t: &mut Tick<'_, '_>) {
     let pos = t.block_pos();
     let Some(block) = vanillite_data::registry::BLOCK.id("minecraft:oxidized_copper_golem_statue")
@@ -246,6 +246,8 @@ fn turn_to_statue(t: &mut Tick<'_, '_>) {
     }
     t.cx.actions
         .push(WorldAction::SetBlock(pos, state, crate::level::update::ALL));
+    let name = t.mob_ref().custom_name.clone();
+    t.cx.actions.push(WorldAction::StatueName(pos, name));
     // `dropPreservedEquipment`.
     let pos_v = t.pos();
     for slot in crate::mob::equipment::SLOTS {

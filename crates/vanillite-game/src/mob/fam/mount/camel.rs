@@ -431,6 +431,30 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     let riders = ix.ents.riding.passengers_of(ix.target).len();
     if riders < 2 && !baby {
+        // `doPlayerRide`: no more eating (camels never stand), the player turns the camel's
+        // way, then gets on.
+        let eating = ix
+            .ents
+            .mob(ix.target)
+            .and_then(camel)
+            .is_some_and(|c| c.horse_flags & EATING != 0);
+        if eating {
+            if let Some(m) = ix.ents.mob_mut(ix.target) {
+                camel_mut(m).horse_flags &= !EATING;
+            }
+            if let Some(mut e) = ix.ents.store.get_mut(ix.target) {
+                e.mark_data_dirty();
+            }
+        }
+        let rot = ix.ents.store.get(ix.target).map(|e| e.rot());
+        if let (Some(rot), Some(mut p)) = (rot, ix.ents.store.get_mut(ix.player)) {
+            let y_head_rot = p.as_ref().rot().y_head_rot;
+            p.set_rot(vanillite_world::entity::Rotation {
+                y_rot: rot.y_rot,
+                x_rot: rot.x_rot,
+                y_head_rot,
+            });
+        }
         crate::riding::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
         return Interaction::Consume;
     }

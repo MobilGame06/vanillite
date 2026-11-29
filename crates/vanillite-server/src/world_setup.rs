@@ -1046,6 +1046,41 @@ impl ChunkSource for WorldChunkSource<'_> {
     }
 }
 
+/// `Entity.isInClouds` of a dimension type: its `visual/cloud_height` (default 192.33) where
+/// its `visual/cloud_color` (default transparent) has some alpha; without data packs only the
+/// Overworld has clouds.
+fn cloud_height(
+    color: Option<&serde_json::Value>,
+    height: Option<&serde_json::Value>,
+    without_data: bool,
+) -> Option<f32> {
+    let alpha = match color {
+        Some(serde_json::Value::String(s)) => {
+            let hex = s.trim_start_matches('#');
+            match hex.len() {
+                8 => u32::from_str_radix(hex, 16).map_or(0, |v| v >> 24),
+                6 => 255,
+                _ => 0,
+            }
+        }
+        Some(serde_json::Value::Number(n)) => n
+            .as_i64()
+            .map_or(0, |v| u32::try_from((v >> 24) & 0xff).unwrap_or(0)),
+        Some(serde_json::Value::Array(a)) => u32::from(
+            a.get(3)
+                .and_then(serde_json::Value::as_f64)
+                .is_some_and(|w| w != 0.0),
+        ),
+        Some(_) => 0,
+        None => u32::from(without_data),
+    };
+    #[allow(clippy::cast_possible_truncation)]
+    let height = height
+        .and_then(serde_json::Value::as_f64)
+        .map_or(192.33, |h| h as f32);
+    (alpha != 0).then_some(height)
+}
+
 /// The simulation settings of a world from its rules, `server.properties` and the
 /// `gameplay` attributes of its dimension type. Game rules keep Vanilla's defaults until
 /// game rules are stored.
@@ -1102,6 +1137,11 @@ pub(crate) fn level_settings(
             .unwrap_or(packs.is_some() || info.dimension != "minecraft:the_nether"),
         water_evaporates: attribute("minecraft:gameplay/water_evaporates"),
         snow_golem_melts: attribute("minecraft:gameplay/snow_golem_melts"),
+        cloud_height: cloud_height(
+            attribute_value("minecraft:visual/cloud_color").as_ref(),
+            attribute_value("minecraft:visual/cloud_height").as_ref(),
+            packs.is_none() && info.dimension == "minecraft:overworld",
+        ),
         increased_fire_burnout: attribute("minecraft:gameplay/increased_fire_burnout"),
         has_sky_light: info.has_sky_light,
         // `BaseFireBlock.inPortalDimension`.
@@ -1299,6 +1339,8 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<vanillite_game::mob::s
             snow_golem_melts: attribute(&attrs, "minecraft:gameplay/snow_golem_melts")
                 .and_then(serde_json::Value::as_bool),
             increased_fire_burnout: attribute(&attrs, "minecraft:gameplay/increased_fire_burnout")
+                .and_then(serde_json::Value::as_bool),
+            piglins_zombify: attribute(&attrs, "minecraft:gameplay/piglins_zombify")
                 .and_then(serde_json::Value::as_bool),
             climate: if warm.contains(&id) {
                 FarmClimate::Warm

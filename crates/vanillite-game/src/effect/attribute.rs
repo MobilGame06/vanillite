@@ -26,6 +26,7 @@ impl Attribute {
     pub const FRICTION_MODIFIER: Attribute = Attribute(17);
     pub const MOVEMENT_EFFICIENCY: Attribute = Attribute(25);
     pub const STEP_HEIGHT: Attribute = Attribute(33);
+    pub const TEMPT_RANGE: Attribute = Attribute(36);
     pub const WATER_MOVEMENT_EFFICIENCY: Attribute = Attribute(37);
     pub const BLOCK_BREAK_SPEED: Attribute = Attribute(7);
     pub const FALL_DAMAGE_MULTIPLIER: Attribute = Attribute(14);

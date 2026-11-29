@@ -56,7 +56,7 @@ pub fn copy_data(old: &MobData, new: &mut MobData, keep_equipment: bool, preserv
     if old.persistent {
         new.persistent = true;
     }
-    new.damage_cooldown = old.damage_cooldown;
+    new.invulnerable_time = old.invulnerable_time;
     new.silent = old.silent;
     new.custom_name.clone_from(&old.custom_name);
     let zombie = super::fam::undead::zombies::is_zombie;

@@ -30,8 +30,9 @@ use crate::level::game_event::{GameEventContext, events};
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS, UPDATE_LIMIT, update};
 pub use moving::{
     MovingPiston, collision_boxes, collision_boxes_at, final_tick, move_entity_by_shulker_box,
-    moving_piston_tick,
+    move_other, moving_piston_tick,
 };
+pub(crate) use moving::{collide_with_entities, entity_collisions};
 use resolver::{Resolver, Structure, offset};
 
 /// Block event types of `PistonBaseBlock`.

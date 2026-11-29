@@ -309,6 +309,27 @@ impl LoadedUuids {
         (!out.is_empty()).then(|| Box::new(LoadedUuids(out)))
     }
 
+    /// Keeps the source and projectile owner UUIDs of the vibration `v` an entity listener
+    /// took as a candidate (`VibrationInfo` holds UUIDs), and forgets the ones of the
+    /// vibrations `data` no longer holds.
+    pub fn remember(
+        this: &mut Option<Box<LoadedUuids>>,
+        data: &VibrationData,
+        v: Vibration,
+        uuids: [Option<u128>; 2],
+    ) {
+        let list = this.get_or_insert_with(Box::default);
+        list.0.retain(|(w, _)| {
+            data.current.as_ref() == Some(w) || data.candidate.as_ref().map(|c| &c.0) == Some(w)
+        });
+        if uuids != [None, None] {
+            list.0.push((v, uuids));
+        }
+        if list.0.is_empty() {
+            *this = None;
+        }
+    }
+
     /// The loaded source and projectile owner UUIDs of `v`.
     pub fn of_vibration(this: Option<&LoadedUuids>, v: &Vibration) -> [Option<u128>; 2] {
         this.and_then(|l| l.0.iter().find(|(w, _)| w == v))
@@ -344,6 +365,41 @@ pub fn save_block_listener(
             v.projectile_owner.and_then(&entity_uuid).or(l[1]),
         ]
     })
+}
+
+/// The `listener` NBT of an entity listener (wardens, allays): the vibrations' source and
+/// projectile owner UUIDs kept with [`LoadedUuids::remember`] or from its load.
+pub fn save_entity_listener(data: &VibrationData, uuids: Option<&LoadedUuids>) -> Compound {
+    data.save_with(|v| LoadedUuids::of_vibration(uuids, v))
+}
+
+/// [`LoadedUuids::remember`] of a candidate an entity listener just took: the UUIDs of its
+/// source and projectile owner, from the level's entities.
+pub fn remember_candidate(
+    ents: &crate::entities::Entities,
+    data: &VibrationData,
+    uuids: &mut Option<Box<LoadedUuids>>,
+) {
+    let Some((v, _)) = data.candidate else {
+        return;
+    };
+    let uuid = |e: Option<EntityId>| ents.store.get(e?).map(|e| e.uuid());
+    LoadedUuids::remember(uuids, data, v, [uuid(v.source), uuid(v.projectile_owner)]);
+}
+
+/// `VibrationInfo.getEntity` / `getProjectileOwner` of an entity listener's vibration: its
+/// live entities, else the ones its kept UUIDs name.
+pub fn entity_listener_entities(
+    ents: &crate::entities::Entities,
+    uuids: Option<&LoadedUuids>,
+    v: &Vibration,
+) -> (Option<EntityId>, Option<EntityId>) {
+    let kept = LoadedUuids::of_vibration(uuids, v);
+    let find = |id: Option<EntityId>, uuid: Option<u128>| {
+        id.filter(|&e| ents.store.get(e).is_some())
+            .or_else(|| ents.store.by_uuid(uuid?))
+    };
+    (find(v.source, kept[0]), find(v.projectile_owner, kept[1]))
 }
 
 /// The owner of a projectile entity (`VibrationInfo.getProjectileOwner`).

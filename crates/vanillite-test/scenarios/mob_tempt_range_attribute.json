@@ -1,0 +1,123 @@
+{
+ "description": "Tempting uses the mob's tempt_range attribute value with its own base and modifiers (#453, gap A-28): a cow and a goat (TemptingSensor) with base 4 ignore a player holding wheat 6 blocks away while a plain cow comes; a modifier of +8 and a new base of 10 make them come too. TemptGoal measures from the mob's feet with the player's visibility (TargetingConditions.test).",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   16,
+   -56,
+   16
+  ]
+ ],
+ "ticks": 140,
+ "rules": {
+  "spawn_monsters": "false"
+ },
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -58,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    16
+   ],
+   "to": [
+    16,
+    -58,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -58,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    16,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -58,
+    16
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "entities": [
+  {
+   "name": "steve",
+   "type": "minecraft:player",
+   "pos": [
+    8.5,
+    -60.0,
+    8.5
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "use_item",
+   "entity": "steve",
+   "item": "minecraft:wheat"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:cow 2.5 -60 8.5 {UUID:[I;1,4,53,1],attributes:[{id:\"minecraft:tempt_range\",base:4.0d}]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:cow 14.5 -60 8.5 {UUID:[I;1,4,53,2]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:goat 8.5 -60 2.5 {UUID:[I;1,4,53,3],attributes:[{id:\"minecraft:tempt_range\",base:4.0d}]}"
+  },
+  {
+   "tick": 60,
+   "op": "command",
+   "command": "attribute 00000001-0000-0004-0000-003500000001 minecraft:tempt_range modifier add minecraft:test 8 add_value"
+  },
+  {
+   "tick": 60,
+   "op": "command",
+   "command": "attribute 00000001-0000-0004-0000-003500000003 minecraft:tempt_range base set 10"
+  }
+ ]
+}

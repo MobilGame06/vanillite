@@ -377,8 +377,11 @@ fn nearest_adult(t: &mut Tick<'_, '_>, any_type: bool) {
 
 /// `TemptingSensor`: the nearest player in the tempt range holding a temptation in a hand.
 fn tempting(t: &mut Tick<'_, '_>, tag: Option<&'static str>) {
-    let range = crate::mob::tempt_range(t.mob_ref().kind.type_id());
-    let area = t.aabb().inflate(range, range, range);
+    // `range((float) getAttributeValue(TEMPT_RANGE))`, at least 2 blocks.
+    #[allow(clippy::cast_possible_truncation)]
+    let range = f64::from(crate::mob::mob_tempt_range(t.mob_ref()) as f32);
+    let reach = range.max(2.0);
+    let area = t.aabb().inflate(reach, reach, reach);
     let mut found = std::mem::take(&mut t.cx.ids);
     found.clear();
     t.ents.store.for_each_in(&area, true, |id| found.push(id));

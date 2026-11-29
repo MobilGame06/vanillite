@@ -228,6 +228,21 @@ pub fn start_riding(
     vehicle: EntityId,
     force: bool,
 ) -> bool {
+    // `Piglin.startRiding`: a baby piglin gets on top of what rides a hoglin (at most two
+    // above it).
+    let mut vehicle = vehicle;
+    if ents
+        .mob(passenger)
+        .is_some_and(|m| m.kind == Kind::Piglin && m.baby)
+        && ents.mob(vehicle).is_some_and(|m| m.kind == Kind::Hoglin)
+    {
+        for _ in 0..2 {
+            match ents.riding.passengers_of(vehicle).first() {
+                Some(&p) => vehicle = p,
+                None => break,
+            }
+        }
+    }
     if passenger == vehicle || ents.vehicle_of(passenger) == Some(vehicle) {
         return false;
     }
@@ -280,11 +295,16 @@ pub fn start_riding(
     if let Some([y, x]) = horse_view
         && let Some(mut p) = ents.store.get_mut(passenger)
     {
-        let y_rot = y % 360.0;
+        // `absSnapRotationTo` leaves a mob's head yaw (a player's head follows its yaw).
+        let y_head_rot = if is_player {
+            y % 360.0
+        } else {
+            p.as_ref().rot().y_head_rot
+        };
         p.set_rot(Rotation {
-            y_rot,
+            y_rot: y % 360.0,
             x_rot: x.clamp(-90.0, 90.0) % 360.0,
-            y_head_rot: y_rot,
+            y_head_rot,
         });
     }
     if ghast {

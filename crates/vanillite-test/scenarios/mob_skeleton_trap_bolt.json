@@ -1,0 +1,102 @@
+{
+ "description": "SkeletonTrapGoal (#445, gap B-30): a trapped skeleton horse springs when a player comes within 10 blocks: first a visual-only lightning bolt at the horse (it takes the next entity random), then the skeleton rider and three more skeleton horses with riders.",
+ "tier": "fast",
+ "time": 18000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   24,
+   -50,
+   24
+  ]
+ ],
+ "ticks": 40,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -56,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    24
+   ],
+   "to": [
+    24,
+    -56,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -56,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    24,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -56,
+    24
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "entities": [
+  {
+   "name": "steve",
+   "type": "minecraft:player",
+   "pos": [
+    12.5,
+    -60.0,
+    18.5
+   ],
+   "rot": [
+    180,
+    0
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:skeleton_horse 12.5 -60 12.5 {SkeletonTrap:1b}"
+  }
+ ]
+}

@@ -380,10 +380,17 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     let m = t.mob_ref();
     if m.is_alive() && m.death_time == 0 && m.health < m.max_health() {
         let p = t.pos();
-        let raining = (t.env.raining_at)(BlockPos::containing(p.x, p.y, p.z));
-        // `isInClouds`: at cloud height (192 to 196 in the overworld).
-        let in_clouds = (192.0..=196.0).contains(&p.y);
-        let interval = if in_clouds || raining { 20 } else { 600 };
+        // `isInClouds`: the box reaches the cloud bottom and the feet are at most 4 above it.
+        let height = crate::mob::kinds::mob_dimensions(t.mob_ref()).height;
+        let in_clouds = t.level.settings.cloud_height.is_some_and(|bottom| {
+            p.y + f64::from(height) >= f64::from(bottom) && p.y <= f64::from(bottom + 4.0)
+        });
+        // `precipitationAt(blockPosition()) != NONE`: rain or snow falls there.
+        let wet = in_clouds
+            || t.level
+                .precipitation_at(BlockPos::containing(p.x, p.y, p.z))
+                != crate::block::weather::Precipitation::None;
+        let interval = if wet { 20 } else { 600 };
         if t.mob_ref().tick_count % interval == 0 {
             let m = t.mob();
             m.health = (m.health + 1.0).min(m.max_health());

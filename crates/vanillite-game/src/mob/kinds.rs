@@ -676,6 +676,17 @@ pub fn experience_reward(m: &mut MobData) -> i32 {
 
 /// The dimensions of a mob: its family's when they depend on state, else the type's (babies
 /// at half size).
+/// `getAmbientSoundInterval` of a mob of `kind` that carries passengers or not (a ridden
+/// happy ghast waits six times as long).
+pub fn ambient_sound_interval(kind: Kind, vehicle: bool) -> i32 {
+    let interval = kind.ambient_sound_interval();
+    if vehicle && kind == Kind::HappyGhast {
+        interval * 6
+    } else {
+        interval
+    }
+}
+
 pub fn mob_dimensions(m: &MobData) -> Dimensions {
     let d = unscaled_dimensions(m);
     // `getDimensions(pose).scale(getScale())` with the `minecraft:scale` attribute.
@@ -2068,6 +2079,15 @@ pub fn death_loot(m: &mut MobData, killed_by_player: bool) -> Vec<crate::item::I
     out
 }
 
+/// `Vec3.atCenterOf(pos)` (`Level.gameEvent(event, pos, context)`).
+fn block_center(pos: BlockPos) -> vanillite_base::Vec3 {
+    vanillite_base::Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    )
+}
+
 /// `EndermanLeaveBlockGoal.tick`: puts the carried block down on a full block nearby.
 pub fn enderman_leave_block(t: &mut Tick<'_, '_>) {
     let p = t.pos();
@@ -2104,7 +2124,10 @@ pub fn enderman_leave_block(t: &mut Tick<'_, '_>) {
     if occupied {
         return;
     }
-    t.cx.actions.push(WorldAction::SetBlock(pos, carried, 3));
+    // `setBlockAndUpdate` of the block fitted to its neighbours, `gameEvent(BLOCK_PLACE)`.
+    t.cx.actions.push(WorldAction::PlaceShaped(pos, carried));
+    let place = crate::level::game_event::events().block_place;
+    super::living::post_game_event(t, place, block_center(pos), Some(carried));
     classic::enderman_mut(t.mob()).carried = None;
     t.core_mut().mark_data_dirty();
 }
@@ -2139,6 +2162,8 @@ pub fn enderman_take_block(t: &mut Tick<'_, '_>) {
     // `removeBlock(pos, false)`.
     t.cx.actions
         .push(WorldAction::SetBlock(pos, BlockState::AIR, 3));
+    let destroy = crate::level::game_event::events().block_destroy;
+    super::living::post_game_event(t, destroy, block_center(pos), Some(state));
     classic::enderman_mut(t.mob()).carried = Some(state.block().default_state());
     t.core_mut().mark_data_dirty();
 }
