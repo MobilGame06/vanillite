@@ -141,6 +141,11 @@ jobs:
           [[ "${{ matrix.os }}" == windows ]] && exe=vanillite.exe
           "target/${{ matrix.target }}/release/$exe" --version
           if [[ -x target/extra/vanillite-gnu ]]; then target/extra/vanillite-gnu --version; fi
+          # The licences are embedded: the notices and the generated third-party list.
+          "target/${{ matrix.target }}/release/$exe" --license > "$RUNNER_TEMP/license.txt"
+          grep -q 'Apache License' "$RUNNER_TEMP/license.txt"
+          "target/${{ matrix.target }}/release/$exe" license --third-party > "$RUNNER_TEMP/embedded.txt"
+          cmp "$RUNNER_TEMP/embedded.txt" "$VANILLITE_THIRD_PARTY_LICENSES"
       - uses: actions/upload-artifact@v4
         with:
           name: vanillite-${{ matrix.os }}-${{ matrix.arch }}

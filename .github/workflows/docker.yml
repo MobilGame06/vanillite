@@ -14,6 +14,13 @@ on:
           its source, built with this branch's Dockerfile. Empty: an image of the commit only.
         required: false
         default: ""
+      dry_run:
+        description: >-
+          Build both platforms of this ref and check the image (licences, binary) without
+          logging in or pushing anything.
+        type: boolean
+        required: false
+        default: false
       retag:
         description: >-
           With release_tag: build nothing, only point the moving tags (as this branch's
@@ -27,8 +34,52 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  dry-run:
+    name: Dry run (nothing pushed)
+    if: inputs.dry_run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            BINARY=build
+            VANILLITE_COMMIT=${{ github.sha }}
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # The amd64 image from the same build cache, loaded to look inside.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          build-args: |
+            BINARY=build
+            VANILLITE_COMMIT=${{ github.sha }}
+          load: true
+          tags: vanillite:dry-run
+          cache-from: type=gha
+      - name: Check the image
+        run: |
+          docker run --rm --entrypoint /vanillite vanillite:dry-run --version
+          docker run --rm --entrypoint /vanillite vanillite:dry-run license --third-party > embedded.txt
+          head -n 1 embedded.txt | grep -qx 'Third-party software in Vanillite'
+          id="$(docker create vanillite:dry-run)"
+          docker cp "$id:/licenses" licenses
+          docker rm "$id" > /dev/null
+          find licenses -type f | sort
+          for file in LICENSE NOTICE THIRD-PARTY-LICENSES THIRD-PARTY-IMAGE.txt \
+              debian/libc6/copyright debian/libgcc-s1/copyright; do
+            test -s "licenses/$file" || { echo "::error::/licenses/$file missing"; exit 1; }
+          done
+          cmp embedded.txt licenses/THIRD-PARTY-LICENSES
+
   publish:
     name: Build and push to Docker Hub
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     env:
       HAS_SECRETS: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
