@@ -2,9 +2,9 @@
 # version: a line `version <x.y.z>`, then the lines of the release's SHA256SUMS
 # (`<sha256>  vanillite-bukkit-<version>-<target>.tar.gz`). A target without a line gets a log
 # line that says how to build and install the layer by hand.
-version 0.1.5
-86dc56b4d5e185bd7141ae1707183887878df0b45c93688f3c4ed338e091f2b5  vanillite-bukkit-0.1.5-aarch64-apple-darwin.tar.gz
-3644480d9679d7e49fd2f8edb151e6f14eb9fefc8781c94d11b37c05d42ccd08  vanillite-bukkit-0.1.5-aarch64-unknown-linux-gnu.tar.gz
-77941597ff5e2bb92b83893474afd8080845d10f67ec8cc08d5b50c297b8619c  vanillite-bukkit-0.1.5-x86_64-apple-darwin.tar.gz
-9f3f72f205619822ecc3b0a6792b3c20c78851dd91df5165c6cdb21bef425643  vanillite-bukkit-0.1.5-x86_64-pc-windows-msvc.tar.gz
-05d108b3bbf619164cca3e6f2f766a25b3b91d72fde06e0e4ff0fc6ca6cce509  vanillite-bukkit-0.1.5-x86_64-unknown-linux-gnu.tar.gz
+version 0.1.6
+1b6a2043e06d61c48e9fe5ba12f5985d9326e1306c3813425d13239b4dfedccc  vanillite-bukkit-0.1.6-aarch64-apple-darwin.tar.gz
+9a6cfeaf567afe1dda6e1458a39ba2e92a2525129fd278264e67a68b65ed5fae  vanillite-bukkit-0.1.6-aarch64-unknown-linux-gnu.tar.gz
+a5b84dbc2417eeab261c3472a2bf1d6f7afb909f5a457999ca9079249f5b2586  vanillite-bukkit-0.1.6-x86_64-apple-darwin.tar.gz
+f8f3989a22af786ef48bbf5f5f8b78c75871eae839c262ad5ca2e5642927247d  vanillite-bukkit-0.1.6-x86_64-pc-windows-msvc.tar.gz
+9eeedaa73a67bb6dd69feea64d4d0018b35366913dfa1fddf6bc1aff1723ca81  vanillite-bukkit-0.1.6-x86_64-unknown-linux-gnu.tar.gz
