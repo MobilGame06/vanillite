@@ -1189,17 +1189,19 @@ impl GameWorld {
                 }
                 WorldAction::Level(action) => action.apply(&mut self.level),
                 // The team moves on the scoreboard the commands use now.
-                WorldAction::ConvertTeam { from, to } => {
+                WorldAction::ConvertTeam { from, to, leave } => {
                     if self.board_lent {
                         if let Some(g) = COMMAND_SERVER.get() {
-                            vanillite_server::convert_team(g, from, to);
+                            vanillite_server::convert_team(g, from, to, leave);
                         }
                     } else {
                         let from = vanillite_protocol::types::Uuid(from).to_string();
                         if let Some(team) = self.scoreboard.team_of(&from).map(|t| t.name.clone()) {
                             let to = vanillite_protocol::types::Uuid(to).to_string();
                             self.scoreboard.join_team(&to, &team);
-                            self.scoreboard.leave_team(&from);
+                            if leave {
+                                self.scoreboard.leave_team(&from);
+                            }
                         }
                     }
                 }
@@ -1843,6 +1845,7 @@ fn goal_name(kind: Kind, goal: &Goal) -> &'static str {
         Goal::RestrictSun => "RestrictSunGoal",
         Goal::Bow { .. } => "RangedBowAttackGoal",
         Goal::EatBlock { .. } => "EatBlockGoal",
+        Goal::FollowParent { .. } if kind == Kind::Fox => "FoxFollowParentGoal",
         Goal::FollowParent { .. } => "FollowParentGoal",
         Goal::NearestTarget { spider: true, .. } => "SpiderTargetGoal",
         Goal::NearestTarget { .. } => "NearestAttackableTargetGoal",
@@ -1852,6 +1855,7 @@ fn goal_name(kind: Kind, goal: &Goal) -> &'static str {
         Goal::EndermanFreeze { .. } => "EndermanFreezeWhenLookedAt",
         Goal::EndermanStare { .. } => "EndermanLookForPlayerGoal",
         Goal::Breed { .. } if kind == Kind::Panda => "PandaBreedGoal",
+        Goal::Breed { .. } if kind == Kind::Fox => "FoxBreedGoal",
         Goal::Breed { .. } => "BreedGoal",
         Goal::Tempt { .. } => "TemptGoal",
         Goal::SitWhenOrdered => "SitWhenOrderedToGoal",

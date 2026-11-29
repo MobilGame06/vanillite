@@ -208,6 +208,7 @@ fn roll_up(t: &mut Tick<'_, '_>) {
     m.speed = 0.0;
     m.in_love = 0;
     t.set_velocity(vanillite_base::Vec3::new(0.0, 0.0, 0.0));
+    own_game_event(t, crate::level::game_event::events().entity_action);
     make_sound(t, "minecraft:entity.armadillo.roll");
     switch_to(t, ROLLING);
 }
@@ -217,8 +218,15 @@ fn roll_out(t: &mut Tick<'_, '_>) {
     if !is_scared(t.mob_ref()) {
         return;
     }
+    own_game_event(t, crate::level::game_event::events().entity_action);
     make_sound(t, "minecraft:entity.armadillo.unroll_finish");
     switch_to(t, IDLE);
+}
+
+/// `gameEvent(event)`: at the armadillo, caused by it.
+fn own_game_event(t: &mut Tick<'_, '_>, event: u16) {
+    let (pos, id) = (t.pos(), t.id);
+    crate::survival::game_event(t.env.out, event, pos, Some(id));
 }
 
 /// `ArmadilloAi.updateActivity`, then the scute shedding of `customServerAiStep`.
@@ -322,6 +330,7 @@ pub fn brush_off_scute(t: &mut Tick<'_, '_>) {
         crate::mob::equipment::spawn_at_location(t, i, 0.0);
     }
     crate::mob::kinds::play_sound(t, "minecraft:entity.armadillo.brush", 1.0, 1.0);
+    own_game_event(t, crate::level::game_event::events().entity_interact);
 }
 
 /// A dispenser's brush on the armadillo `id`: `brushOffScute(null, brush)`, whether it took.

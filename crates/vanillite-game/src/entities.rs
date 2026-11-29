@@ -100,6 +100,9 @@ pub struct PrimedTntData {
     pub fall_distance: f64,
     /// `stuckSpeedMultiplier`: cobweb or powder snow slow the next move.
     pub stuck: Vec3,
+    /// `usedPortal`: it came through a portal (not saved), so its explosion spares nether
+    /// portal blocks.
+    pub used_portal: bool,
 }
 
 /// The key of the plugins' persistent data in an entity's NBT (Paper's `BukkitValues`).

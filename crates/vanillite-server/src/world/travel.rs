@@ -656,6 +656,12 @@ impl ServerWorld {
             }
             return;
         };
+        // `PrimedTnt.teleport`: `setUsedPortal(true)`.
+        for &e in arrived.iter().chain(std::iter::once(&id)) {
+            if let Some(tnt) = self.level.entities.primed_tnt_mut(e) {
+                tnt.used_portal = true;
+            }
+        }
         ender_pearl::arrived(&mut self.level.entities, id, |uuid| {
             global.players.contains(Uuid(uuid))
         });

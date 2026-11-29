@@ -114,8 +114,27 @@ fn set_flag(t: &mut Tick<'_, '_>, f: u8, on: bool) {
     }
 }
 
+/// `Fox.isDefending`.
+pub fn is_defending(m: &MobData) -> bool {
+    m.kind == crate::mob::Kind::Fox && flag_of(m, DEFENDING)
+}
+
+/// `clearStates` of the fox `id` (`FoxBreedGoal.start` clears both parents).
+pub fn clear_states_of(ents: &mut crate::entities::Entities, id: EntityId) {
+    let Some(m) = ents.mob_mut(id).filter(|m| m.kind == crate::mob::Kind::Fox) else {
+        return;
+    };
+    let s = st_mut(m);
+    if s.fox_flags != 0 {
+        s.fox_flags = 0;
+        if let Some(mut e) = ents.store.get_mut(id) {
+            e.mark_data_dirty();
+        }
+    }
+}
+
 /// `clearStates`.
-fn clear_states(t: &mut Tick<'_, '_>) {
+pub fn clear_states(t: &mut Tick<'_, '_>) {
     let s = st_mut(t.mob());
     if s.fox_flags != 0 {
         s.fox_flags = 0;
@@ -529,7 +548,9 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
 /// guaranteed chance).
 pub fn on_die(_h: &mut Hurt<'_, '_>) {}
 
-/// `getBreedOffspring`: a parent's variant; the players that fed the parents are trusted.
+/// `getBreedOffspring`: a parent's variant; the players that fed the parents are trusted. A
+/// bred kit gets no prey target goals (`setTargetGoals` runs only in `finalizeSpawn` and
+/// when it is loaded).
 pub fn breed_offspring(
     parent: &MobData,
     partner: &MobData,
@@ -553,7 +574,6 @@ pub fn breed_offspring(
         trusted[0] = Some(b);
     }
     st_mut(child).trusted = trusted;
-    set_target_goals(child);
 }
 
 /// `addTrustedEntity`: the first free trusted slot, else the second.
@@ -564,7 +584,6 @@ pub fn add_trusted(m: &mut MobData, uuid: u128) {
     } else {
         s.trusted[1] = Some(uuid);
     }
-    set_target_goals(m);
 }
 
 /// The fox's synched data.

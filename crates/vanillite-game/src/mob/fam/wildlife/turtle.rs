@@ -114,6 +114,9 @@ pub(super) fn ai_step(t: &mut Tick<'_, '_>, grown: bool) {
             let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
             t.cx.actions
                 .push(WorldAction::LevelEvent(2001, pos, i32::from(below.0)));
+            let at = t.pos();
+            let event = crate::level::game_event::events().entity_action;
+            crate::mob::living::post_game_event(t, event, at, None);
         }
     }
     if grown && t.env.rules.bool(Rule::MOB_DROPS) {
@@ -442,7 +445,13 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 set_laying_egg(t, true);
             } else if counter > 200 {
                 let pitch = 0.9 + t.env.random.next_float() * 0.2;
-                let pos = t.pos();
+                // `playSound(null, turtlePos, ...)`: the centre of its block.
+                let here = t.block_pos();
+                let pos = Vec3::new(
+                    f64::from(here.x) + 0.5,
+                    f64::from(here.y) + 0.5,
+                    f64::from(here.z) + 0.5,
+                );
                 let seed = crate::survival::sound_seed();
                 crate::survival::play_sound(
                     t.env.out,
@@ -459,6 +468,13 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 let state = vanillite_data::block::ids::TURTLE_EGG.default_state();
                 let state = state.with("eggs", &eggs.to_string()).unwrap_or(state);
                 t.cx.actions.push(WorldAction::SetBlock(egg_pos, state, 3));
+                let centre = Vec3::new(
+                    f64::from(egg_pos.x) + 0.5,
+                    f64::from(egg_pos.y) + 0.5,
+                    f64::from(egg_pos.z) + 0.5,
+                );
+                let event = crate::level::game_event::events().block_place;
+                crate::mob::living::post_game_event(t, event, centre, Some(state));
                 st_mut(t.mob()).has_egg = false;
                 set_laying_egg(t, false);
                 t.mob().in_love = 600;

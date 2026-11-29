@@ -285,8 +285,20 @@ fn on_digging_complete(t: &mut Tick<'_, '_>, success: bool) {
     brain::brain(t).set(M::SnifferExploredPositions, MemValue::GlobalPositions(list));
 }
 
-/// `tick`: digging drops the seed when its tick comes.
+/// `tick`: digging posts `ENTITY_ACTION` at the head every 10 ticks
+/// (`emitDiggingParticles`) and drops the seed when its tick comes.
 pub fn before_tick(t: &mut Tick<'_, '_>) {
+    if sniffer_state(t.mob_ref()) == DIGGING && t.mob_ref().tick_count % 10 == 0 {
+        let head = head_block(t);
+        let centre = Vec3::new(
+            f64::from(head.x) + 0.5,
+            f64::from(head.y) + 0.5,
+            f64::from(head.z) + 0.5,
+        );
+        let id = t.id;
+        let event = crate::level::game_event::events().entity_action;
+        crate::survival::game_event(t.env.out, event, centre, Some(id));
+    }
     if sniffer_state(t.mob_ref()) == DIGGING
         && state(t.mob_ref()).drop_seed_at_tick == t.mob_ref().tick_count
     {

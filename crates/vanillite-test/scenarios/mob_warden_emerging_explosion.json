@@ -1,0 +1,116 @@
+{
+ "description": "Warden.ignoreExplosion (#438, gap G-34): primed TNT goes off next to two wardens; the one that is emerging (IS_EMERGING, Emerging.start sets the pose) is neither hurt nor pushed, the other one is.",
+ "tier": "fast",
+ "time": 18000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -62,
+   0
+  ],
+  [
+   30,
+   -50,
+   12
+  ]
+ ],
+ "ticks": 40,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    30,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    12
+   ],
+   "to": [
+    30,
+    -57,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    30,
+    -60,
+    0
+   ],
+   "to": [
+    30,
+    -57,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    15,
+    -60,
+    1
+   ],
+   "to": [
+    15,
+    -57,
+    11
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:warden 6.5 -60 6.5 {Brain:{memories:{\"minecraft:is_emerging\":{value:{},ttl:134L},\"minecraft:dig_cooldown\":{value:{},ttl:1200L}}}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:warden 22.5 -60 6.5 {Brain:{memories:{\"minecraft:dig_cooldown\":{value:{},ttl:1200L}}}}"
+  },
+  {
+   "tick": 5,
+   "op": "command",
+   "command": "summon minecraft:tnt 8.5 -60 6.5 {fuse:10}"
+  },
+  {
+   "tick": 5,
+   "op": "command",
+   "command": "summon minecraft:tnt 24.5 -60 6.5 {fuse:10}"
+  }
+ ]
+}

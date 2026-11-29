@@ -145,6 +145,10 @@ pub fn finish_in(
         ents.store.get(old).map(|e| e.uuid()),
         ents.store.get(new).map(|e| e.uuid()),
     ) {
-        actions.push(WorldAction::ConvertTeam { from, to });
+        actions.push(WorldAction::ConvertTeam {
+            from,
+            to,
+            leave: true,
+        });
     }
 }

@@ -307,7 +307,8 @@ fn find_air(t: &mut Tick<'_, '_>) {
     nav::move_to_pos(t, at, 1.0);
 }
 
-/// The nearest swimming player within 10 blocks (`SWIM_WITH_PLAYER_TARGETING`).
+/// The nearest player within 10 blocks, scaled by its visibility (sneaking, invisibility,
+/// mob heads; at least 2), through walls (`SWIM_WITH_PLAYER_TARGETING`).
 fn swimming_player(t: &Tick<'_, '_>) -> Option<EntityId> {
     let p = t.pos();
     let area = t.aabb().inflate(10.0, 10.0, 10.0);
@@ -321,7 +322,11 @@ fn swimming_player(t: &Tick<'_, '_>) -> Option<EntityId> {
             return;
         }
         let d = e.pos().distance_to_sqr(p);
-        if d <= 100.0 && best.is_none_or(|(_, b)| d < b) {
+        if d > 100.0 || best.is_some_and(|(_, b)| d >= b) {
+            return;
+        }
+        let visible = (10.0 * crate::mob::brain::sensing::visibility_percent(t, id)).max(2.0);
+        if d <= visible * visible {
             best = Some((id, d));
         }
     });

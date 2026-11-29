@@ -3346,7 +3346,8 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     let p = t.pos();
     let from = Vec3::new(p.x, t.eye_y(), p.z);
     let to = Vec3::new(other.pos.x, other.eye_y, other.pos.z);
-    let can_see = to.distance_to_sqr(from) <= 128.0 * 128.0
+    let can_see = !super::fam::illager::ravager::sight_blocked(t.mob_ref())
+        && to.distance_to_sqr(from) <= 128.0 * 128.0
         && physics::clip_as(t.level as &dyn Blocks, from, to, p.y).is_none();
     let m = t.mob();
     if can_see {

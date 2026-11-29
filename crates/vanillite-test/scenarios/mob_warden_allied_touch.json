@@ -1,5 +1,5 @@
 {
- "description": "Warden.canTargetEntity (#428, gap G-26): an indirect hit (a marker as the direct entity) caused by a zombie more than 5 blocks away only angers a warden (Warden.hurtServer, increaseAngerAt); the zombie in the first warden's team is no valid suspect (isAlliedTo), so that warden stays calm; the other warden gets angry at its zombie, roars and goes for it (cut before the kill: gap T-10). The zombies are NoAI.",
+ "description": "Warden.canTargetEntity (#428, gap G-26): an indirect hit (a marker as the direct entity) caused by a zombie more than 5 blocks away only angers a warden (Warden.hurtServer, increaseAngerAt); the zombie in the first warden's team is no valid suspect (isAlliedTo), so that warden stays calm; the other warden gets angry at its zombie, roars and kills it; Mob.getTarget is asValidTarget, so a target the warden may no longer target (dead, allied) is gone at the end of that tick (#438, gap T-10). The zombies are NoAI.",
  "tier": "fast",
  "time": 18000,
  "rules": {
@@ -18,7 +18,7 @@
    12
   ]
  ],
- "ticks": 114,
+ "ticks": 200,
  "setup": [
   {
    "op": "fill",
