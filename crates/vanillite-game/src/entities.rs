@@ -1067,7 +1067,8 @@ pub fn is_position_entity_ticking(
 
 /// `isPushable` of an entity in the mob store (`LivingEntity.isPushable` and the kinds'
 /// overrides): a living entity outside entity-ticking chunks is not pushed and pushes nobody
-/// in the others' `pushEntities`. Climbing is the caller's (only the ticking mob checks it).
+/// in the others' `pushEntities`. A climbing spider (`Spider.onClimbable`) is not pushable
+/// either; a `#climbable` block at the feet is the caller's (only the ticking mob checks it).
 pub fn mob_pushable(
     chunks: &vanillite_world::chunks::Chunks,
     ents: &Entities,
@@ -1082,6 +1083,7 @@ pub fn mob_pushable(
         k if k.is_abstract_horse() => ents.riding.passengers_of(id).is_empty(),
         k => {
             m.is_alive()
+                && !(matches!(k, Kind::Spider | Kind::CaveSpider) && m.climbing)
                 && ents
                     .store
                     .get(id)
@@ -1091,6 +1093,17 @@ pub fn mob_pushable(
                     || !crate::mob::boss::warden::is_digging_or_emerging(ents, id))
         }
     }
+}
+
+/// `LivingEntity.push(Entity)` does nothing while the entity sleeps (`isSleeping`: a villager
+/// in bed, a sleeping fox, a player in bed): another's `doPush` moves neither of them.
+pub fn ignores_pushes(ents: &Entities, id: EntityId) -> bool {
+    if let Some(m) = ents.mob(id) {
+        return crate::mob::fam::village::villager::is_villager_sleeping(m)
+            || crate::mob::fam::companion::fox::is_sleeping(m);
+    }
+    ents.player(id)
+        .is_some_and(|p| p.survival.sleeping_pos.is_some())
 }
 
 /// Whether entities of `kind` keep their data in the mob store.

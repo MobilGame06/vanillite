@@ -48,6 +48,14 @@ import java.security.ProtectionDomain;
  *       {@code Pair<Holder<PoiType>, BlockPos>} hash the holder by identity, so a {@code HashSet}
  *       iterates them (and {@code AcquirePoi} draws its retry delays) in an order that changes
  *       from JVM run to JVM run; the ordered set keeps the stream's order, as Vanillite does.
+ *   <li>{@code RandomSource.create()} of the {@code WanderingTraderSpawner} becomes {@link
+ *       ParityHooks#shuffleRandom}: in a scenario the spawner's chance and position rolls start
+ *       from the same seed, as Vanillite's spawner does in parity runs.
+ *   <li>{@code Maps.newHashMap()} in {@code PoiSection} (its {@code byType}) becomes {@link
+ *       ParityHooks#poiTypeMap}: the map's keys are {@code Holder<PoiType>}, hashed by identity,
+ *       so {@code getRecords} (and {@code PoiManager.find}) visited the types in an order that
+ *       depends on the JVM's identity hashes; the hook's map visits them in registry order, as
+ *       Vanillite does.
  * </ul>
  *
  * <p>Only Vanilla's randomness changes; no game logic does.
@@ -76,6 +84,8 @@ public final class ParityAgent {
                 case "net/minecraft/world/entity/ai/behavior/ShufflingList" ->
                     constructorRandom(bytes, "shuffleRandom");
                 case "net/minecraft/world/entity/raid/Raid" -> constructorRandom(bytes, "raidRandom");
+                case "net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner" ->
+                    constructorRandom(bytes, "shuffleRandom");
                 case "net/minecraft/world/entity/ai/behavior/LongJumpToRandomPos",
                     "net/minecraft/world/entity/ai/behavior/InsideBrownianWalk" ->
                     collectionsShuffle(bytes);
@@ -83,6 +93,7 @@ public final class ParityAgent {
                     "net/minecraft/world/entity/ai/behavior/SetClosestHomeAsWalkTarget",
                     "net/minecraft/world/entity/ai/sensing/NearestBedSensor" ->
                     orderedSet(bytes);
+                case "net/minecraft/world/entity/ai/village/poi/PoiSection" -> poiTypeMap(bytes);
                 default -> null;
               };
             } catch (RuntimeException e) {
@@ -160,6 +171,29 @@ public final class ParityAgent {
                   && i.name().equalsString("toSet")
                   && i.typeSymbol().equals(type)) {
                 b.invokestatic(HOOKS, "orderedSet", type);
+              } else {
+                b.with(e);
+              }
+            });
+    return cf.transformClass(model, t);
+  }
+
+  /** Every {@code Maps.newHashMap()} of the class → {@code ParityHooks.poiTypeMap()}. */
+  private static byte[] poiTypeMap(byte[] bytes) {
+    ClassFile cf = ClassFile.of();
+    ClassModel model = cf.parse(bytes);
+    ClassDesc maps = ClassDesc.of("com.google.common.collect.Maps");
+    MethodTypeDesc type = MethodTypeDesc.of(ClassDesc.of("java.util.HashMap"));
+    ClassTransform t =
+        ClassTransform.transformingMethodBodies(
+            (b, e) -> {
+              if (e instanceof InvokeInstruction i
+                  && i.opcode() == Opcode.INVOKESTATIC
+                  && i.owner().asSymbol().equals(maps)
+                  && i.name().equalsString("newHashMap")
+                  && i.typeSymbol().equals(type)) {
+                b.invokestatic(
+                    HOOKS, "poiTypeMap", MethodTypeDesc.of(ClassDesc.of("java.util.Map")));
               } else {
                 b.with(e);
               }

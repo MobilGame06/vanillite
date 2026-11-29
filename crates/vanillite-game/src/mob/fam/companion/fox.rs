@@ -92,6 +92,11 @@ pub fn every_tick(g: &Goal) -> bool {
     matches!(g, Goal::Float | Goal::EatBerries { .. })
 }
 
+/// `Fox.isSleeping`.
+pub fn is_sleeping(m: &MobData) -> bool {
+    m.kind == crate::mob::Kind::Fox && flag_of(m, SLEEPING)
+}
+
 fn flag_of(m: &MobData, f: u8) -> bool {
     st(m).fox_flags & f != 0
 }

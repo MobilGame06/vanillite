@@ -284,10 +284,12 @@ impl WorldMobs {
         let trader = saved.as_ref().map(TraderData::load).unwrap_or_default();
         let store = Arc::new(TraderSavedData::default());
         data.register(Arc::clone(&store) as _);
-        // `RandomSource.create()`: seeded from the clock.
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos() as i64);
+        // `RandomSource.create()`: seeded from the clock (parity runs: the parity seed).
+        let seed = vanillite_game::mob::parity_shuffle_seed().unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos() as i64)
+        });
         self.traders = Some(TraderSpawner::new(trader, seed));
         self.trader_data = Some(store);
     }
