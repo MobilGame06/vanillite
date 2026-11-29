@@ -467,6 +467,8 @@ fn main() -> std::process::ExitCode {
     let recorders = Recorders::new(args.jobs);
     // One line per replayed session: name and result.
     let mut sessions: Vec<(String, String)> = Vec::new();
+    // The marks of the replayed sessions per scenario name (#374).
+    let mut marked: BTreeMap<String, String> = BTreeMap::new();
     loop {
         let mut batch = Vec::new();
         if !args.replay.is_empty() || !args.sessions.is_empty() {
@@ -499,7 +501,23 @@ fn main() -> std::process::ExitCode {
                 if json["ticks"].as_u64().unwrap_or(0) > 1 || variants.is_empty() {
                     variants.insert(0, (format!("session_{}", slug(stem)), json));
                 }
+                let marks = vanillite_test::session::marks(dir)
+                    .into_iter()
+                    .map(|(t, note)| {
+                        // Scenario ticks count from 1 at the snapshot.
+                        let tick = t + 1;
+                        if note.is_empty() {
+                            format!("marked at tick {tick}")
+                        } else {
+                            format!("marked at tick {tick}: {note}")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("; ");
                 for (name, json) in variants {
+                    if !marks.is_empty() {
+                        marked.insert(name.clone(), marks.clone());
+                    }
                     let volume = vanillite_test::session::region_volume(&json);
                     println!(
                         "{name}: {} players, {} actions, {} ticks, region {} blocks",
@@ -564,6 +582,10 @@ fn main() -> std::process::ExitCode {
                     Outcome::VanilliteError(e) => {
                         format!("Vanillite fails: {}", e.lines().next().unwrap_or(""))
                     }
+                };
+                let result = match marked.get(&name) {
+                    Some(marks) => format!("{result} ({marks})"),
+                    None => result,
                 };
                 sessions.push((name.clone(), result));
             }

@@ -54,7 +54,26 @@ pub fn is_cut(scenario: &Value) -> bool {
         .is_some_and(|d| d.contains(", cut before tick"))
 }
 
-/// The scenario of the recording in `dir`, at most `max_ticks` long; with `only`, of that
+/// The marks of the recording in `dir` (`/vanillite session mark`, #374): recording tick and
+/// note.
+pub fn marks(dir: &Path) -> Vec<(u64, String)> {
+    let meta: Value = std::fs::read_to_string(dir.join("meta.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    meta["marks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            let note = m["note"].as_str().unwrap_or("").to_owned();
+            m["tick"].as_u64().map(|t| (t, note))
+        })
+        .collect()
+}
+
+/// The scenario of the recording in `dir`, at most `max_ticks` long (but at least to [`TAIL`]
+/// ticks after its last mark); with `only`, of that
 /// player alone (players far apart need regions of their own; what targets another player
 /// targets `none`).
 pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Result<Value, String> {
@@ -64,6 +83,16 @@ pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Resul
     };
     let meta: Value = serde_json::from_str(&read("meta.json")?)
         .map_err(|e| format!("{}/meta.json: {e}", dir.display()))?;
+    let last_mark = marks(dir).iter().map(|m| m.0).max();
+    let max_ticks = max_ticks.map(|m| {
+        last_mark.map_or(m, |t| {
+            m.max(
+                u32::try_from(t)
+                    .unwrap_or(u32::MAX)
+                    .saturating_add(1 + TAIL),
+            )
+        })
+    });
     let world = dir.join("world");
     let world = std::fs::canonicalize(&world).map_err(|e| format!("{}: {e}", world.display()))?;
     let mut entities = Vec::new();

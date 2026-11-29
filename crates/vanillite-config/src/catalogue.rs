@@ -279,7 +279,10 @@ rules! {
             /// copied (the overworld tick waits for the copy); then every tick the players'
             /// serverbound play packets are written, until the last player has left. Chat,
             /// commands, signs, books and plugin messages are left out, and players get
-            /// anonymous ids instead of their names, addresses and UUIDs. For test servers.
+            /// anonymous ids instead of their names, addresses and UUIDs. `/vanillite session
+            /// mark [<note>]` marks the running session for checking; `meta.json` also counts
+            /// what the players did (activity score), by which the nightly replay of the test
+            /// servers picks sessions. For test servers.
             session_recording: bool = "session-recording", Setting, restart = true,
                 vanilla = false;
             /// Folder of the session recordings, relative to the server folder: one folder per

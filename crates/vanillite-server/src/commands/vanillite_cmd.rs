@@ -1,6 +1,6 @@
 //! Vanillite's own commands (#250): `vanillite <sub>` (`vl`, also `vanillite:`): `version`,
 //! `status`, `tps`, `mspt`, `profile`, `chunks`, `entities`, `memory`, `reload config` and
-//! `debug`. They cost nothing while nobody runs them: everything is read when asked, and what
+//! `debug`, `session [mark [<note>]]`. They cost nothing while nobody runs them: everything is read when asked, and what
 //! needs every world runs on the worlds between their ticks and answers a moment later.
 //!
 //! Texts are translatable (`vanillite.command.*`) with their English text as the fallback.
@@ -124,6 +124,11 @@ pub(crate) fn run(
         VanilliteOp::Profile => profile(parsed, source, global),
         VanilliteOp::ReloadConfig => reload(source, global),
         VanilliteOp::Debug => debug(parsed, source, env),
+        VanilliteOp::Session => session(None, source, global),
+        VanilliteOp::SessionMark => {
+            let note = parsed.args.string("note").map_or("", String::as_str);
+            session(Some(note.to_owned()), source, global)
+        }
     }
 }
 
@@ -145,6 +150,7 @@ fn help_lines(source: &CommandSource) -> Vec<Component> {
             "entities" => " [<world> [<type>]]",
             "reload" => " config",
             "debug" => " <player>",
+            "session" => " [mark [<note>]]",
             _ => "",
         };
         let command = format!("/vanillite {name}");
@@ -980,6 +986,64 @@ fn debug(
         });
     });
     Ok(1)
+}
+
+/// `vanillite session [mark [<note>]]` (#374): the overworld's session recording, or marks
+/// its running session for checking (`mark` in `meta.json`, the nightly replays it first).
+fn session(
+    mark: Option<String>,
+    source: &CommandSource,
+    global: &Global,
+) -> Result<i32, CommandError> {
+    global.handle.get().ok_or_else(not_running)?;
+    let overworld = (0..global.dimensions.len())
+        .filter_map(|i| u16::try_from(i).ok().map(WorldId))
+        .find(|w| global.dimensions.name(*w) == Some("minecraft:overworld"))
+        .unwrap_or(WorldId(0));
+    let source = source.clone();
+    global.run_in_world(overworld, move |w| {
+        let recording = &mut w.players.recording;
+        let line = match &mark {
+            Some(note) => match recording.mark(note) {
+                Some(tick) => t(
+                    "session.marked",
+                    "Session marked at tick %s",
+                    vec![value(tick.to_string())],
+                )
+                .color(Color::Named(NamedColor::Green)),
+                None => t("session.none", "No session is being recorded", vec![])
+                    .color(Color::Named(NamedColor::Red)),
+            },
+            None => session_line(&recording.state()),
+        };
+        source.send_system(&source.global, line);
+    });
+    Ok(1)
+}
+
+fn session_line(state: &crate::session_recording::RecordingState) -> Component {
+    match (&state.session, state.on) {
+        (Some((name, ticks, marks)), _) => t(
+            "session.running",
+            "Session recording: on, session %s (UTC) running for %s ticks, %s marks",
+            vec![
+                value(name.clone()),
+                value(ticks.to_string()),
+                value(marks.to_string()),
+            ],
+        ),
+        (None, true) => t(
+            "session.waiting",
+            "Session recording: on, no session running (one starts when a player joins)",
+            vec![],
+        ),
+        (None, false) => t(
+            "session.off",
+            "Session recording: off (debug.session-recording)",
+            vec![],
+        ),
+    }
+    .color(Color::Named(NamedColor::Gray))
 }
 
 /// The edition and client version of a player.

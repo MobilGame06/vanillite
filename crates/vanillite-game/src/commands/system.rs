@@ -263,6 +263,17 @@ pub(super) fn register_vanillite(d: &mut Dispatcher<CommandId>, paper_aliases: b
                         )
                         .executes(run(VanilliteOp::Debug)),
                     ),
+                ))
+                .then(guarded(
+                    VanilliteOp::Session,
+                    literal("session").executes(run(VanilliteOp::Session)).then(
+                        literal("mark")
+                            .executes(run(VanilliteOp::SessionMark))
+                            .then(
+                                argument("note", ArgumentType::String(StringKind::GreedyPhrase))
+                                    .executes(run(VanilliteOp::SessionMark)),
+                            ),
+                    ),
                 )),
         );
     }

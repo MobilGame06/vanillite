@@ -11,7 +11,11 @@
 //! - `world/`: `region/`, `entities/` and `poi/` of the overworld at the start (Anvil); of a
 //!   world in the own format they are copied into `world-own/` first and converted to Anvil
 //!   in the background (verified like `vl world-format`), then the folder is renamed to `world/`;
-//! - `meta.json`: `format`, `seed`, `day_time`, `game_time`, `weather`, `difficulty`;
+//! - `meta.json`: `format`, `seed`, `day_time`, `game_time`, `weather`, `difficulty`; written
+//!   again every minute, on a mark and at the end with `ticks` (so far), `ended`, `marked`,
+//!   `marks` (`[{"tick":t,"note":"..."}]`, `/vanillite session mark [<note>]`, #374; the note is
+//!   not in the packets) and `activity` (counts of what the players did, and its `score`: what
+//!   the nightly replay picks sessions by; idle ticks add nothing);
 //! - `packets.jsonl`, one entry per line, `tick` counting from 0 at the snapshot:
 //!   - `{"tick":0,"join":"p0","pos":[x,y,z],"rot":[yaw,pitch],"game_mode":"survival",
 //!     "food":20,"inventory":[[slot,"minecraft:stone",64],...]}` (Vanilla `Inventory` slots;
@@ -82,6 +86,77 @@ struct Session {
     /// Recorded players: entity, network id, anonymous id.
     players: Vec<(EntityId, i32, String)>,
     joins: u32,
+    /// `meta.json` without its closing brace and what is written again.
+    meta_head: String,
+    marks: Vec<(u64, String)>,
+    activity: Activity,
+    /// The last recorded position of each anonymous player.
+    positions: Vec<(String, [f64; 3])>,
+    /// The last tick in which a player moved.
+    moved_tick: Option<u64>,
+}
+
+/// What the players of a session did (#374): the nightly replay prefers busy sessions.
+#[derive(Default)]
+struct Activity {
+    /// Digging and other `player_action`s.
+    digging: u64,
+    /// `use_item_on`: placing and using blocks.
+    block_uses: u64,
+    /// `use_item`.
+    item_uses: u64,
+    /// `attack` and `interact`.
+    entities: u64,
+    /// Container clicks, held slot, creative slots, recipes, ...
+    inventory: u64,
+    /// Recorded commands.
+    commands: u64,
+    /// Ticks in which a player moved (changed position).
+    moving_ticks: u64,
+}
+
+impl Activity {
+    /// One point per action, one per second of movement.
+    fn score(&self) -> u64 {
+        self.digging
+            + self.block_uses
+            + self.item_uses
+            + self.entities
+            + self.inventory
+            + self.commands
+            + self.moving_ticks / 20
+    }
+
+    /// Counts a recorded packet.
+    fn count(&mut self, packet: &str) {
+        match packet {
+            "player_action" => self.digging += 1,
+            "use_item_on" => self.block_uses += 1,
+            "use_item" => self.item_uses += 1,
+            "attack" | "interact" => self.entities += 1,
+            "container_click"
+            | "container_button_click"
+            | "container_slot_state_changed"
+            | "set_carried_item"
+            | "set_creative_mode_slot"
+            | "place_recipe"
+            | "pick_item_from_block"
+            | "pick_item_from_entity"
+            | "select_trade"
+            | "rename_item"
+            | "set_beacon"
+            | "select_bundle_item" => self.inventory += 1,
+            _ => {}
+        }
+    }
+}
+
+/// The state of the session recording for `/vanillite session`.
+pub(crate) struct RecordingState {
+    /// Whether recording is on.
+    pub(crate) on: bool,
+    /// The running session: its folder name (start time, UTC), ticks and marks.
+    pub(crate) session: Option<(String, u64, usize)>,
 }
 
 /// Packets the replay leaves out: private text, plugin data, and the client's part of the
@@ -282,6 +357,7 @@ impl SessionRecording {
             };
             if let Some(command) = command {
                 if let Some(command) = session.anonymous_command(command, entities) {
+                    session.activity.commands += 1;
                     let line = format!(
                         "{{\"tick\":{},\"player\":\"{anonymous}\",\"command\":{}}}",
                         session.tick,
@@ -302,6 +378,13 @@ impl SessionRecording {
                 continue;
             }
             let mut body = r.take_rest().to_vec();
+            session.activity.count(name);
+            if matches!(
+                name,
+                "move_player_pos" | "move_player_pos_rot" | "move_vehicle"
+            ) {
+                session.moved(&anonymous, &body);
+            }
             let mut target = None;
             if ENTITY_TARGET.contains(&name) {
                 let mut r = vanillite_protocol::codec::Reader::new(&body);
@@ -334,16 +417,49 @@ impl SessionRecording {
         }
     }
 
+    /// `/vanillite session`: whether recording is on and the running session.
+    pub(crate) fn state(&self) -> RecordingState {
+        RecordingState {
+            on: self.dir.is_some(),
+            session: self.session.as_ref().map(|s| {
+                let name = s
+                    .dir
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                (name, s.tick, s.marks.len())
+            }),
+        }
+    }
+
+    /// `/vanillite session mark [<note>]`: marks the running session for checking at its
+    /// current tick; the tick, or `None` without a session.
+    pub(crate) fn mark(&mut self, note: &str) -> Option<u64> {
+        let session = self.session.as_mut()?;
+        session.marks.push((session.tick, note.to_owned()));
+        let _ = session.out.flush();
+        session.write_meta(false);
+        log::info!(
+            "Session {} marked at tick {}",
+            session.dir.display(),
+            session.tick
+        );
+        Some(session.tick)
+    }
+
     /// After the tick's packets: the players that left; the session ends without players.
     pub(crate) fn end_tick(&mut self, entities: &Entities) {
         let Some(session) = &mut self.session else {
             return;
         };
         session.leaves(entities);
+        if session.moved_tick == Some(session.tick) {
+            session.activity.moving_ticks += 1;
+        }
         session.tick += 1;
         let running = entities.players.iter().any(|(_, p)| counts(p));
         if !running {
             let _ = session.out.flush();
+            session.write_meta(true);
             log::info!(
                 "Session recording ended after {} ticks: {}",
                 session.tick,
@@ -352,6 +468,9 @@ impl SessionRecording {
             self.session = None;
         } else if session.tick.is_multiple_of(200) {
             let _ = session.out.flush();
+            if session.tick.is_multiple_of(1200) {
+                session.write_meta(false);
+            }
         }
     }
 }
@@ -389,12 +508,13 @@ impl Session {
         } else {
             None
         };
-        let meta = format!(
+        let meta_head = format!(
             "{{\"format\":1,\"seed\":{},\"day_time\":{},\"game_time\":{},\"weather\":\"{}\",\
-             \"difficulty\":\"{}\"}}\n",
+             \"difficulty\":\"{}\"",
             start.seed, start.day_time, start.game_time, start.weather, start.difficulty
         );
-        std::fs::write(dir.join("meta.json"), meta).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join("meta.json"), format!("{meta_head}}}\n"))
+            .map_err(|e| e.to_string())?;
         let file = std::fs::File::create(dir.join("packets.jsonl")).map_err(|e| e.to_string())?;
         let session = Session {
             dir,
@@ -402,8 +522,76 @@ impl Session {
             tick: 0,
             players: Vec::new(),
             joins: 0,
+            meta_head,
+            marks: Vec::new(),
+            activity: Activity::default(),
+            positions: Vec::new(),
+            moved_tick: None,
         };
         Ok((session, converting))
+    }
+
+    /// Writes `meta.json` with the ticks, marks and activity so far (replaced atomically).
+    fn write_meta(&self, ended: bool) {
+        let a = &self.activity;
+        let mut meta = format!(
+            "{},\"ticks\":{},\"ended\":{ended},\"marked\":{},\"marks\":[",
+            self.meta_head,
+            self.tick,
+            !self.marks.is_empty()
+        );
+        for (i, (tick, note)) in self.marks.iter().enumerate() {
+            let _ = write!(
+                meta,
+                "{}{{\"tick\":{tick},\"note\":{}}}",
+                if i == 0 { "" } else { "," },
+                serde_json::Value::String(note.clone())
+            );
+        }
+        let _ = writeln!(
+            meta,
+            "],\"activity\":{{\"score\":{},\"digging\":{},\"block_uses\":{},\"item_uses\":{},\
+             \"entities\":{},\"inventory\":{},\"commands\":{},\"moving_ticks\":{}}}}}",
+            a.score(),
+            a.digging,
+            a.block_uses,
+            a.item_uses,
+            a.entities,
+            a.inventory,
+            a.commands,
+            a.moving_ticks
+        );
+        let tmp = self.dir.join("meta.json.tmp");
+        if let Err(e) = std::fs::write(&tmp, meta)
+            .and_then(|()| std::fs::rename(&tmp, self.dir.join("meta.json")))
+        {
+            log::warn!("Cannot write {}/meta.json: {e}", self.dir.display());
+        }
+    }
+
+    /// A move of `player` (body starting with its position): a tick with movement when the
+    /// position changed (the client also repeats an unchanged one).
+    fn moved(&mut self, player: &str, body: &[u8]) {
+        let mut pos = [0.0; 3];
+        for (i, p) in pos.iter_mut().enumerate() {
+            let Some(b) = body
+                .get(i * 8..i * 8 + 8)
+                .and_then(|b| <[u8; 8]>::try_from(b).ok())
+            else {
+                return;
+            };
+            *p = f64::from_be_bytes(b);
+        }
+        match self.positions.iter_mut().find(|p| p.0 == player) {
+            Some((_, last)) => {
+                let d = (0..3).map(|i| (pos[i] - last[i]).abs()).fold(0.0, f64::max);
+                if d > 1.0e-3 {
+                    *last = pos;
+                    self.moved_tick = Some(self.tick);
+                }
+            }
+            None => self.positions.push((player.to_owned(), pos)),
+        }
     }
 
     fn write(&mut self, line: &str) {

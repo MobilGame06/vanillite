@@ -19,8 +19,9 @@
 # Vanilla data in /opt/vanillite-work/.cache) and a session that is still being recorded
 # (written to in the last 10 minutes).
 #
-# Always (retention), test: a finished recording with less than 64 KiB of packets (a session in
-# which nothing happened) after 1 day; any recording after 7 days; all but the newest 40 per
+# Always (retention), test: a finished recording with less than 64 KiB of packets or an
+# activity score in its meta.json below 20 (VANILLITE_MIN_ACTIVITY; a session in which nothing
+# happened, #374) after 1 day; any recording after 7 days; all but the newest 40 per
 # server; the autodeploy build dir when it grows over 30 GiB. test2: copies in
 # recordings/new and temp dirs in tmp/ of /opt/vanillite-work nobody touched for a day (left
 # behind by aborted runs), parity temp dirs in /tmp (a tmpfs) untouched for an hour. bench: nothing beyond vanillite-bench-auto's own limits.
@@ -136,11 +137,24 @@ recordings_beyond() {
         recordings_of "${s%/}" | tail -n +$(($1 + 1))
     done | awk -F/ '{print $NF "\t" $0}' | sort | cut -f2
 }
+# The activity score of a finished recording (#374, the nightly replay skips one below
+# MIN_ACTIVITY), empty for one recorded before.
+idle_score() {
+    grep -qsE '"ended" *: *true' "$1/meta.json" || return 0
+    local score
+    score=$(grep -osE '"score" *: *[0-9]+' "$1/meta.json" | grep -oE '[0-9]+$')
+    [ -n "$score" ] && [ "$score" -lt "${VANILLITE_MIN_ACTIVITY:-20}" ] && echo "$score"
+    return 0
+}
 small_recordings() { # <min age days>
-    local d
+    local d score
     recordings_beyond 0 | while read -r d; do
-        [ "$(packets_kib "$d")" -lt 64 ] && [ "$(age_days "$d")" -ge "$1" ] \
-            && printf '%s\tnear-empty session (%s KiB of packets)\t\n' "$d" "$(packets_kib "$d")"
+        [ "$(age_days "$d")" -ge "$1" ] || continue
+        if [ "$(packets_kib "$d")" -lt 64 ]; then
+            printf '%s\tnear-empty session (%s KiB of packets)\t\n' "$d" "$(packets_kib "$d")"
+        elif score=$(idle_score "$d") && [ -n "$score" ]; then
+            printf '%s\tnear-idle session (activity score %s)\t\n' "$d" "$score"
+        fi
     done
 }
 
