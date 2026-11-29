@@ -73,8 +73,9 @@ pub use generator::{
 };
 pub use registrar::{Permission, PermissionDefault, Registrar};
 pub use server::{
-    Batch, BossBar, ChunkSection, ChunkSnapshot, Ctx, Environment, Npc, Owner, RayHit, Server,
-    TaskId, WorldBorder, WorldCreator, WorldDetails,
+    Aabb, Batch, BossBar, BoxCheck, ChunkSection, ChunkSnapshot, ClientInfo, Collided, Ctx,
+    Edition, Environment, Input, InputMode, Npc, Owner, PlayerDetails, PlayerState, RayHit, Server,
+    TaskId, Transaction, TransactionHandler, WorldBorder, WorldCreator, WorldDetails,
 };
 pub use types::{
     AccessList, BlockBox, BlockPos, DataValue, Effect, Error, GameMode, Hand, Location, NO_BLOCK,

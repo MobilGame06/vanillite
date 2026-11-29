@@ -20,6 +20,16 @@
 //! terrain, with `on_ground` false: the server needs `allow-flight=true`. `--check` only
 //! validates the arguments.
 //!
+//! Cheat modes (`cheat:<kind>`, for testing anti-cheat plugins) start where the bot stands:
+//! `cheat:fly` rises 0.4 blocks per tick for 10 blocks and hovers there with `on_ground` false
+//! (for a server with `allow-flight=false`); `cheat:speed` runs on the ground at three times
+//! sprint speed back and forth along a line of 20 blocks; `cheat:reach` stands and every 10
+//! ticks turns to and hits the nearest mob or player 3.6 to 5.8 blocks away; `cheat:killaura`
+//! stands and hits every mob and player within 4.5 blocks every tick without turning;
+//! `cheat:nofall` sends `/tp @s ~ ~25 ~` every 8 seconds (the bot must be op) and falls back
+//! with Vanilla gravity while claiming `on_ground`; `cheat:timer` walks at walking speed per
+//! movement packet but sends them every 33 ms instead of 50 ms.
+//!
 //! Control on stdin, one command per line: `target <n>` raises the number of bots to `n`
 //! (bots join at the join rate), `movement <spec>` switches the movement of all bots,
 //! `rate <joins per s> [<concurrent logins>]` changes the join rate (the concurrency can only
@@ -76,6 +86,36 @@ pub enum Movement {
     Still,
     /// Walking on the ground within the radius, building, breaking and fighting mobs.
     Survival,
+    /// A typical cheat, for testing anti-cheat plugins.
+    Cheat(Cheat),
+}
+
+/// The cheats of `cheat:<kind>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cheat {
+    /// Rising 10 blocks and hovering, never on the ground.
+    Fly,
+    /// Three times sprint speed on the ground.
+    Speed,
+    /// Hits at 3.6 to 5.8 blocks.
+    Reach,
+    /// Hits everything within 4.5 blocks every tick.
+    Killaura,
+    /// Falls 25 blocks claiming to be on the ground.
+    Nofall,
+    /// Movement packets 1.5 times as often.
+    Timer,
+}
+
+impl Cheat {
+    const NAMES: [(&str, Cheat); 6] = [
+        ("fly", Cheat::Fly),
+        ("speed", Cheat::Speed),
+        ("reach", Cheat::Reach),
+        ("killaura", Cheat::Killaura),
+        ("nofall", Cheat::Nofall),
+        ("timer", Cheat::Timer),
+    ];
 }
 
 impl Movement {
@@ -91,12 +131,14 @@ impl Movement {
     /// quickly" limit of 10 blocks per movement packet.
     const MAX_SPEED: f64 = 150.0;
 
-    /// `random`, `still`, `survival`, `spread:<radius>` or `straight:<speed or preset>[:<turn s>]`.
+    /// `random`, `still`, `survival`, `spread:<radius>`, `straight:<speed or preset>[:<turn s>]`
+    /// or `cheat:<fly|speed|reach|killaura|nofall|timer>`.
     pub fn parse(spec: &str) -> Result<Self, String> {
         let bad = || {
             format!(
-                "movement {spec:?}: expected random, still, survival, spread:<radius> or \
-                 straight:<blocks per s|walk|sprint|elytra|boat>[:<turn s>] with a speed up to {}",
+                "movement {spec:?}: expected random, still, survival, spread:<radius>, \
+                 straight:<blocks per s|walk|sprint|elytra|boat>[:<turn s>] with a speed up to {} \
+                 or cheat:<fly|speed|reach|killaura|nofall|timer>",
                 Self::MAX_SPEED
             )
         };
@@ -105,6 +147,11 @@ impl Movement {
             ["random"] => Ok(Self::Random),
             ["still"] => Ok(Self::Still),
             ["survival"] => Ok(Self::Survival),
+            ["cheat", kind] => Cheat::NAMES
+                .iter()
+                .find(|(name, _)| name == kind)
+                .map(|(_, c)| Self::Cheat(*c))
+                .ok_or_else(bad),
             ["spread", radius] => radius
                 .parse()
                 .ok()
@@ -142,7 +189,12 @@ pub struct Metrics {
     pub chunks_forgotten: AtomicU64,
     /// Server teleports after the join (rubber-banding of rejected moves).
     pub teleports: AtomicU64,
-    /// Survival bots: attacks on mobs, blocks placed and broken, deaths.
+    /// All modes: server teleports after the first one (with those after a respawn), except
+    /// the one answering a nofall bot's own `/tp`; and disconnects by the server in play.
+    pub setbacks: AtomicU64,
+    pub kicks: AtomicU64,
+    /// Survival bots: attacks on mobs (and reach and killaura bots: their hits), blocks placed
+    /// and broken, deaths.
     pub attacks: AtomicU64,
     pub placed: AtomicU64,
     pub broken: AtomicU64,
@@ -214,6 +266,8 @@ impl Metrics {
             "chunks": load(&self.chunks),
             "chunks_forgotten": load(&self.chunks_forgotten),
             "teleports": load(&self.teleports),
+            "setbacks": load(&self.setbacks),
+            "kicks": load(&self.kicks),
             "attacks": load(&self.attacks),
             "placed": load(&self.placed),
             "broken": load(&self.broken),

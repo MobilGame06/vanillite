@@ -18,6 +18,7 @@ mod batch;
 mod v16;
 mod v18;
 mod v27;
+mod v28;
 use v16::*;
 use v18::*;
 use v27::*;
@@ -227,6 +228,14 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     npc_set_profile,
     mob_move_to,
     entity_attack,
+    collision_boxes: v28::collision_boxes,
+    box_check: v28::box_check,
+    collide_move: v28::collide_move,
+    player_state: v28::player_state,
+    client_info: v28::client_info,
+    transaction_subscribe: v28::transaction_subscribe,
+    transaction_unsubscribe: v28::transaction_unsubscribe,
+    transaction_send: v28::transaction_send,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs

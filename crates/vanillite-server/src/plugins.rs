@@ -25,6 +25,7 @@ use crate::global::Global;
 use crate::player_list::Uuid;
 use crate::world::ServerWorld;
 
+mod anticheat_api;
 mod batch_api;
 mod bukkit_setup;
 mod entity_api;
@@ -742,6 +743,54 @@ impl ServerAccess for Services {
         Some(global.bedrock.get()?.player(player)?.to_json())
     }
 
+    fn client_info(&self, player: u128) -> Option<vanillite_plugin_host::ClientFacts> {
+        use vanillite_abi::{client_edition, client_flag};
+        let global = self.global.upgrade()?;
+        let entry = global
+            .players
+            .snapshot()
+            .into_iter()
+            .find(|p| p.uuid.0 == player)?;
+        let own = vanillite_protocol::PROTOCOL_VERSION;
+        let protocol = entry.details.as_ref().map_or(own, |d| d.protocol());
+        let mut facts = vanillite_plugin_host::ClientFacts {
+            edition: client_edition::JAVA,
+            protocol,
+            flags: 0,
+            input_mode: 0,
+            device_os: 0,
+            version: if protocol == own {
+                vanillite_protocol::VERSION_ID.to_owned()
+            } else {
+                vanillite_multiversion::Accepted::all()
+                    .version(protocol)
+                    .and_then(|v| v.names.first().map(|n| (*n).to_owned()))
+                    .unwrap_or_default()
+            },
+            brand: entry
+                .details
+                .as_ref()
+                .and_then(|d| d.brand())
+                .unwrap_or_default()
+                .to_owned(),
+        };
+        if protocol != own {
+            facts.flags |= client_flag::TRANSLATED;
+        }
+        if entry.details.is_none() || entry.bedrock {
+            facts.flags |= client_flag::VIRTUAL;
+        }
+        if entry.bedrock {
+            facts.edition = client_edition::BEDROCK;
+            if let Some(b) = global.bedrock.get().and_then(|f| f.player(player)) {
+                facts.input_mode = u32::try_from(b.input_mode).unwrap_or(0);
+                facts.device_os = b.device_os;
+                facts.version.clone_from(&b.version);
+            }
+        }
+        Some(facts)
+    }
+
     fn player_data_load(&self, player: u128) -> Result<Option<Vec<u8>>, Status> {
         let Some(root) = self.player_store.load_nbt(player).map_err(|e| {
             log::warn!("Cannot read the data of player {player:032x}: {e}");
@@ -1134,6 +1183,33 @@ impl ReadWorld for LevelView<'_> {
 impl WorldAccess for LevelView<'_> {
     fn id(&self) -> u32 {
         self.id
+    }
+
+    fn collision_boxes(
+        &self,
+        area: [f64; 6],
+        border: bool,
+        out: &mut Vec<[f64; 6]>,
+    ) -> Result<(), i32> {
+        anticheat_api::collision_boxes(self, area, border, out)
+    }
+
+    fn box_check(&self, area: [f64; 6], border: bool) -> Result<u32, i32> {
+        anticheat_api::box_check(self, area, border)
+    }
+
+    fn collide_move(
+        &self,
+        bounds: [f64; 6],
+        movement: [f64; 3],
+        step_height: f32,
+        on_ground: bool,
+    ) -> Result<([f64; 3], u32), i32> {
+        anticheat_api::collide_move(self, bounds, movement, step_height, on_ground)
+    }
+
+    fn player_state(&self, player: u128) -> Result<vanillite_abi::PlayerState, i32> {
+        anticheat_api::player_state(self, player)
     }
 
     fn block(&self, [x, y, z]: [i32; 3]) -> Option<String> {
@@ -1707,6 +1783,33 @@ impl WorldAccess for PluginWorld<'_> {
         ignore: Option<u128>,
     ) -> Result<vanillite_abi::RayHit, i32> {
         world16_api::raytrace(self, from, to, flags, ignore)
+    }
+
+    fn collision_boxes(
+        &self,
+        area: [f64; 6],
+        border: bool,
+        out: &mut Vec<[f64; 6]>,
+    ) -> Result<(), i32> {
+        anticheat_api::collision_boxes(self, area, border, out)
+    }
+
+    fn box_check(&self, area: [f64; 6], border: bool) -> Result<u32, i32> {
+        anticheat_api::box_check(self, area, border)
+    }
+
+    fn collide_move(
+        &self,
+        bounds: [f64; 6],
+        movement: [f64; 3],
+        step_height: f32,
+        on_ground: bool,
+    ) -> Result<([f64; 3], u32), i32> {
+        anticheat_api::collide_move(self, bounds, movement, step_height, on_ground)
+    }
+
+    fn player_state(&self, player: u128) -> Result<vanillite_abi::PlayerState, i32> {
+        anticheat_api::player_state(self, player)
     }
 
     fn open_menu(

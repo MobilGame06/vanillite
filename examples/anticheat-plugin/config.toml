@@ -1,0 +1,8 @@
+# Violation level at which a player is kicked; 0 never kicks.
+kick-at = 0
+# Moves that fail a movement check are set back.
+setback = true
+# Attacks that fail a combat check are cancelled.
+cancel-attacks = true
+# Extra blocks allowed on top of the reach (latency and rounding).
+reach-tolerance = 0.3
