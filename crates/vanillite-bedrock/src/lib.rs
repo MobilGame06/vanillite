@@ -24,6 +24,7 @@ mod chunk;
 pub mod client;
 mod commands;
 mod data;
+mod dump;
 mod entity;
 pub mod forms;
 mod io;
@@ -104,6 +105,9 @@ pub struct BedrockConfig {
     pub identity_file: Option<std::path::PathBuf>,
     /// The Java server's English translations, to show its texts (empty: translation keys).
     pub language: Arc<std::collections::HashMap<String, String>>,
+    /// Directory for a debug dump of every session's packets (default: `VANILLITE_BEDROCK_DUMP`,
+    /// unset = no dump).
+    pub packet_dump: Option<std::path::PathBuf>,
 }
 
 impl Default for BedrockConfig {
@@ -129,6 +133,7 @@ impl Default for BedrockConfig {
             raknet: raknet::Limits::default(),
             identity_file: None,
             language: Arc::default(),
+            packet_dump: dump::dir_from_env(),
         }
     }
 }

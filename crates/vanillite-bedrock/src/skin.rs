@@ -248,6 +248,40 @@ impl Skin {
     }
 }
 
+/// What a client's login data says about its version and skin, as JSON for the packet dump
+/// (no identity, no image data).
+pub fn describe_client_data(c: &Value, v: &crate::version::Version) -> String {
+    let text = |k: &str| field(c, k).as_str().unwrap_or_default().to_owned();
+    let decoded = |k: &str| {
+        STANDARD
+            .decode(field(c, k).as_str().unwrap_or_default())
+            .unwrap_or_default()
+    };
+    let geometry = decoded("SkinGeometryData");
+    let animations = field(c, "AnimatedImageData").as_array().map_or(0, Vec::len);
+    serde_json::json!({
+        "protocol": v.protocol,
+        "GameVersion": text("GameVersion"),
+        "DeviceOS": field(c, "DeviceOS"),
+        "DeviceModel": text("DeviceModel"),
+        "SkinId": text("SkinId"),
+        "SkinImageWidth": field(c, "SkinImageWidth"),
+        "SkinImageHeight": field(c, "SkinImageHeight"),
+        "SkinResourcePatch": String::from_utf8_lossy(&decoded("SkinResourcePatch")),
+        "SkinGeometryDataBytes": geometry.len(),
+        "SkinGeometryDataIsObject": json_object(geometry).is_some(),
+        "SkinGeometryDataEngineVersion":
+            String::from_utf8_lossy(&decoded("SkinGeometryDataEngineVersion")),
+        "AnimatedImageData": animations,
+        "PersonaSkin": field(c, "PersonaSkin"),
+        "PremiumSkin": field(c, "PremiumSkin"),
+        "CapeId": text("CapeId"),
+        "ArmSize": text("ArmSize"),
+        "TrustedSkin": field(c, "TrustedSkin"),
+    })
+    .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

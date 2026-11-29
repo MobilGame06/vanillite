@@ -389,6 +389,13 @@ pub(crate) struct Session {
     sent_ids: Recent,
     received_ids: Recent,
     warnings_logged: u8,
+    /// `GameVersion` of the client's login data.
+    game_version: String,
+    /// Packets translated before `start_game`, sent right after it (the client must get
+    /// `start_game` first, as from Vanilla and Geyser; #280).
+    held: Vec<(u32, Vec<u8>)>,
+    /// Debug dump of the session's packets (`VANILLITE_BEDROCK_DUMP`).
+    dump: Option<crate::dump::Dump>,
 }
 
 impl std::fmt::Debug for Session {
@@ -411,6 +418,10 @@ impl Session {
         let chunk_radius = i32::from(c.max_view_distance);
         let plain = Arc::clone(&shared.plain);
         let (events_tx, events_rx) = mpsc::channel(64);
+        let dump = c
+            .packet_dump
+            .as_deref()
+            .and_then(|dir| crate::dump::Dump::open(dir, peer, now));
         Self {
             shared,
             peer,
@@ -470,14 +481,33 @@ impl Session {
             sent_ids: Recent::default(),
             received_ids: Recent::default(),
             warnings_logged: 0,
+            game_version: String::new(),
+            held: Vec::new(),
+            dump,
         }
     }
 
     // ---- Output ---------------------------------------------------------------------------
 
     fn send(&mut self, packet: u32, body: &[u8]) {
+        if self.phase == Phase::Joining
+            && packet != id::DISCONNECT
+            && self.world.as_ref().is_none_or(|w| !w.started)
+        {
+            self.held.push((packet, body.to_vec()));
+            return;
+        }
         self.sent_ids.push(packet);
+        self.dump_packet(crate::dump::CLIENTBOUND, packet, body);
         batch::push_packet(&mut self.batch, packet, body);
+    }
+
+    fn dump_packet(&mut self, kind: u8, packet: u32, body: &[u8]) {
+        if let Some(d) = &mut self.dump
+            && !d.record(kind, packet, body)
+        {
+            self.dump = None;
+        }
     }
 
     /// Encodes the pending packets as one batch.
@@ -661,6 +691,9 @@ impl Session {
                     return;
                 };
                 self.received_ids.push(pid);
+                // The login carries the player's identity tokens: only its id goes to the dump.
+                let dumped = if pid == id::LOGIN { &[][..] } else { body };
+                self.dump_packet(crate::dump::SERVERBOUND, pid, dumped);
                 if let Err(e) = self.bedrock_packet(pid, body) {
                     self.kick(&format!("Bad packet {pid}: {e}"));
                     return;
@@ -902,6 +935,16 @@ impl Session {
         if let Some(skin) = Skin::from_client_data(&verified.client_data) {
             self.skin = Arc::new(skin);
         }
+        self.game_version = field(&verified.client_data, "GameVersion")
+            .as_str()
+            .unwrap_or("?")
+            .chars()
+            .take(32)
+            .collect();
+        if self.dump.is_some() {
+            let info = crate::skin::describe_client_data(&verified.client_data, self.version);
+            self.dump_packet(crate::dump::INFO, 0, info.as_bytes());
+        }
         if let Link::Net(net) = &self.link {
             // NetherNet: DTLS encrypts, and the login must be the one of the connection's key.
             if net
@@ -939,7 +982,7 @@ impl Session {
 
     fn log_login(&self, gamertag: &str) {
         log::info!(
-            "Bedrock player {gamertag} (XUID {}) logs in as {} ({}){}",
+            "Bedrock player {gamertag} (XUID {}) logs in as {} ({}){}, Bedrock {} (protocol {})",
             if self.xuid.is_empty() {
                 "none"
             } else {
@@ -951,7 +994,9 @@ impl Session {
                 " over NetherNet"
             } else {
                 ""
-            }
+            },
+            self.game_version,
+            self.version.protocol
         );
     }
 
@@ -1666,6 +1711,8 @@ impl Session {
         );
         let runtime = rid(w.entity_id);
         let own = uid(w.entity_id);
+        self.send(id::JIGSAW_STRUCTURE_DATA, &bp::jigsaw_structure_data());
+        self.send(id::VOXEL_SHAPES, &bp::voxel_shapes());
         self.send(id::START_GAME, &body);
         self.send(id::ITEM_REGISTRY, self.version.palette.item_registry);
         self.send(id::BIOME_DEFINITION_LIST, crate::data::BIOME_DEFINITIONS);
@@ -1698,6 +1745,9 @@ impl Session {
             w.listed.insert(self.uuid);
         }
         self.phase = Phase::Playing;
+        for (packet, body) in std::mem::take(&mut self.held) {
+            self.send(packet, &body);
+        }
     }
 
     fn spawn_if_ready(&mut self) {
