@@ -208,6 +208,8 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     world_spawn,
     world_set_spawn,
     chunk_load,
+    entity_viewers,
+    entity_attribute_modifiers,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs

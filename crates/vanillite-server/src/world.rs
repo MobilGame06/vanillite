@@ -444,6 +444,14 @@ impl ServerWorld {
         );
     }
 
+    /// The players `entity` was shown to at the last tracker update (`ServerEntity.seenBy`).
+    pub(crate) fn seen_by(
+        &self,
+        entity: vanillite_world::entity::EntityId,
+    ) -> &[vanillite_world::entity::EntityId] {
+        self.tracker.seen_by(entity)
+    }
+
     /// The entities of this world.
     pub fn entities(&self) -> &Entities {
         &self.level.entities

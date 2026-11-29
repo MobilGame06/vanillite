@@ -127,6 +127,19 @@ pub fn modifier(
     own.or(equipment).ok_or(AttributeError::NoModifier)
 }
 
+/// `AttributeInstance.getModifiers`: the modifiers of an attribute, the entity's own, then for
+/// a player those of its equipment.
+pub fn modifiers_of(ents: &Entities, id: EntityId, attribute: Attribute) -> Result<Vec<Modifier>> {
+    living_with(ents, id, attribute)?;
+    let mut out: Vec<Modifier> = modifiers(ents, id)
+        .map(|m| m.of(attribute).cloned().collect())
+        .unwrap_or_default();
+    if let Some(p) = ents.player(id) {
+        out.extend(p.survival.equipment_modifiers.of(attribute).cloned());
+    }
+    Ok(out)
+}
+
 /// The modifier ids of an attribute (the suggestions of `modifier remove`).
 pub fn modifier_ids(ents: &Entities, id: EntityId, attribute: Attribute) -> Vec<String> {
     modifiers(ents, id)

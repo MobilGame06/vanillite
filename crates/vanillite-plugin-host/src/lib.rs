@@ -866,6 +866,17 @@ pub trait WorldAccess {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 
+    /// The players an entity is shown to (after the last tracker update).
+    fn viewers(&self, _entity: u128) -> Result<Vec<u128>, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// The modifiers of an attribute of a living entity as the JSON of
+    /// `entity_attribute_modifiers`.
+    fn attribute_modifiers(&self, _entity: u128, _attribute: &str) -> Result<String, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
     /// Mounts `passenger` on `vehicle` as `/ride mount`.
     fn mount(&mut self, _passenger: u128, _vehicle: u128) -> Result<(), Status> {
         Err(vanillite_abi::status::UNSUPPORTED)

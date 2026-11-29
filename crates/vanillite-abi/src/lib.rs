@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 18;
+pub const ABI_MINOR: u16 = 19;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -3149,6 +3149,16 @@ abi! {
             /// Bukkit's synchronous chunk access: the owner waits. It stays loaded only as long
             /// as the world keeps it (a ticket keeps it longer). Since ABI 1.18.
             pub chunk_load: unsafe extern "C" fn(*mut Context, u32, i32, i32) -> Status,
+            /// The players an entity of the owned world is shown to (Vanilla's
+            /// `ServerEntity.seenBy` after the last tracker update): writes up to `cap` UUIDs and
+            /// the total count. Since ABI 1.19.
+            pub entity_viewers:
+                unsafe extern "C" fn(*mut Context, u32, Uuid, *mut Uuid, usize, *mut usize) -> Status,
+            /// The modifiers of an attribute (e.g. `minecraft:scale`) of a living entity of the
+            /// owned world, its own then those of a player's equipment, as a JSON array of
+            /// `{"id", "amount", "operation"}` (operation from [`attribute_op`]). Since ABI 1.19.
+            pub entity_attribute_modifiers:
+                unsafe extern "C" fn(*mut Context, u32, Uuid, Str, *mut StrBuf) -> Status,
         }
     }
 }

@@ -1,4 +1,4 @@
-abi 1.18
+abi 1.19
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -920,7 +920,7 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1448 align=8
+struct HostApi size=1464 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1104,3 +1104,5 @@ struct HostApi size=1448 align=8
   world_spawn: unsafeextern"C"fn(*mutContext,u32,*mutLocation)->Status @1424
   world_set_spawn: unsafeextern"C"fn(*mutContext,u32,*constLocation)->Status @1432
   chunk_load: unsafeextern"C"fn(*mutContext,u32,i32,i32)->Status @1440
+  entity_viewers: unsafeextern"C"fn(*mutContext,u32,Uuid,*mutUuid,usize,*mutusize)->Status @1448
+  entity_attribute_modifiers: unsafeextern"C"fn(*mutContext,u32,Uuid,Str,*mutStrBuf)->Status @1456
