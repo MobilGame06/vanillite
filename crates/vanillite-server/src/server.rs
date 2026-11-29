@@ -50,6 +50,10 @@ pub const VANILLA_DIMENSIONS: [&str; 3] = [
 const OVERLOADED_THRESHOLD: u64 = NANOS_PER_SECOND;
 /// Ticks between the hand-backs of freed memory to the system ([`Budget::release_memory`]).
 const MEMORY_RELEASE_TICKS: u64 = 600;
+/// Compute pool priority of the hand-backs: before chunk jobs. On one core generation for
+/// explorers never catches up, so a job behind chunk jobs never ran and freed memory stayed
+/// resident for the whole time (#321); a hand-back takes a few milliseconds.
+const MEMORY_RELEASE_PRIORITY: u32 = 0;
 /// Ticks after an empty server released its memory until what that freed (also in jobs that
 /// were still running) is handed back to the system.
 const EMPTY_RELEASE_SETTLE_TICKS: u32 = 100;
@@ -1462,10 +1466,11 @@ impl Server {
         if self.tick_count.is_multiple_of(MEMORY_RELEASE_TICKS) {
             let budget = Arc::clone(&self.budget);
             let templates = Arc::clone(&self.global.templates);
-            self.compute.spawn_background(u32::MAX, move || {
-                templates.trim_unused();
-                budget.release_memory();
-            });
+            self.compute
+                .spawn_background(MEMORY_RELEASE_PRIORITY, move || {
+                    templates.trim_unused();
+                    budget.release_memory();
+                });
         }
         self.watch.progress.store(clock.now(), Ordering::Relaxed);
     }
@@ -1475,7 +1480,7 @@ impl Server {
     pub(crate) fn release_memory_soon(&self) {
         let budget = Arc::clone(&self.budget);
         self.compute
-            .spawn_background(u32::MAX, move || budget.release_memory());
+            .spawn_background(MEMORY_RELEASE_PRIORITY, move || budget.release_memory());
     }
 
     /// `performance.memory.release-when-empty`: after that time without players (and again
