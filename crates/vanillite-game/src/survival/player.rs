@@ -3728,7 +3728,16 @@ fn jump_from_ground(
 /// client lands in the same batch).
 pub fn apply_moves(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
     let moves = std::mem::take(&mut player.connection.movement.moves);
+    let end = entity.as_ref().pos();
+    let last = moves.len().saturating_sub(1);
     for (i, mv) in moves.iter().enumerate() {
+        // Vanilla handles each packet where that move put the player: an earlier move of the
+        // batch checks the fluids, the block below and the climbable at its own target, not
+        // where the tick's last move left the player.
+        let here = i < last && mv.to != end;
+        if here {
+            entity.set_pos(mv.to);
+        }
         let fall = player.survival.fall_distance;
         for action in &mut player.connection.entity_actions {
             if let crate::player::EntityAction::Attack { pose, .. } = action
@@ -3738,6 +3747,9 @@ pub fn apply_moves(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
             }
         }
         on_move(entity, player, env, *mv);
+        if here && entity.as_ref().pos() == mv.to {
+            entity.set_pos(end);
+        }
     }
     let mut moves = moves;
     moves.clear();
