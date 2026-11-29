@@ -419,10 +419,15 @@ impl Bot {
                         wanted_center = Some(center);
                     }
                     if self.movement.has_changed().unwrap_or(false) {
+                        let was_straight = matches!(movement, Movement::Straight { .. });
                         movement = *self.movement.borrow_and_update();
                         next_turn = turn_deadline(movement);
                         home = (*x, *z);
-                        yaw = self.rng.next_f64() * 360.0;
+                        // Straight flight after straight flight keeps its direction, so it goes on
+                        // into new terrain whatever other random draws came before (#442).
+                        if !(was_straight && matches!(movement, Movement::Straight { .. })) {
+                            yaw = self.rng.next_f64() * 360.0;
+                        }
                         goal = None;
                     }
                     let speed = match movement {
