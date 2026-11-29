@@ -34,7 +34,8 @@ use soulshale_base::ChunkPos;
 use soulshale_chunk::slots::WorldInfo;
 use soulshale_chunk::store::{ChunkCodec, RecordMeta, Stream};
 use soulshale_chunk::{
-    Biomes, BlockStates, LightNibbles, PalettedContainer, ProtoChunk, Section, Strategy,
+    Biomes, BlockStates, ChunkStatus, LightNibbles, PalettedContainer, ProtoChunk, Section,
+    Strategy,
 };
 use soulshale_data::version::DATA_VERSION;
 
@@ -1051,8 +1052,8 @@ fn hash(bytes: &[u8]) -> u64 {
 /// what both formats store alike. An Anvil record keeps what Vanilla's keeps: block and biome
 /// containers with a compacted palette, no block light layers at level 0 (Vanilla's empty
 /// `DataLayer`, read as 0 like a missing one), light arrays of one level everywhere as that
-/// level (e.g. a sky light array the light engine filled with 15) and post-processing marks
-/// grouped by section. Every block, biome, light level and mark still has to match.
+/// level (e.g. a sky light array the light engine filled with 15), post-processing marks
+/// grouped by section and block entities of full chunks with `keepPacked` (#6658). Every block, biome, light level and mark still has to match.
 fn chunk_digest(codec: &OwnCodec, chunk: &ProtoChunk) -> u64 {
     let mut chunk = chunk.clone();
     let c = &mut chunk.chunk;
@@ -1089,6 +1090,13 @@ fn chunk_digest(codec: &OwnCodec, chunk: &ProtoChunk) -> u64 {
         }
     }
     chunk.post_processing.sort_by_key(|pos| pos.y >> 4);
+    if chunk.status == ChunkStatus::Full {
+        for entity in &mut chunk.block_entities {
+            if let Some(nbt) = crate::chunk_nbt::marked_for_saving(&entity.nbt) {
+                entity.nbt = nbt.into();
+            }
+        }
+    }
     hash(&codec.encode_raw(&chunk).1)
 }
 
@@ -1203,7 +1211,6 @@ mod tests {
     use super::*;
     use crate::chunk_nbt::tests::{codec, diff, golden, without};
     use crate::region::RegionFile;
-    use soulshale_chunk::ChunkStatus;
     use soulshale_nbt::{Budget, Tag};
 
     fn temp(name: &str) -> PathBuf {

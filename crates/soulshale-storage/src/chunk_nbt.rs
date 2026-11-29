@@ -745,12 +745,8 @@ impl Codec {
                 soulshale_nbt::read::read_network(&mut &entity.nbt[..], &mut Budget::file())
                     .map_err(nbt_err)?
             {
-                // `LevelChunk.getBlockEntityNbtForSaving` marks every block entity.
-                if full
-                    && let Tag::Compound(c) = &mut tag
-                    && c.get("keepPacked").is_none()
-                {
-                    c.insert("keepPacked", false);
+                if full {
+                    mark_for_saving(&mut tag);
                 }
                 entities.push(tag);
             }
@@ -879,6 +875,28 @@ fn palette_compound(palette: Vec<Tag>, data: Option<Vec<i64>>) -> Compound {
 
 /// A stored light layer. Uniform arrays become uniform layers, except all-zero block light:
 /// Vanilla keeps such a layer as data (sent with its array, saved again), unlike a missing one.
+/// `LevelChunk.getBlockEntityNbtForSaving` marks every block entity of a full chunk.
+fn mark_for_saving(tag: &mut Tag) {
+    if let Tag::Compound(c) = tag
+        && c.get("keepPacked").is_none()
+    {
+        c.insert("keepPacked", false);
+    }
+}
+
+/// A full chunk's block entity (binary network NBT) as an Anvil record stores it; `None` if
+/// it is stored unchanged.
+pub(crate) fn marked_for_saving(nbt: &[u8]) -> Option<Vec<u8>> {
+    let mut tag = soulshale_nbt::read::read_network(&mut &nbt[..], &mut Budget::file()).ok()??;
+    if matches!(&tag, Tag::Compound(c) if c.get("keepPacked").is_some()) {
+        return None;
+    }
+    mark_for_saving(&mut tag);
+    let mut out = Vec::with_capacity(nbt.len() + 16);
+    soulshale_nbt::write::write_network(&tag, &mut out).ok()?;
+    Some(out)
+}
+
 pub(crate) fn light_layer(bytes: &[u8], sky: bool) -> Option<LightNibbles> {
     let array: &[u8; NIBBLE_BYTES] = bytes.try_into().ok()?;
     let first = array[0];
