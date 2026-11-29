@@ -812,8 +812,6 @@ impl ServerWorld {
             );
             lap!(self, Functions);
         }
-        self.players_inside_blocks(ctx.compute);
-        lap!(self, Players);
         // The rules block behaviour reads (sculk shriekers).
         self.level.settings.peaceful =
             ctx.global.level.difficulty() == vanillite_game::survival::rules::Difficulty::Peaceful;
@@ -1010,6 +1008,9 @@ impl ServerWorld {
             vanillite_game::survival::sleep::update_sleeping_player_list(&mut self.level);
             vanillite_game::survival::sleep::tick_players(&mut self.level, &hooks);
         }
+        // `applyEffectsFromBlocks` in the players' `aiStep`: Vanilla ticks the players in the
+        // connection tick after the level tick, on the new game time.
+        self.players_inside_blocks(ctx.compute);
         self.survival.do_tick(
             &mut self.level,
             self.mobs.cx_mut(),

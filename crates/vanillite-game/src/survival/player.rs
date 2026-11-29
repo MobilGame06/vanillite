@@ -3990,12 +3990,9 @@ fn travel_motion(
             .amplifier(crate::effect::MobEffect::LEVITATION)
         {
             fall + (0.05 * f64::from(a + 1) - fall) * 0.2
-        } else if below.is_some() {
-            fall - gravity
-        } else if pos.y > f64::from(env.min_y) {
-            -0.1
         } else {
-            0.0
+            // `travelInAir`: the server always applies gravity, also below the world.
+            fall - gravity
         };
         Vec3::new(v.x * friction, y * f64::from(0.98_f32), v.z * friction)
     };
@@ -4103,12 +4100,9 @@ fn travel_in_air(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut 
         .amplifier(crate::effect::MobEffect::LEVITATION)
     {
         y += (0.05 * f64::from(a + 1) - movement.y) * 0.2;
-    } else if below_state.is_some() {
-        y -= player_gravity(entity, player);
-    } else if entity.as_ref().pos().y > f64::from(env.min_y) {
-        y = -0.1;
     } else {
-        y = 0.0;
+        // `travelInAir`: the server always applies gravity, also below the world.
+        y -= player_gravity(entity, player);
     }
     let friction = block_friction * 0.91;
     entity.set_velocity(Vec3::new(

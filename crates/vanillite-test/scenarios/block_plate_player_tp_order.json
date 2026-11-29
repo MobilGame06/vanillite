@@ -1,0 +1,78 @@
+{
+  "description": "Pressure plates a player is teleported onto react in the player's connection tick after the level tick (#377): a command block teleports the player onto a wooden plate in the block tick phase, a command between the ticks onto a stone plate; each plate schedules its check 20 ticks after the tick it was pressed in and turns off once the player has left.",
+  "tier": "fast",
+  "level_rng": true,
+  "dimensions": true,
+  "region": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      10,
+      2,
+      4
+    ]
+  ],
+  "ticks": 70,
+  "setup": [],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        1.5,
+        1,
+        1.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "fill 0 0 0 10 0 4 minecraft:stone"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 5 1 1 minecraft:oak_pressure_plate"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 1 1 minecraft:stone_pressure_plate"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 5 1 0 minecraft:redstone_lamp"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 1 0 minecraft:redstone_lamp"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 2 1 3 minecraft:command_block{Command:\"tp @a 5.5 1 1.5\"}"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "setblock 3 1 3 minecraft:redstone_block"
+    },
+    {
+      "tick": 12,
+      "op": "command",
+      "command": "tp @a 8.5 1 1.5"
+    },
+    {
+      "tick": 37,
+      "op": "command",
+      "command": "tp @a 1.5 1 1.5"
+    }
+  ]
+}
