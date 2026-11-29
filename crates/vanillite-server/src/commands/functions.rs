@@ -248,6 +248,10 @@ fn walk(dir: &Path, prefix: &str, ext: &str, out: &mut BTreeMap<String, PathBuf>
 pub(crate) fn list(roots: &[PathBuf], dir: &str, ext: &str) -> BTreeMap<String, PathBuf> {
     let mut out = BTreeMap::new();
     for root in roots {
+        // `pack.mcmeta`'s filter hides what the packs below have.
+        if let Some(filter) = vanillite_datapack::filter::PackFilter::of(root) {
+            filter.retain(&mut out, dir, ext);
+        }
         let Ok(namespaces) = std::fs::read_dir(root.join("data")) else {
             continue;
         };
@@ -457,6 +461,14 @@ fn load_tags(
 ) -> BTreeMap<String, Vec<Arc<Function>>> {
     let mut raw: BTreeMap<String, Vec<TagValue>> = BTreeMap::new();
     for pack in packs {
+        // The tag files of lower packs the filter hides do not add their values.
+        if let Some(filter) = pack
+            .layers
+            .first()
+            .and_then(|l| vanillite_datapack::filter::PackFilter::of(l))
+        {
+            filter.retain(&mut raw, "tags/function", ".json");
+        }
         let files = list(&pack.layers, "tags/function", ".json");
         for (id, file) in files {
             let Ok(text) = std::fs::read_to_string(&file) else {
