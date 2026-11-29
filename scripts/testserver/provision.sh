@@ -2134,21 +2134,57 @@ systemctl enable --quiet --now vanillite-world-reset@30100.timer
 
 echo "== join info (vanillite-join-notice@<port>: info in chat for every player who joins)"
 # Vanillite has no join message setting yet: a watcher follows the instance's journal and sends
-# the info with tellraw through the console. Links, version and dev commit with its deploy time,
-# profile, the instance's hardware share, distances, the daily reset, the recording notice and
-# how to report bugs; all read when the player joins, so it is never stale.
+# the info with tellraw through the console: a framed header, aligned rows (version and dev
+# commit, update time, profile and distances, the instance's hardware share), notices (daily
+# reset, recording with details on hover, how to report bugs) and the links as clickable words.
+# All read when the player joins, so it is never stale; every line fits the chat width.
 write_if_changed /usr/local/bin/vanillite-join-notice 755 <<'EOF'
 #!/usr/bin/env python3
 """Usage: vanillite-join-notice <port> (vanillite-join-notice@<port>.service)
 
-Sends a short info (tellraw) to every player who logs in to Vanillite instance <port>.
+Sends a short welcome (tellraw) to every player who logs in to Vanillite instance <port>:
+a framed header, label/value rows (version, update, profile, hardware), notices and the links.
+Every line fits the default chat width (320 px; measured with the glyph widths below).
 Installed by scripts/testserver/provision.sh."""
-import json, os, re, subprocess, sys, threading
+import json, os, re, subprocess, sys, threading, time
 
-port = sys.argv[1]
+port = sys.argv[1] if len(sys.argv) > 1 else "30001"
 unit = f"vanillite@{port}.service"
 LOGIN = re.compile(r"\]: ([.A-Za-z0-9_]{1,17})\[[^\]]*\] logged in with entity id ")
-GRAY, DARK, VALUE, GOLD = "gray", "dark_gray", "white", "gold"
+WIDTH = 300  # px; the chat is 320 px wide at the default settings, the rest is slack
+# Advance in px of the default font (glyph + 1 px); 6 for everything else in ASCII. Symbols
+# outside it come from the Unicode font (9). Bold adds 1 px per character.
+NARROW = {" ": 4, "!": 2, "'": 2, ",": 2, ".": 2, ":": 2, ";": 2, "|": 2, "i": 2, "`": 3,
+          "l": 3, "\"": 4, "(": 4, ")": 4, "*": 4, "I": 4, "[": 4, "]": 4, "t": 4, "{": 4,
+          "}": 4, "<": 5, ">": 5, "f": 5, "k": 5, "@": 7, "~": 7, "·": 2}
+
+
+def px(text, bold=False):
+    return sum(NARROW.get(c, 6 if ord(c) < 128 else 9) + bold for c in text)
+
+
+def t(text, color="gray", **style):
+    return {"text": text, "color": color, **style}
+
+
+def gap(width, color="gray", strike=False):
+    """Components of exactly `width` px of (struck-through) spaces."""
+    width = max(width, 12)
+    bold = width % 4  # 5 px spaces: 4a + 5b = width
+    parts = [t(" " * ((width - 5 * bold) // 4), color, strikethrough=strike)]
+    if bold:
+        parts.append(t(" " * bold, color, bold=True, strikethrough=strike))
+    return parts
+
+
+def width_of(parts):
+    return sum(px(p["text"], p.get("bold", False)) for p in parts)
+
+
+def rule(middle):
+    """A centred line: a gold rule on both sides of `middle` (components)."""
+    side = (WIDTH - width_of(middle) - 2 * 4) // 2
+    return gap(side, "gold", True) + [t(" ")] + middle + [t(" ")] + gap(side, "gold", True)
 
 
 def show(prop):
@@ -2167,72 +2203,101 @@ def props():
     return out
 
 
-def t(text, color=GRAY, **extra):
-    return {"text": text, "color": color, **extra}
+def ago(seconds):
+    m = int(seconds // 60)
+    if m < 1:
+        return "just now"
+    if m < 60:
+        return f"{m} min ago"
+    if m < 48 * 60:
+        return f"{m // 60} h ago"
+    return f"{m // 1440} days ago"
 
 
-def link(url):
-    return t(url, "aqua", underlined=True, click_event={"action": "open_url", "url": "https://" + url})
-
-
-def info():
-    started = subprocess.run(["journalctl", "-q", "-u", unit, "-n", "3000", "-o", "cat"],
-                             capture_output=True, text=True).stdout
-    m = re.findall(r"Starting Vanillite (\S+) \(Minecraft ([^,]+), (\w+)\)", started)
-    version, mc, sha = m[-1] if m else ("?", "?", "?")
+def message():
+    log = subprocess.run(["journalctl", "-q", "-u", unit, "-n", "3000", "-o", "cat"],
+                         capture_output=True, text=True).stdout
+    m = re.findall(r"Starting Vanillite (\S+) \(Minecraft [^,]+, (\w+)\)", log)
+    version, sha = m[-1] if m else ("?", "?")
     try:
-        deployed = subprocess.run(["date", "-u", "-r", f"/opt/vanillite/{port}/vanillite",
-                                   "+%Y-%m-%d %H:%M UTC"], capture_output=True, text=True).stdout.strip()
+        mtime = os.path.getmtime(f"/opt/vanillite/{port}/vanillite")
+        updated = time.strftime("%-d %b %H:%M UTC", time.gmtime(mtime)) + " · " + ago(time.time() - mtime)
     except OSError:
-        deployed = "?"
+        updated = "?"
     env = show("Environment")
     profile = (re.findall(r"VANILLITE_PROFILE=(\S+)", env) or ["paper"])[-1]
     cpu = "CPU"
     for line in open("/proc/cpuinfo"):
         if line.startswith("model name"):
-            cpu = re.sub(r"\s+\d+-Core Processor$", "", line.split(":", 1)[1].strip())
+            cpu = line.split(":", 1)[1]
+            cpu = re.sub(r"\(R\)|\(TM\)|CPU|@.*|\d+-Core Processor|Processor|^\s*(AMD|Intel)", "", cpu)
+            cpu = " ".join(cpu.split())
             break
     quota = show("CPUQuotaPerSecUSec")
-    cores = float(quota[:-1]) if quota.endswith("s") and quota[:-1].replace(".", "").isdigit() else os.cpu_count()
+    cores = float(quota[:-1]) if re.fullmatch(r"[\d.]+s", quota) else os.cpu_count()
     mem = show("MemoryMax")
-    ram = f"{int(mem) / 2**30:g} GiB RAM" if mem.isdigit() else "no RAM limit"
+    ram = f"{int(mem) / 2**30:g} GiB" if mem.isdigit() else "no limit"
     p = props()
-    sep = t(" · ", DARK)
-    lines = [
-        [t("✦ Vanillite ", GOLD, bold=True), t("test server  "), link("vanillite.org"), sep, link("docs.vanillite.org")],
-        [t("Version "), t(version, VALUE), t(f" (Minecraft {mc})"), sep, t("dev "), t(sha, "yellow"), t(f", deployed {deployed}")],
-        [t("Profile "), t(profile, VALUE), sep, t("view "), t(p.get("view-distance", "10"), VALUE),
-         t(" / simulation "), t(p.get("simulation-distance", "10"), VALUE), t(" chunks")],
-        [t("Hardware "), t(cpu, VALUE), sep, t(f"{cores:g} cores", VALUE), sep, t(ram, VALUE)],
-    ]
+    dot = " · "
+    public = port == "30100"
+
+    rows = [("Version", f"{version}{dot}dev {sha}"),
+            ("Updated", updated),
+            ("Profile", f"{profile}{dot}view {p.get('view-distance', '10')}{dot}sim {p.get('simulation-distance', '10')}"),
+            ("Hardware", f"{cpu}{dot}{cores:g} cores{dot}{ram}")]
+    indent = 12
+    label_w = max(px(label) for label, _ in rows) + 12
+    lines = [[t("")],
+             rule([t("✦ Vanillite ✦", "gold", bold=True), t(" "),
+                   t("Public test server" if public else "Test server", "gray")])]
+    for label, value in rows:
+        while px(value) > WIDTH - indent - label_w and len(value) > 4:
+            value = value[:-2] + "…"
+        lines.append(gap(indent) + [t(label, "gold")] + gap(label_w - px(label)) + [t(value, "white")])
+    lines.append([t("")])
+    notices = []
     if subprocess.run(["systemctl", "is-enabled", "--quiet", f"vanillite-world-reset@{port}.timer"]).returncode == 0:
-        lines.append([t("The world resets daily at 05:00 (Berlin time) with a new seed.", GOLD)])
+        notices.append([t("⟳ ", "gold"), t("World resets daily at 05:00 (Berlin)", "gray")])
     if "VANILLITE_DEBUG__SESSION_RECORDING=true" in env:
-        lines.append([t("Gameplay is recorded anonymously to compare Vanillite with Vanilla "
-                        "(no chat, names, UUIDs or addresses).", GRAY, italic=True)])
-    lines.append([t("Found a bug? Tell the admin what happened, when and where.")])
-    message = [""]
+        hover = t("Your gameplay is recorded to replay it against Vanilla\nand find differences. "
+                  "No chat, names, UUIDs or\naddresses are stored.", "gray")
+        notices.append([t("● ", "red"), t("Sessions recorded anonymously", "gray", underlined=False,
+                                               hover_event={"action": "show_text", "value": hover})])
+    notices.append([t("✎ ", "aqua"), t("Found a bug? Tell the admin what, when, where", "gray")])
+    for n in notices:
+        lines.append(gap(indent) + n)
+
+    def link(word, url):
+        return t(word, "aqua", underlined=True,
+                 click_event={"action": "open_url", "url": url},
+                 hover_event={"action": "show_text", "value": t(url, "gray")})
+    lines.append(rule([link("Website", "https://vanillite.org"), t(dot, "dark_gray"),
+                       link("Docs", "https://docs.vanillite.org")]))
+    lines.append([t("")])
+    out = [""]
     for i, line in enumerate(lines):
-        message += ([t("\n")] if i else []) + line
-    return json.dumps(message, ensure_ascii=False)
+        out += ([t("\n")] if i else []) + line
+    return out, lines
 
 
 def send(name):
     try:
-        message = info()
+        out, _ = message()
     except Exception as e:  # never stop the watcher
         print(f"join info for {name}: {e}", file=sys.stderr)
         return
-    subprocess.run(["vanillite-console", port, f"tellraw {name} {message}"], capture_output=True)
+    subprocess.run(["vanillite-console", port, f"tellraw {name} {json.dumps(out, ensure_ascii=False)}"],
+                   capture_output=True)
 
 
-journal = subprocess.Popen(["journalctl", "-q", "-f", "-n", "0", "-o", "cat", "-u", unit],
-                           stdout=subprocess.PIPE, text=True)
-for line in journal.stdout:
-    m = LOGIN.search(line)
-    if m:
-        # The client shows chat once it has loaded the world.
-        threading.Timer(3, send, (m.group(1),)).start()
+if __name__ == "__main__":
+    journal = subprocess.Popen(["journalctl", "-q", "-f", "-n", "0", "-o", "cat", "-u", unit],
+                               stdout=subprocess.PIPE, text=True)
+    for line in journal.stdout:
+        m = LOGIN.search(line)
+        if m:
+            # The client shows chat once it has loaded the world.
+            threading.Timer(3, send, (m.group(1),)).start()
 EOF
 write_if_changed /etc/systemd/system/vanillite-join-notice@.service <<'EOF'
 [Unit]
