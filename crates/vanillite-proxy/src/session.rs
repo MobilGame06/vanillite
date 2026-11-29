@@ -289,6 +289,8 @@ impl Session {
                     self.last_backend_read = Instant::now();
                     if ok {
                         self.backend_frames()?;
+                        // Packets the multi-version layer answered in an older client's place.
+                        self.client_frames()?;
                     } else {
                         self.backend_lost("the server closed the connection".into())?;
                     }

@@ -234,7 +234,7 @@ These apply to the whole server.
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
-| `versions` | setting | yes | `"all"` | `"all"` | `"all"` | `"all"` | `"all"` | `"all"` | Older versions whose clients may join: `"all"` (every version this build translates, currently 1.20.5 to 26.2), `"none"`, or a comma-separated list of releases such as `"1.21.4, 26.2"` (a release accepts every release of its protocol). Clients of the server's own version are not translated and pay nothing. Environment: `VANILLITE_MULTIVERSION__VERSIONS`. |
+| `versions` | setting | yes | `"all"` | `"all"` | `"all"` | `"all"` | `"all"` | `"all"` | Older versions whose clients may join: `"all"` (every version this build translates, currently 1.20 to 26.2), `"none"`, or a comma-separated list of releases such as `"1.21.4, 26.2"` (a release accepts every release of its protocol). Clients of the server's own version are not translated and pay nothing. Environment: `VANILLITE_MULTIVERSION__VERSIONS`. |
 
 #### `[plugins]`
 

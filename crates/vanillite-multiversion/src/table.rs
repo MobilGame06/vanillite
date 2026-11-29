@@ -116,7 +116,27 @@ pub struct Tables {
     pub old_enchantments: &'static [&'static str],
     pub old_string_parser: i32,
     pub old_intentionally_empty: i32,
+    /// What only the steps below 1.20.5 use.
+    pub legacy: Option<&'static Legacy>,
 }
+
+/// Tables of a step below 1.20.5 (see `crate::legacy`): names the older version writes where
+/// the newer one has ids, and the built-in data of the synchronised entries.
+#[derive(Debug)]
+pub struct Legacy {
+    pub new_sound_events: &'static [&'static str],
+    pub new_attributes: &'static [&'static str],
+    pub new_potions: &'static [&'static str],
+    pub new_mob_effects: &'static [&'static str],
+    pub new_enchantments: &'static [&'static str],
+    pub old_items: &'static [&'static str],
+    /// Per synchronised registry its entries' data (network NBT), for the step whose newer
+    /// version receives entries by name; empty in the other steps.
+    pub registry_data: &'static [(&'static str, Entries)],
+}
+
+/// Synchronised entries with their data: (name, network NBT).
+pub type Entries = &'static [(&'static str, &'static [u8])];
 
 impl Tables {
     /// The older id of a newer id of a static registry (the same id if it did not change).

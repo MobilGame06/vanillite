@@ -203,6 +203,10 @@ pub fn registries(report: &Value) -> Result<Value> {
             .map(|(k, v)| (v["protocol_id"].as_u64().unwrap_or(u64::MAX), k.as_str()))
             .collect();
         entries.sort_unstable();
+        // Mob effects counted from 1 before 1.20.2: id 0 is a placeholder without a name.
+        if entries.first().is_some_and(|e| e.0 == 1) {
+            entries.insert(0, (0, ""));
+        }
         dense(name, entries.iter().map(|e| e.0))?;
         let mut r = Map::new();
         r.insert("protocol_id".into(), reg["protocol_id"].clone());

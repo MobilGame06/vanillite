@@ -1,7 +1,8 @@
-//! The step code shared by every step below the newest one (1.20.5 … 26.1 ↔ their successor).
+//! The step code shared by every step below the newest one (1.20 … 26.1 ↔ their successor);
+//! the formats before 1.20.5 that need more than a few lines are in [`crate::legacy`].
 //!
 //! Ids come from the step's generated [`Tables`]. The wire formats are this module's knowledge:
-//! each packet whose format changed somewhere between 1.20.5 and 26.2 is read in the format of
+//! each packet whose format changed somewhere between 1.20 and 26.2 is read in the format of
 //! the step's newer version and written in the format of its older version (the `V*` protocol
 //! numbers mark where a format changed). Packets that only carry registry ids get them
 //! rewritten; everything else only gets its packet id rewritten. Packets whose Java shape
@@ -15,6 +16,7 @@ use crate::chunk::{self, Kind};
 use crate::common::{self, Registries};
 use crate::generated::{Cb, Sb};
 use crate::io;
+use crate::legacy::{self, V1_20_2, V1_20_3, V1_20_5};
 use crate::portable::Items;
 use crate::recipe::{self, OldBook};
 use crate::table::{PacketTable, Tables};
@@ -74,6 +76,7 @@ pub(crate) fn open(t: &'static Tables) -> (Box<dyn ClientboundStep>, Box<dyn Ser
             t,
             regs: Arc::clone(&shared),
             book: OldBook::default(),
+            legacy: legacy::State1::default(),
         }),
         Box::new(Serverbound {
             t,
@@ -127,6 +130,8 @@ struct Clientbound {
     regs: Arc<Mutex<Registries>>,
     /// The recipes of a client before 1.21.2 (step 1.21.1 ↔ 1.21.2 only).
     book: OldBook,
+    /// What the steps below 1.20.5 keep.
+    legacy: legacy::State1,
 }
 
 impl ClientboundStep for Clientbound {
@@ -151,6 +156,7 @@ impl ClientboundStep for Clientbound {
             ctx,
             state,
             book: &mut self.book,
+            legacy: &mut self.legacy,
         };
         if state == State::Login {
             let Some(old) = table.older(id) else {
@@ -162,28 +168,28 @@ impl ClientboundStep for Clientbound {
         let kind = t
             .clientbound(state, id)
             .ok_or(Error::Invalid("packet id"))?;
-        // Packets the older version only has in another form.
-        if state == State::Play
-            && let Some(done) = c.converted(kind, &mut r, out)?
-        {
-            return Ok(done);
-        }
-        let Some(old) = table.older(id) else {
-            return Ok(false);
-        };
-        write_varint(out, old);
-        let handled = match state {
-            State::Configuration => c.configuration(kind, &mut r, out)?,
-            _ => c.play(kind, &mut r, out)?,
-        };
-        match handled {
-            Some(keep) => Ok(keep),
-            None if changed(t, state, true).contains(&id) => Ok(false),
-            None => {
-                out.extend_from_slice(r.take_rest());
-                Ok(true)
+        if state == State::Configuration {
+            // A client before 1.20.2 has no configuration phase.
+            if c.at(V1_20_2) {
+                return legacy::configuration_1_20_1(t, c.legacy, c.regs, kind, &mut r, out, ctx);
+            }
+            if c.at(V1_20_5) {
+                if let Some(keep) = legacy::configuration_1_20_4(t, c.legacy, kind, &mut r, ctx)? {
+                    return Ok(keep);
+                }
+                // The registries collected so far go first, in one codec.
+                if let Some(codec) = legacy::registry_codec(t, c.legacy, c.regs)? {
+                    let mut packet = Vec::new();
+                    let keep = c.translate(table, id, kind, &mut r, &mut packet)?;
+                    out.extend_from_slice(&codec);
+                    if keep {
+                        ctx.emit(packet);
+                    }
+                    return Ok(true);
+                }
             }
         }
+        c.translate(table, id, kind, &mut r, out)
     }
 
     fn stateless(&self, state: State, id: i32) -> bool {
@@ -201,6 +207,10 @@ impl ClientboundStep for Clientbound {
                         | Cb::RecipeBookRemove
                         | Cb::RecipeBookSettings
                         | Cb::PlaceGhostRecipe
+                        | Cb::ServerData
+                        | Cb::ChunkBatchStart
+                        | Cb::ChunkBatchFinished
+                        | Cb::ResourcePackPush
                 ) | None
             )
     }
@@ -217,9 +227,109 @@ struct Cx<'a, 'c> {
     ctx: &'a Ctx<'c>,
     state: State,
     book: &'a mut OldBook,
+    legacy: &'a mut legacy::State1,
 }
 
 impl Cx<'_, '_> {
+    /// Translates a configuration or play packet `kind` (newer id `id`) after its id.
+    fn translate(
+        &mut self,
+        table: &PacketTable,
+        id: i32,
+        kind: Cb,
+        r: &mut Reader<'_>,
+        out: &mut Vec<u8>,
+    ) -> Result<bool> {
+        // Packets the older version only has in another form.
+        if let Some(done) = self.legacy_converted(kind, r, out)? {
+            return Ok(done);
+        }
+        if self.state == State::Play
+            && let Some(done) = self.converted(kind, r, out)?
+        {
+            return Ok(done);
+        }
+        let Some(old) = table.older(id) else {
+            return Ok(false);
+        };
+        write_varint(out, old);
+        let handled = match self.state {
+            State::Configuration => self.configuration(kind, r, out)?,
+            _ => self.play(kind, r, out)?,
+        };
+        match handled {
+            Some(keep) => Ok(keep),
+            None if changed(self.t, self.state, true).contains(&id) => Ok(false),
+            None => {
+                out.extend_from_slice(r.take_rest());
+                Ok(true)
+            }
+        }
+    }
+
+    /// Whether text components are JSON in the older version (before 1.20.3) but not in the
+    /// newer one.
+    fn json(&self) -> bool {
+        self.at(V1_20_3)
+    }
+
+    /// Packets of versions before 1.20.5 that the older one has in another form or not at all.
+    fn legacy_converted(
+        &mut self,
+        kind: Cb,
+        r: &mut Reader<'_>,
+        out: &mut Vec<u8>,
+    ) -> Result<Option<bool>> {
+        if self.t.next_protocol > V1_20_3 {
+            return Ok(None);
+        }
+        match kind {
+            Cb::ResourcePackPush if self.at(V1_20_3) => {
+                write_varint(out, self.old_id(Cb::ResourcePack)?);
+                legacy::resource_pack_1_20_2(&mut self.regs.legacy, r, out)?;
+            }
+            Cb::ResourcePackPop if self.at(V1_20_3) => return Ok(Some(false)),
+            Cb::ResetScore if self.at(V1_20_3) => {
+                write_varint(out, self.old_id(Cb::SetScore)?);
+                legacy::reset_score_1_20_2(r, out)?;
+            }
+            Cb::StartConfiguration if self.at(V1_20_2) => {
+                legacy::configuration_acknowledged(self.t, self.ctx)?;
+                return Ok(Some(false));
+            }
+            Cb::ChunkBatchStart if self.at(V1_20_2) => return Ok(Some(false)),
+            Cb::ChunkBatchFinished if self.at(V1_20_2) => {
+                legacy::chunk_batch_received(self.t, self.ctx)?;
+                return Ok(Some(false));
+            }
+            Cb::AddEntity if self.at(V1_20_2) => {
+                // Players had their own packet before 1.20.2.
+                let mut peek = r.clone();
+                peek.varint()?;
+                peek.skip(16)?;
+                let kind = peek.varint()?;
+                let player = usize::try_from(kind)
+                    .ok()
+                    .and_then(|k| self.t.new_entity_types.get(k))
+                    == Some(&"minecraft:player");
+                if !player {
+                    return Ok(None);
+                }
+                write_varint(out, self.old_id(Cb::AddPlayer)?);
+                io::varint(r, out)?;
+                io::bytes(r, out, 16)?;
+                r.varint()?;
+                io::bytes(r, out, 24)?;
+                let pitch = r.u8()?;
+                let yaw = r.u8()?;
+                out.push(yaw);
+                out.push(pitch);
+            }
+            _ => return Ok(None),
+        }
+        Ok(Some(true))
+    }
+
     fn next(&self) -> i32 {
         self.t.next_protocol
     }
@@ -267,15 +377,29 @@ impl Cx<'_, '_> {
                     io::string(r, out)?;
                 }
             }
-            if self.next() < V1_21_2 {
-                io::bytes(r, out, 1)?;
-            } else if self.old() < V1_21_2 {
+            // The strict error handling flag (1.20.5–1.21.1).
+            if self.next() < V1_21_2 && self.next() >= V1_20_5 {
+                let flag = r.take(1)?;
+                if self.old() >= V1_20_5 {
+                    out.extend_from_slice(flag);
+                }
+            } else if self.old() < V1_21_2 && self.old() >= V1_20_5 {
                 out.push(0);
             }
             if self.at(V26_2) {
                 r.skip(16)?;
             }
             out.extend_from_slice(r.take_rest());
+            // A client before 1.20.2 is in play now: the step acknowledges the login for it.
+            if self.at(V1_20_2) {
+                legacy::login_acknowledged(self.ctx);
+            }
+            return Ok(true);
+        }
+        // 1: `hello` (encryption request); 1.20.5 added whether to authenticate.
+        if id == 1 && self.at(V1_20_5) {
+            let rest = r.take_rest();
+            out.extend_from_slice(rest.get(..rest.len().saturating_sub(1)).unwrap_or_default());
             return Ok(true);
         }
         out.extend_from_slice(r.take_rest());
@@ -292,8 +416,11 @@ impl Cx<'_, '_> {
             Cb::SelectKnownPacks => {
                 common::known_packs(r, out, self.t.next_protocol, self.t.protocol)?
             }
-            Cb::RegistryData => return self.regs.registry_data(self.t, r, out).map(Some),
+            Cb::RegistryData if self.old() >= V1_20_5 => {
+                return self.regs.registry_data(self.t, r, out).map(Some);
+            }
             Cb::UpdateTags => self.regs.tags(self.t, r, out)?,
+            Cb::Disconnect if self.json() => legacy::component(r, out, true)?,
             _ => return Ok(None),
         }
         Ok(Some(true))
@@ -400,6 +527,15 @@ impl Cx<'_, '_> {
                 write_varint(out, item);
                 io::varint(r, out)?;
             }
+            Cb::Cooldown if self.next() < V1_21_2 => {
+                write_varint(out, self.old_id(Cb::Cooldown)?);
+                let item = r.varint()?;
+                let Some(item) = self.t.older("minecraft:item", item) else {
+                    return Ok(Some(false));
+                };
+                write_varint(out, item);
+                io::varint(r, out)?;
+            }
             Cb::EntityPositionSync if self.old() < V1_21_2 => {
                 write_varint(out, self.old_id(Cb::TeleportEntity)?);
                 io::varint(r, out)?;
@@ -441,6 +577,12 @@ impl Cx<'_, '_> {
     #[allow(clippy::too_many_lines)]
     fn play(&mut self, kind: Cb, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<Option<bool>> {
         let t = self.t;
+        if t.protocol < V1_20_5
+            && let Some(done) = self.legacy_play(kind, r, out)?
+        {
+            return Ok(Some(done));
+        }
+        let named = self.at(V1_20_2);
         match kind {
             Cb::LevelChunkWithLight => {
                 io::bytes(r, out, 8)?;
@@ -460,7 +602,7 @@ impl Cx<'_, '_> {
                         out,
                         t.older("minecraft:block_entity_type", kind).unwrap_or(0),
                     );
-                    io::nbt(r, out)?;
+                    legacy::nbt(r, out, named)?;
                 }
                 out.extend_from_slice(r.take_rest());
             }
@@ -491,6 +633,10 @@ impl Cx<'_, '_> {
                 self.spawn_info(r, out)?;
                 if self.at(V26_2) {
                     r.skip(1)?;
+                }
+                // Whether chat must be signed: with the server data before 1.20.5.
+                if self.at(V1_20_5) {
+                    self.legacy.secure_chat = r.u8()? != 0;
                 }
                 out.extend_from_slice(r.take_rest());
             }
@@ -634,6 +780,21 @@ impl Cx<'_, '_> {
                     return Ok(Some(false));
                 };
                 write_varint(out, menu);
+                self.component(r, out)?;
+            }
+            Cb::MerchantOffers if self.at(V1_20_5) => {
+                legacy::merchant_offers(&self.items(), r, out)?;
+            }
+            Cb::MerchantOffers if self.next() < V1_20_5 => {
+                io::varint(r, out)?;
+                let n = io::len(r, 1024, 4)?;
+                io::write_len(out, n);
+                for _ in 0..n {
+                    for _ in 0..3 {
+                        self.items().stack(r, out)?;
+                    }
+                    io::bytes(r, out, 1 + 4 * 6)?;
+                }
                 out.extend_from_slice(r.take_rest());
             }
             Cb::MerchantOffers => {
@@ -653,6 +814,25 @@ impl Cx<'_, '_> {
             Cb::SetHeldSlot | Cb::SetCarriedItem if self.at(V1_21_4) => {
                 let slot = r.varint()?;
                 out.push(u8::try_from(slot).map_err(|_| Error::Invalid("slot"))?);
+            }
+            Cb::UpdateAttributes if self.next() < V1_20_5 => {
+                out.extend_from_slice(r.take_rest());
+            }
+            Cb::UpdateAttributes if self.at(V1_20_5) => {
+                // Attributes by name, operations as bytes before 1.20.5.
+                io::varint(r, out)?;
+                let n = io::len(r, 1024, 10)?;
+                io::write_len(out, n);
+                for _ in 0..n {
+                    write_str(out, legacy::attribute_name(t, r.varint()?)?);
+                    io::bytes(r, out, 8)?;
+                    let m = io::len(r, 1024, 10)?;
+                    io::write_len(out, m);
+                    for _ in 0..m {
+                        io::bytes(r, out, 24)?;
+                        out.push(u8::try_from(r.varint()?).unwrap_or(0));
+                    }
+                }
             }
             Cb::UpdateAttributes => {
                 io::varint(r, out)?;
@@ -693,11 +873,23 @@ impl Cx<'_, '_> {
                     return Ok(Some(false));
                 };
                 write_varint(out, effect);
+                if kind == Cb::UpdateMobEffect && self.at(V1_20_5) {
+                    // Amplifier as a byte, no factor data before 1.20.5.
+                    out.push(u8::from_ne_bytes(
+                        i8::try_from(r.varint()?).unwrap_or(0).to_ne_bytes(),
+                    ));
+                    io::varint(r, out)?;
+                    io::bytes(r, out, 1)?;
+                    out.push(0);
+                }
                 out.extend_from_slice(r.take_rest());
             }
             Cb::Sound | Cb::SoundEntity => {
                 common::sound(t, r, out)?;
                 out.extend_from_slice(r.take_rest());
+            }
+            Cb::LevelParticles if self.old() < V1_20_5 => {
+                return self.legacy_particles(r, out).map(Some);
             }
             Cb::LevelParticles => {
                 io::bytes(r, out, 1)?;
@@ -754,7 +946,7 @@ impl Cx<'_, '_> {
                     return Ok(Some(false));
                 };
                 write_varint(out, kind);
-                out.extend_from_slice(r.take_rest());
+                legacy::nbt(r, out, named)?;
             }
             Cb::UpdateTags => self.regs.tags(t, r, out)?,
             Cb::AwardStats => common::award_stats(t, r, out)?,
@@ -768,7 +960,7 @@ impl Cx<'_, '_> {
             Cb::PlayerInfoUpdate => self.player_info(r, out)?,
             Cb::PlayerChat => return self.player_chat(r, out).map(Some),
             Cb::DisguisedChat => {
-                io::component(r, out, self.at(V1_21_5))?;
+                self.component(r, out)?;
                 if !self.chat_type(r, out)? {
                     return Ok(Some(false));
                 }
@@ -829,6 +1021,7 @@ impl Cx<'_, '_> {
             Cb::ProjectilePower if self.at(V1_21) => return Ok(Some(false)),
             Cb::UpdateAdvancements => self.advancements(r, out)?,
             Cb::UpdateRecipes if self.old() >= V1_21_2 => self.items().update_recipes(r, out)?,
+            Cb::UpdateRecipes if self.old() < V1_20_5 => legacy::recipes(&self.items(), r, out)?,
             Cb::UpdateRecipes => self.items().old_recipes(r, out)?,
             Cb::RecipeBookAdd => self.items().recipe_book_add(r, out)?,
             Cb::PlaceGhostRecipe if self.old() >= V1_21_2 => {
@@ -851,8 +1044,8 @@ impl Cx<'_, '_> {
                 io::string(r, out)?;
             }
             if io::boolean(r, out)? {
-                io::nbt(r, out)?;
-                io::nbt(r, out)?;
+                self.component(r, out)?;
+                self.component(r, out)?;
                 self.items().particle_item(r, out)?;
                 io::varint(r, out)?;
                 let flags = r.i32()?;
@@ -862,15 +1055,7 @@ impl Cx<'_, '_> {
                 }
                 io::bytes(r, out, 8)?;
             }
-            let groups = io::len(r, 1 << 16, 1)?;
-            io::write_len(out, groups);
-            for _ in 0..groups {
-                let k = io::len(r, 1 << 16, 1)?;
-                io::write_len(out, k);
-                for _ in 0..k {
-                    io::string(r, out)?;
-                }
-            }
+            legacy::requirements(r, out, self.at(V1_20_2))?;
             io::bytes(r, out, 1)?;
         }
         let rest = r.take_rest();
@@ -910,13 +1095,26 @@ impl Cx<'_, '_> {
     /// `CommonPlayerSpawnInfo`: the dimension type is a synchronised registry id; 1.21.2 added
     /// the sea level.
     fn spawn_info(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
-        let dim = r.varint()?;
-        write_varint(
-            out,
-            self.regs
+        if self.next() < V1_20_5 {
+            io::string(r, out)?;
+        } else {
+            let dim = r.varint()?;
+            let old = self
+                .regs
                 .older("minecraft:dimension_type", dim)
-                .unwrap_or(0),
-        );
+                .unwrap_or(0);
+            if self.old() >= V1_20_5 {
+                write_varint(out, old);
+            } else {
+                // Named before 1.20.5.
+                let name = self
+                    .regs
+                    .legacy
+                    .kept_name("minecraft:dimension_type", old)
+                    .unwrap_or("minecraft:overworld");
+                write_str(out, name);
+            }
+        }
         io::string(r, out)?;
         io::bytes(r, out, 8 + 1 + 1 + 1 + 1)?;
         if io::boolean(r, out)? {
@@ -938,7 +1136,7 @@ impl Cx<'_, '_> {
             if self.next() >= V1_21_5 {
                 return chunk::heightmaps(r, out);
             }
-            return io::nbt(r, out);
+            return legacy::nbt(r, out, self.at(V1_20_2));
         }
         // Network NBT: a nameless root compound with one long array per type.
         const NAMES: [&str; 6] = [
@@ -1091,10 +1289,11 @@ impl Cx<'_, '_> {
             }
             "float" => io::bytes(r, out, 4)?,
             "string" => io::string(r, out)?,
-            "component" | "compound_tag" => io::nbt(r, out)?,
+            "component" => self.component(r, out)?,
+            "compound_tag" => legacy::nbt(r, out, self.at(V1_20_2))?,
             "optional_component" => {
                 if io::boolean(r, out)? {
-                    io::nbt(r, out)?;
+                    self.component(r, out)?;
                 }
             }
             "item_stack" => self.items().stack(r, out)?,
@@ -1235,6 +1434,9 @@ impl Cx<'_, '_> {
                 self.dust_color(r, out)?;
                 io::bytes(r, out, 4)?;
             }
+            // `entity_effect` got its colour in 1.20.5.
+            "entity_effect" if new < V1_20_5 => {}
+            "entity_effect" if old < V1_20_5 => r.skip(4)?,
             "entity_effect" | "tinted_leaves" => io::bytes(r, out, 4)?,
             "flash" => gained(out, r, 4)?,
             "effect" | "instant_effect" => gained(out, r, 8)?,
@@ -1245,8 +1447,28 @@ impl Cx<'_, '_> {
             }
             "item" => self.items().particle_item(r, out)?,
             "vibration" => {
-                let kind = io::varint(r, out)?;
-                if kind == 0 {
+                // The position source type: a registry id from 1.20.5 on, its name before.
+                let block = if new >= V1_20_5 {
+                    let kind = r.varint()?;
+                    if old >= V1_20_5 {
+                        write_varint(out, kind);
+                    } else {
+                        write_str(
+                            out,
+                            if kind == 0 {
+                                "minecraft:block"
+                            } else {
+                                "minecraft:entity"
+                            },
+                        );
+                    }
+                    kind == 0
+                } else {
+                    let kind = r.string(io::MAX_STRING)?;
+                    write_str(out, kind);
+                    kind == "minecraft:block"
+                };
+                if block {
                     io::bytes(r, out, 8)?;
                 } else {
                     io::varint(r, out)?;
@@ -1290,6 +1512,9 @@ impl Cx<'_, '_> {
     /// `explode`: one format until 1.21.1 (blocks, knockback, two particles), a smaller one
     /// from 1.21.2 on, extended by radius, block count and particle list in 1.21.9.
     fn explode(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<bool> {
+        if self.next() < V1_21_2 {
+            return self.old_explode(r, out);
+        }
         let center = r.take(24)?;
         out.extend_from_slice(center);
         if self.next() >= V1_21_9 {
@@ -1344,6 +1569,148 @@ impl Cx<'_, '_> {
         out.extend_from_slice(&particle);
         out.extend_from_slice(&sound);
         Ok(true)
+    }
+
+    /// `explode` between two versions before 1.21.2: center, power, blocks and knockback; from
+    /// 1.20.3 on block interaction, two particles and the sound (a holder from 1.20.5 on).
+    fn old_explode(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<bool> {
+        io::bytes(r, out, 24 + 4)?;
+        let n = io::len(r, 1 << 16, 3)?;
+        io::write_len(out, n);
+        io::bytes(r, out, n.saturating_mul(3))?;
+        io::bytes(r, out, 12)?;
+        if self.next() < V1_20_3 {
+            out.extend_from_slice(r.take_rest());
+            return Ok(true);
+        }
+        if self.old() < V1_20_3 {
+            return Ok(true);
+        }
+        io::varint(r, out)?;
+        for _ in 0..2 {
+            if !self.particle(r, out)? {
+                return Ok(false);
+            }
+        }
+        if self.next() < V1_20_5 {
+            out.extend_from_slice(r.take_rest());
+        } else if self.old() < V1_20_5 {
+            legacy::direct_sound(self.t, r, out)?;
+        } else {
+            common::sound(self.t, r, out)?;
+        }
+        Ok(true)
+    }
+
+    /// `level_particles` below 1.20.5, where the particle type comes first (and its options
+    /// last): from 1.20.5 (long distance, position, …, type and options) or between two older
+    /// versions.
+    fn legacy_particles(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<bool> {
+        let mut particle = Vec::new();
+        if self.next() >= V1_20_5 {
+            let head = r.take(1 + 44)?;
+            if !self.particle(r, &mut particle)? {
+                return Ok(false);
+            }
+            let mut p = Reader::new(&particle);
+            io::varint(&mut p, out)?;
+            out.extend_from_slice(head);
+            out.extend_from_slice(p.take_rest());
+            return Ok(true);
+        }
+        let id = r.varint()?;
+        let head = r.take(1 + 44)?;
+        let name = usize::try_from(id)
+            .ok()
+            .and_then(|i| self.t.new_particle_types.get(i))
+            .copied()
+            .ok_or(Error::Invalid("particle type"))?;
+        let Some(old) = self.t.older("minecraft:particle_type", id) else {
+            return Ok(false);
+        };
+        write_varint(out, old);
+        out.extend_from_slice(head);
+        self.particle_options(name, r, out)?;
+        Ok(true)
+    }
+
+    /// A text component: JSON for a client before 1.20.3, older click and hover events for one
+    /// before 1.21.5.
+    fn component(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
+        if self.json() {
+            return legacy::component(r, out, true);
+        }
+        io::component(r, out, self.at(V1_21_5))
+    }
+
+    /// The play packets that changed below 1.20.5 and that the shared code does not handle.
+    /// `None`: not one of them.
+    fn legacy_play(
+        &mut self,
+        kind: Cb,
+        r: &mut Reader<'_>,
+        out: &mut Vec<u8>,
+    ) -> Result<Option<bool>> {
+        let json = self.json();
+        match kind {
+            Cb::Login if self.at(V1_20_2) => {
+                legacy::login_1_20_1(self.legacy, r, out, self.ctx)?;
+            }
+            Cb::Respawn if self.at(V1_20_2) => legacy::respawn_1_20_1(r, out)?,
+            Cb::ForgetLevelChunk if self.at(V1_20_2) => {
+                // A chunk position (z, x as one long) → x, z.
+                let z = r.take(4)?;
+                let x = r.take(4)?;
+                out.extend_from_slice(x);
+                out.extend_from_slice(z);
+            }
+            Cb::SetDisplayObjective if self.at(V1_20_2) => {
+                out.push(u8::try_from(r.varint()?).unwrap_or(0));
+                io::string(r, out)?;
+            }
+            Cb::TagQuery if self.at(V1_20_2) => {
+                io::varint(r, out)?;
+                legacy::nbt(r, out, true)?;
+            }
+            Cb::ServerData if self.at(V1_20_5) => {
+                io::nbt(r, out)?;
+                if io::boolean(r, out)? {
+                    let n = io::len(r, 1 << 20, 1)?;
+                    io::write_len(out, n);
+                    io::bytes(r, out, n)?;
+                }
+                out.push(u8::from(self.legacy.secure_chat));
+            }
+            Cb::ServerData if json => {
+                legacy::component(r, out, true)?;
+                out.extend_from_slice(r.take_rest());
+            }
+            Cb::SystemChat
+            | Cb::SetTitleText
+            | Cb::SetSubtitleText
+            | Cb::SetActionBarText
+            | Cb::Disconnect
+                if json =>
+            {
+                legacy::component(r, out, true)?;
+                out.extend_from_slice(r.take_rest());
+            }
+            Cb::TabList if json => {
+                legacy::component(r, out, true)?;
+                legacy::component(r, out, true)?;
+            }
+            Cb::PlayerCombatKill if json => {
+                io::varint(r, out)?;
+                legacy::component(r, out, true)?;
+            }
+            Cb::BossEvent if json => legacy::boss_event_1_20_2(r, out)?,
+            Cb::SetObjective if json => legacy::set_objective_1_20_2(r, out)?,
+            Cb::SetScore if json => legacy::set_score_1_20_2(r, out)?,
+            Cb::CommandSuggestions if json => legacy::suggestions_1_20_2(r, out)?,
+            Cb::MapItemData if json => legacy::map_data_1_20_2(r, out)?,
+            _ => return Ok(None),
+        }
+        Ok(Some(true))
     }
 
     /// `set_time`: game time and day time (with a negative day time for a stopped clock until
@@ -1461,7 +1828,7 @@ impl Cx<'_, '_> {
                     // Display name.
                     _ => {
                         if io::boolean(r, o)? {
-                            io::nbt(r, o)?;
+                            legacy::component(r, o, self.at(V1_20_3))?;
                         }
                     }
                 }
@@ -1575,7 +1942,7 @@ impl Cx<'_, '_> {
             }
         }
         if io::boolean(r, out)? {
-            io::component(r, out, self.at(V1_21_5))?;
+            self.component(r, out)?;
         }
         // Filter mask: type, and a bit set for partially filtered.
         if io::varint(r, out)? == 2 {
@@ -1593,13 +1960,13 @@ impl Cx<'_, '_> {
     /// The sender name and optional target name of a chat type binding; their hover and click
     /// events change shape in 1.21.5.
     fn chat_names(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
-        if !self.at(V1_21_5) {
+        if !self.at(V1_21_5) && !self.json() {
             out.extend_from_slice(r.take_rest());
             return Ok(());
         }
-        io::component(r, out, true)?;
+        self.component(r, out)?;
         if io::boolean(r, out)? {
-            io::component(r, out, true)?;
+            self.component(r, out)?;
         }
         Ok(())
     }
@@ -1647,6 +2014,13 @@ impl Cx<'_, '_> {
                     .copied()
                     .unwrap_or("always")
             };
+            // Text as JSON before 1.20.3.
+            let texts = if self.json() {
+                [json_slice(name)?, json_slice(prefix)?, json_slice(suffix)?]
+            } else {
+                [name.to_vec(), prefix.to_vec(), suffix.to_vec()]
+            };
+            let [name, prefix, suffix] = &texts;
             out.extend_from_slice(name);
             if self.old() >= V26_2 {
                 out.extend_from_slice(prefix);
@@ -1681,6 +2055,13 @@ impl Cx<'_, '_> {
         out.extend_from_slice(r.take_rest());
         Ok(())
     }
+}
+
+/// One network NBT text component as a JSON string (before 1.20.3).
+fn json_slice(nbt: &[u8]) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    legacy::component(&mut Reader::new(nbt), &mut out, true)?;
+    Ok(out)
 }
 
 /// The bytes of one network NBT tag.
@@ -1785,8 +2166,17 @@ impl ServerboundStep for Serverbound {
                     .newer(id)
                     .ok_or(Error::Invalid("packet unknown to the server's version"))?,
             );
+            // 0: `hello`, whose profile id was optional before 1.20.2.
+            if id == 0 && self.at(V1_20_2) {
+                legacy::hello_1_20_1(&mut r, out)?;
+                return Ok(true);
+            }
             out.extend_from_slice(r.take_rest());
             return Ok(true);
+        }
+        // A client before 1.20.2 is in play while the server configures: it sends nothing.
+        if state == State::Configuration && self.at(V1_20_2) {
+            return Ok(false);
         }
         let kind = t
             .serverbound(state, id)
@@ -1842,6 +2232,10 @@ impl Serverbound {
         r: &mut Reader<'_>,
         out: &mut Vec<u8>,
     ) -> Result<Option<bool>> {
+        if kind == Sb::ChatCommand && self.at(V1_20_5) {
+            legacy::chat_command_1_20_4(self.t, r, out)?;
+            return Ok(Some(true));
+        }
         if !self.at(V26_1) || kind != Sb::Interact {
             return Ok(None);
         }
@@ -1897,6 +2291,12 @@ impl Serverbound {
         let t = self.t;
         match kind {
             Sb::SelectKnownPacks => common::known_packs(r, out, t.protocol, t.next_protocol)?,
+            Sb::ResourcePack if self.at(V1_20_3) => {
+                // The pack's id (1.20.3).
+                let regs = self.regs.lock().unwrap_or_else(PoisonError::into_inner);
+                out.extend_from_slice(&regs.legacy.pack);
+                out.extend_from_slice(r.take_rest());
+            }
             Sb::ClientInformation => {
                 out.extend_from_slice(r.take_rest());
                 // 1.21.2 added the particle status: all.
@@ -2065,6 +2465,11 @@ impl Serverbound {
                 // The last seen update gained a checksum byte (0: not checked).
                 out.extend_from_slice(r.take_rest());
                 out.push(0);
+            }
+            Sb::SetJigsawBlock if self.at(V1_20_3) => {
+                // Selection and placement priority (1.20.3).
+                out.extend_from_slice(r.take_rest());
+                out.extend_from_slice(&[0, 0]);
             }
             Sb::SetBeacon => {
                 for _ in 0..2 {

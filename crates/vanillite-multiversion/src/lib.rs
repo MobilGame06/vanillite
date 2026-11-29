@@ -61,6 +61,7 @@ pub mod data_paths {
 }
 mod io;
 mod items;
+mod legacy;
 mod portable;
 mod recipe;
 mod step;
@@ -104,6 +105,9 @@ pub const SUPPORTED: &[Version] = &[
     version(g::v1_21_3::ID, g::v1_21_3::PROTOCOL, &["1.21.2", "1.21.3"]),
     version(g::v1_21_1::ID, g::v1_21_1::PROTOCOL, &["1.21", "1.21.1"]),
     version(g::v1_20_6::ID, g::v1_20_6::PROTOCOL, &["1.20.5", "1.20.6"]),
+    version(g::v1_20_4::ID, g::v1_20_4::PROTOCOL, &["1.20.3", "1.20.4"]),
+    version(g::v1_20_2::ID, g::v1_20_2::PROTOCOL, &["1.20.2"]),
+    version(g::v1_20_1::ID, g::v1_20_1::PROTOCOL, &["1.20", "1.20.1"]),
 ];
 
 impl Version {
@@ -122,8 +126,16 @@ const fn version(id: &'static str, protocol: i32, names: &'static [&'static str]
     }
 }
 
-/// The steps below the newest one (26.2 ↔ 26.3, [`v26_2`]), oldest first. Each translates
-/// between its version and the next with the shared step code ([`step`]).
+/// The steps below 1.20.5, oldest first: the shared step code with the older formats of
+/// [`legacy`].
+pub(crate) const LEGACY_STEPS: &[&table::Tables] = &[
+    &g::v1_20_1::TABLES,
+    &g::v1_20_2::TABLES,
+    &g::v1_20_4::TABLES,
+];
+
+/// The steps from 1.20.5 below the newest one (26.2 ↔ 26.3, [`v26_2`]), oldest first. Each
+/// translates between its version and the next with the shared step code ([`step`]).
 pub(crate) const STEPS: &[&table::Tables] = &[
     &g::v1_20_6::TABLES,
     &g::v1_21_1::TABLES,
@@ -143,6 +155,15 @@ const _: () = assert!(g::v26_2::NEXT_PROTOCOL == vanillite_protocol::PROTOCOL_VE
 // The steps must chain without gaps.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // Compile time.
 const _: () = {
+    let mut i = 0;
+    while i < LEGACY_STEPS.len() {
+        let next = match i + 1 < LEGACY_STEPS.len() {
+            true => LEGACY_STEPS[i + 1].protocol,
+            false => STEPS[0].protocol,
+        };
+        assert!(LEGACY_STEPS[i].next_protocol == next);
+        i += 1;
+    }
     let mut i = 0;
     while i < STEPS.len() {
         let next = match i + 1 < STEPS.len() {
