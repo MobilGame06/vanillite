@@ -978,16 +978,17 @@ pub fn load(s: &mut State, tag: &Compound) {
 
 // --- Spawning -----------------------------------------------------------------------------
 
-/// `Guardian.checkGuardianSpawnRules` for natural spawning.
+/// `Guardian.checkGuardianSpawnRules`: spawners need no water at the position itself.
 pub fn check_spawn_rules(
     level: &Level,
     pos: BlockPos,
     difficulty: Difficulty,
     random: &mut impl RandomSource,
+    reason: crate::mob::fam::SpawnReason,
 ) -> bool {
     (random.next_int_bounded(20) == 0 || !can_see_sky_from_below_water(level, pos))
         && difficulty != Difficulty::Peaceful
-        && crate::mob::is_water(level.block(pos))
+        && (crate::mob::spawn::is_spawner(reason) || crate::mob::is_water(level.block(pos)))
         && crate::mob::is_water(level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)))
 }
 

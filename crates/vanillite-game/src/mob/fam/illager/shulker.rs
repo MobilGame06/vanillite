@@ -263,23 +263,36 @@ fn on_peek_change(t: &mut Tick<'_, '_>) {
     t.cx.ids = ids;
 }
 
-/// `setRawPeekAmount`: closed shulkers get 20 armour.
+/// `COVERED_ARMOR_MODIFIER_ID`.
+pub const COVERED_ARMOR: &str = "minecraft:covered";
+
+/// `setRawPeekAmount`: closed shulkers get 20 armour (a permanent modifier, saved with the
+/// attributes).
 pub fn set_raw_peek(t: &mut Tick<'_, '_>, amount: u8) {
-    let covered = st(t.mob_ref()).covered;
-    if covered {
-        t.mob().attrs.armor -= 20.0;
-        st_mut(t.mob()).covered = false;
-    }
+    use crate::effect::Operation;
+    use crate::effect::attribute::Attribute;
     let events = crate::level::game_event::events();
     let at = t.pos();
+    let mut changed = t
+        .mob()
+        .effects
+        .modifiers
+        .remove(Attribute::ARMOR, COVERED_ARMOR);
     if amount == 0 {
-        t.mob().attrs.armor += 20.0;
-        st_mut(t.mob()).covered = true;
+        t.mob()
+            .effects
+            .modifiers
+            .set(Attribute::ARMOR, COVERED_ARMOR, 20.0, Operation::AddValue);
+        changed = true;
         super::sound(t, "minecraft:entity.shulker.close", 1.0, 1.0);
         crate::mob::living::post_game_event(t, events.container_close, at, None);
     } else {
         super::sound(t, "minecraft:entity.shulker.open", 1.0, 1.0);
         crate::mob::living::post_game_event(t, events.container_open, at, None);
+    }
+    if changed {
+        let id = t.id;
+        crate::effect::living::sync_mob(t.ents, t.env.out, id);
     }
     if st(t.mob_ref()).peek != amount {
         st_mut(t.mob()).peek = amount;

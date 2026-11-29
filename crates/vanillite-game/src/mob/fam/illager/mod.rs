@@ -102,8 +102,6 @@ pub struct State {
     pub color: u8,
     pub current_peek: f32,
     pub old_peek: f32,
-    /// The closed shell's armour modifier is on.
-    pub covered: bool,
 }
 
 impl Default for State {
@@ -148,7 +146,6 @@ impl Default for State {
             color: 16,
             current_peek: 0.0,
             old_peek: 0.0,
-            covered: false,
         }
     }
 }

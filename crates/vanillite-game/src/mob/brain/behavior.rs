@@ -1397,12 +1397,33 @@ const DEFAULT_SWING_TICKS: i32 = 6;
 /// its action 0 is `WAKE_UP`, which a 26.3 client applies to a player and disconnects with
 /// "Network Protocol Error" on any other entity (#243).
 fn send_swing(t: &mut Tick<'_, '_>, hand: Hand, kind: i32, duration: i32) {
-    let Some(e) = t.ents.store.get(t.id) else {
+    let id = t.id;
+    send_swing_with(t.ents, t.env.out, id, hand, kind, duration);
+}
+
+/// `swing(hand, SwingAnimation.DEFAULT)` of a mob outside its tick (an interaction).
+pub fn send_swing_of(
+    ents: &crate::entities::Entities,
+    out: &mut Vec<Effect>,
+    id: EntityId,
+    hand: Hand,
+) {
+    send_swing_with(ents, out, id, hand, SWING_WHACK, DEFAULT_SWING_TICKS);
+}
+
+fn send_swing_with(
+    ents: &crate::entities::Entities,
+    out: &mut Vec<Effect>,
+    id: EntityId,
+    hand: Hand,
+    kind: i32,
+    duration: i32,
+) {
+    let Some(e) = ents.store.get(id) else {
         return;
     };
     let entity_id = e.network_id().0;
-    let id = t.id;
-    t.env.out.push(Effect::Tracking {
+    out.push(Effect::Tracking {
         entity: id,
         with_self: false,
         packet: SharedPacket::of(&SwingAnimation {

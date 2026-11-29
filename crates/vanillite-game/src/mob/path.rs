@@ -487,6 +487,9 @@ pub struct PathMob {
     /// The creaking heart a creaking keeps near (`Creaking.HomeNodeEvaluator`): blocks more
     /// than 32 blocks from it are blocked unless the mob is even farther.
     pub home: Option<BlockPos>,
+    /// The warden's path finder: the step cost between nodes ignores Y
+    /// (`Node.distanceToXZ` in its `PathFinder.distance`).
+    pub xz_distance: bool,
 }
 
 /// The malus overrides a mob kind sets: `(type, cost)`.
@@ -516,6 +519,7 @@ impl PathMob {
             can_open_doors: false,
             can_pass_doors: true,
             home: None,
+            xz_distance: false,
         }
     }
 
@@ -636,6 +640,12 @@ impl Node {
             (z - self.z) as f32,
         );
         (dx * dx + dy * dy + dz * dz).sqrt()
+    }
+
+    fn distance_to_xz(&self, x: i32, z: i32) -> f32 {
+        #[allow(clippy::cast_precision_loss)]
+        let (dx, dz) = ((x - self.x) as f32, (z - self.z) as f32);
+        (dx * dx + dz * dz).sqrt()
     }
 
     fn manhattan(&self, x: i32, y: i32, z: i32) -> f32 {
@@ -1329,7 +1339,13 @@ impl PathFinder {
                     let c = self.n(current);
                     (c.x, c.y, c.z)
                 };
-                let distance = self.n(neighbor).distance_to(cx, cy, cz);
+                // `PathFinder.distance(current, neighbor)`.
+                let distance = if eval.mob.xz_distance {
+                    self.n(current)
+                        .distance_to_xz(self.n(neighbor).x, self.n(neighbor).z)
+                } else {
+                    self.n(neighbor).distance_to(cx, cy, cz)
+                };
                 let walked = self.n(current).walked + distance;
                 self.nm(neighbor).walked = walked;
                 let tentative = self.n(current).g + distance + self.n(neighbor).cost_malus;

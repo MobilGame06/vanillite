@@ -307,7 +307,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
             });
         }
         effect_data(&mut out, &player.survival.effects, all);
-        arrow_count(&mut out, player.survival.arrows.count, all);
+        arrow_count(&mut out, player.survival.arrows, all);
         DataWriter::new(&mut out, all).optional_block_pos(14, player.survival.sleeping_pos);
         let hand = player.client.main_hand;
         if all || hand != MainHand::Right {
@@ -360,7 +360,8 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
         let arrows = entities
             .stuck_arrows
             .get(&entity.id())
-            .map_or(0, |a| a.count);
+            .copied()
+            .unwrap_or_default();
         let as_player = entities.npc_player(entity.id()).is_some();
         mob_data(&mut out, mob, arrows, all, as_player);
     }
@@ -641,11 +642,16 @@ impl<'a> DataWriter<'a> {
     }
 }
 
-/// `DATA_ARROW_COUNT_ID` of a living entity.
-fn arrow_count(out: &mut Vec<u8>, count: u16, all: bool) {
-    if all || count != 0 {
+/// `DATA_ARROW_COUNT_ID` and `DATA_STINGER_COUNT_ID` of a living entity.
+fn arrow_count(out: &mut Vec<u8>, stuck: crate::mob::projectile::StuckArrows, all: bool) {
+    if all || stuck.count != 0 {
         item(out, 12, serializer::INT, |o| {
-            write_varint(o, i32::from(count))
+            write_varint(o, i32::from(stuck.count))
+        });
+    }
+    if all || stuck.stingers != 0 {
+        item(out, 13, serializer::INT, |o| {
+            write_varint(o, i32::from(stuck.stingers))
         });
     }
 }
@@ -669,7 +675,13 @@ fn effect_data(out: &mut Vec<u8>, fx: &crate::effect::ActiveEffects, all: bool) 
 }
 
 /// The synched data of a mob after the entity's own: health, mob flags and the kind's values.
-fn mob_data(out: &mut Vec<u8>, mob: &crate::mob::MobData, arrows: u16, all: bool, as_player: bool) {
+fn mob_data(
+    out: &mut Vec<u8>,
+    mob: &crate::mob::MobData,
+    arrows: crate::mob::projectile::StuckArrows,
+    all: bool,
+    as_player: bool,
+) {
     use crate::mob::Kind;
     let living = crate::mob::kinds::living_flags(mob);
     if all || living != 0 {
@@ -1117,7 +1129,7 @@ pub(crate) mod layout_tests {
             super::mob_data(
                 &mut Vec::new(),
                 &crate::mob::MobData::new(kind, 1),
-                0,
+                Default::default(),
                 true,
                 false,
             );

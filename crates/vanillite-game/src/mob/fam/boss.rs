@@ -129,7 +129,13 @@ impl FamilyHooks for Hooks {
     ) -> bool {
         if guardian(kind) {
             // Peaceful is excluded before monsters spawn.
-            return boss::guardian::check_spawn_rules(level, pos, Difficulty::Normal, random);
+            return boss::guardian::check_spawn_rules(
+                level,
+                pos,
+                Difficulty::Normal,
+                random,
+                reason,
+            );
         }
         crate::mob::spawn::default_spawn_rules(kind, level, env, pos, random, reason)
     }

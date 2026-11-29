@@ -1266,53 +1266,11 @@ fn set_alternative_target(t: &mut Tick<'_, '_>, head: usize, target: Option<Enti
 }
 
 /// `level.globalLevelEvent(1023, blockPosition(), 0)`: with `globalSoundEvents` every player
-/// of the dimension hears it from at most 32 blocks away in its direction.
+/// of every dimension hears it (from at most 32 blocks away in its direction).
 fn global_spawn_event(t: &mut Tick<'_, '_>) {
-    static RULE: OnceLock<Option<Rule>> = OnceLock::new();
-    let rule = *RULE.get_or_init(|| Rule::by_name("global_sound_events"));
     let pos = t.block_pos();
-    if !rule.is_some_and(|r| t.env.rules.bool(r)) {
-        t.cx.actions
-            .push(WorldAction::LevelEvent(event::WITHER_SPAWNED, pos, 0));
-        return;
-    }
-    let center = Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    );
-    let players: Vec<(EntityId, Vec3)> = t
-        .ents
-        .players
-        .iter()
-        .filter_map(|(id, _)| t.ents.store.get(id).map(|e| (id, e.pos())))
-        .collect();
-    for (player, p) in players {
-        let sound_pos = if p.distance_to_sqr(center) < 32.0 * 32.0 {
-            center
-        } else {
-            p + (center - p).normalize() * 32.0
-        };
-        let packet = vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::LevelEvent {
-                event: event::WITHER_SPAWNED,
-                pos: wire_pos(BlockPos::containing(sound_pos.x, sound_pos.y, sound_pos.z)),
-                data: 0,
-                global: true,
-            },
-        );
-        t.env
-            .out
-            .push(crate::survival::Effect::To { player, packet });
-    }
-}
-
-fn wire_pos(p: BlockPos) -> vanillite_protocol::types::BlockPos {
-    vanillite_protocol::types::BlockPos {
-        x: p.x,
-        y: p.y,
-        z: p.z,
-    }
+    t.cx.actions
+        .push(WorldAction::GlobalLevelEvent(event::WITHER_SPAWNED, pos, 0));
 }
 
 // --- Boss bar -------------------------------------------------------------------------------
@@ -1709,6 +1667,12 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
         // owner's look.
         crate::mob::attack::aim_deflect(t.ents, target, skull.owner, skull.owner);
         skull_hit_entity(t, &skull, target);
+        let at = hit_entity.map_or(pos, |(_, at)| at);
+        crate::mob::missile::land_event(t.env.out, t.level, id, skull.owner, None, at);
+    } else if let Some((block, at)) = block_hit {
+        // `Projectile.onHitBlock`: the block's `onProjectileHit`, then `PROJECTILE_LAND`.
+        crate::mob::missile::hit_block(t.level, t.cx, id, block, at);
+        crate::mob::missile::land_event(t.env.out, t.level, id, skull.owner, Some(block), at);
     }
     // `onHit`: the explosion, then the skull is gone.
     // `getIndirectSourceEntity`: the living owner.

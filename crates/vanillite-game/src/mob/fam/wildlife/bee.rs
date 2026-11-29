@@ -377,6 +377,7 @@ pub(super) fn sting(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     let hurt = combat::hurt(t.level, t.ents, t.env, t.cx, target, source, damage);
     if hurt {
         crate::mob::attack::post_attack_effects(t.level, t.ents, t.env, t.cx, target, &source);
+        crate::mob::projectile::add_stinger(t.ents, target);
         let seconds = match t.env.difficulty {
             Difficulty::Normal => 10,
             Difficulty::Hard => 18,
@@ -874,19 +875,38 @@ fn grow_crop(t: &mut Tick<'_, '_>) {
         if !block_tags().bee_growables.contains(state) {
             continue;
         }
-        let grown = ["age"].iter().find_map(|prop| {
-            let age: i32 = state.value(prop)?.parse().ok()?;
-            let max = match state.block().name() {
-                "minecraft:sweet_berry_bush" => 3,
-                "minecraft:beetroots" | "minecraft:torchflower_crop" => 3,
-                "minecraft:cave_vines" | "minecraft:cave_vines_plant" => return None,
-                _ => 7,
-            };
-            (age < max).then(|| state.with(prop, &(age + 1).to_string()))?
-        });
+        use vanillite_data::block::BlockKind as K;
+        use vanillite_worldgen::behaviour::StateExt;
+        let age = || state.int("age").unwrap_or(0);
+        let block = state.block();
+        // Crops, stems and berry bushes a stage; cave vines get berries
+        // (`CaveVines.performBonemeal`, flags 2, before the level event).
+        let (grown, flags) = match block.info().kind {
+            K::CropBlock
+            | K::CarrotBlock
+            | K::PotatoBlock
+            | K::BeetrootBlock
+            | K::TorchflowerCropBlock => (
+                (age() < crate::block::growth::crop_max_age(block))
+                    .then(|| crate::block::growth::crop_state_for_age(block, age() + 1)),
+                3,
+            ),
+            K::StemBlock => ((age() < 7).then(|| state.set_int("age", age() + 1)), 3),
+            K::SweetBerryBushBlock => ((age() < 3).then(|| state.set_int("age", age() + 1)), 3),
+            K::CaveVinesBlock | K::CaveVinesPlantBlock => (state.value("berries") == Some("false"))
+                .then(|| state.with("berries", "true"))
+                .flatten()
+                .map_or((None, 3), |g| (Some(g), 2)),
+            _ => (None, 3),
+        };
         if let Some(g) = grown {
-            t.cx.actions.push(WorldAction::LevelEvent(2011, pos, 15));
-            t.cx.actions.push(WorldAction::SetBlock(pos, g, 3));
+            if flags == 2 {
+                t.cx.actions.push(WorldAction::SetBlock(pos, g, 2));
+                t.cx.actions.push(WorldAction::LevelEvent(2011, pos, 15));
+            } else {
+                t.cx.actions.push(WorldAction::LevelEvent(2011, pos, 15));
+                t.cx.actions.push(WorldAction::SetBlock(pos, g, 3));
+            }
             st_mut(t.mob()).crops_grown += 1;
         }
     }

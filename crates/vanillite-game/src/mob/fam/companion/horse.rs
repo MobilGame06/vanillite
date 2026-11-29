@@ -1354,6 +1354,18 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
     {
         let m = t.mob();
         st_mut(m).trap = false;
+        // `setTrap(false)`: `goalSelector.removeGoal(skeletonTrapGoal)` stops it at once (it
+        // stays registered here and cannot start again without the trap).
+        for s in &mut m.goals.slots {
+            if matches!(
+                s.goal,
+                crate::mob::goals::Goal::Fam(crate::mob::fam::FamGoal::Companion(FamGoal::Horse(
+                    Goal::SkeletonTrap
+                )))
+            ) {
+                s.running = false;
+            }
+        }
         m.tame = true;
         m.age = 0;
         m.baby = false;
@@ -1369,7 +1381,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         let mut ctx = SpawnContext::at(t.level, block, SpawnReason::Triggered);
         crate::mob::kinds::finalize_spawn(&mut sk, &mut ctx, t.env.random);
         sk.persistent = true;
-        sk.damage_cooldown = 60;
+        sk.invulnerable_time = 60;
         if sk.equipment.get(EquipmentSlot::Head).is_empty() {
             sk.equipment.set(
                 EquipmentSlot::Head,
@@ -1389,11 +1401,14 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         }
         let hp = t.ents.store.get(horse).map_or(pos, |e| e.pos());
         let uuid = crate::mob::new_uuid();
-        let id = crate::mob::spawn(t.ents, &network_ids, uuid, hp, Rotation::default(), sk);
-        t.ents.riding.add(id, horse, false);
+        let id = crate::mob::spawn(t.ents, &network_ids, uuid, hp, constructor_rot(seed), sk);
+        // `startRiding(horse)`: `AbstractHorse.addPassenger` turns it the horse's old way.
+        crate::riding::start_riding(t.ents, t.env, id, horse, false);
         t.ents
             .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0);
     };
+    // The visual-only bolt comes first (its random takes the next entity seed).
+    crate::lightning::spawn_in(t.ents, &network_ids, pos, true);
     let me = t.id;
     spawn_skeleton(t, me);
     for _ in 0..3 {
@@ -1401,7 +1416,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         let mut horse = MobData::new(Kind::SkeletonHorse, seed);
         let mut ctx = SpawnContext::at(t.level, block, SpawnReason::Triggered);
         crate::mob::kinds::finalize_spawn(&mut horse, &mut ctx, t.env.random);
-        horse.damage_cooldown = 60;
+        horse.invulnerable_time = 60;
         horse.persistent = true;
         horse.tame = true;
         horse.age = 0;
@@ -1409,7 +1424,14 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         let dx = t.mob().random.triangle(0.0, 1.1485);
         let dz = t.mob().random.triangle(0.0, 1.1485);
         let uuid = crate::mob::new_uuid();
-        let id = crate::mob::spawn(t.ents, &network_ids, uuid, pos, Rotation::default(), horse);
+        let id = crate::mob::spawn(
+            t.ents,
+            &network_ids,
+            uuid,
+            pos,
+            constructor_rot(seed),
+            horse,
+        );
         if !t
             .ents
             .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0)
@@ -1421,5 +1443,15 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         }
         spawn_skeleton(t, id);
     }
-    crate::riding::position_all_riders(t.ents);
+}
+
+/// The rotation of a mob placed with `setPos` only: the yaw (and head yaw) of
+/// `LivingEntity`'s constructor.
+fn constructor_rot(seed: i64) -> Rotation {
+    let y_rot = crate::mob::constructor_y_rot(seed);
+    Rotation {
+        y_rot,
+        x_rot: 0.0,
+        y_head_rot: y_rot,
+    }
 }

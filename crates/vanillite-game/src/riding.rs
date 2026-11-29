@@ -280,11 +280,16 @@ pub fn start_riding(
     if let Some([y, x]) = horse_view
         && let Some(mut p) = ents.store.get_mut(passenger)
     {
-        let y_rot = y % 360.0;
+        // `absSnapRotationTo` leaves a mob's head yaw (a player's head follows its yaw).
+        let y_head_rot = if is_player {
+            y % 360.0
+        } else {
+            p.as_ref().rot().y_head_rot
+        };
         p.set_rot(Rotation {
-            y_rot,
+            y_rot: y % 360.0,
             x_rot: x.clamp(-90.0, 90.0) % 360.0,
-            y_head_rot: y_rot,
+            y_head_rot,
         });
     }
     if ghast {

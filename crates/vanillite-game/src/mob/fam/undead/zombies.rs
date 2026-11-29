@@ -128,6 +128,8 @@ pub fn hurt_sound(m: &MobData) -> &'static str {
         Kind::Drowned => "minecraft:entity.drowned.hurt",
         Kind::ZombieVillager => "minecraft:entity.zombie_villager.hurt",
         Kind::ZombifiedPiglin => "minecraft:entity.zombified_piglin.hurt",
+        // `Giant` keeps `Monster.getHurtSound`.
+        Kind::Giant => "minecraft:entity.hostile.hurt",
         _ => "minecraft:entity.generic.hurt",
     }
 }
@@ -139,6 +141,7 @@ pub fn death_sound(m: &MobData) -> &'static str {
         Kind::Drowned => "minecraft:entity.drowned.death",
         Kind::ZombieVillager => "minecraft:entity.zombie_villager.death",
         Kind::ZombifiedPiglin => "minecraft:entity.zombified_piglin.death",
+        Kind::Giant => "minecraft:entity.hostile.death",
         _ => "minecraft:entity.generic.death",
     }
 }

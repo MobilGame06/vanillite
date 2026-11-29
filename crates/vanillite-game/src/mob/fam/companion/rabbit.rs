@@ -466,11 +466,27 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 if *can_raid && crop.block().name() == "minecraft:carrots" {
                     let age: i32 = crop.value("age").and_then(|a| a.parse().ok()).unwrap_or(0);
                     if age == 0 {
-                        t.cx.actions
-                            .push(crate::mob::WorldAction::DestroyBlock(target, true));
+                        // `setBlock(AIR, 2)`, then `destroyBlock` of the air: no drop, no
+                        // particles.
+                        t.cx.actions.push(crate::mob::WorldAction::SetBlock(
+                            target,
+                            vanillite_data::block::BlockState::AIR,
+                            2,
+                        ));
                     } else if let Some(s) = crop.with("age", &(age - 1).to_string()) {
                         t.cx.actions
                             .push(crate::mob::WorldAction::SetBlock(target, s, 2));
+                        let block_change = crate::level::game_event::events().block_change;
+                        crate::mob::living::post_game_event(
+                            t,
+                            block_change,
+                            Vec3::new(
+                                f64::from(target.x) + 0.5,
+                                f64::from(target.y) + 0.5,
+                                f64::from(target.z) + 0.5,
+                            ),
+                            None,
+                        );
                         t.cx.actions.push(crate::mob::WorldAction::LevelEvent(
                             2001,
                             target,

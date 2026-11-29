@@ -153,8 +153,10 @@ pub struct MobData {
     pub health: f32,
     pub tick_count: i32,
     pub hurt_time: i32,
-    /// `invulnerableTime` / `damageCooldownTime`.
+    /// `damageCooldownTime`.
     pub damage_cooldown: i32,
+    /// `Entity.invulnerableTime`: ticks of full invulnerability (`isTemporarilyInvulnerable`).
+    pub invulnerable_time: i32,
     pub last_hurt: f32,
     pub death_time: i32,
     pub dead: bool,
@@ -340,6 +342,7 @@ impl MobData {
             tick_count: 0,
             hurt_time: 0,
             damage_cooldown: 0,
+            invulnerable_time: 0,
             last_hurt: 0.0,
             death_time: 0,
             dead: false,
@@ -878,6 +881,12 @@ pub enum WorldAction {
     SetBlock(BlockPos, BlockState, u32),
     /// `destroyBlock(pos, drop)`.
     DestroyBlock(BlockPos, bool),
+    /// `setBlockAndUpdate(pos, Block.updateFromNeighbourShapes(state, level, pos))` (an
+    /// enderman putting its block down).
+    PlaceShaped(BlockPos, BlockState),
+    /// `CopperGolemStatueBlockEntity.createStatue`: the statue keeps the golem's custom name
+    /// (network NBT) as its `custom_name` component.
+    StatueName(BlockPos, Option<Box<[u8]>>),
     /// `levelEvent(event, pos, data)`.
     LevelEvent(i32, BlockPos, i32),
     /// `convertCommon`'s team: the converted mob (UUID `to`) joins the team of the mob it was
@@ -978,6 +987,24 @@ impl WorldAction {
             }
             WorldAction::DestroyBlock(pos, drop) => {
                 level.destroy_block(pos, drop, None);
+            }
+            WorldAction::PlaceShaped(pos, state) => {
+                let state =
+                    vanillite_worldgen::behaviour::update_from_neighbour_shapes(level, state, pos);
+                level.set_block(pos, state, 3);
+            }
+            WorldAction::StatueName(pos, ref name) => {
+                if let Some(crate::level::block_entity::BlockEntity::CopperGolemStatue(c)) =
+                    level.block_entity_mut(pos)
+                {
+                    let mut components = c.take().map(|b| *b).unwrap_or_default();
+                    components.remove("minecraft:custom_name");
+                    if let Some(tag) = name.as_deref().and_then(nbt::component_tag) {
+                        components.insert("minecraft:custom_name", tag);
+                    }
+                    *c = (!components.is_empty()).then(|| Box::new(components));
+                    level.block_entity_changed(pos);
+                }
             }
             WorldAction::LevelEvent(event, pos, data) => {
                 level.level_event(None, event, pos, data);
@@ -1754,7 +1781,12 @@ pub fn tick(
         return;
     }
     nav::take_moved_path(&mut t);
-    t.mob().tick_count += 1;
+    // `commonTick`.
+    let m = t.mob();
+    if m.invulnerable_time > 0 {
+        m.invulnerable_time -= 1;
+    }
+    m.tick_count += 1;
     // `Entity.rideTick` of a passenger: no motion of its own before the tick, and
     // `LivingEntity.rideTick` resets the fall distance after it.
     let passenger = t.ents.vehicle_of(id).is_some();
