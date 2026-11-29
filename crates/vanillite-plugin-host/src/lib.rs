@@ -1133,11 +1133,20 @@ impl std::fmt::Debug for ServerJar {
     }
 }
 
+/// A token of the current thread, never 0 and unique among threads (for [`SerialLock`]).
+fn thread_token() -> usize {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+    thread_local! {
+        static TOKEN: usize = NEXT.fetch_add(1, Ordering::Relaxed);
+    }
+    TOKEN.with(|t| *t)
+}
+
 /// The lock of a serialized plugin, re-entrant for the thread holding it (nested calls).
 #[derive(Debug, Default)]
 pub(crate) struct SerialLock {
     lock: Mutex<()>,
-    /// [`crash::thread_token`] of the holding thread, 0 when free.
+    /// [`thread_token`] of the holding thread, 0 when free.
     holder: std::sync::atomic::AtomicUsize,
 }
 
@@ -1149,7 +1158,7 @@ pub(crate) struct SerialGuard<'a> {
 
 impl SerialLock {
     fn lock(&self) -> SerialGuard<'_> {
-        let me = crash::thread_token();
+        let me = thread_token();
         // Only this thread stores its own token, so equality cannot race.
         if self.holder.load(Ordering::Acquire) == me {
             return SerialGuard {
@@ -1200,6 +1209,8 @@ pub(crate) struct Plugin {
     serialized: Option<SerialLock>,
     pub(crate) enabled: AtomicBool,
     pub(crate) config: Mutex<Option<toml::Table>>,
+    /// Refused calls already logged: (too deep, event kind or `u32::MAX`).
+    refused: Mutex<std::collections::HashSet<(bool, u32)>>,
 }
 
 // SAFETY: `info` points to static data and functions of the plugin's library, which is never
@@ -1226,39 +1237,52 @@ impl Plugin {
     /// Calls into the plugin: records it for crash reports, holds its lock in serialized mode,
     /// refuses re-entrant calls and disables it when it panicked. `what` names the call in logs.
     pub(crate) fn call(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
-        self.call_as(what, false, f)
-    }
-
-    /// [`Plugin::call`] that may nest into a call of the plugin running on this thread
-    /// (an event handler subscribed with [`abi::subscribe_flag::NESTED`]).
-    pub(crate) fn call_as(&self, what: &str, nested: bool, f: impl FnOnce() -> Status) -> Status {
         if !self.enabled.load(Ordering::Acquire) {
             return status::DISABLED;
         }
-        self.enter(what, nested, f)
+        self.enter(what, None, f)
+    }
+
+    /// [`Plugin::call`] of an event handler of `kind`; it may nest into a call of the plugin
+    /// running on this thread when subscribed with [`abi::subscribe_flag::NESTED`].
+    pub(crate) fn call_event(&self, kind: u32, nested: bool, f: impl FnOnce() -> Status) -> Status {
+        if !self.enabled.load(Ordering::Acquire) {
+            return status::DISABLED;
+        }
+        self.enter("an event handler", Some((kind, nested)), f)
     }
 
     /// [`Plugin::call`] also for a disabled plugin (cleanup: `disable`, dropping user data).
     pub(crate) fn call_always(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
-        self.enter(what, false, f)
+        self.enter(what, None, f)
     }
 
-    fn enter(&self, what: &str, nested: bool, f: impl FnOnce() -> Status) -> Status {
+    fn enter(&self, what: &str, event: Option<(u32, bool)>, f: impl FnOnce() -> Status) -> Status {
+        let nested = event.is_some_and(|(_, n)| n);
         let _entered = match crash::enter(self.tag, nested) {
             Ok(entered) => entered,
-            Err(crash::Refused::Reentered) => {
-                log::warn!(
-                    "Plugin {} was called again while in a call ({what}); the call is dropped",
-                    self.id()
-                );
-                return status::WRONG_PHASE;
-            }
-            Err(crash::Refused::TooDeep) => {
-                log::warn!(
-                    "Plugin {} was called {} calls deep ({what}); the call is dropped",
-                    self.id(),
-                    abi::limits::MAX_CALL_DEPTH
-                );
+            Err(refused) => {
+                let deep = refused == crash::Refused::TooDeep;
+                let kind = event.map_or(u32::MAX, |(k, _)| k);
+                let first = self
+                    .refused
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert((deep, kind));
+                if first && deep {
+                    log::warn!(
+                        "Plugin {} was called {} calls deep ({what}); the call is dropped \
+                         (logged once)",
+                        self.id(),
+                        abi::limits::MAX_CALL_DEPTH
+                    );
+                } else if first {
+                    log::warn!(
+                        "Plugin {} was called again while in a call ({what}); the call is \
+                         dropped (logged once)",
+                        self.id()
+                    );
+                }
                 return status::WRONG_PHASE;
             }
         };
@@ -1566,6 +1590,7 @@ impl PluginHost {
                 tag: crash::Tag::new(&manifest.id, &package.sha256),
                 serialized: (manifest.threading == Threading::Serialized).then(SerialLock::default),
                 enabled: AtomicBool::new(true),
+                refused: Mutex::default(),
                 config: Mutex::new(None),
             }));
             local
@@ -1771,6 +1796,7 @@ impl PluginHost {
             serialized: (package.manifest.threading == Threading::Serialized)
                 .then(SerialLock::default),
             enabled: AtomicBool::new(true),
+            refused: Mutex::default(),
             config: Mutex::new(None),
         });
         if let Some(slot) = self

@@ -118,11 +118,6 @@ pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused>
     Ok(Entered { slot, previous })
 }
 
-/// A token of the current thread, unique among live threads (for re-entrant locks).
-pub(crate) fn thread_token() -> usize {
-    ptr::from_ref(slot()).addr()
-}
-
 /// The plugin the current thread is in, if any.
 pub fn current_plugin() -> Option<String> {
     let slot = SLOT.with(Cell::get)?;
