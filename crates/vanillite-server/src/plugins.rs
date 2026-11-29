@@ -501,6 +501,17 @@ impl ServerAccess for Services {
         Some(registry.entries().iter().map(|e| e.id.clone()).collect())
     }
 
+    fn registry_entry(&self, registry: &str, key: &str) -> Option<String> {
+        let global = self.global.upgrade()?;
+        let packs = global.packs.loaded()?;
+        let entry = packs
+            .registry(registry)?
+            .entries()
+            .iter()
+            .find(|e| e.id == key)?;
+        Some(entry.json.get().to_owned())
+    }
+
     fn registry_tag(&self, registry: &str, tag: &str) -> Option<Vec<String>> {
         let global = self.global.upgrade()?;
         let packs = global.packs.loaded()?;
@@ -1069,11 +1080,28 @@ impl ReadWorld for PluginWorld<'_> {
 pub(crate) struct LevelView<'a> {
     world: HookWorld<'a>,
     id: u32,
+    /// A leaving player's persistent data, taken out of the level for its quit event: plugins
+    /// change it there (as on Paper) and it is saved with the player.
+    leaving: Option<(u128, &'a mut vanillite_nbt::Compound)>,
 }
 
 impl<'a> LevelView<'a> {
     pub(crate) fn new(world: HookWorld<'a>, id: u32) -> Self {
-        LevelView { world, id }
+        LevelView {
+            world,
+            id,
+            leaving: None,
+        }
+    }
+
+    /// The view with a leaving player's persistent data writable.
+    pub(crate) fn with_leaving(
+        mut self,
+        player: u128,
+        data: &'a mut vanillite_nbt::Compound,
+    ) -> Self {
+        self.leaving = Some((player, data));
+        self
     }
 }
 
@@ -1120,13 +1148,21 @@ impl WorldAccess for LevelView<'_> {
     }
 
     fn entity_data(&self, entity: u128) -> Result<Option<&vanillite_nbt::Compound>, i32> {
+        if let Some((player, data)) = &self.leaving
+            && *player == entity
+        {
+            return Ok(Some(&**data).filter(|d| !d.is_empty()));
+        }
         let entities = ReadWorld::entities(self)?;
         let id = any_entity(entities, entity).ok_or(vanillite_abi::status::NOT_FOUND)?;
         Ok(entities.persistent_data(id))
     }
 
-    fn entity_data_mut(&mut self, _entity: u128) -> Result<&mut vanillite_nbt::Compound, i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+    fn entity_data_mut(&mut self, entity: u128) -> Result<&mut vanillite_nbt::Compound, i32> {
+        match &mut self.leaving {
+            Some((player, data)) if *player == entity => Ok(&mut **data),
+            _ => Err(vanillite_abi::status::WRONG_OWNER),
+        }
     }
 
     fn block_id(&self, [x, y, z]: [i32; 3]) -> Option<u32> {
