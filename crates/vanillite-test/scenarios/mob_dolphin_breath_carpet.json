@@ -1,0 +1,125 @@
+{
+ "description": "A dolphin short of air looks for air with BreathAirGoal (#453, gap C-18): givesAir needs a block without fluid that is pathfindable on land, so the carpet capping its water column gives air (Vanilla) though it has a collision shape; the stone above does not.",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   8,
+   -50,
+   8
+  ]
+ ],
+ "ticks": 120,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    8,
+    -52,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    8
+   ],
+   "to": [
+    8,
+    -52,
+    8
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -52,
+    8
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    8,
+    -60,
+    0
+   ],
+   "to": [
+    8,
+    -52,
+    8
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    1,
+    -60,
+    1
+   ],
+   "to": [
+    7,
+    -54,
+    7
+   ],
+   "block": "minecraft:water"
+  },
+  {
+   "op": "fill",
+   "from": [
+    1,
+    -53,
+    1
+   ],
+   "to": [
+    7,
+    -53,
+    7
+   ],
+   "block": "minecraft:white_carpet"
+  },
+  {
+   "op": "fill",
+   "from": [
+    1,
+    -52,
+    1
+   ],
+   "to": [
+    7,
+    -52,
+    7
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:dolphin 4.5 -60 4.5 {UUID:[I;1,4,53,4],Air:5,PersistenceRequired:1b}"
+  }
+ ]
+}

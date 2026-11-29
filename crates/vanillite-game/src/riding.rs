@@ -228,6 +228,21 @@ pub fn start_riding(
     vehicle: EntityId,
     force: bool,
 ) -> bool {
+    // `Piglin.startRiding`: a baby piglin gets on top of what rides a hoglin (at most two
+    // above it).
+    let mut vehicle = vehicle;
+    if ents
+        .mob(passenger)
+        .is_some_and(|m| m.kind == Kind::Piglin && m.baby)
+        && ents.mob(vehicle).is_some_and(|m| m.kind == Kind::Hoglin)
+    {
+        for _ in 0..2 {
+            match ents.riding.passengers_of(vehicle).first() {
+                Some(&p) => vehicle = p,
+                None => break,
+            }
+        }
+    }
     if passenger == vehicle || ents.vehicle_of(passenger) == Some(vehicle) {
         return false;
     }

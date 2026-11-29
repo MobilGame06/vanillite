@@ -163,8 +163,9 @@ pub enum GroupData {
     Fox(i32),
     /// `Axolotl.AxolotlGroupData`: two common variants to pick from.
     Axolotl(i32, i32),
-    /// `TropicalFish.TropicalFishGroupData`: the packed variant.
-    TropicalFish(i32),
+    /// `AbstractSchoolingFish.SchoolSpawnGroupData`: the leader as the group index of the
+    /// member that made it; `TropicalFish.TropicalFishGroupData` with its packed variant.
+    School { leader: u32, variant: Option<i32> },
     /// `Spider.SpiderEffectsGroupData`: the effect of the group, if any.
     Spider(Option<crate::effect::MobEffect>),
     /// `Zombie.ZombieGroupData`: the whole group spawns as babies or as adults.
@@ -623,10 +624,10 @@ pub enum Ext {
     /// A classic kind with state of its own (creeper, sheep, chicken, enderman).
     Classic(classic::State),
     Undead(undead::State),
-    Illager(illager::State),
     Brainy(brainy::State),
     Mount(mount::State),
     /// Boxed: the records are large and most mobs are of other families.
+    Illager(Box<illager::State>),
     Companion(Box<companion::State>),
     Wildlife(Box<wildlife::State>),
     /// Armor stands and mannequins.

@@ -62,6 +62,8 @@ pub struct State {
     pub anger: AngerManagement,
     /// `vibrationData`.
     pub vibration: VibrationData,
+    /// The source and projectile owner UUIDs of its vibrations (`VibrationInfo`).
+    pub vibration_uuids: Option<Box<crate::block::sculk_vibration::LoadedUuids>>,
     /// The registered game event listener.
     pub listener: Option<Listener>,
     /// `CLIENT_ANGER_LEVEL`.
@@ -74,6 +76,7 @@ impl Clone for State {
         State {
             anger: self.anger.clone(),
             vibration: self.vibration,
+            vibration_uuids: self.vibration_uuids.clone(),
             listener: None,
             client_anger: self.client_anger,
         }
@@ -491,10 +494,13 @@ fn tick_vibrations(t: &mut Tick<'_, '_>) {
     let origin = containing(vibration.pos);
     let p = t.pos();
     let destination = BlockPos::containing(p.x, p.y + eye_height(), p.z);
-    let source = vibration.source.filter(|&e| t.ents.store.get(e).is_some());
-    let owner = vibration
-        .projectile_owner
-        .filter(|&e| t.ents.store.get(e).is_some());
+    let uuids = t
+        .mob_ref()
+        .boss
+        .warden()
+        .and_then(|s| s.vibration_uuids.as_deref());
+    let (source, owner) =
+        crate::block::sculk_vibration::entity_listener_entities(t.ents, uuids, &vibration);
     let distance = crate::level::game_event::dist_sqr(origin, destination).sqrt() as f32;
     on_receive_vibration(t, origin, source, owner, distance);
     if let Some(s) = t.mob().boss.warden_mut() {
@@ -626,6 +632,14 @@ pub(crate) fn handle_game_event(
             },
             time,
         );
+    }
+    let (data, mut uuids) = match state_mut(&mut level.entities, id) {
+        Some(s) => (s.vibration, s.vibration_uuids.take()),
+        None => return,
+    };
+    sculk_vibration::remember_candidate(&level.entities, &data, &mut uuids);
+    if let Some(s) = state_mut(&mut level.entities, id) {
+        s.vibration_uuids = uuids;
     }
 }
 
@@ -848,7 +862,13 @@ pub fn entity_data(out: &mut Vec<u8>, s: &State, all: bool) {
 /// `addAdditionalSaveData`: `anger`, `listener` and the brain's memories.
 pub fn save(s: &State, out: &mut Compound) {
     out.insert("anger", Tag::Compound(s.anger.save()));
-    out.insert("listener", Tag::Compound(s.vibration.save(|_| None)));
+    out.insert(
+        "listener",
+        Tag::Compound(crate::block::sculk_vibration::save_entity_listener(
+            &s.vibration,
+            s.vibration_uuids.as_deref(),
+        )),
+    );
 }
 
 /// `readAdditionalSaveData`.
@@ -858,6 +878,7 @@ pub fn load(s: &mut State, tag: &Compound) {
     }
     if let Some(Tag::Compound(l)) = tag.get("listener") {
         s.vibration = VibrationData::load(l, |_| None);
+        s.vibration_uuids = crate::block::sculk_vibration::LoadedUuids::of(l);
     }
 }
 

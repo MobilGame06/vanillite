@@ -1,0 +1,139 @@
+{
+ "description": "A wither reaches a cow behind a wall with its FlyingPathNavigation (#453, gap G-06): RangedAttackGoal moves it along a FlyNodeEvaluator path around the wall (FlyingMoveControl(10, false)) instead of flying straight at the target.",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   24,
+   -44,
+   24
+  ]
+ ],
+ "ticks": 90,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -46,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    24
+   ],
+   "to": [
+    24,
+    -46,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -46,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    24,
+    -60,
+    0
+   ],
+   "to": [
+    24,
+    -46,
+    24
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    4,
+    -60,
+    12
+   ],
+   "to": [
+    20,
+    -47,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    1,
+    -46,
+    1
+   ],
+   "to": [
+    23,
+    -46,
+    23
+   ],
+   "block": "minecraft:glass"
+  }
+ ],
+ "entities": [
+  {
+   "name": "wither",
+   "type": "minecraft:wither",
+   "pos": [
+    12.5,
+    -60.0,
+    5.5
+   ],
+   "seed": 31,
+   "finalize": false
+  },
+  {
+   "name": "cow",
+   "type": "minecraft:cow",
+   "pos": [
+    12.5,
+    -60.0,
+    19.5
+   ],
+   "seed": 32,
+   "finalize": false
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "data merge entity @e[type=minecraft:cow,limit=1] {NoAI:1b}"
+  }
+ ]
+}

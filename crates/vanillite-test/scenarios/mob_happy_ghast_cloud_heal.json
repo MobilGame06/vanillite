@@ -1,0 +1,35 @@
+{
+ "description": "Happy ghasts heal one point every 20 ticks in the clouds (#453, gap B-61): Entity.isInClouds with the dimension's cloud height 192.33, true where the box (4 high) reaches the cloud bottom and the feet are at most 4 above it, so ghasts with their feet at 188.5 and 196.2 heal fast and one at 187 slowly.",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   0,
+   184,
+   0
+  ],
+  [
+   16,
+   202,
+   16
+  ]
+ ],
+ "ticks": 70,
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:happy_ghast 4.5 188.5 4.5 {UUID:[I;1,4,53,5],NoAI:1b,Health:10f,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:happy_ghast 11.5 196.2 4.5 {UUID:[I;1,4,53,6],NoAI:1b,Health:10f,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:happy_ghast 11.5 187 11.5 {UUID:[I;1,4,53,7],NoAI:1b,Health:10f,PersistenceRequired:1b}"
+  }
+ ]
+}

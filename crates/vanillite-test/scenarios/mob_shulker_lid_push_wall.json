@@ -1,0 +1,116 @@
+{
+ "description": "A shulker peeking open (ShulkerPeekGoal) moves the mobs on its lid with entity.move(MoverType.SHULKER) (#453, gap E-11): a NoAI zombie goes up until the stone ceiling stops it (collisions), a NoAI pig on the other shulker goes up freely.",
+ "tier": "fast",
+ "time": 18000,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   12,
+   -54,
+   12
+  ]
+ ],
+ "ticks": 119,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    12,
+    -55,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    12
+   ],
+   "to": [
+    12,
+    -55,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -55,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    12,
+    -60,
+    0
+   ],
+   "to": [
+    12,
+    -55,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    3,
+    -57,
+    3
+   ],
+   "to": [
+    3,
+    -57,
+    3
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:shulker 3.5 -60 3.5 {UUID:[I;1,4,53,8],Peek:0b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 3.5 -59 3.5 {UUID:[I;1,4,53,9],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:shulker 8.5 -60 8.5 {UUID:[I;1,4,53,10],Peek:0b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:pig 8.5 -59 8.5 {UUID:[I;1,4,53,11],NoAI:1b,PersistenceRequired:1b}"
+  }
+ ]
+}

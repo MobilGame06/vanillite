@@ -152,6 +152,9 @@ pub struct LevelSettings {
     pub water_evaporates: bool,
     /// The dimension's `snow_golem_melts` attribute (the Nether); biomes override it.
     pub snow_golem_melts: bool,
+    /// The bottom of the dimension's clouds (`visual/cloud_height`) where its
+    /// `visual/cloud_color` is not transparent (the Overworld), for `Entity.isInClouds`.
+    pub cloud_height: Option<f32>,
     /// Fire lights nether portals here (`BaseFireBlock.inPortalDimension`: the Overworld and
     /// the Nether).
     pub portal_dimension: bool,
@@ -224,6 +227,7 @@ impl Default for LevelSettings {
             has_sky_light: true,
             water_evaporates: false,
             snow_golem_melts: false,
+            cloud_height: Some(192.33),
             portal_dimension: true,
             exploits: ExploitSettings::default(),
             hopper_transfer_cooldown: 8,

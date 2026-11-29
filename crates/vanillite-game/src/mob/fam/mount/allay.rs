@@ -41,6 +41,8 @@ pub struct Allay {
     pub jukebox_pos: Option<BlockPos>,
     /// `vibrationData`.
     pub vibration: VibrationData,
+    /// The source and projectile owner UUIDs of its vibrations (`VibrationInfo`).
+    pub vibration_uuids: Option<Box<sculk_vibration::LoadedUuids>>,
     /// The section its two game event listeners are registered in.
     pub listener_section: Option<SectionPos>,
 }
@@ -269,17 +271,24 @@ pub(crate) fn handle_game_event(
     let time = level.game_time();
     let projectile_owner = sculk_vibration::event_projectile_owner(level, context);
     let distance = source.distance_to_sqr(destination).sqrt() as f32;
+    let Some(m) = level.entities.mob_mut(id) else {
+        return;
+    };
+    let a = allay_mut(m);
+    a.vibration.add_candidate(
+        Vibration {
+            event,
+            distance,
+            pos: source,
+            source: context.source,
+            projectile_owner,
+        },
+        time,
+    );
+    let (data, mut uuids) = (a.vibration, a.vibration_uuids.take());
+    sculk_vibration::remember_candidate(&level.entities, &data, &mut uuids);
     if let Some(m) = level.entities.mob_mut(id) {
-        allay_mut(m).vibration.add_candidate(
-            Vibration {
-                event,
-                distance,
-                pos: source,
-                source: context.source,
-                projectile_owner,
-            },
-            time,
-        );
+        allay_mut(m).vibration_uuids = uuids;
     }
 }
 
@@ -632,7 +641,13 @@ pub fn save(m: &MobData, out: &mut Compound) {
         vec![Tag::Compound(c)]
     };
     out.insert("Inventory", List(list));
-    out.insert("listener", Tag::Compound(a.vibration.save(|_| None)));
+    out.insert(
+        "listener",
+        Tag::Compound(sculk_vibration::save_entity_listener(
+            &a.vibration,
+            a.vibration_uuids.as_deref(),
+        )),
+    );
     out.insert("DuplicationCooldown", a.duplication_cooldown);
     super::ai::save_brain(m, out);
 }
@@ -649,6 +664,7 @@ pub fn load(m: &mut MobData, tag: &Compound) {
     let a = allay_mut(m);
     if let Some(Tag::Compound(l)) = tag.get("listener") {
         a.vibration = VibrationData::load(l, |_| None);
+        a.vibration_uuids = sculk_vibration::LoadedUuids::of(l);
     }
     a.inventory = inv.unwrap_or_default();
     a.duplication_cooldown = cooldown;

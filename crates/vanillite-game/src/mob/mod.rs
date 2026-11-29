@@ -137,6 +137,47 @@ pub fn tempt_range(kind: EntityTypeId) -> f64 {
     ranges.get(usize::from(kind.0)).copied().unwrap_or(10.0)
 }
 
+/// The `SimpleContainer` of a mob that has one (`InventoryCarrier`), as `getSlot(300 + i)`
+/// reaches it: villagers and wandering traders (8 slots), pillagers (5).
+pub fn inventory(m: &MobData) -> Option<&[crate::item::ItemStack]> {
+    static EMPTY: [crate::item::ItemStack; 5] = [const { crate::item::ItemStack::EMPTY }; 5];
+    match m.kind {
+        Kind::Villager | Kind::WanderingTrader => {
+            Some(&fam::village::state(m).merchant.inventory[..])
+        }
+        Kind::Pillager => Some(
+            fam::illager::st(m)
+                .inventory
+                .as_deref()
+                .map_or(&EMPTY[..], |i| &i[..]),
+        ),
+        _ => None,
+    }
+}
+
+/// [`inventory`], mutably.
+pub fn inventory_mut(m: &mut MobData) -> Option<&mut [crate::item::ItemStack]> {
+    match m.kind {
+        Kind::Villager | Kind::WanderingTrader => {
+            Some(&mut fam::village::state_mut(m).merchant.inventory[..])
+        }
+        Kind::Pillager => Some(
+            &mut fam::illager::st_mut(m)
+                .inventory
+                .get_or_insert_with(Default::default)[..],
+        ),
+        _ => None,
+    }
+}
+
+/// `getAttributeValue(TEMPT_RANGE)` of `m`: the type's value with the mob's own base value and
+/// modifiers (`/attribute`, NBT).
+pub fn mob_tempt_range(m: &MobData) -> f64 {
+    let base = tempt_range(m.kind.type_id());
+    m.effects
+        .attribute(crate::effect::attribute::Attribute::TEMPT_RANGE, base)
+}
+
 /// The kind data of a mob (`Dense<MobData>`).
 ///
 /// This is the record every mob carries: what every living mob ticks, plus the layers several
@@ -953,6 +994,8 @@ pub enum WorldAction {
     },
     /// `CreakingHeartBlockEntity.creakingHurt` of the heart at the position.
     CreakingHurt(BlockPos),
+    /// `BlockAttachedEntity.move` of an item frame or painting a shulker pushed: it breaks.
+    BreakDecoration(EntityId),
     /// `container.startOpen(user)` (`true`) or `stopOpen(user)` of a block container by a mob.
     ContainerOpen(crate::block::container::ContainerRef, bool, EntityId),
     /// `setItem` of the given slots of a block container by a mob, then `setChanged`.
@@ -1076,6 +1119,7 @@ impl WorldAction {
             WorldAction::CreakingHurt(pos) => {
                 crate::block::creaking_heart::creaking_hurt(level, pos)
             }
+            WorldAction::BreakDecoration(id) => crate::decoration::break_in_level(level, id),
             WorldAction::ContainerOpen(c, open, by) => {
                 let halves = match c {
                     crate::block::container::ContainerRef::Block(p) => [Some(p), None],

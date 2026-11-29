@@ -676,6 +676,17 @@ pub fn experience_reward(m: &mut MobData) -> i32 {
 
 /// The dimensions of a mob: its family's when they depend on state, else the type's (babies
 /// at half size).
+/// `getAmbientSoundInterval` of a mob of `kind` that carries passengers or not (a ridden
+/// happy ghast waits six times as long).
+pub fn ambient_sound_interval(kind: Kind, vehicle: bool) -> i32 {
+    let interval = kind.ambient_sound_interval();
+    if vehicle && kind == Kind::HappyGhast {
+        interval * 6
+    } else {
+        interval
+    }
+}
+
 pub fn mob_dimensions(m: &MobData) -> Dimensions {
     let d = unscaled_dimensions(m);
     // `getDimensions(pose).scale(getScale())` with the `minecraft:scale` attribute.

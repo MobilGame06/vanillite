@@ -236,7 +236,7 @@ impl AngerManagement {
 
     /// The `anger` NBT (`{suspects: [{uuid, anger}]}`).
     pub fn save(&self) -> Compound {
-        let list = self
+        let list: Vec<Tag> = self
             .suspects
             .iter()
             .map(|s| (s.uuid, s.anger))
@@ -249,7 +249,10 @@ impl AngerManagement {
             })
             .collect();
         let mut out = Compound::new();
-        out.insert("suspects", Tag::List(List(list)));
+        // `lenientOptionalFieldOf("suspects", List.of())`: an empty list is left out.
+        if !list.is_empty() {
+            out.insert("suspects", Tag::List(List(list)));
+        }
         out
     }
 

@@ -3010,9 +3010,6 @@ pub fn do_tick_end(
         );
     }
     player.survival.last_box = Some(entity.as_ref().aabb());
-    // `Player.aiStep`: `handleShoulderEntities`.
-    let sleeping = player.survival.sleeping_pos.is_some();
-    super::shoulder::handle(entity, player, env, sleeping);
     // `FoodData.tick`.
     let s = &mut player.survival;
     let action = s.food.tick(

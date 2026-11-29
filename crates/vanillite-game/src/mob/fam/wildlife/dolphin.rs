@@ -287,7 +287,7 @@ fn motion_steps(y_rot: f32) -> (i32, i32) {
 fn gives_air(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let state = t.level.block(pos);
     (state.fluid_state().is_empty() || state.block() == vanillite_data::block::ids::BUBBLE_COLUMN)
-        && state.collision_shape().is_empty()
+        && crate::mob::path::is_pathfindable_land(state)
 }
 
 /// `BreathAirGoal.findAirPosition`.

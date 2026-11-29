@@ -245,19 +245,47 @@ fn on_peek_change(t: &mut Tick<'_, '_>) {
         f64::from(push * f32::from(i8::try_from(sy).unwrap_or(0))),
         f64::from(push * f32::from(i8::try_from(sz).unwrap_or(0))),
     );
+    let root = crate::mob::root_vehicle(t.ents, t.id);
+    let mut boxes = Vec::new();
     for &id in &ids {
-        // Not other shulkers, nor what has `noPhysics` (its own bullets).
+        // `NO_SPECTATORS`, not a passenger of the same vehicle; not other shulkers, nor what
+        // has `noPhysics` (its own bullets, items inside blocks, the dragon).
         if id == t.id
-            || t.ents.mob(id).is_some_and(|m| m.kind == Kind::Shulker)
+            || t.ents
+                .mob(id)
+                .is_some_and(|m| matches!(m.kind, Kind::Shulker | Kind::EnderDragon) || m.removed)
             || t.ents
                 .missile(id)
                 .is_some_and(|d| d.kind == MissileKind::ShulkerBullet)
+            || t.ents.item(id).is_some_and(|d| d.no_physics)
+            || t.ents
+                .player(id)
+                .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator)
+            || crate::mob::root_vehicle(t.ents, id) == root
         {
             continue;
         }
-        if let Some(mut e) = t.ents.store.get_mut(id) {
-            let ep = e.as_ref().pos();
-            e.set_pos(ep + delta);
+        // `entity.move(MoverType.SHULKER, delta)`.
+        let kind = t
+            .ents
+            .store
+            .get(id)
+            .map_or(vanillite_data::entity::ids::PLAYER, |e| e.kind());
+        if crate::decoration::ticks(kind) {
+            // `BlockAttachedEntity.move`: item frames and paintings break.
+            t.cx.actions
+                .push(crate::mob::WorldAction::BreakDecoration(id));
+        } else if t.ents.mob(id).is_some() {
+            let mut other = Tick {
+                level: t.level,
+                ents: &mut *t.ents,
+                env: &mut *t.env,
+                cx: &mut *t.cx,
+                id,
+            };
+            crate::mob::living::move_self(&mut other, delta);
+        } else {
+            crate::block::piston::move_other(t.level, t.ents, &mut boxes, id, delta, None);
         }
     }
     t.cx.ids = ids;

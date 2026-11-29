@@ -605,8 +605,9 @@ fn hurt_mob_inner(
             die(level, ents, env, cx, target, source);
         }
     } else if took_full {
+        let vehicle = !ents.riding.passengers_of(target).is_empty();
         let sound = ents.mob_mut(target).map(|m| {
-            m.ambient_sound_time = -m.kind.ambient_sound_interval();
+            m.ambient_sound_time = -kinds::ambient_sound_interval(m.kind, vehicle);
             kinds::hurt_sound(m)
         });
         if let Some(sound) = sound {

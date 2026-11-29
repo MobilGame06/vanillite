@@ -1748,22 +1748,29 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
         }
     }
     let original = state;
+    let events = crate::level::game_event::events();
+    let center = Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    );
     if state.int("level").unwrap_or(0) == 8 {
-        // `ComposterBlock.extractProduce`.
+        // `ComposterBlock.extractProduce(body, ...)`:
+        // `atLowerCornerWithOffset(pos, 0.5, 1.01, 0.5).offsetRandomXZ(random, 0.7F)`.
         let r = &mut *t.env.random;
-        let (ox, oz) = (
-            f64::from(r.next_float() * 0.7 - 0.35),
-            f64::from(r.next_float() * 0.7 - 0.35),
-        );
+        let ox = f64::from((r.next_float() - 0.5) * 0.7);
+        let oz = f64::from((r.next_float() - 0.5) * 0.7);
         let at = Vec3::new(
             f64::from(pos.x) + 0.5 + ox,
             f64::from(pos.y) + 1.01,
             f64::from(pos.z) + 0.5 + oz,
         );
         crate::mob::fam::undead::drop_item(t.env, at, ItemStack::new(items::BONE_MEAL.0, 1));
+        // `empty`: `setBlockAndUpdate`, `gameEvent(BLOCK_CHANGE, Context.of(body, state))`.
         state = state.set_int("level", 0);
         t.cx.actions
             .push(WorldAction::SetBlock(pos, state, crate::level::update::ALL));
+        crate::mob::living::post_game_event(t, events.block_change, center, Some(state));
         play_block_sound(t, pos, "minecraft:block.composter.empty", false);
     }
     const COMPOSTABLE: [u16; 2] = [items::WHEAT_SEEDS.0, items::BEETROOT_SEEDS.0];
@@ -1791,18 +1798,18 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
         }
         total -= use_items;
         for _ in 0..use_items {
-            // `insertItem`: `compostable/low`: a layer always on an empty composter, else 30 %.
+            // `ComposterBlock.insertItem`: the item's `compostable` layers (`addLayer`).
             let level = temp.int("level").unwrap_or(0);
-            if level < 7 {
-                let add = if level == 0 {
-                    1
-                } else {
-                    i32::from(t.env.random.next_int_bounded(100) < 30)
-                };
-                if add > 0 {
-                    temp = temp.set_int("level", (level + add).clamp(0, 7));
+            let held = state_mut(t.mob()).merchant.inventory[i].clone();
+            if level < 7
+                && let Some(provider) = crate::block::composter::compostable(&held)
+            {
+                let layers = provider.get(temp, &mut *t.env.random);
+                if layers > 0 {
+                    temp = temp.set_int("level", (level + layers).clamp(0, 7));
                     t.cx.actions
                         .push(WorldAction::SetBlock(pos, temp, crate::level::update::ALL));
+                    crate::mob::living::post_game_event(t, events.block_change, center, Some(temp));
                 }
                 state_mut(t.mob()).merchant.inventory[i].shrink(1);
             }
@@ -1993,7 +2000,9 @@ fn harvest_tick(
         let block = t.level.block(p);
         let below = t.level.block(p.offset(0, -1, 0));
         if crop_at_max(block) {
-            t.cx.actions.push(WorldAction::DestroyBlock(p, true));
+            // `destroyBlock(pos, true, body)`.
+            let me = t.id;
+            t.cx.actions.push(WorldAction::DestroyBlockBy(p, true, me));
         }
         if block.is_air() && is_farmland(below) && v::has_farm_seeds(t.mob_ref()) {
             for i in 0..8 {
@@ -2014,6 +2023,13 @@ fn harvest_tick(
                 };
                 t.cx.actions
                     .push(WorldAction::SetBlock(p, place, crate::level::update::ALL));
+                let center = Vec3::new(
+                    f64::from(p.x) + 0.5,
+                    f64::from(p.y) + 0.5,
+                    f64::from(p.z) + 0.5,
+                );
+                let event = crate::level::game_event::events().block_place;
+                crate::mob::living::post_game_event(t, event, center, Some(place));
                 play_block_sound(t, p, "minecraft:item.crop.plant", true);
                 let inv = &mut state_mut(t.mob()).merchant.inventory;
                 inv[i].shrink(1);

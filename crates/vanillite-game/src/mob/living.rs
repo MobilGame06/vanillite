@@ -296,12 +296,13 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     }
     // `Mob.baseTick`: the ambient sound (armor stands and mannequins are no `Mob`).
     if t.mob_ref().is_alive() && t.mob_ref().kind.family() != super::Family::Decor {
+        let vehicle = !t.ents.riding.passengers_of(t.id).is_empty();
         let m = t.mob();
         let roll = m.random.next_int_bounded(1000);
         let time = m.ambient_sound_time;
         m.ambient_sound_time += 1;
         if roll < time {
-            m.ambient_sound_time = -m.kind.ambient_sound_interval();
+            m.ambient_sound_time = -kinds::ambient_sound_interval(m.kind, vehicle);
             kinds::play_ambient_sound(t);
         }
     }
@@ -2878,8 +2879,11 @@ fn push_entities(t: &mut Tick<'_, '_>) {
         crate::decoration::stand::push_minecarts(t.ents, id);
         return;
     }
-    // `Bat.pushEntities` does nothing.
-    if t.mob_ref().kind == super::Kind::Bat {
+    // `Bat.pushEntities` does nothing; the dragon (`noPhysics`) pushes nobody.
+    if matches!(
+        t.mob_ref().kind,
+        super::Kind::Bat | super::Kind::EnderDragon
+    ) {
         return;
     }
     let mut ids = std::mem::take(&mut t.cx.ids);
@@ -2892,10 +2896,11 @@ fn push_entities(t: &mut Tick<'_, '_>) {
     let level = t.level;
     let chunks = &level.chunks;
     ids.retain(|&o| {
-        t.ents
-            .mob(o)
-            .is_some_and(|m| crate::entities::mob_pushable(chunks, t.ents, o, m))
-            || t.ents.minecart(o).is_some()
+        t.ents.mob(o).is_some_and(|m| {
+            // `Entity.push` does nothing with the dragon, which has `noPhysics`.
+            m.kind != super::Kind::EnderDragon
+                && crate::entities::mob_pushable(chunks, t.ents, o, m)
+        }) || t.ents.minecart(o).is_some()
             || t.ents.boat(o).is_some()
             || t.ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
@@ -3097,6 +3102,10 @@ pub fn player_ai_step_end(
     {
         e.set_pos(home);
     }
+    // `Player.aiStep` ends with `handleShoulderEntities`.
+    let mut ids = std::mem::take(&mut cx.ids);
+    crate::survival::shoulder::handle(ents, env, player, &mut ids);
+    cx.ids = ids;
 }
 
 /// `EntitySelector.pushableBy(id)`, the team part: keeps the entities whose and `id`'s team
@@ -3138,9 +3147,9 @@ pub fn player_push_entities(
         if super::root_vehicle(ents, o) == root {
             return false;
         }
-        ents.mob(o)
-            .is_some_and(|m| crate::entities::mob_pushable(chunks, ents, o, m))
-            || ents.minecart(o).is_some()
+        ents.mob(o).is_some_and(|m| {
+            m.kind != super::Kind::EnderDragon && crate::entities::mob_pushable(chunks, ents, o, m)
+        }) || ents.minecart(o).is_some()
             || ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
                     && p.game_mode != vanillite_config::GameMode::Spectator
