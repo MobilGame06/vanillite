@@ -408,20 +408,70 @@ into `cache/` (internet access needed once, no Java).
 
 ### Signing the Windows build
 
-The release workflow publishes `vanillite.exe` unsigned. The signing certificate (Certum, cloud
-certificate in SimplySign) never leaves the owner's account, so the order is: the release is
-published first (the workflow's notes say "`vanillite.exe` code signature follows shortly ...;
-until then Windows SmartScreen may warn on the first start"), and the owner signs it later on
-their Windows PC with `scripts/release/sign-windows.ps1`. The README.txt in the archives is
-worded for both states.
+`vanillite.exe` is signed with a Certum code signing certificate kept in Certum's cloud
+(SimplySign). SimplySign has no command-line or API login, only the login dialog of SimplySign
+Desktop, so the release workflow does what a person would: the job `sign` (only on tags) runs on
+`windows-latest`, installs SimplySign Desktop (official installer, pinned by version and
+SHA-256 in `.github/workflows/release.yml`), fills its login dialog with the account e-mail and
+a TOTP code computed from the secret of the SimplySign app's QR code
+(`scripts/release/simplysign-login.ps1`, TOTP in `scripts/release/totp.ps1`, tested against the
+RFC 6238 vectors by `scripts/release/totp.tests.ps1`, which the job runs first), waits for the
+certificate in the user's certificate store and signs `vanillite.exe` in the Windows archive
+with `scripts/release/sign-windows.ps1 -ArchiveDir` (signtool, SHA-256 file digest, RFC 3161
+timestamp from `http://time.certum.pl`, `signtool verify /pa`). The signed archive replaces
+the build's artifact, so SHA256SUMS and the release are made from it and the notes say
+"`vanillite.exe` is code-signed (publisher: ...)".
+
+- Without the secrets (forks, or before they are set) the job only notes that, and the release
+  is published unsigned with the "code signature follows shortly" sentence, as before.
+- With the secrets, any failure (login rejected, no certificate, signing or verification
+  failed) fails the job and nothing is published: re-run the failed jobs of the workflow run
+  (Actions, the run, "Re-run failed jobs"). A rejected login is retried with a code of a later
+  TOTP period, at most three submissions in all, because repeated wrong codes can lock the
+  Certum account.
+- The secrets live in the GitHub environment `release-signing`, which only `v*` tags may use, so
+  pull requests, forks and other workflows cannot read them. The workflow never prints them
+  and masks each generated code. Whoever has the TOTP secret and the e-mail can sign as the
+  certificate owner until a new QR code is issued in SimplySign; treat it like the private key.
+
+Setting it up, once:
+
+1. In the Certum SimplySign web portal (or the SimplySign app), use "Regain access" to show a
+   new QR code for the SimplySign mobile app. Read the QR code's text (it starts with
+   `otpauth://totp/`, e.g. with a phone's QR scanner or `zbarimg` on a screenshot) and keep the
+   whole line. Scan the same QR code with the SimplySign app again, so the phone keeps working
+   (the old QR code stops working).
+2. On GitHub, in the repository: Settings > Environments > New environment, name
+   `release-signing`, Configure environment.
+3. Deployment branches and tags: "Selected branches and tags" > Add deployment branch or tag
+   rule > Ref type "Tag", name pattern `v*` > Add rule. Leave "Required reviewers" off, so a
+   tag is signed and published without waiting.
+4. Environment secrets > Add environment secret, twice:
+   - `CERTUM_SIMPLYSIGN_USER`: the e-mail address of the SimplySign account (the "ID" of the
+     SimplySign Desktop login).
+   - `CERTUM_TOTP_URI`: the whole `otpauth://totp/...` line from step 1 (a bare Base32
+     secret also works, but then SHA-1, 6 digits and 30 s are assumed; the URI carries
+     Certum's real parameters).
+5. Optional: Environment variables > Add environment variable `CERTUM_CERT_THUMBPRINT` with the
+   certificate's SHA-1 thumbprint (shown in the job log), if more than one certificate whose
+   subject contains "Open Source Developer" is in the account.
+
+The next release tag is then signed; check the job "Sign the Windows build" and Properties >
+Digital Signatures of the downloaded `vanillite.exe`.
+
+#### Signing by hand
+
+If the automatic signing cannot be used (secrets not set, SimplySign login changed), the
+release goes out unsigned and the owner signs it later on a Windows PC with
+`scripts/release/sign-windows.ps1`. The README.txt in the archives is worded for both states.
 For the tag it downloads the Windows zip archives and SHA256SUMS (and checks them), signs
-`vanillite.exe` with signtool (SHA-256 file digest, RFC 3161 timestamp from
-`http://time.certum.pl`), verifies it with `signtool verify /pa`, packs the archive again with
-the same layout, updates SHA256SUMS and replaces both on the release (`gh release upload
---clobber`), then replaces the "signature follows shortly" sentence of the release notes with
-"`vanillite.exe` is code-signed (publisher: ...)" (`gh release edit --notes-file`). Archives
-already signed are skipped and the notes are still fixed, so it can run again; `-DryRun` does
-everything but the upload and the notes edit and prints what it would change. Linux and macOS archives and the Docker images are not touched.
+`vanillite.exe` like the workflow does, packs the archive again with the same layout, updates
+SHA256SUMS and replaces both on the release (`gh release upload --clobber`), then replaces the
+"signature follows shortly" sentence of the release notes with "`vanillite.exe` is code-signed
+(publisher: ...)" (`gh release edit --notes-file`). Archives already signed are skipped and the
+notes are still fixed, so it can run again; `-DryRun` does everything but the upload and the
+notes edit and prints what it would change. Linux and macOS archives and the Docker images are
+not touched.
 
 Once per PC: install SimplySign Desktop, the GitHub CLI (`winget install GitHub.cli`, then `gh
 auth login`) and the Windows SDK signing tools (`winget install Microsoft.WindowsSDK.10.0.26100`,

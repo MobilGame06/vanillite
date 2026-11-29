@@ -16,6 +16,10 @@ for one release tag:
   5. replaces the "signature follows shortly" sentence of the release notes with
      "vanillite.exe is code-signed".
 
+With -ArchiveDir instead of -Tag it only signs, verifies and packs again the Windows zip
+archives in that folder, in place, without GitHub: the signing job of the release workflow
+uses it before the release is published.
+
 An archive whose vanillite.exe already has a valid signature is left as it is, so the script
 can run again after a failure. -DryRun does everything but the upload and the notes edit, and
 prints what it would change.
@@ -24,6 +28,9 @@ Steps and prerequisites: docs/development.md, "Signing the Windows build".
 
 .PARAMETER Tag
 The release tag, e.g. v0.1.0-beta.1+mc26.3.
+
+.PARAMETER ArchiveDir
+A folder with vanillite-*-windows-*.zip archives to sign in place, instead of -Tag.
 
 .PARAMETER CertificateSubject
 Part of the certificate's subject (e.g. the owner's name); exactly one matching code signing
@@ -54,8 +61,10 @@ Download, sign, verify and pack, but upload nothing and leave the release notes 
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]
 [CmdletBinding(DefaultParameterSetName = 'Subject')]
 param(
-    [Parameter(Mandatory = $true, Position = 0)]
+    [Parameter(Position = 0)]
     [string] $Tag,
+
+    [string] $ArchiveDir,
 
     [Parameter(Mandatory = $true, ParameterSetName = 'Subject')]
     [string] $CertificateSubject,
@@ -200,12 +209,19 @@ if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) {
     Exit-WithFix 'This script runs only on Windows.' 'Run it in PowerShell on the Windows PC with SimplySign Desktop.'
 }
 
+if ([bool] $Tag -eq [bool] $ArchiveDir) {
+    Exit-WithFix 'Give either -Tag or -ArchiveDir.' "-Tag 'v0.1.0-beta.1+mc26.3' signs a published release; -ArchiveDir <folder> signs local archives."
+}
+
 Write-Step 'Checking prerequisites'
-if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+if ($ArchiveDir) {
+    if (-not (Test-Path -LiteralPath $ArchiveDir -PathType Container)) { Exit-WithFix "Folder $ArchiveDir not found." 'Pass the folder holding the Windows zip archives.' }
+}
+elseif (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
     Exit-WithFix 'GitHub CLI (gh) not found.' 'Install it (winget install GitHub.cli), open a new PowerShell window, then run: gh auth login'
 }
-& gh auth status --hostname github.com *> $null
-if ($LASTEXITCODE -ne 0) {
+if (-not $ArchiveDir) { & gh auth status --hostname github.com *> $null }
+if (-not $ArchiveDir -and $LASTEXITCODE -ne 0) {
     Exit-WithFix 'GitHub CLI is not logged in.' 'Run: gh auth login   (GitHub.com, HTTPS, log in with the browser)'
 }
 $signtoolExe = Find-SignTool $SignTool
@@ -217,15 +233,16 @@ $certificate = Find-Certificate $CertificateSubject $Thumbprint
 Write-Host "  certificate: $($certificate.Subject)"
 Write-Host "               thumbprint $($certificate.Thumbprint), valid until $($certificate.NotAfter.ToString('yyyy-MM-dd'))"
 
-& gh release view $Tag --repo $Repository --json tagName *> $null
-if ($LASTEXITCODE -ne 0) {
+if (-not $ArchiveDir) { & gh release view $Tag --repo $Repository --json tagName *> $null }
+if (-not $ArchiveDir -and $LASTEXITCODE -ne 0) {
     Exit-WithFix "Release $Tag not found in $Repository." 'Check the tag (gh release list --repo hthoene/vanillite) and that the release workflow has finished.'
 }
 
 # --- Download --------------------------------------------------------------------------------
 
 if (-not $WorkDir) {
-    $WorkDir = Join-Path ([IO.Path]::GetTempPath()) ("vanillite-sign-" + ($Tag -replace '[^0-9A-Za-z.+-]', '_'))
+    $name = if ($Tag) { $Tag } else { 'local' }
+    $WorkDir = Join-Path ([IO.Path]::GetTempPath()) ("vanillite-sign-" + ($name -replace '[^0-9A-Za-z.+-]', '_'))
 }
 if (Test-Path -LiteralPath $WorkDir) { Remove-Item -LiteralPath $WorkDir -Recurse -Force }
 $download = Join-Path $WorkDir 'download'
@@ -233,18 +250,25 @@ $unpack = Join-Path $WorkDir 'unpack'
 $out = Join-Path $WorkDir 'signed'
 New-Item -ItemType Directory -Path $download, $unpack, $out -Force | Out-Null
 
-Write-Step "Downloading the Windows archives of $Tag"
-Invoke-Native gh @('release', 'download', $Tag, '--repo', $Repository, '--dir', $download,
-    '--pattern', 'vanillite-*-windows-*.zip', '--pattern', 'SHA256SUMS')
-$zips = @(Get-ChildItem -LiteralPath $download -Filter 'vanillite-*-windows-*.zip')
-$sumsPath = Join-Path $download 'SHA256SUMS'
-if ($zips.Count -eq 0) { Exit-WithFix "Release $Tag has no Windows zip archive." 'Check the release assets on GitHub; the release workflow builds them.' }
-if (-not (Test-Path -LiteralPath $sumsPath)) { Exit-WithFix "Release $Tag has no SHA256SUMS." 'Check the release assets on GitHub; the release workflow creates it.' }
-$sums = Read-Checksum $sumsPath
-foreach ($zip in $zips) {
-    if (-not $sums.Contains($zip.Name)) { throw "SHA256SUMS has no entry for $($zip.Name)." }
-    if ((Get-Sha256 $zip.FullName) -ne $sums[$zip.Name]) { throw "$($zip.Name) does not match SHA256SUMS: download again." }
-    Write-Host "  $($zip.Name): checksum OK"
+if ($ArchiveDir) {
+    $zips = @(Get-ChildItem -LiteralPath $ArchiveDir -Filter 'vanillite-*-windows-*.zip')
+    if ($zips.Count -eq 0) { Exit-WithFix "No vanillite-*-windows-*.zip in $ArchiveDir." 'Pass the folder holding the Windows zip archives.' }
+    $sums = [ordered]@{}
+}
+else {
+    Write-Step "Downloading the Windows archives of $Tag"
+    Invoke-Native gh @('release', 'download', $Tag, '--repo', $Repository, '--dir', $download,
+        '--pattern', 'vanillite-*-windows-*.zip', '--pattern', 'SHA256SUMS')
+    $zips = @(Get-ChildItem -LiteralPath $download -Filter 'vanillite-*-windows-*.zip')
+    $sumsPath = Join-Path $download 'SHA256SUMS'
+    if ($zips.Count -eq 0) { Exit-WithFix "Release $Tag has no Windows zip archive." 'Check the release assets on GitHub; the release workflow builds them.' }
+    if (-not (Test-Path -LiteralPath $sumsPath)) { Exit-WithFix "Release $Tag has no SHA256SUMS." 'Check the release assets on GitHub; the release workflow creates it.' }
+    $sums = Read-Checksum $sumsPath
+    foreach ($zip in $zips) {
+        if (-not $sums.Contains($zip.Name)) { throw "SHA256SUMS has no entry for $($zip.Name)." }
+        if ((Get-Sha256 $zip.FullName) -ne $sums[$zip.Name]) { throw "$($zip.Name) does not match SHA256SUMS: download again." }
+        Write-Host "  $($zip.Name): checksum OK"
+    }
 }
 
 # --- Sign and pack ---------------------------------------------------------------------------
@@ -289,6 +313,11 @@ foreach ($zip in $zips) {
     Write-Host "  signed, verified and packed: $signed"
 }
 
+if ($ArchiveDir) {
+    foreach ($signed in $changed) { Copy-Item -LiteralPath $signed -Destination (Join-Path $ArchiveDir ([IO.Path]::GetFileName($signed))) -Force }
+    Write-Step "Done: $($changed.Count) archive(s) in $ArchiveDir signed and verified"
+    exit 0
+}
 if ($changed.Count -eq 0) {
     Write-Step 'Every Windows archive is already signed; checking the release notes'
     Sync-ReleaseNote -Tag $Tag -Repository $Repository -WorkDir $WorkDir -DryRun:$DryRun

@@ -4,7 +4,9 @@ name: Release
 # tag v<version>+mc<minecraft version> (e.g. v0.1.0-beta.1+mc26.3; docs/development.md,
 # "Releases"). Pre-release versions become GitHub pre-releases. A manual run is a dry run: it
 # builds and uploads the archives as workflow artifacts and publishes nothing. Docker Hub
-# images come from docker.yml on the same tag.
+# images come from docker.yml on the same tag. On a tag, vanillite.exe is code-signed before the
+# release is published when the release-signing environment holds the signing secrets
+# (docs/development.md, "Signing the Windows build"); without them it is published unsigned.
 on:
   push:
     tags: ["v*"]
@@ -129,9 +131,92 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # Signs vanillite.exe in the Windows archive with the Certum cloud certificate (SimplySign
+  # Desktop, logged in unattended with a TOTP code) and replaces the build's artifact. Only on
+  # tags: the release-signing environment admits only v* tags, so pull requests, forks and other
+  # workflows never see the secrets. Without the secrets the job only says so and the release
+  # goes out unsigned as before; with them, any failure stops the release.
+  sign:
+    name: Sign the Windows build
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    environment: release-signing
+    outputs:
+      signed: ${{ steps.done.outputs.signed }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CERTUM_SIMPLYSIGN_USER: ${{ secrets.CERTUM_SIMPLYSIGN_USER }}
+      CERTUM_TOTP_URI: ${{ secrets.CERTUM_TOTP_URI }}
+      # The official installer, pinned by version and checksum.
+      SIMPLYSIGN_MSI_URL: https://files.certum.eu/software/SimplySignDesktop/Windows/9.4.5.95/SimplySignDesktop-9.4.5.95-64-bit-en.msi
+      SIMPLYSIGN_MSI_SHA256: 6309e8b46f1f4e786288e777aef515a2c30d885165b71a21191e9941badebd6b
+    steps:
+      - id: secrets
+        name: Signing secrets
+        run: |
+          $present = @($env:CERTUM_SIMPLYSIGN_USER, $env:CERTUM_TOTP_URI | Where-Object { $_ }).Count
+          if ($present -eq 0) {
+            Write-Host "::notice::No signing secrets in the release-signing environment: vanillite.exe is published unsigned."
+            "enabled=false" >> $env:GITHUB_OUTPUT
+          } elseif ($present -eq 1) {
+            Write-Host "::error::Only one of CERTUM_SIMPLYSIGN_USER and CERTUM_TOTP_URI is set in the release-signing environment; set both (or neither for an unsigned release)."
+            exit 1
+          } else {
+            "enabled=true" >> $env:GITHUB_OUTPUT
+          }
+      - uses: actions/checkout@v5
+        if: steps.secrets.outputs.enabled == 'true'
+      - name: TOTP tests
+        if: steps.secrets.outputs.enabled == 'true'
+        run: scripts/release/totp.tests.ps1
+      - uses: actions/download-artifact@v4
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          name: vanillite-windows-x86_64
+          path: dist
+      - name: Install SimplySign Desktop
+        if: steps.secrets.outputs.enabled == 'true'
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP simplysign
+          $msi = Join-Path $dir SimplySignDesktop.msi
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Invoke-WebRequest -Uri $env:SIMPLYSIGN_MSI_URL -OutFile $msi
+          $hash = (Get-FileHash -Algorithm SHA256 $msi).Hash.ToLowerInvariant()
+          if ($hash -ne $env:SIMPLYSIGN_MSI_SHA256) { throw "SimplySign Desktop installer checksum mismatch: $hash" }
+          $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "SimplySign Desktop installation failed (msiexec exit code $($p.ExitCode))" }
+      - name: Log in to SimplySign
+        if: steps.secrets.outputs.enabled == 'true'
+        timeout-minutes: 8
+        run: scripts/release/simplysign-login.ps1
+      - name: Sign and verify vanillite.exe
+        if: steps.secrets.outputs.enabled == 'true'
+        env:
+          CERT_THUMBPRINT: ${{ vars.CERTUM_CERT_THUMBPRINT }}
+        run: |
+          $select = if ($env:CERT_THUMBPRINT) { @{ Thumbprint = $env:CERT_THUMBPRINT } } else { @{ CertificateSubject = 'Open Source Developer' } }
+          scripts/release/sign-windows.ps1 -ArchiveDir dist -Repository $env:GITHUB_REPOSITORY @select
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          name: vanillite-windows-x86_64
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+      - id: done
+        name: Result
+        run: |
+          "signed=${{ steps.secrets.outputs.enabled }}" >> $env:GITHUB_OUTPUT
+
   publish:
     name: ${{ github.ref_type == 'tag' && 'Publish the release' || 'Dry run (nothing published)' }}
-    needs: [meta, build]
+    needs: [meta, build, sign]
+    # Also when sign was skipped (no tag); never when it failed.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -146,6 +231,7 @@ jobs:
           VERSION: ${{ needs.meta.outputs.version }}
           MC: ${{ needs.meta.outputs.mc }}
           PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+          SIGNED: ${{ needs.sign.outputs.signed }}
         run: |
           (cd dist && sha256sum vanillite-* > SHA256SUMS && cat SHA256SUMS)
           {
@@ -155,7 +241,13 @@ jobs:
               echo "**Vanillite $VERSION for Minecraft Java Edition $MC.**"
             fi
             echo
-            echo "Download the archive for your system, unpack it and start \`vanillite\` (\`vanillite.exe\` on Windows); the README.txt inside explains the first start. Docker: \`docker pull thoenehannes/vanillite:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS. \`vanillite.exe\` code signature follows shortly (publisher: Open Source Developer Hannes Thöne); until then Windows SmartScreen may warn on the first start."
+            # The signing sentences are the ones scripts/release/sign-windows.ps1 replaces.
+            if [[ "$SIGNED" == true ]]; then
+              signature="\`vanillite.exe\` is code-signed (publisher: Open Source Developer Hannes Thöne)."
+            else
+              signature="\`vanillite.exe\` code signature follows shortly (publisher: Open Source Developer Hannes Thöne); until then Windows SmartScreen may warn on the first start."
+            fi
+            echo "Download the archive for your system, unpack it and start \`vanillite\` (\`vanillite.exe\` on Windows); the README.txt inside explains the first start. Docker: \`docker pull thoenehannes/vanillite:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS. $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then
