@@ -709,6 +709,8 @@ impl ServerBuilder {
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
             plugins,
+            replay_guard: (!config.server.debug.replay_library.is_empty())
+                .then(|| Arc::new(crate::replay_guard::Guard::default())),
             version: self.version.clone(),
             motd: std::sync::Mutex::new(None),
             server_data: std::sync::RwLock::new(crate::admin::server_data(
@@ -2101,6 +2103,15 @@ impl Server {
         });
     }
 
+    /// Runs a command of the server itself on the overworld, without feedback.
+    fn run_quiet_command(&mut self, line: &str) {
+        let global = Arc::clone(&self.global);
+        let line = line.to_owned();
+        self.run_on_overworld(move |w, others| {
+            crate::commands::run_quiet_command(w, others, &global, &line);
+        });
+    }
+
     /// Runs `task` on the overworld now with the other worlds' levels at hand (sequential
     /// mode), else as a task of the overworld's thread without them.
     fn run_on_overworld(
@@ -3298,6 +3309,7 @@ mod lent;
 
 #[path = "server/replay.rs"]
 mod replay;
+pub(crate) use replay::is_control_item;
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]

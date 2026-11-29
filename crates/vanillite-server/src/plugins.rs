@@ -1729,6 +1729,8 @@ fn set_flags(mode: SetMode) -> u32 {
 pub(crate) struct Hooks<'a> {
     pub(crate) host: &'a PluginHost,
     pub(crate) world: u32,
+    /// The replay viewer's guard, first (#444).
+    pub(crate) guard: Option<&'a crate::replay_guard::Guard>,
 }
 
 impl<'a> Hooks<'a> {
@@ -1737,6 +1739,7 @@ impl<'a> Hooks<'a> {
         Hooks {
             host: &global.plugins,
             world: u32::from(world.0),
+            guard: global.replay_guard.as_deref(),
         }
     }
 
@@ -1745,7 +1748,13 @@ impl<'a> Hooks<'a> {
         Hooks {
             host: &global.plugins,
             world: world_index(global, dimension),
+            guard: global.replay_guard.as_deref(),
         }
+    }
+
+    /// Whether the replay viewer's guard takes `player`'s event (a viewer's).
+    fn guarded(&self, player: u128) -> bool {
+        self.guard.is_some_and(|g| g.is_viewer(player))
     }
 }
 
@@ -1769,6 +1778,7 @@ impl Hooks<'_> {
 pub(crate) struct WorldHooks {
     host: PluginHost,
     world: u32,
+    guard: Option<Arc<crate::replay_guard::Guard>>,
 }
 
 impl WorldHooks {
@@ -1776,6 +1786,7 @@ impl WorldHooks {
         WorldHooks {
             host: global.plugins.clone(),
             world: u32::from(world.0),
+            guard: global.replay_guard.clone(),
         }
     }
 
@@ -1783,13 +1794,14 @@ impl WorldHooks {
         Hooks {
             host: &self.host,
             world: self.world,
+            guard: self.guard.as_deref(),
         }
     }
 }
 
 impl GameHooks for WorldHooks {
     fn wants(&self, kind: u32) -> bool {
-        self.host.wants(kind)
+        self.hooks().wants(kind)
     }
 
     fn event(&self, world: HookWorld<'_>, event: &mut vanillite_game::hooks::Event) {
@@ -1910,7 +1922,7 @@ impl Hooks<'_> {
         world: Option<&mut dyn WorldAccess>,
         event: &mut vanillite_game::hooks::Event,
     ) {
-        if !self.host.wants(event.kind) {
+        if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
             return;
         }
         let state = event.state.map(state_text).unwrap_or_default();
@@ -1962,11 +1974,11 @@ impl Hooks<'_> {
 
 impl GameHooks for Hooks<'_> {
     fn wants(&self, kind: u32) -> bool {
-        self.host.wants(kind)
+        self.host.wants(kind) || self.guard.is_some_and(|g| g.wants(kind))
     }
 
     fn event(&self, world: HookWorld<'_>, event: &mut vanillite_game::hooks::Event) {
-        if !self.host.wants(event.kind) {
+        if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
             return;
         }
         let mut view = LevelView::new(world, self.world);
@@ -2006,6 +2018,9 @@ impl GameHooks for Hooks<'_> {
         state: BlockState,
     ) -> bool {
         use vanillite_abi::event;
+        if self.guarded(player) {
+            return false;
+        }
         !self.host.wants(event::BLOCK_BREAK)
             || self.host.block_change(
                 Some(&mut LevelView::new(world, self.world)),
@@ -2025,6 +2040,9 @@ impl GameHooks for Hooks<'_> {
         state: BlockState,
     ) -> bool {
         use vanillite_abi::event;
+        if self.guarded(player) {
+            return false;
+        }
         !self.host.wants(event::BLOCK_PLACE)
             || self.host.block_change(
                 Some(&mut LevelView::new(world, self.world)),
@@ -2116,6 +2134,12 @@ impl GameHooks for Hooks<'_> {
         item: &str,
         block: Option<(BlockPos, u32, BlockState)>,
     ) -> bool {
+        if self
+            .guard
+            .is_some_and(|g| g.interact(player, action, hand, item))
+        {
+            return false;
+        }
         if !self.host.wants(vanillite_abi::event::PLAYER_INTERACT) {
             return true;
         }

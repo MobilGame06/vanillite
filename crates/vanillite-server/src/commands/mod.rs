@@ -754,6 +754,18 @@ pub(crate) fn run_console_command(
     run_server_command_at(world, others, global, line, SourceKind::Console, pos, None);
 }
 
+/// A command the server runs for itself (the replay viewer): no feedback to the log or the
+/// operators.
+pub(crate) fn run_quiet_command(
+    world: &mut ServerWorld,
+    others: OtherLevels<'_>,
+    global: &Global,
+    line: &str,
+) {
+    let pos = global.systems.spawn();
+    run_server_command_at(world, others, global, line, SourceKind::Server, pos, None);
+}
+
 /// An RCON command (`DedicatedServer.runCommand`), run on the overworld: its feedback.
 pub(crate) fn run_rcon_command(world: &mut ServerWorld, global: &Global, line: &str) -> String {
     let buffer = Arc::new(std::sync::Mutex::new(String::new()));

@@ -1475,11 +1475,11 @@ impl WorldPlayers {
                     }
                     // Bukkit's `EntityPickupItemEvent` with what fits: cancelled, the item
                     // stays.
-                    if global
-                        .plugins
-                        .wants(vanillite_abi::event::ENTITY_PICKUP_ITEM)
-                    {
-                        let hooks = crate::plugins::Hooks::of(global, dimension_name);
+                    let hooks = crate::plugins::Hooks::of(global, dimension_name);
+                    if vanillite_game::hooks::GameHooks::wants(
+                        &hooks,
+                        vanillite_abi::event::ENTITY_PICKUP_ITEM,
+                    ) {
                         let room = if infinite {
                             item.stack.count
                         } else {
