@@ -1,5 +1,6 @@
 //! Development environment tasks: run the server locally and deploy it to the test server.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -141,8 +142,16 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
             } else {
                 "scripts/testserver/provision.sh"
             });
-            let file =
-                std::fs::File::open(&script).map_err(|e| format!("{}: {e}", script.display()))?;
+            let read = |path: &Path| {
+                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+            };
+            // The disk guard (#384) is the same file on every host: it goes ahead of the script
+            // as $VANILLITE_DISK_GUARD_SCRIPT.
+            let input = format!(
+                "VANILLITE_DISK_GUARD_SCRIPT=$(cat <<'VANILLITE_DISK_GUARD_EOF'\n{}VANILLITE_DISK_GUARD_EOF\n)\n{}",
+                read(&root.join("scripts/testserver/disk-guard.sh"))?,
+                read(&script)?
+            );
             let role = if host == BENCH_HOST { "bench" } else { "test" };
             // The nightly session replay on vanillite-test2 copies the recordings of
             // vanillite-test with its own key, read-only (#257): test2 learns the address of
@@ -160,25 +169,38 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
             } else {
                 None
             };
-            run(Command::new("ssh")
-                .arg(host.as_str())
+            let mut cmd = Command::new("ssh");
+            cmd.arg(host.as_str())
                 .arg(format!("VANILLITE_TESTSERVER_ROLE={role}"))
                 .args(recordings)
                 .args(["bash", "-s"])
-                .stdin(Stdio::from(file)))
+                .stdin(Stdio::piped());
+            let mut child = cmd.spawn().map_err(|e| format!("{cmd:?}: {e}"))?;
+            if let Some(mut stdin) = child.stdin.take() {
+                stdin
+                    .write_all(input.as_bytes())
+                    .map_err(|e| format!("{cmd:?}: {e}"))?;
+            }
+            let status = child.wait().map_err(|e| format!("{cmd:?}: {e}"))?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err(format!("{cmd:?} failed: {status}"))
+            }
         }
         ["status"] if host == BENCH_HOST => ssh(
             &host,
             "systemctl --no-pager --all list-units 'vanillite@*' '*-loadtest.service'; echo; \
              ss -ltnp | grep -E ':30[0-9]{3} ' || true; echo; \
              echo \"lock: $(cat /run/vanillite-bench.owner 2> /dev/null || echo free)\"; \
-             ufw status | head -n 1; df -h /; ls -1t /opt/vanillite/bench/suite | head -n 3",
+             ufw status | head -n 1; vanillite-disk-guard short; ls -1t /opt/vanillite/bench/suite | head -n 3",
         ),
         ["status"] if host == HEAVY_HOST => ssh(
             &host,
             "systemctl --no-pager --all list-units paper.service vanilla.service \
              vanillite-nightly.service 'vanillite@*'; echo; ss -ltnp | grep -E ':30[0-9]{3} ' || true; \
-             echo; echo \"lock: $(vanillite-lock status)\"; df -h /; echo; vanillite-nightly status 1",
+             echo; echo \"lock: $(vanillite-lock status)\"; vanillite-disk-guard short; echo; \
+             vanillite-nightly status 1",
         ),
         ["status"] => ssh(
             &host,
