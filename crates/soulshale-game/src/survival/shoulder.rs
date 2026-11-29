@@ -3,10 +3,10 @@
 //! (`DATA_SHOULDER_PARROT_LEFT/RIGHT`), and how they come back into the world
 //! (`removeEntitiesOnShoulder`, `respawnEntityOnShoulder`).
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityMut;
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityMut;
 
 use super::Effect;
 use super::player::Env;
@@ -123,8 +123,8 @@ pub fn remove_entities(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
 pub fn handle(
     ents: &mut crate::entities::Entities,
     env: &mut Env<'_>,
-    id: vanillite_world::entity::EntityId,
-    ids: &mut Vec<vanillite_world::entity::EntityId>,
+    id: soulshale_world::entity::EntityId,
+    ids: &mut Vec<soulshale_world::entity::EntityId>,
 ) {
     let Some((row, pos, aabb)) = ents
         .store
@@ -166,7 +166,7 @@ pub fn handle(
                     None,
                     pos,
                     sound,
-                    vanillite_protocol::packets::play::clientbound::SoundSource::Players,
+                    soulshale_protocol::packets::play::clientbound::SoundSource::Players,
                     0.7,
                     pitch,
                     seed,
@@ -187,7 +187,7 @@ pub fn handle(
             None,
             pos,
             sound,
-            vanillite_protocol::packets::play::clientbound::SoundSource::Players,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Players,
             1.0,
             pitch,
             seed,
@@ -200,7 +200,7 @@ pub fn handle(
     let entity = &mut entity;
     let sleeping = player.survival.sleeping_pos.is_some();
     // `setGameMode(SPECTATOR)` drops them too; here at the next tick.
-    let spectator = player.game_mode == vanillite_config::GameMode::Spectator;
+    let spectator = player.game_mode == soulshale_config::GameMode::Spectator;
     let s = &player.survival;
     if s.fall_distance > 0.5
         || s.fluids.in_water()

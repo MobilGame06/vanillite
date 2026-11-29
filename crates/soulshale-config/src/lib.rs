@@ -1,13 +1,13 @@
-//! Configuration: rule catalogue, profiles, `server.properties` and `vanillite.toml` loading,
+//! Configuration: rule catalogue, profiles, `server.properties` and `soulshale.toml` loading,
 //! layering and reload.
 //!
 //! - `server.properties` holds Vanilla's keys only ([`ServerProperties`]).
-//! - `vanillite.toml` holds everything Vanillite-specific: the `profile`, rule overrides,
+//! - `soulshale.toml` holds everything Soulshale-specific: the `profile`, rule overrides,
 //!   per-world sections `[worlds."minecraft:the_nether"]` and the extra worlds
 //!   `[extra-worlds.<name>]` ([`ExtraWorld`]).
 //! - Layers, lowest first: profile defaults → global keys → the world's section → environment
-//!   variables `VANILLITE_<KEY>` (dots become `__`, dashes `_`, e.g.
-//!   `VANILLITE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`; `VANILLITE_PROFILE` selects the profile).
+//!   variables `SOULSHALE_<KEY>` (dots become `__`, dashes `_`, e.g.
+//!   `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`; `SOULSHALE_PROFILE` selects the profile).
 //!   An empty variable is ignored (for boolean and enumeration rules also `default`), so panels
 //!   can leave a key at its profile or file value.
 //! - The result is plain structs ([`ServerRules`], [`WorldRules`]); hot paths read fields.
@@ -36,8 +36,31 @@ use std::{fmt, fs, io};
 
 /// File name of the Vanilla properties.
 pub const PROPERTIES_FILE: &str = "server.properties";
-/// File name of the Vanillite configuration.
-pub const VANILLITE_FILE: &str = "vanillite.toml";
+/// File name of the Soulshale configuration.
+pub const SOULSHALE_FILE: &str = "soulshale.toml";
+/// File name of the configuration before the project was renamed (#480): read when
+/// [`SOULSHALE_FILE`] is missing and renamed to it on the first start.
+pub const LEGACY_FILE: &str = "vanillite.toml";
+/// Prefix of the environment variables before the rename (#480), still accepted.
+pub const LEGACY_ENV_PREFIX: &str = "VANILLITE_";
+
+/// Accepts the environment variables of the old name (#480): every `VANILLITE_<KEY>` becomes
+/// `SOULSHALE_<KEY>` unless that is set. Call it first thing in `main`, before any thread starts.
+pub fn adopt_legacy_env() {
+    for (name, value) in std::env::vars_os() {
+        let Some(key) = name
+            .to_str()
+            .and_then(|n| n.strip_prefix(LEGACY_ENV_PREFIX))
+        else {
+            continue;
+        };
+        let new = format!("SOULSHALE_{key}");
+        if std::env::var_os(&new).is_none() {
+            // SAFETY: called at the start of `main`, while the process has a single thread.
+            unsafe { std::env::set_var(new, value) };
+        }
+    }
+}
 
 /// The loaded configuration of a server.
 #[derive(Clone, Debug)]
@@ -138,7 +161,7 @@ impl ExtraWorld {
                 }
                 other => {
                     log::warn!(
-                        "{VANILLITE_FILE}: unknown key {other:?} in extra-worlds.{name} is ignored"
+                        "{SOULSHALE_FILE}: unknown key {other:?} in extra-worlds.{name} is ignored"
                     );
                 }
             }
@@ -180,7 +203,7 @@ pub fn plugin_generator(value: &str) -> Option<Result<(&str, &str), String>> {
 
 impl Config {
     /// Loads both files from `dir`, writing `server.properties` back with all keys and creating
-    /// a commented `vanillite.toml` if it is missing.
+    /// a commented `soulshale.toml` if it is missing.
     pub fn load(dir: &Path) -> Result<Config, ConfigError> {
         Self::load_with(dir, true)
     }
@@ -192,11 +215,22 @@ impl Config {
     }
 
     fn load_with(dir: &Path, write: bool) -> Result<Config, ConfigError> {
-        let toml_path = dir.join(VANILLITE_FILE);
-        let existing = match fs::read_to_string(&toml_path) {
+        let toml_path = dir.join(SOULSHALE_FILE);
+        let legacy_path = dir.join(LEGACY_FILE);
+        let mut read_path = &toml_path;
+        if !toml_path.exists() && legacy_path.exists() {
+            if write {
+                fs::rename(&legacy_path, &toml_path)
+                    .map_err(|e| ConfigError::io(&legacy_path, e))?;
+                log::info!("Renamed {LEGACY_FILE} to {SOULSHALE_FILE}");
+            } else {
+                read_path = &legacy_path;
+            }
+        }
+        let existing = match fs::read_to_string(read_path) {
             Ok(text) => Some(text),
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(ConfigError::io(&toml_path, e)),
+            Err(e) => return Err(ConfigError::io(read_path, e)),
         };
         let migrating = existing.is_none() && migrate::is_bukkit_folder(dir);
         if migrating && write {
@@ -211,7 +245,7 @@ impl Config {
                     .flatten();
                 let text = migration
                     .as_ref()
-                    .map_or_else(default_vanillite_toml, |m| m.toml.clone());
+                    .map_or_else(default_soulshale_toml, |m| m.toml.clone());
                 if write {
                     fs::write(&toml_path, &text).map_err(|e| ConfigError::io(&toml_path, e))?;
                     for line in migration.iter().flat_map(|m| &m.log) {
@@ -243,15 +277,15 @@ impl Config {
         })
     }
 
-    /// Writes `profile = "vanilla"` into a `vanillite.toml` that sets no profile.
+    /// Writes `profile = "vanilla"` into a `soulshale.toml` that sets no profile.
     fn pin_vanilla(path: &Path, text: &str) {
         match fs::write(path, with_vanilla_profile(text)) {
             Ok(()) => log::info!(
-                "{VANILLITE_FILE} sets no profile: wrote profile = \"vanilla\" into it, so \
+                "{SOULSHALE_FILE} sets no profile: wrote profile = \"vanilla\" into it, so \
                      this server keeps its Vanilla behaviour (new servers default to \"paper\")"
             ),
             Err(e) => log::warn!(
-                "{VANILLITE_FILE} sets no profile and cannot be written ({e}): using \
+                "{SOULSHALE_FILE} sets no profile and cannot be written ({e}): using \
                      \"vanilla\" for this run (new servers default to \"paper\")"
             ),
         }
@@ -303,7 +337,7 @@ impl Config {
             let known = set_rule(&mut server, &key, value).map_err(|e| format!("{key}: {e}"))?
                 | set_rule(&mut world_defaults, &key, value).map_err(|e| format!("{key}: {e}"))?;
             if !known {
-                log::warn!("{VANILLITE_FILE}: unknown key {key:?} is ignored");
+                log::warn!("{SOULSHALE_FILE}: unknown key {key:?} is ignored");
             }
         }
 
@@ -323,7 +357,7 @@ impl Config {
                         ""
                     };
                     log::warn!(
-                        "{VANILLITE_FILE}: unknown key {key:?} in worlds.{dimension:?} is ignored{hint}"
+                        "{SOULSHALE_FILE}: unknown key {key:?} in worlds.{dimension:?} is ignored{hint}"
                     );
                 }
             }
@@ -390,7 +424,7 @@ const REPLACED_KEYS: &[(&str, &[&str])] = &[(
     ],
 )];
 
-/// Sets one key of `vanillite.toml` in `rules`; `Ok(false)` if the key is not one of them.
+/// Sets one key of `soulshale.toml` in `rules`; `Ok(false)` if the key is not one of them.
 fn set_rule<R: RuleSet>(rules: &mut R, key: &str, value: &toml::Value) -> Result<bool, String> {
     match REPLACED_KEYS.iter().find(|(old, _)| *old == key) {
         Some((_, keys)) => {
@@ -404,7 +438,7 @@ fn set_rule<R: RuleSet>(rules: &mut R, key: &str, value: &toml::Value) -> Result
     }
 }
 
-/// Overrides from environment variables `VANILLITE_<KEY>`.
+/// Overrides from environment variables `SOULSHALE_<KEY>`.
 #[derive(Clone, Debug, Default)]
 pub struct EnvOverrides {
     profile: Option<String>,
@@ -424,7 +458,7 @@ impl EnvOverrides {
         let vars: BTreeMap<String, String> =
             vars.into_iter().filter(|(_, v)| !v.is_empty()).collect();
         let mut overrides = EnvOverrides {
-            profile: vars.get("VANILLITE_PROFILE").cloned(),
+            profile: vars.get("SOULSHALE_PROFILE").cloned(),
             values: BTreeMap::new(),
         };
         for rule in ServerRules::RULES.iter().chain(WorldRules::RULES) {
@@ -455,7 +489,7 @@ impl EnvOverrides {
 /// The environment variable that overrides a dotted key.
 pub fn env_name(key: &str) -> String {
     format!(
-        "VANILLITE_{}",
+        "SOULSHALE_{}",
         key.to_ascii_uppercase()
             .replace('.', "__")
             .replace('-', "_")
@@ -503,7 +537,7 @@ fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigE
     if write && existing.as_deref() != Some(rendered.as_str()) {
         fs::write(path, rendered).map_err(|e| ConfigError::io(path, e))?;
     }
-    // `VANILLITE_<KEY>` (e.g. `VANILLITE_SERVER_PORT`) overrides a key for this run only; the
+    // `SOULSHALE_<KEY>` (e.g. `SOULSHALE_SERVER_PORT`) overrides a key for this run only; the
     // file keeps its own value. An empty variable is ignored.
     let mut overridden = false;
     for key in ServerProperties::KEYS {
@@ -521,7 +555,7 @@ fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigE
     })
 }
 
-/// The comment above `profile` in `vanillite.toml`.
+/// The comment above `profile` in `soulshale.toml`.
 const PROFILE_HINT: &str = "# \"vanilla\" reproduces Vanilla behaviour as exactly as possible; \
                             \"paper\" (default) behaves like a default Paper server.\n";
 
@@ -546,7 +580,7 @@ fn with_vanilla_profile(text: &str) -> String {
 }
 
 /// Keeps the original `server.properties` of a Bukkit, Spigot or Paper server in
-/// [`migrate::BACKUP_DIR`] before Vanillite writes it back with its keys (once).
+/// [`migrate::BACKUP_DIR`] before Soulshale writes it back with its keys (once).
 fn backup_properties(dir: &Path) -> Result<(), ConfigError> {
     let from = dir.join(PROPERTIES_FILE);
     let backup = dir.join(migrate::BACKUP_DIR);
@@ -574,25 +608,25 @@ pub fn valid_world_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
-/// The `vanillite.toml` written on first start: the default profile and every rule, commented
+/// The `soulshale.toml` written on first start: the default profile and every rule, commented
 /// out with its documentation and its value in that profile.
-pub fn default_vanillite_toml() -> String {
-    vanillite_toml(Profile::default(), &BTreeMap::new(), "")
+pub fn default_soulshale_toml() -> String {
+    soulshale_toml(Profile::default(), &BTreeMap::new(), "")
 }
 
-/// A `vanillite.toml` of `profile`: every rule commented out with its documentation and its
+/// A `soulshale.toml` of `profile`: every rule commented out with its documentation and its
 /// value in that profile, except the rules of `set` (key → value and where it comes from),
 /// which are set. `intro` is added to the leading comment.
-pub(crate) fn vanillite_toml(
+pub(crate) fn soulshale_toml(
     profile: Profile,
     set: &BTreeMap<String, (toml::Value, String)>,
     intro: &str,
 ) -> String {
     let mut out = String::from(
-        "# Vanillite configuration. Vanilla's options are in server.properties.\n\
+        "# Soulshale configuration. Vanilla's options are in server.properties.\n\
          #\n\
          # A profile presets every rule: vanilla, technical, paper, spigot,\n\
-         # performance (paper plus Vanillite's optimizations that deviate a little from\n\
+         # performance (paper plus Soulshale's optimizations that deviate a little from\n\
          # Vanilla) or crowd (performance plus crowd mode, for thousands of players in\n\
          # one place).\n\
          # Uncomment a key to override the profile. Per-world overrides go into\n\
@@ -602,8 +636,8 @@ pub(crate) fn vanillite_toml(
          # \"the_end\", generator = \"normal\" | \"flat\" | \"void\" | \"amplified\" |\n\
          # \"large_biomes\" | a data pack dimension key | \"plugin:<name>[:<id>]\" |\n\
          # \"bukkit:<Plugin>[:<id>]\", seed = \"\", generate-structures.\n\
-         # Environment variables VANILLITE_<KEY> override the file, e.g.\n\
-         # VANILLITE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
+         # Environment variables SOULSHALE_<KEY> override the file, e.g.\n\
+         # SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
     );
     let _ = writeln!(out, "{intro}");
     let _ = writeln!(out, "{PROFILE_HINT}profile = \"{profile}\"");

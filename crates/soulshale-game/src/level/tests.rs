@@ -4,17 +4,17 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::ProtoChunk;
-use vanillite_chunk::light::ChunkLight;
-use vanillite_chunk::slots::{
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::ProtoChunk;
+use soulshale_chunk::light::ChunkLight;
+use soulshale_chunk::slots::{
     ChunkGenerator, ChunkStatus, FlatGenerator, LightEngine, Neighbours, NullCodec, NullStore,
     WorldInfo,
 };
-use vanillite_data::block::{BlockState, ids};
-use vanillite_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, InlineExecutor};
-use vanillite_world::entity::NetworkIds;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, InlineExecutor};
+use soulshale_world::entity::NetworkIds;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{Level, LevelSettings, update};
 use crate::block::Behaviours;
@@ -30,19 +30,19 @@ impl LightEngine for NoLight {
 }
 
 /// Loads the block tags behaviour reads from the Vanilla data pack, extracted into
-/// `$VANILLITE_CACHE` (default `<workspace>/target/vanilla-cache`) like the worldgen goldens.
+/// `$SOULSHALE_CACHE` (default `<workspace>/target/vanilla-cache`) like the worldgen goldens.
 fn install_tags() {
     static DONE: OnceLock<()> = OnceLock::new();
     DONE.get_or_init(|| {
-        let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
             PathBuf::from,
         );
-        let jar = std::env::var_os("VANILLITE_SERVER_JAR").map(PathBuf::from);
-        let pack = vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-            .expect("Vanilla data pack (set VANILLITE_SERVER_JAR for an offline copy)");
-        let packs = vanillite_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
-        vanillite_worldgen::behaviour::init(&packs);
+        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
+        let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
+            .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
+        let packs = soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
+        soulshale_worldgen::behaviour::init(&packs);
     });
 }
 
@@ -70,7 +70,7 @@ fn level_on(
     generator: impl FnOnce(&WorldInfo) -> Arc<dyn ChunkGenerator>,
     executor: Arc<dyn Executor>,
 ) -> Level {
-    vanillite_chunk::facts::install_vanilla(&[], &[], 1);
+    soulshale_chunk::facts::install_vanilla(&[], &[], 1);
     install_tags();
     let info = WorldInfo {
         dimension: "minecraft:overworld".to_owned(),
@@ -143,24 +143,24 @@ impl ChunkGenerator for CrystalGenerator {
     fn new_chunk(&self, pos: ChunkPos) -> ProtoChunk {
         let mut chunk = self.0.new_chunk(pos);
         if pos == ChunkPos::new(8, 0) {
-            let crystal = vanillite_nbt::Compound::new()
+            let crystal = soulshale_nbt::Compound::new()
                 .with("id", "minecraft:end_crystal")
                 .with(
                     "Pos",
-                    vanillite_nbt::List(vec![
-                        vanillite_nbt::Tag::Double(136.5),
-                        vanillite_nbt::Tag::Double(-60.0),
-                        vanillite_nbt::Tag::Double(8.5),
+                    soulshale_nbt::List(vec![
+                        soulshale_nbt::Tag::Double(136.5),
+                        soulshale_nbt::Tag::Double(-60.0),
+                        soulshale_nbt::Tag::Double(8.5),
                     ]),
                 );
-            let tags = vanillite_nbt::Compound::new().with(
+            let tags = soulshale_nbt::Compound::new().with(
                 "entities",
-                vanillite_nbt::Tag::List(vanillite_nbt::List(vec![vanillite_nbt::Tag::Compound(
+                soulshale_nbt::Tag::List(soulshale_nbt::List(vec![soulshale_nbt::Tag::Compound(
                     crystal,
                 )])),
             );
             let mut bytes = Vec::new();
-            vanillite_nbt::write::write_network_compound(&tags, &mut bytes).unwrap();
+            soulshale_nbt::write::write_network_compound(&tags, &mut bytes).unwrap();
             chunk.extra = Some(bytes.into());
         }
         chunk
@@ -193,7 +193,7 @@ fn generation_entities_come_alive_when_their_chunk_is_full() {
         .id
         .iter()
         .filter_map(|&id| level.entities.store.get(id))
-        .filter(|e| e.kind() == vanillite_data::entity::ids::END_CRYSTAL)
+        .filter(|e| e.kind() == soulshale_data::entity::ids::END_CRYSTAL)
         .map(|e| e.uuid())
         .collect();
     assert_eq!(crystals.len(), 1);
@@ -272,7 +272,7 @@ fn chunks_going_live_between_ticks_end_as_in_the_next_tick() {
             .id
             .iter()
             .filter_map(|&id| level.entities.store.get(id))
-            .filter(|e| e.kind() == vanillite_data::entity::ids::END_CRYSTAL)
+            .filter(|e| e.kind() == soulshale_data::entity::ids::END_CRYSTAL)
             .count()
     };
     assert_eq!(crystals(&in_tick), 1);
@@ -342,9 +342,9 @@ fn sand_falls_as_entity_and_lands_on_the_ground() {
 }
 
 mod pistons {
-    use vanillite_base::{BlockPos, Direction};
-    use vanillite_data::block::{BlockState, ids};
-    use vanillite_worldgen::behaviour::StateExt;
+    use soulshale_base::{BlockPos, Direction};
+    use soulshale_data::block::{BlockState, ids};
+    use soulshale_worldgen::behaviour::StateExt;
 
     use super::{flat_level_with, tick};
     use crate::block::{Behaviours, BlockBehaviour};
@@ -370,7 +370,7 @@ mod pistons {
         }
     }
 
-    fn piston(block: vanillite_data::block::BlockId, facing: Direction) -> BlockState {
+    fn piston(block: soulshale_data::block::BlockId, facing: Direction) -> BlockState {
         block.default_state().set_direction("facing", facing)
     }
 
@@ -389,7 +389,7 @@ mod pistons {
         level.set_block_and_update(at(1), ids::STONE.default_state());
         level.set_block_and_update(BlockPos::new(0, Y, 1), ids::REDSTONE_BLOCK.default_state());
         run(&mut level, 4);
-        let seen = hooks.seen(vanillite_abi::event::BLOCK_PISTON);
+        let seen = hooks.seen(soulshale_abi::event::BLOCK_PISTON);
         let (state, text) = seen.first().expect("piston event");
         assert!(state.is_some_and(|s| s.is(ids::PISTON)), "{state:?}");
         assert_eq!(text, &format!("1,{Y},0"));
@@ -612,10 +612,10 @@ fn sculk_sensor_activates_after_the_vibration_travelled() {
     assert_eq!(state.value("sculk_sensor_phase"), Some("active"));
     // `getRedstoneStrengthForDistance(8, 8)`: 15 - floor(15 / 8 * 8), at least 1.
     assert_eq!(state.int("power"), Some(1));
-    assert_eq!(level.signal(sensor, vanillite_base::Direction::West), 1);
+    assert_eq!(level.signal(sensor, soulshale_base::Direction::West), 1);
     // `block_place` has frequency 13.
     assert_eq!(
-        level.analog_output(state, sensor, vanillite_base::Direction::North),
+        level.analog_output(state, sensor, soulshale_base::Direction::North),
         13
     );
     // Active for 30 ticks, then 10 ticks of cooldown.
@@ -732,7 +732,7 @@ fn dispenser_triggers_and_fails_empty_and_hopper_locks() {
 #[test]
 fn entity_custom_data_round_trips() {
     let mut level = flat_level();
-    let nbt = vanillite_nbt::snbt::parse_compound(
+    let nbt = soulshale_nbt::snbt::parse_compound(
         "{id:\"minecraft:pig\",Pos:[4.5d,-60.0d,4.5d],data:{quest:\"apple\",n:3b}}",
     )
     .expect("snbt");
@@ -745,8 +745,8 @@ fn entity_custom_data_round_trips() {
         .next()
         .expect("pig");
     let saved = level.save_entity(pig).expect("saved");
-    let data = vanillite_nbt::snbt::parse_compound("{quest:\"apple\",n:3b}").expect("data");
-    assert_eq!(saved.get("data"), Some(&vanillite_nbt::Tag::Compound(data)));
+    let data = soulshale_nbt::snbt::parse_compound("{quest:\"apple\",n:3b}").expect("data");
+    assert_eq!(saved.get("data"), Some(&soulshale_nbt::Tag::Compound(data)));
 }
 
 /// A slime keeps its size through loading and saving (#461: it grew by one on every load).
@@ -754,7 +754,7 @@ fn entity_custom_data_round_trips() {
 fn slime_size_round_trips() {
     for size in [0, 1, 3] {
         let mut level = flat_level();
-        let nbt = vanillite_nbt::snbt::parse_compound(&format!(
+        let nbt = soulshale_nbt::snbt::parse_compound(&format!(
             "{{id:\"minecraft:slime\",Pos:[4.5d,-60.0d,4.5d],Size:{size}}}"
         ))
         .expect("snbt");
@@ -767,7 +767,7 @@ fn slime_size_round_trips() {
             .next()
             .expect("slime");
         let saved = level.save_entity(slime).expect("saved");
-        assert_eq!(saved.get("Size"), Some(&vanillite_nbt::Tag::Int(size)));
+        assert_eq!(saved.get("Size"), Some(&soulshale_nbt::Tag::Int(size)));
     }
 }
 
@@ -776,7 +776,7 @@ fn slime_size_round_trips() {
 #[test]
 fn foreign_entity_keys_round_trip() {
     let mut level = flat_level();
-    let nbt = vanillite_nbt::snbt::parse_compound(
+    let nbt = soulshale_nbt::snbt::parse_compound(
         "{id:\"minecraft:zombie\",Pos:[4.5d,-60.0d,4.5d],\"Paper.SpawnReason\":\"NATURAL\",\
          \"Bukkit.Aware\":0b,\"Paper.ShouldBurnInDay\":0b,\"Spigot.ticksLived\":42,\
          WorldUUIDMost:5L,WorldUUIDLeast:6L}",
@@ -816,7 +816,7 @@ fn section_write_keeps_block_entity_nbt() {
     };
     assert_eq!(write(&mut level, chest), Some(1));
     let placed = level.block_entity_nbt(pos).expect("chest block entity");
-    let nbt = vanillite_nbt::snbt::parse_compound(
+    let nbt = soulshale_nbt::snbt::parse_compound(
         "{id:\"minecraft:chest\",x:5,y:-60,z:5,Items:[{id:\"minecraft:diamond\",count:3,Slot:0b}]}",
     )
     .expect("snbt");
@@ -832,10 +832,10 @@ fn section_write_keeps_block_entity_nbt() {
 mod hook_reads {
     use std::sync::Mutex;
 
-    use vanillite_base::{BlockPos, Vec3};
-    use vanillite_data::block::{BlockState, ids};
+    use soulshale_base::{BlockPos, Vec3};
+    use soulshale_data::block::{BlockState, ids};
 
-    use vanillite_worldgen::behaviour::StateExt;
+    use soulshale_worldgen::behaviour::StateExt;
 
     use super::{flat_level, tick, update};
     use crate::hooks::{Event, GameHooks, HookWorld, NewText};
@@ -861,7 +861,7 @@ mod hook_reads {
 
     impl GameHooks for Reads {
         fn wants(&self, kind: u32) -> bool {
-            use vanillite_abi::event;
+            use soulshale_abi::event;
             matches!(
                 kind,
                 event::ENTITY_EXPLODE | event::BLOCK_FLUID_FLOW | event::BLOCK_PISTON
@@ -874,7 +874,7 @@ mod hook_reads {
                 .lock()
                 .unwrap()
                 .push((event.kind, state, event.text.clone()));
-            if event.kind == vanillite_abi::event::ENTITY_EXPLODE && self.keep_blocks {
+            if event.kind == soulshale_abi::event::ENTITY_EXPLODE && self.keep_blocks {
                 event.text_out = Some(NewText::Plain(String::new()));
             }
         }
@@ -897,7 +897,7 @@ mod hook_reads {
             3.0,
             BlockInteraction::Destroy,
         );
-        let seen = hooks.seen(vanillite_abi::event::ENTITY_EXPLODE);
+        let seen = hooks.seen(soulshale_abi::event::ENTITY_EXPLODE);
         let (state, text) = seen.first().expect("explosion event");
         assert!(
             state.is_some_and(|s| s.is(ids::STONE)),
@@ -924,7 +924,7 @@ mod hook_reads {
         for _ in 0..10 {
             tick(&mut level);
         }
-        let seen = hooks.seen(vanillite_abi::event::BLOCK_FLUID_FLOW);
+        let seen = hooks.seen(soulshale_abi::event::BLOCK_FLUID_FLOW);
         assert!(!seen.is_empty(), "no flow event");
         assert!(
             seen.iter().all(|(state, _)| state.is_some()),
@@ -935,14 +935,14 @@ mod hook_reads {
 
 /// Microbenchmark of a TNT chain like `cargo xtask bench`'s `tnt` scenario: a 16 × 10 × 16
 /// block of TNT ignited once; prints the tick times. Run with
-/// `cargo test --release -p vanillite-game tnt_chain_bench -- --ignored --nocapture`
-/// (`VANILLITE_EXPOSURE_CACHE=1` with `performance.explosions.exposure-cache`).
+/// `cargo test --release -p soulshale-game tnt_chain_bench -- --ignored --nocapture`
+/// (`SOULSHALE_EXPOSURE_CACHE=1` with `performance.explosions.exposure-cache`).
 #[test]
 #[ignore = "benchmark"]
 fn tnt_chain_bench() {
     let mut level = flat_level();
     level.settings.exposure_cache =
-        std::env::var_os("VANILLITE_EXPOSURE_CACHE").is_some_and(|v| !v.is_empty());
+        std::env::var_os("SOULSHALE_EXPOSURE_CACHE").is_some_and(|v| !v.is_empty());
     for x in 0..16 {
         for y in -40..-30 {
             for z in 0..16 {
@@ -956,7 +956,7 @@ fn tnt_chain_bench() {
     }
     crate::block::tnt::spawn_primed(
         &mut level,
-        vanillite_base::Vec3::new(8.0, -35.0, 8.0),
+        soulshale_base::Vec3::new(8.0, -35.0, 8.0),
         None,
         Some(|_| 0),
     );
@@ -998,17 +998,17 @@ fn tnt_chain_bench() {
 fn tnt_cannon_bench() {
     let mut level = flat_level();
     level.settings.exposure_cache =
-        std::env::var_os("VANILLITE_EXPOSURE_CACHE").is_some_and(|v| !v.is_empty());
-    let at = vanillite_base::Vec3::new(8.5, -40.0, 8.5);
+        std::env::var_os("SOULSHALE_EXPOSURE_CACHE").is_some_and(|v| !v.is_empty());
+    let at = soulshale_base::Vec3::new(8.5, -40.0, 8.5);
     // A cannon lines its charge up at one spot (water, walls): the same position and motion.
     for _ in 0..100 {
         let id = crate::block::tnt::spawn_primed(&mut level, at, None, Some(|_| 2));
         if let Some(mut e) = level.entities.store.get_mut(id) {
-            e.set_velocity(vanillite_base::Vec3::ZERO);
+            e.set_velocity(soulshale_base::Vec3::ZERO);
         }
     }
     for i in 0..20 {
-        let pos = vanillite_base::Vec3::new(9.5 + f64::from(i % 4) * 0.25, -40.0, 8.5);
+        let pos = soulshale_base::Vec3::new(9.5 + f64::from(i % 4) * 0.25, -40.0, 8.5);
         crate::block::tnt::spawn_primed(&mut level, pos, None, Some(|_| 60));
     }
     let mut times = Vec::new();
@@ -1028,7 +1028,7 @@ fn tnt_cannon_bench() {
 /// writes see its blocks, and it is packed again once it stayed cold.
 #[test]
 fn cold_chunks_pack_and_unpack() {
-    vanillite_chunk::facts::install_vanilla(&[], &[], 1);
+    soulshale_chunk::facts::install_vanilla(&[], &[], 1);
     let info = WorldInfo {
         dimension: "minecraft:overworld".to_owned(),
         dir: std::env::temp_dir(),
@@ -1050,7 +1050,7 @@ fn cold_chunks_pack_and_unpack() {
     let settings = ChunkSettings {
         view_distance: 3,
         simulation_distance: 3,
-        cold_chunks: Some(vanillite_chunk::ColdCodec::Lz4),
+        cold_chunks: Some(soulshale_chunk::ColdCodec::Lz4),
         cold_after: 2,
         ..ChunkSettings::default()
     };

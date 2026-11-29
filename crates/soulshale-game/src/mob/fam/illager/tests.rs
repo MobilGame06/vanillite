@@ -1,5 +1,5 @@
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
 
 use super::super::super::MobData;
 use super::super::super::kinds::Kind;
@@ -84,7 +84,7 @@ fn finalize_spawn_equips_weapons() {
     super::super::super::kinds::finalize_spawn(
         &mut p,
         &mut ctx,
-        &mut vanillite_base::random::LegacyRandom::new(1),
+        &mut soulshale_base::random::LegacyRandom::new(1),
     );
     let main = p.equipment.get(EquipmentSlot::MainHand);
     assert_eq!(crate::item::item_id(main).name(), "minecraft:crossbow");
@@ -93,7 +93,7 @@ fn finalize_spawn_equips_weapons() {
     super::super::super::kinds::finalize_spawn(
         &mut v,
         &mut ctx,
-        &mut vanillite_base::random::LegacyRandom::new(1),
+        &mut soulshale_base::random::LegacyRandom::new(1),
     );
     let main = v.equipment.get(EquipmentSlot::MainHand);
     assert_eq!(crate::item::item_id(main).name(), "minecraft:iron_axe");
@@ -103,7 +103,7 @@ fn finalize_spawn_equips_weapons() {
     super::super::super::kinds::finalize_spawn(
         &mut x,
         &mut ctx,
-        &mut vanillite_base::random::LegacyRandom::new(1),
+        &mut soulshale_base::random::LegacyRandom::new(1),
     );
     assert_eq!(x.equipment.drop_chance(EquipmentSlot::MainHand), 0.0);
 
@@ -111,7 +111,7 @@ fn finalize_spawn_equips_weapons() {
     super::super::super::kinds::finalize_spawn(
         &mut i,
         &mut ctx,
-        &mut vanillite_base::random::LegacyRandom::new(1),
+        &mut soulshale_base::random::LegacyRandom::new(1),
     );
     let main = i.equipment.get(EquipmentSlot::MainHand);
     assert_eq!(crate::item::item_id(main).name(), "minecraft:bow");
@@ -127,7 +127,7 @@ fn captains_carry_the_banner() {
         super::super::super::kinds::finalize_spawn(
             &mut p,
             &mut ctx,
-            &mut vanillite_base::random::LegacyRandom::new(1),
+            &mut soulshale_base::random::LegacyRandom::new(1),
         );
         if st(&p).patrol_leader {
             let head = p.equipment.get(EquipmentSlot::Head);
@@ -145,7 +145,7 @@ fn captains_carry_the_banner() {
         super::super::super::kinds::finalize_spawn(
             &mut w,
             &mut ctx,
-            &mut vanillite_base::random::LegacyRandom::new(1),
+            &mut soulshale_base::random::LegacyRandom::new(1),
         );
         assert!(!st(&w).patrol_leader);
     }
@@ -158,7 +158,7 @@ fn patrol_spawns_make_patrollers_and_witches_stay_out_of_raids() {
     super::super::super::kinds::finalize_spawn(
         &mut p,
         &mut ctx,
-        &mut vanillite_base::random::LegacyRandom::new(1),
+        &mut soulshale_base::random::LegacyRandom::new(1),
     );
     assert!(st(&p).patrolling);
     assert!(st(&p).can_join_raid);
@@ -167,7 +167,7 @@ fn patrol_spawns_make_patrollers_and_witches_stay_out_of_raids() {
     super::super::super::kinds::finalize_spawn(
         &mut w,
         &mut ctx,
-        &mut vanillite_base::random::LegacyRandom::new(1),
+        &mut soulshale_base::random::LegacyRandom::new(1),
     );
     assert!(!st(&w).can_join_raid);
 }

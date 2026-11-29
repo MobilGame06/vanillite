@@ -3,19 +3,19 @@
 //! `locate structure` searches like `ChunkGenerator.findNearestMapStructure` and `locate biome`
 //! like `BiomeSource.findClosestBiome3d`. Points of interest are not tracked, so `locate poi`
 //! finds nothing. `place` generates on a copy of the live chunks and replays the result on the
-//! world (`vanillite_game::level::place`).
+//! world (`soulshale_game::level::place`).
 
 use std::time::Instant;
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args, GameValue, ResourceOrTag};
-use vanillite_game::commands::{LocateOp, PlaceOp};
-use vanillite_game::level::locate::{MAX_STRUCTURE_SEARCH_RADIUS, nearest_structure};
-use vanillite_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
-use vanillite_worldgen::biome::BiomeResolver;
-use vanillite_worldgen::generator::TerrainGenerator;
-use vanillite_worldgen::structure::{LevelHeight, StructureId};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args, GameValue, ResourceOrTag};
+use soulshale_game::commands::{LocateOp, PlaceOp};
+use soulshale_game::level::locate::{MAX_STRUCTURE_SEARCH_RADIUS, nearest_structure};
+use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_worldgen::biome::BiomeResolver;
+use soulshale_worldgen::generator::TerrainGenerator;
+use soulshale_worldgen::structure::{LevelHeight, StructureId};
 
 use super::Env;
 use super::blocks_cmd::{missing, not_loaded, this_world};
@@ -28,9 +28,9 @@ const BIOME_SEARCH: (i32, i32, i32) = (6400, 32, 64);
 fn source_block(source: &CommandSource) -> BlockPos {
     let p = source.pos;
     BlockPos::new(
-        vanillite_base::math::floor(p.x),
-        vanillite_base::math::floor(p.y),
-        vanillite_base::math::floor(p.z),
+        soulshale_base::math::floor(p.x),
+        soulshale_base::math::floor(p.y),
+        soulshale_base::math::floor(p.z),
     )
 }
 
@@ -76,7 +76,7 @@ pub(super) fn locate(
             let ids = match arg {
                 // `getHolders`: an id the registry does not have is invalid.
                 ResourceOrTag::Resource(id)
-                    if !vanillite_command::Source::resource_exists(
+                    if !soulshale_command::Source::resource_exists(
                         source,
                         "minecraft:worldgen/structure",
                         id,
@@ -208,11 +208,11 @@ fn show_result(
         let sqr = f64::from(dx) * f64::from(dx)
             + f64::from(dy) * f64::from(dy)
             + f64::from(dz) * f64::from(dz);
-        vanillite_base::math::floor_f((sqr as f32).sqrt())
+        soulshale_base::math::floor_f((sqr as f32).sqrt())
     } else {
         // `dist`: int arithmetic like Java.
         let sqr = dx.wrapping_mul(dx).wrapping_add(dz.wrapping_mul(dz));
-        vanillite_base::math::floor_f((sqr as f32).sqrt())
+        soulshale_base::math::floor_f((sqr as f32).sqrt())
     };
     let y = if include_y {
         found.y.to_string()
@@ -353,7 +353,7 @@ fn closest_biome(
 fn generation(
     env: &Env<'_>,
 ) -> Option<(
-    std::sync::Arc<vanillite_datapack::LoadedPacks>,
+    std::sync::Arc<soulshale_datapack::LoadedPacks>,
     std::sync::Arc<TerrainGenerator>,
 )> {
     let packs = env.global.packs.loaded()?;
@@ -362,9 +362,9 @@ fn generation(
 }
 
 /// The random of a placement (`level.getRandom()`).
-fn placement_random(env: &mut Env<'_>) -> vanillite_base::random::DecorationRandom {
-    use vanillite_base::random::RandomSource;
-    vanillite_base::random::DecorationRandom::new(env.level.random().next_long())
+fn placement_random(env: &mut Env<'_>) -> soulshale_base::random::DecorationRandom {
+    use soulshale_base::random::RandomSource;
+    soulshale_base::random::DecorationRandom::new(env.level.random().next_long())
 }
 
 /// `PlaceCommand`: generates on a copy of the live chunks around the placement and replays it
@@ -375,8 +375,8 @@ pub(super) fn place(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
-    use vanillite_game::level::place::PlaceArea;
-    use vanillite_worldgen::place as wgp;
+    use soulshale_game::level::place::PlaceArea;
+    use soulshale_worldgen::place as wgp;
     this_world(source, env)?;
     let pos_arg = match op {
         PlaceOp::Jigsaw => "position",
@@ -520,9 +520,9 @@ pub(super) fn place(
 }
 
 /// The structure search and biome tags of exploration maps
-/// ([`vanillite_game::map::Explorer`]), with the registry tags of the loaded data packs.
+/// ([`soulshale_game::map::Explorer`]), with the registry tags of the loaded data packs.
 /// Starts are found from the terrain generator; the references maps add are kept in the
-/// world's [`StructureReferences`](vanillite_game::level::structure_refs::StructureReferences).
+/// world's [`StructureReferences`](soulshale_game::level::structure_refs::StructureReferences).
 pub(crate) struct MapExplorer {
     pub(crate) tags: std::sync::Arc<crate::systems::RegistryTags>,
 }
@@ -535,9 +535,9 @@ fn claim_structure_at(
     wanted: &[StructureId],
     pos: BlockPos,
     level: LevelHeight,
-    refs: &vanillite_game::level::structure_refs::StructureReferences,
+    refs: &soulshale_game::level::structure_refs::StructureReferences,
 ) {
-    use vanillite_worldgen::structure::state::StructureState;
+    use soulshale_worldgen::structure::state::StructureState;
     let state = StructureState::new(terrain);
     let registry = terrain.structures();
     let sets: Vec<_> = state
@@ -563,7 +563,7 @@ fn claim_structure_at(
                 if !wanted.contains(&id) {
                     continue;
                 }
-                let inside = vanillite_worldgen::place::structure_start(terrain, id, chunk, level)
+                let inside = soulshale_worldgen::place::structure_start(terrain, id, chunk, level)
                     .is_some_and(|start| start.bounding_box().is_inside(pos));
                 if inside {
                     refs.try_add_reference(chunk, &registry.structure(id).name);
@@ -574,7 +574,7 @@ fn claim_structure_at(
     }
 }
 
-impl vanillite_game::map::Explorer for MapExplorer {
+impl soulshale_game::map::Explorer for MapExplorer {
     fn nearest_structure(
         &self,
         terrain: &TerrainGenerator,
@@ -583,7 +583,7 @@ impl vanillite_game::map::Explorer for MapExplorer {
         radius: i32,
         min_y: i32,
         height: i32,
-        known: Option<&vanillite_game::level::structure_refs::StructureReferences>,
+        known: Option<&soulshale_game::level::structure_refs::StructureReferences>,
     ) -> Option<BlockPos> {
         // The holder set: structure ids and `#tag`s.
         let tags = self.tags.get("minecraft:worldgen/structure");
@@ -608,7 +608,7 @@ impl vanillite_game::map::Explorer for MapExplorer {
         };
         claim_structure_at(terrain, &wanted, origin, level, refs);
         let registry = terrain.structures();
-        vanillite_game::level::locate::nearest_structure_claiming(
+        soulshale_game::level::locate::nearest_structure_claiming(
             terrain,
             &wanted,
             origin,
@@ -640,7 +640,7 @@ impl vanillite_game::map::Explorer for MapExplorer {
 
 /// The chunks (min and max corner) the pieces' boxes cover.
 fn pieces_chunks(
-    pieces: &[Box<dyn vanillite_worldgen::structure::piece::StructurePiece>],
+    pieces: &[Box<dyn soulshale_worldgen::structure::piece::StructurePiece>],
 ) -> Option<(ChunkPos, ChunkPos)> {
     let mut boxes = pieces.iter().map(|p| *p.bounding_box());
     let first = boxes.next()?;
@@ -666,8 +666,8 @@ fn place_template(
     pos: BlockPos,
     strict: bool,
 ) -> Result<i32, CommandError> {
-    use vanillite_game::level::place::PlaceArea;
-    use vanillite_worldgen::template::{
+    use soulshale_game::level::place::PlaceArea;
+    use soulshale_worldgen::template::{
         Mirror, Rotation, StructurePlaceSettings, StructureProcessor,
     };
     let id = args
@@ -726,7 +726,7 @@ fn place_template(
     } else {
         i64::from(seed)
     };
-    let mut random = vanillite_base::random::LegacyRandom::new(seed);
+    let mut random = soulshale_base::random::LegacyRandom::new(seed);
     let flags = 2 | if strict { 816 } else { 0 };
     // The rotated and mirrored template and its neighbour updates may reach past
     // `pos..pos + size` (Vanilla places into the level itself).

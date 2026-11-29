@@ -1,11 +1,11 @@
 //! Warden and sculk mechanics on the flat test world (needs the Vanilla data pack, see
 //! `level::tests`).
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_world::entity::{EntityId, Pose, Rotation};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_world::entity::{EntityId, Pose, Rotation};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::ai::{self, Behavior as B};
 use super::*;
@@ -54,7 +54,7 @@ fn with_tick<R>(level: &mut Level, id: EntityId, f: impl FnOnce(&mut Tick<'_, '_
         let level_ref: &Level = level;
         let blocks = LevelBlocks(level_ref);
         let mut no_gateway = |_| false;
-        let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+        let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         let mut env = Env {
             hooks: &crate::hooks::NoHooks,
             hook_world: crate::hooks::HookWorld::NONE,

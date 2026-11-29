@@ -14,8 +14,8 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::Vec3;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::Vec3;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::brain::Activity;
 use super::nearby::NearbyPlayers;
@@ -391,7 +391,7 @@ pub fn age(m: &mut MobData) {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_world::entity::{NetworkId, NewEntity};
+    use soulshale_world::entity::{NetworkId, NewEntity};
 
     use super::super::brain;
     use super::*;

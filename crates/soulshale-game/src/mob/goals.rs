@@ -4,10 +4,10 @@
 //! access to the world and writes it back, so goals can hurt other entities without aliasing
 //! the mob's own data.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_world::entity::EntityId;
 
 use super::kinds::Kind;
 use super::living::{self, has_line_of_sight};
@@ -931,7 +931,7 @@ pub(crate) fn tempting_player(t: &mut Tick<'_, '_>, items: TemptItems) -> Option
                 && match items {
                     TemptItems::Food => super::animal::is_food(kind, stack.item),
                     TemptItems::CarrotOnAStick => {
-                        stack.item == vanillite_data::item::ids::CARROT_ON_A_STICK.0
+                        stack.item == soulshale_data::item::ids::CARROT_ON_A_STICK.0
                     }
                     TemptItems::Tag(tag) => crate::player::play::game_data()
                         .is_some_and(|d| d.item_in_tag(stack.item, tag)),
@@ -1032,14 +1032,14 @@ pub(super) fn set_aggressive(t: &mut Tick<'_, '_>, on: bool) {
 /// `Mob.setTarget` without a known reason (forgetting it: `FORGET`).
 pub(crate) fn set_target(t: &mut Tick<'_, '_>, target: Option<EntityId>) {
     let reason = if target.is_none() {
-        vanillite_abi::target_reason::FORGET
+        soulshale_abi::target_reason::FORGET
     } else {
-        vanillite_abi::target_reason::UNKNOWN
+        soulshale_abi::target_reason::UNKNOWN
     };
     set_target_why(t, target, reason);
 }
 
-/// `Mob.setTarget` for a reason of `vanillite_abi::target_reason`; a plugin may cancel the
+/// `Mob.setTarget` for a reason of `soulshale_abi::target_reason`; a plugin may cancel the
 /// change (the mob keeps its target). Returns whether the target is `target` now.
 pub(crate) fn set_target_why(t: &mut Tick<'_, '_>, target: Option<EntityId>, reason: u32) -> bool {
     // `Creeper.setTarget`: a goat is never taken as a target (no event either).
@@ -1076,7 +1076,7 @@ pub(crate) fn enderman_set_target(t: &mut Tick<'_, '_>, target: Option<EntityId>
     kinds::set_creepy(t, target.is_some());
 }
 
-/// The plugins' target event (`vanillite_abi::event::ENTITY_TARGET`) of the mob `id` about
+/// The plugins' target event (`soulshale_abi::event::ENTITY_TARGET`) of the mob `id` about
 /// to change its target from `old` to `new` for `reason`: whether it may. Without listeners
 /// (or without a change) one branch.
 pub(crate) fn target_event(
@@ -1089,7 +1089,7 @@ pub(crate) fn target_event(
     if old == new {
         return true;
     }
-    let Some(hooks) = ents.hooks_for(vanillite_abi::event::ENTITY_TARGET) else {
+    let Some(hooks) = ents.hooks_for(soulshale_abi::event::ENTITY_TARGET) else {
         return true;
     };
     let Some(e) = ents.store.get(id) else {
@@ -1104,7 +1104,7 @@ pub(crate) fn target_event(
             .as_ref()
             .map_or_else(String::new, |t| t.kind().name().to_owned()),
         cause: reason,
-        ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_TARGET)
+        ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_TARGET)
     };
     hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
     !ev.cancelled
@@ -1113,9 +1113,9 @@ pub(crate) fn target_event(
 /// `NearestAttackableTargetGoal`'s reason: the closest player or the closest other entity.
 pub(crate) fn closest_reason(t: &Tick<'_, '_>, found: Option<EntityId>) -> u32 {
     if found.is_some_and(|f| t.ents.player(f).is_some()) {
-        vanillite_abi::target_reason::CLOSEST_PLAYER
+        soulshale_abi::target_reason::CLOSEST_PLAYER
     } else {
-        vanillite_abi::target_reason::CLOSEST_ENTITY
+        soulshale_abi::target_reason::CLOSEST_ENTITY
     }
 }
 
@@ -1334,7 +1334,7 @@ fn can_use_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 || t.level
                     .block(BlockPos::new(pos.x, pos.y - 1, pos.z))
                     .block()
-                    == vanillite_data::block::ids::GRASS_BLOCK
+                    == soulshale_data::block::ids::GRASS_BLOCK
         }
         Goal::FollowParent { parent, .. } => {
             if t.mob_ref().age >= 0 {
@@ -1624,7 +1624,7 @@ fn can_continue_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
 
 /// `RangedBowAttackGoal.isHoldingBow`: a bow in either hand.
 fn holds_bow(m: &super::MobData) -> bool {
-    let bow = vanillite_data::item::ids::BOW.0;
+    let bow = soulshale_data::item::ids::BOW.0;
     let off = m.equipment.get(crate::item::EquipmentSlot::OffHand);
     m.equipment.holds(bow) || (!off.is_empty() && off.item == bow)
 }
@@ -1761,7 +1761,7 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             timestamp,
             found,
         } => {
-            set_target_why(t, *found, vanillite_abi::target_reason::OWNER);
+            set_target_why(t, *found, soulshale_abi::target_reason::OWNER);
             state.unseen_ticks = 0;
             *timestamp = super::tame::owner_hurt_stamp(t, true);
         }
@@ -1770,7 +1770,7 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             timestamp,
             found,
         } => {
-            set_target_why(t, *found, vanillite_abi::target_reason::OWNER);
+            set_target_why(t, *found, soulshale_abi::target_reason::OWNER);
             state.unseen_ticks = 0;
             *timestamp = super::tame::owner_hurt_stamp(t, false);
         }
@@ -1785,7 +1785,7 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             alert,
         } => {
             let by = t.mob_ref().last_hurt_by_mob;
-            set_target_why(t, by, vanillite_abi::target_reason::RETALIATE);
+            set_target_why(t, by, soulshale_abi::target_reason::RETALIATE);
             // `targetMob = mob.getTarget()`: none when the mob refused it (a creeper and a
             // goat) or a plugin cancelled it.
             state.target_mob = t.mob_ref().target;
@@ -1860,7 +1860,7 @@ fn alert_others(t: &mut Tick<'_, '_>, by: EntityId) {
                 id,
                 None,
                 Some(by),
-                vanillite_abi::target_reason::RETALIATE,
+                soulshale_abi::target_reason::RETALIATE,
             )
             && let Some(m) = t.ents.mob_mut(id)
         {
@@ -2058,7 +2058,7 @@ pub(crate) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 *aggro_time -= 1;
                 if *aggro_time <= 0 {
                     // Screams and takes the player as its target.
-                    set_target_why(t, Some(id), vanillite_abi::target_reason::CLOSEST_PLAYER);
+                    set_target_why(t, Some(id), soulshale_abi::target_reason::CLOSEST_PLAYER);
                     state.target_mob = Some(id);
                     *pending = None;
                     kinds::play_sound(t, "minecraft:entity.enderman.stare", 2.5, 1.0);

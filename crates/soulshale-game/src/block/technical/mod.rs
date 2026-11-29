@@ -13,11 +13,11 @@ pub mod test_instance;
 #[cfg(test)]
 mod structure_tests;
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_protocol::packets::play::clientbound::SystemChat;
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::EntityId;
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_protocol::packets::play::clientbound::SystemChat;
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::EntityId;
 
 use super::BlockBehaviour;
 use crate::level::{BlockEntity, Level};
@@ -72,7 +72,7 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 
 /// `newBlockEntity` of the technical blocks.
 pub(crate) fn new_block_entity(state: BlockState) -> Option<BlockEntity> {
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
     let block = state.block();
     Some(match block {
         b if b == ids::COMMAND_BLOCK
@@ -118,7 +118,7 @@ pub fn use_without_item(level: &mut Level, pos: BlockPos, editor: &Editor<'_>) -
 
 /// Whether `state` is one of the game master blocks.
 pub fn is_game_master_block(state: BlockState) -> bool {
-    use vanillite_data::block::BlockKind;
+    use soulshale_data::block::BlockKind;
     matches!(
         state.block().info().kind,
         BlockKind::CommandBlock

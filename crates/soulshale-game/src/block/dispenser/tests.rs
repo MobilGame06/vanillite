@@ -1,9 +1,9 @@
 //! Dispenser behaviour tests on the flat test world (grass at Y -61).
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::ids;
-use vanillite_data::item::ids as items;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::ids;
+use soulshale_data::item::ids as items;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{Behaviour, behaviour_of, tick};
 use crate::block::container;
@@ -15,7 +15,7 @@ const DISPENSER: BlockPos = BlockPos::new(0, -60, 0);
 /// The block in front (the dispenser faces east).
 const TARGET: BlockPos = BlockPos::new(1, -60, 0);
 
-fn stack(item: vanillite_data::item::ItemId, count: i32) -> ItemStack {
+fn stack(item: soulshale_data::item::ItemId, count: i32) -> ItemStack {
     ItemStack::new(item.0, count)
 }
 
@@ -232,7 +232,7 @@ fn glass_bottle_fills_with_water() {
     assert_eq!(item::item_id(&left[1]), items::POTION);
     assert_eq!(
         crate::recipe::potion_of(&left[1]),
-        vanillite_data::registry::POTION.id("minecraft:water")
+        soulshale_data::registry::POTION.id("minecraft:water")
     );
     // The water stays.
     assert!(level.block(TARGET).is(ids::WATER));
@@ -241,11 +241,11 @@ fn glass_bottle_fills_with_water() {
 #[test]
 fn shulker_box_is_placed_with_its_name() {
     let mut boxed = stack(items::BLUE_SHULKER_BOX, 1);
-    let name = vanillite_protocol::text::Component::text("Loot");
+    let name = soulshale_protocol::text::Component::text("Loot");
     let mut bytes = Vec::new();
-    vanillite_protocol::codec::Encode::encode(&name, &mut bytes);
+    soulshale_protocol::codec::Encode::encode(&name, &mut bytes);
     boxed.patch_mut().set(
-        vanillite_protocol::components::ids::CUSTOM_NAME,
+        soulshale_protocol::components::ids::CUSTOM_NAME,
         bytes.into(),
     );
     let mut level = level_with(&[boxed]);
@@ -270,11 +270,11 @@ fn shulker_box_is_placed_with_its_name() {
 #[test]
 fn water_potion_makes_mud() {
     let mut potion = stack(items::POTION, 1);
-    let water = vanillite_data::registry::POTION
+    let water = soulshale_data::registry::POTION
         .id("minecraft:water")
         .unwrap();
     potion.patch_mut().set(
-        vanillite_protocol::components::ids::POTION_CONTENTS,
+        soulshale_protocol::components::ids::POTION_CONTENTS,
         crate::recipe::potion_contents(water),
     );
     let mut level = level_with(&[potion]);

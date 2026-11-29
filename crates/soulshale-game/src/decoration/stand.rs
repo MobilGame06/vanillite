@@ -3,13 +3,13 @@
 //! tick (gravity, fluids, fire, effects, equipment) is the mobs'; this module has what they
 //! do differently: poses and flags, equipment swapping, hits, storage and synched data.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Vec3, math::floor};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{EntityEvent, SetEquipment, SoundSource};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{Dimensions, EntityFlags, EntityId, Pose};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Vec3, math::floor};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{EntityEvent, SetEquipment, SoundSource};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Pose};
 
 use crate::entities::Entities;
 use crate::item::{EquipmentSlot, ItemStack};
@@ -210,27 +210,27 @@ pub fn after_spawn(ents: &mut Entities, id: EntityId) {
 #[allow(clippy::too_many_arguments)]
 pub fn use_on(
     level: &mut Level,
-    pos: vanillite_base::BlockPos,
-    face: vanillite_base::Direction,
+    pos: soulshale_base::BlockPos,
+    face: soulshale_base::Direction,
     y_rot: f32,
     stack: &mut ItemStack,
     player: Option<EntityId>,
     infinite: bool,
     spectators: &[EntityId],
 ) -> bool {
-    if face == vanillite_base::Direction::Down {
+    if face == soulshale_base::Direction::Down {
         return false;
     }
     let replace = level
         .block(pos)
-        .has(vanillite_data::block::flags::REPLACEABLE);
+        .has(soulshale_data::block::flags::REPLACEABLE);
     let at = if replace { pos } else { pos.relative(face) };
     let bottom = Vec3::new(
         f64::from(at.x) + 0.5,
         f64::from(at.y),
         f64::from(at.z) + 0.5,
     );
-    let aabb = Dimensions::of(vanillite_data::entity::ids::ARMOR_STAND).bounding_box(bottom);
+    let aabb = Dimensions::of(soulshale_data::entity::ids::ARMOR_STAND).bounding_box(bottom);
     let mut scratch = Vec::new();
     if !crate::mob::physics::no_collision(&level.view(), &aabb, &mut scratch) {
         return false;
@@ -246,7 +246,7 @@ pub fn use_on(
             && !spectators.contains(&o)
             && ents
                 .player(o)
-                .is_none_or(|p| p.game_mode != vanillite_config::GameMode::Spectator)
+                .is_none_or(|p| p.game_mode != soulshale_config::GameMode::Spectator)
         {
             any = true;
         }
@@ -259,7 +259,7 @@ pub fn use_on(
     let y_offset = crate::mob::animal::spawn_y_offset(level, at, true, Kind::ArmorStand);
     let spawn = Vec3::new(bottom.x, f64::from(at.y) + y_offset, bottom.z);
     let _ = level.random().next_float();
-    let wrapped = vanillite_base::math::wrap_degrees_f(y_rot - 180.0);
+    let wrapped = soulshale_base::math::wrap_degrees_f(y_rot - 180.0);
     #[allow(clippy::cast_precision_loss)]
     let yaw = floor(f64::from((wrapped + 22.5) / 45.0)) as f32 * 45.0;
     let id = spawn_stand(
@@ -267,7 +267,7 @@ pub fn use_on(
         spawn,
         yaw,
         stack,
-        vanillite_abi::spawn_reason::SPAWN_ITEM_USE,
+        soulshale_abi::spawn_reason::SPAWN_ITEM_USE,
     );
     if !level.entities.store.contains(id) {
         return true;
@@ -297,7 +297,7 @@ pub fn use_on(
 }
 
 /// A new armor stand at `pos` with `yaw` and the stack's components (`createDefaultStackConfig`),
-/// spawned for `reason` (`vanillite_abi::spawn_reason`; a plugin may cancel it, the returned
+/// spawned for `reason` (`soulshale_abi::spawn_reason`; a plugin may cancel it, the returned
 /// entity is then gone).
 pub fn spawn_stand(
     level: &mut Level,
@@ -311,11 +311,11 @@ pub fn spawn_stand(
     state_mut(&mut m);
     m.y_body_rot = yaw;
     m.custom_name = stack
-        .component(vanillite_protocol::components::ids::CUSTOM_NAME)
+        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let uuid = crate::mob::new_uuid();
-    let rot = vanillite_world::entity::Rotation {
+    let rot = soulshale_world::entity::Rotation {
         y_rot: yaw,
         x_rot: 0.0,
         // `snapTo` turns the yaw and the body: the head keeps the constructor's yaw.
@@ -330,12 +330,12 @@ pub fn spawn_stand(
 /// `EntityType.updateCustomEntityTag`: the `entity_data` component of the item merged into the
 /// new entity's data.
 pub fn apply_entity_data_component(ents: &mut Entities, id: EntityId, stack: &ItemStack) {
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::components::ids;
     let mut data = match stack.component(ids::ENTITY_DATA) {
-        Some(wire) => match vanillite_protocol::components_nbt::to_nbt(
+        Some(wire) => match soulshale_protocol::components_nbt::to_nbt(
             ids::ENTITY_DATA,
             wire,
-            &vanillite_protocol::item::InstalledRegistries,
+            &soulshale_protocol::item::InstalledRegistries,
         ) {
             Ok(Tag::Compound(data)) => data,
             _ => return,
@@ -429,7 +429,7 @@ pub fn apply_nbt(ents: &mut Entities, id: EntityId, tag: &Compound) -> bool {
     let (pos, rot, velocity) = (loaded.pos, loaded.rot, loaded.velocity);
     let rotated = tag.get("Rotation").is_some();
     if let Some(m) = ents.mob_mut(id) {
-        let random = std::mem::replace(&mut m.random, vanillite_base::random::LegacyRandom::new(0));
+        let random = std::mem::replace(&mut m.random, soulshale_base::random::LegacyRandom::new(0));
         let tick = m.tick_count;
         // `Entity.load` reads the saved data only: what is not saved (the navigation and
         // controls a plugin's NPC walks with, its inputs) stays as it is.
@@ -539,7 +539,7 @@ pub fn interact(
     }
     if ents
         .player(player)
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator)
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator)
     {
         return Interaction::Success;
     }
@@ -737,7 +737,7 @@ pub fn hurt(
     if let Some(p) = source.cause.and_then(|c| ents.player(c))
         && matches!(
             p.game_mode,
-            vanillite_config::GameMode::Adventure | vanillite_config::GameMode::Spectator
+            soulshale_config::GameMode::Adventure | soulshale_config::GameMode::Spectator
         )
     {
         return false;
@@ -829,7 +829,7 @@ fn kill(
                 .player(p)
                 .filter(|d| !d.survival.experience_consumed)
                 .map(|d| {
-                    let experience = if d.game_mode == vanillite_config::GameMode::Spectator
+                    let experience = if d.game_mode == soulshale_config::GameMode::Spectator
                         || env.rules.bool(crate::survival::rules::Rule::KEEP_INVENTORY)
                     {
                         0
@@ -944,21 +944,21 @@ fn breaking_particles(ents: &Entities, env: &mut Env<'_>, id: EntityId) {
         return;
     };
     let (pos, dims) = (e.pos(), e.dims());
-    let kind = vanillite_data::registry::PARTICLE_TYPE
+    let kind = soulshale_data::registry::PARTICLE_TYPE
         .id("minecraft:block")
         .map_or(0, i32::from);
     let mut options = Vec::new();
-    vanillite_protocol::codec::write_varint(
+    soulshale_protocol::codec::write_varint(
         &mut options,
-        i32::from(vanillite_data::block::ids::OAK_PLANKS.default_state().0),
+        i32::from(soulshale_data::block::ids::OAK_PLANKS.default_state().0),
     );
     env.out.push(Effect::Nearby {
         pos,
         range: 32.0,
         except: None,
         packet: SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::LevelParticles {
-                particle: vanillite_protocol::packets::play::clientbound::Particle {
+            &soulshale_protocol::packets::play::clientbound::LevelParticles {
+                particle: soulshale_protocol::packets::play::clientbound::Particle {
                     kind,
                     options,
                 },
@@ -981,12 +981,12 @@ fn breaking_particles(ents: &Entities, env: &mut Env<'_>, id: EntityId) {
 }
 
 /// `Block.popResource(level, pos, stack)` from the entity context.
-fn pop_resource(env: &mut Env<'_>, pos: vanillite_base::BlockPos, stack: ItemStack) {
+fn pop_resource(env: &mut Env<'_>, pos: soulshale_base::BlockPos, stack: ItemStack) {
     if stack.is_empty() {
         return;
     }
     let r = &mut *env.random;
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     let x = f64::from(pos.x) + 0.5 + (r.next_double() * 0.5 - 0.25);
     let y = f64::from(pos.y) + 0.5 + (r.next_double() * 0.5 - 0.25) - 0.125;
     let z = f64::from(pos.z) + 0.5 + (r.next_double() * 0.5 - 0.25);
@@ -999,7 +999,7 @@ fn broken_by_player(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
         return;
     };
     let p = e.pos();
-    let block = vanillite_base::BlockPos::containing(p.x, p.y, p.z);
+    let block = soulshale_base::BlockPos::containing(p.x, p.y, p.z);
     let name = ents.mob(id).and_then(|m| m.custom_name.clone());
     if let Some(item) = super::stack_of("minecraft:armor_stand") {
         pop_resource(env, block, super::with_name(item, name.as_deref()));
@@ -1013,7 +1013,7 @@ fn broken_by_anything(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
     let Some(p) = ents.store.get(id).map(|e| e.pos()) else {
         return;
     };
-    let above = vanillite_base::BlockPos::containing(p.x, p.y, p.z).offset(0, 1, 0);
+    let above = soulshale_base::BlockPos::containing(p.x, p.y, p.z).offset(0, 1, 0);
     let Some(m) = ents.mob_mut(id) else {
         return;
     };
@@ -1073,7 +1073,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     w.raw(19, serializer::OPTIONAL_COMPONENT, is_default, |o| {
         o.push(u8::from(description.is_some()));
         if let Some(d) = &description {
-            let _ = vanillite_nbt::write::write_network(d, o);
+            let _ = soulshale_nbt::write::write_network(d, o);
         }
     });
 }
@@ -1085,10 +1085,10 @@ fn default_label() -> Tag {
 }
 
 fn profile_wire(profile: &Tag) -> Vec<u8> {
-    vanillite_protocol::components_nbt::from_nbt(
-        vanillite_protocol::components::ids::PROFILE,
+    soulshale_protocol::components_nbt::from_nbt(
+        soulshale_protocol::components::ids::PROFILE,
         profile,
-        &vanillite_protocol::item::InstalledRegistries,
+        &soulshale_protocol::item::InstalledRegistries,
     )
     .map_or_else(|_| vec![0, 0, 0, 0, 0, 0], Vec::from)
 }

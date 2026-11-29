@@ -8,9 +8,9 @@
 //! those contents takes the selected item and clears the selection, as Vanilla's
 //! `removeOne` does.
 
-use vanillite_data::block::BlockKind;
-use vanillite_protocol::codec::{Reader, write_len};
-use vanillite_protocol::components::ids;
+use soulshale_data::block::BlockKind;
+use soulshale_protocol::codec::{Reader, write_len};
+use soulshale_protocol::components::ids;
 
 use crate::item::{self, ItemStack};
 
@@ -340,7 +340,7 @@ mod tests {
 
     fn stack(name: &str, count: i32) -> ItemStack {
         ItemStack::new(
-            vanillite_data::registry::ITEM.id(name).expect("item"),
+            soulshale_data::registry::ITEM.id(name).expect("item"),
             count,
         )
     }

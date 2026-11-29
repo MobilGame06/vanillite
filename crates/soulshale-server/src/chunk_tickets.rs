@@ -3,9 +3,9 @@
 //! `portal` tickets with their remaining ticks; tickets of other types are kept as they were
 //! read and written back.
 
-use vanillite_game::level::Level;
-use vanillite_game::level::forced::{SAVED_DATA, SavedTickets};
-use vanillite_storage::saved_data::SavedDataStore;
+use soulshale_game::level::Level;
+use soulshale_game::level::forced::{SAVED_DATA, SavedTickets};
+use soulshale_storage::saved_data::SavedDataStore;
 
 /// Loads the forced tickets into `level` and returns the other saved tickets.
 pub(crate) fn load(data: &SavedDataStore, level: &mut Level) -> SavedTickets {

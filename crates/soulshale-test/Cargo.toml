@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-test"
+name = "soulshale-test"
 description = "Test harness: headless world builder, scenario runner, trace format, golden storage and in-memory clients."
 version.workspace = true
 edition.workspace = true
@@ -14,19 +14,19 @@ publish = false
 serde_json.workspace = true
 sha1.workspace = true
 toml.workspace = true
-vanillite-base.workspace = true
-vanillite-chunk.workspace = true
-vanillite-config.workspace = true
-vanillite-data.workspace = true
-vanillite-datapack.workspace = true
-vanillite-game.workspace = true
-vanillite-light.workspace = true
-vanillite-nbt.workspace = true
-vanillite-protocol.workspace = true
-vanillite-server = { workspace = true, features = ["test-support"] }
-vanillite-storage.workspace = true
-vanillite-world.workspace = true
-vanillite-worldgen.workspace = true
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-config.workspace = true
+soulshale-data.workspace = true
+soulshale-datapack.workspace = true
+soulshale-game.workspace = true
+soulshale-light.workspace = true
+soulshale-nbt.workspace = true
+soulshale-protocol.workspace = true
+soulshale-server = { workspace = true, features = ["test-support"] }
+soulshale-storage.workspace = true
+soulshale-world.workspace = true
+soulshale-worldgen.workspace = true
 
 [dev-dependencies]
 mimalloc = { version = "0.1", default-features = false }

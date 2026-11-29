@@ -5,11 +5,11 @@
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
-use vanillite_protocol::codec::{Decode, Reader as JReader};
-use vanillite_protocol::item::ItemStack;
-use vanillite_protocol::packets::play::clientbound::{self as pcb, GameMode};
-use vanillite_protocol::packets::play::serverbound::{self as psb, DigAction, Hand};
-use vanillite_protocol::types::BlockPos;
+use soulshale_protocol::codec::{Decode, Reader as JReader};
+use soulshale_protocol::item::ItemStack;
+use soulshale_protocol::packets::play::clientbound::{self as pcb, GameMode};
+use soulshale_protocol::packets::play::serverbound::{self as psb, DigAction, Hand};
+use soulshale_protocol::types::BlockPos;
 
 use super::{EYE, Entity, Kind, Session, f3, rid, uid};
 use crate::data::{Blocks, WATERLOGGED};
@@ -180,7 +180,7 @@ impl Session {
                         self.java_send(&psb::Interact {
                             entity_id: frame.unwrap_or(0),
                             hand: Hand::MainHand,
-                            location: vanillite_protocol::types::LpVec3::default(),
+                            location: soulshale_protocol::types::LpVec3::default(),
                             using_secondary_action: sneaking,
                         });
                     }
@@ -245,7 +245,7 @@ impl Session {
                     self.java_send(&psb::Interact {
                         entity_id: java,
                         hand: Hand::MainHand,
-                        location: vanillite_protocol::types::LpVec3::default(),
+                        location: soulshale_protocol::types::LpVec3::default(),
                         using_secondary_action: sneaking,
                     });
                 } else if action == 1 {
@@ -269,11 +269,11 @@ impl Session {
         }
         self.reset_attack_strength();
         let mut body = Vec::with_capacity(8);
-        vanillite_protocol::codec::write_varint(
+        soulshale_protocol::codec::write_varint(
             &mut body,
-            vanillite_protocol::ids::play::serverbound::ATTACK,
+            soulshale_protocol::ids::play::serverbound::ATTACK,
         );
-        vanillite_protocol::codec::write_varint(&mut body, java);
+        soulshale_protocol::codec::write_varint(&mut body, java);
         self.java_send_raw(body);
     }
 
@@ -377,7 +377,7 @@ impl Session {
         self.inv
             .slots
             .get(slot)
-            .is_some_and(|s| s.stack.item == vanillite_data::item::ids::SHIELD.0)
+            .is_some_and(|s| s.stack.item == soulshale_data::item::ids::SHIELD.0)
     }
 
     /// Bedrock raises a shield while sneaking: the Java use of the shield, released when the
@@ -511,9 +511,9 @@ impl Session {
         }
         // 1010/1011: a jukebox starts or stops its song (Bedrock's `record.<song>` sounds).
         if e.event == 1010 {
-            use vanillite_protocol::components_nbt::RegistryNames;
+            use soulshale_protocol::components_nbt::RegistryNames;
             let Some(song) = usize::try_from(e.data).ok().and_then(|i| {
-                vanillite_protocol::item::InstalledRegistries
+                soulshale_protocol::item::InstalledRegistries
                     .entry_name("minecraft:jukebox_song", i)
             }) else {
                 return;
@@ -536,7 +536,7 @@ impl Session {
 
     /// `sound` with a direct sound event (`/playsound`), which the packet set does not decode.
     pub(super) fn java_sound_direct(&mut self, body: &[u8]) -> bool {
-        use vanillite_protocol::ids::play::clientbound as ids;
+        use soulshale_protocol::ids::play::clientbound as ids;
         let mut r = JReader::new(body);
         if r.varint().ok() != Some(ids::SOUND) {
             return false;
@@ -558,7 +558,7 @@ impl Session {
         let Some(name) = u16::try_from(s.sound.0)
             .ok()
             .and_then(|i| {
-                vanillite_data::registry::Registry::by_name("minecraft:sound_event")?.name(i)
+                soulshale_data::registry::Registry::by_name("minecraft:sound_event")?.name(i)
             })
             .and_then(crate::data::sound_name)
         else {
@@ -589,9 +589,9 @@ impl Session {
         };
         let kind = u16::try_from(e.entity_type)
             .ok()
-            .filter(|&k| usize::from(k) < vanillite_data::entity::ENTITY_TYPES.len())
-            .map(vanillite_data::entity::EntityTypeId);
-        if kind == Some(vanillite_data::entity::ids::PLAYER) {
+            .filter(|&k| usize::from(k) < soulshale_data::entity::ENTITY_TYPES.len())
+            .map(soulshale_data::entity::EntityTypeId);
+        if kind == Some(soulshale_data::entity::ids::PLAYER) {
             let name = w.names.get(&e.uuid.0).cloned().unwrap_or_default();
             entity.kind = Kind::Player;
             entity.uuid = e.uuid.0;
@@ -843,8 +843,8 @@ impl Session {
             let Some(variant) = data.painting else {
                 return;
             };
-            use vanillite_protocol::components_nbt::RegistryNames;
-            let java = vanillite_protocol::item::InstalledRegistries
+            use soulshale_protocol::components_nbt::RegistryNames;
+            let java = soulshale_protocol::item::InstalledRegistries
                 .entry_name(
                     "minecraft:painting_variant",
                     usize::try_from(variant).unwrap_or(0),
@@ -873,7 +873,7 @@ impl Session {
         if e.kind == Kind::Frame {
             if let Some(item) = &data.frame_item {
                 let glow = java_name == "minecraft:glow_item_frame";
-                let map = item.item == vanillite_data::item::ids::FILLED_MAP.0;
+                let map = item.item == soulshale_data::item::ids::FILLED_MAP.0;
                 let rid = self.version.palette.frame_block(glow, map, e.direction);
                 self.send(id::UPDATE_BLOCK, &bp::update_block(e.block, rid, 0));
             }
@@ -1080,7 +1080,7 @@ impl Session {
         self.equipment
             .get(&java)
             .and_then(|e| e.get(i))
-            .is_some_and(|s| s.item == vanillite_data::item::ids::SHIELD.0)
+            .is_some_and(|s| s.item == soulshale_data::item::ids::SHIELD.0)
     }
 
     /// The Bedrock flags of a known entity.
@@ -1398,7 +1398,7 @@ impl Session {
         self.entity_sound(java, "random.totem");
         if own {
             let totem = super::inventory::Slot {
-                stack: ItemStack::new(vanillite_data::item::ids::TOTEM_OF_UNDYING.0, 1),
+                stack: ItemStack::new(soulshale_data::item::ids::TOTEM_OF_UNDYING.0, 1),
                 net: 0,
             };
             let item = self.instance(&totem);
@@ -1558,13 +1558,13 @@ impl Session {
     /// sends a block position near, a chunk further and only a direction far away (placed far
     /// in that direction here). The waypoint is named by the Java source (entity UUID or name).
     pub(super) fn java_waypoint(&mut self, wp: &pcb::Waypoint) {
-        use vanillite_protocol::packets::play::clientbound::{WaypointOperation, WaypointTarget};
+        use soulshale_protocol::packets::play::clientbound::{WaypointOperation, WaypointTarget};
         let Some(w) = &self.world else {
             return;
         };
         let handle = match &wp.id {
             Ok(uuid) => uuid.0,
-            Err(name) => vanillite_protocol::types::Uuid::from_name_bytes(name.as_bytes()).0,
+            Err(name) => soulshale_protocol::types::Uuid::from_name_bytes(name.as_bytes()).0,
         };
         let player = w.pos;
         let at = match wp.target {
@@ -1617,7 +1617,7 @@ impl Session {
 
     /// Weather and game mode (`game_event`).
     pub(super) fn java_game_event(&mut self, e: &pcb::GameEvent) {
-        use vanillite_protocol::packets::play::clientbound::GameEvent as E;
+        use soulshale_protocol::packets::play::clientbound::GameEvent as E;
         let pos = [0.0f32; 3];
         let level = |v: f32| crate::num::f32_to_i32(v.clamp(0.0, 1.0) * 65_535.0);
         match e.event {
@@ -1669,7 +1669,7 @@ impl Session {
             }
             // `NO_RESPAWN_BLOCK_AVAILABLE`: the Java client shows the message itself.
             0 => {
-                let c = vanillite_protocol::text::Component::translatable(
+                let c = soulshale_protocol::text::Component::translatable(
                     "block.minecraft.spawn.not_valid",
                     Vec::new(),
                 );
@@ -1871,7 +1871,7 @@ impl Session {
 
     /// Titles, boss bars and effects.
     pub(super) fn java_other(&mut self, packet: i32, body: &[u8]) {
-        use vanillite_protocol::ids::play::clientbound as ids;
+        use soulshale_protocol::ids::play::clientbound as ids;
         let mut r = JReader::new(body);
         if r.varint().is_err() {
             return;
@@ -1938,7 +1938,7 @@ impl Session {
             }
             ids::RESOURCE_PACK_PUSH => {
                 if let Ok(p) = pcb::ResourcePackPush::decode(&mut r) {
-                    use vanillite_protocol::packets::common::ResourcePackAction as A;
+                    use soulshale_protocol::packets::common::ResourcePackAction as A;
                     for action in [A::Accepted, A::SuccessfullyLoaded] {
                         self.java_send(&psb::ResourcePack { id: p.id, action });
                     }
@@ -2059,7 +2059,7 @@ impl Session {
         let Some(bedrock) = u16::try_from(effect)
             .ok()
             .and_then(|e| {
-                vanillite_data::registry::Registry::by_name("minecraft:mob_effect")?.name(e)
+                soulshale_data::registry::Registry::by_name("minecraft:mob_effect")?.name(e)
             })
             .and_then(entity::effect_id)
         else {
@@ -2067,7 +2067,7 @@ impl Session {
         };
         let own = self.world.as_ref().is_some_and(|w| w.java_id == entity);
         if own
-            && vanillite_data::registry::Registry::by_name("minecraft:mob_effect")
+            && soulshale_data::registry::Registry::by_name("minecraft:mob_effect")
                 .and_then(|r| r.id("minecraft:jump_boost"))
                 .is_some_and(|j| i32::from(j) == effect)
             && self.own_jump_boost(update.map(|(a, d, _)| (a, d)))
@@ -2098,7 +2098,7 @@ impl Session {
     fn java_particles(&mut self, p: &pcb::LevelParticles) {
         let Some(name) = u16::try_from(p.particle.kind)
             .ok()
-            .and_then(|k| vanillite_data::registry::PARTICLE_TYPE.name(k))
+            .and_then(|k| soulshale_data::registry::PARTICLE_TYPE.name(k))
             .and_then(crate::data::particle_name)
         else {
             return;
@@ -2139,10 +2139,10 @@ impl Session {
             Err(_) => return,
         };
         let pos = [x, y, z].map(f32_of);
-        if let Ok(p) = vanillite_protocol::packets::play::clientbound::Particle::decode(r)
+        if let Ok(p) = soulshale_protocol::packets::play::clientbound::Particle::decode(r)
             && let Some(name) = u16::try_from(p.kind)
                 .ok()
-                .and_then(|k| vanillite_data::registry::PARTICLE_TYPE.name(k))
+                .and_then(|k| soulshale_data::registry::PARTICLE_TYPE.name(k))
                 .and_then(crate::data::particle_name)
         {
             let dimension = self.dimension();
@@ -2190,7 +2190,7 @@ impl Session {
         let Some(name) = u16::try_from(sound.0)
             .ok()
             .and_then(|i| {
-                vanillite_data::registry::Registry::by_name("minecraft:sound_event")?.name(i)
+                soulshale_data::registry::Registry::by_name("minecraft:sound_event")?.name(i)
             })
             .and_then(crate::data::sound_name)
         else {
@@ -2298,7 +2298,7 @@ impl Session {
     pub(super) fn fetch_java_skin(
         &mut self,
         uuid: u128,
-        properties: &[vanillite_protocol::types::Property],
+        properties: &[soulshale_protocol::types::Property],
     ) {
         let Some((url, slim)) = crate::skin::java_texture(properties) else {
             return;
@@ -2377,7 +2377,7 @@ impl Session {
 
 /// The Java name of an entity type id ("" when unknown).
 pub(super) fn java_type_name(id: u16) -> &'static str {
-    vanillite_data::registry::Registry::by_name("minecraft:entity_type")
+    soulshale_data::registry::Registry::by_name("minecraft:entity_type")
         .and_then(|r| r.name(id))
         .unwrap_or("")
 }

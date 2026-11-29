@@ -7,10 +7,10 @@
 //! Vanilla's feature in the live world ([`super::tree`]); without the features (no data
 //! packs) they are no target.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, flags, ids};
-use vanillite_worldgen::behaviour::{HORIZONTAL, PosExt, StateExt, tags};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
+use soulshale_worldgen::behaviour::{HORIZONTAL, PosExt, StateExt, tags};
 
 use super::{block_tags, growth};
 use crate::item::ItemStack;
@@ -38,12 +38,12 @@ pub fn fertilize(level: &mut Level, pos: BlockPos, stack: &mut ItemStack, player
     if !is_valid_target(level, pos, state) {
         return false;
     }
-    if let Some(hooks) = level.hooks_for(vanillite_abi::event::BLOCK_FERTILIZE) {
+    if let Some(hooks) = level.hooks_for(soulshale_abi::event::BLOCK_FERTILIZE) {
         let mut ev = crate::hooks::Event {
             player,
             pos,
             state: Some(state),
-            ..crate::hooks::Event::new(vanillite_abi::event::BLOCK_FERTILIZE)
+            ..crate::hooks::Event::new(soulshale_abi::event::BLOCK_FERTILIZE)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {

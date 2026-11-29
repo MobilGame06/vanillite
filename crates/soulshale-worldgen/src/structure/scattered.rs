@@ -1,9 +1,9 @@
 //! `ScatteredFeaturePiece`: the single-piece temples (swamp hut, desert pyramid, jungle
 //! temple) that settle on the ground the first time they are placed.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::Compound;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::Compound;
 
 use super::piece::{PieceBase, make_bounding_box};
 use crate::feature::region::WorldGenRegion;

@@ -3,12 +3,12 @@
 //! `SweetBerryBushBlock`), the dragon egg (`DragonEggBlock`), light blocks (`LightBlock`) and
 //! copper golem statues (`CopperGolemStatueBlock`).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, ids};
-use vanillite_data::item::ids as items;
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
+use soulshale_data::item::ids as items;
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -67,7 +67,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
     golem.custom_name = level.block_entity(pos).and_then(|e| {
         crate::level::block_entity::collect_component(
             e,
-            vanillite_protocol::components::ids::CUSTOM_NAME,
+            soulshale_protocol::components::ids::CUSTOM_NAME,
         )
     });
     let at = Vec3::new(
@@ -86,7 +86,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
         1.0,
     );
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let rot = vanillite_world::entity::Rotation {
+    let rot = soulshale_world::entity::Rotation {
         y_rot,
         x_rot: 0.0,
         y_head_rot: y_rot,
@@ -101,7 +101,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
     );
     level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0);
+        .spawned(id, soulshale_abi::spawn_reason::TRIGGERED, 0);
 }
 
 /// The plant of a flower pot (`FlowerPotBlock.potted`), `None` for the empty pot.

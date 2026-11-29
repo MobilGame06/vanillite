@@ -37,15 +37,15 @@
 //! Entity ids, packet order and batching within a tick, chunk data, light, keep-alives and
 //! everything else are left out. So is the game mode the player joins in: the Java recorder
 //! joins players in the world's creative mode and then sets the scenario's (a `game_event 3`
-//! in the join tick, the previous game mode of later respawns), Vanillite's harness joins them
+//! in the join tick, the previous game mode of later respawns), Soulshale's harness joins them
 //! in it; the game mode after the join tick is compared (abilities, game events, respawns). A frame's view lists the events of every player as
 //! `<player> <event>`, sorted.
 
 use std::collections::{BTreeMap, HashMap};
 
-use vanillite_protocol::Packet;
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::packets::play::clientbound as cb;
+use soulshale_protocol::Packet;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::packets::play::clientbound as cb;
 
 /// The client of one scenario player.
 #[derive(Clone, Debug, Default)]
@@ -87,11 +87,11 @@ fn round(v: f64) -> String {
     format!("{:.2}", (v * 100.0).round() / 100.0 + 0.0)
 }
 
-fn item(stack: &vanillite_protocol::item::ItemStack) -> String {
+fn item(stack: &soulshale_protocol::item::ItemStack) -> String {
     if stack.count <= 0 || stack.item == 0 {
         return "empty".to_owned();
     }
-    let name = vanillite_data::registry::ITEM
+    let name = soulshale_data::registry::ITEM
         .name(stack.item)
         .unwrap_or("?");
     format!("{name} {}", stack.count)
@@ -183,7 +183,7 @@ impl ClientView {
                 let p: cb::AddEntity = decode(r)?;
                 let kind = u16::try_from(p.entity_type)
                     .ok()
-                    .and_then(|t| vanillite_data::registry::ENTITY_TYPE.name(t))
+                    .and_then(|t| soulshale_data::registry::ENTITY_TYPE.name(t))
                     .unwrap_or("?")
                     .to_owned();
                 events.push(format!(
@@ -318,7 +318,7 @@ impl ClientView {
                     let p: cb::Sound = decode(r)?;
                     let name = u16::try_from(p.sound.0)
                         .ok()
-                        .and_then(|id| vanillite_data::registry::SOUND_EVENT.name(id))
+                        .and_then(|id| soulshale_data::registry::SOUND_EVENT.name(id))
                         .map_or_else(|| format!("#{}", p.sound.0), |n| n.to_owned());
                     (name, p.source, p.x, p.y, p.z, p.volume, p.pitch)
                 };
@@ -427,7 +427,7 @@ impl ClientView {
     /// (`AttributeInstance.calculateValue` without the attribute's range).
     fn update_attributes(&mut self, body: &[u8]) -> Result<(), String> {
         let mut r = Reader::new(body);
-        let e = |e: vanillite_protocol::codec::Error| e.to_string();
+        let e = |e: soulshale_protocol::codec::Error| e.to_string();
         let f64_of = |r: &mut Reader<'_>| -> Result<f64, String> {
             let b = r.take(8).map_err(e)?;
             Ok(f64::from_be_bytes(b.try_into().map_err(|_| "f64")?))
@@ -467,7 +467,7 @@ impl ClientView {
             }
             let name = usize::try_from(id)
                 .ok()
-                .and_then(|i| vanillite_data::entity::ATTRIBUTES.get(i))
+                .and_then(|i| soulshale_data::entity::ATTRIBUTES.get(i))
                 .map_or_else(|| format!("?{id}"), |a| a.name.to_owned());
             self.attributes.insert(name, format!("{:.4}", result + 0.0));
         }
@@ -531,10 +531,10 @@ impl ClientView {
 fn state(id: i32) -> String {
     u16::try_from(id)
         .ok()
-        .filter(|&i| usize::from(i) < vanillite_data::block::STATE_COUNT)
+        .filter(|&i| usize::from(i) < soulshale_data::block::STATE_COUNT)
         .map_or_else(
             || format!("?{id}"),
-            |i| crate::world::state_name(vanillite_data::block::BlockState(i)),
+            |i| crate::world::state_name(soulshale_data::block::BlockState(i)),
         )
 }
 

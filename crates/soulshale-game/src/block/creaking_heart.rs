@@ -9,13 +9,13 @@
 
 use std::collections::VecDeque;
 
-use vanillite_base::hash::FxHashSet;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::hash::FxHashSet;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::place::{tags, util};
 use super::{BlockBehaviour, sound_id};
@@ -431,7 +431,7 @@ fn nearest_player_near(level: &Level, pos: BlockPos) -> bool {
     let at = Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
     let range = PLAYER_DETECTION_RANGE * PLAYER_DETECTION_RANGE;
     level.entities.players.iter().any(|(id, p)| {
-        p.game_mode != vanillite_config::GameMode::Spectator
+        p.game_mode != soulshale_config::GameMode::Spectator
             && level
                 .entities
                 .store
@@ -507,7 +507,7 @@ fn spawn_protector(level: &mut Level, pos: BlockPos) -> Option<EntityId> {
         }
         // `EntityType.create`: the yaw, then `finalizeSpawn(SPAWNER)`.
         let mut mob = crate::mob::MobData::new(Kind::Creaking, crate::mob::new_entity_seed());
-        let y_rot = vanillite_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
+        let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
         let extra = super::spawner::finalize_spawner_mob(
             level,
             &mut mob,
@@ -694,10 +694,10 @@ fn emit_particles(level: &mut Level, pos: BlockPos, count: i32, towards_creaking
             options.extend_from_slice(&v.to_be_bytes());
         }
         options.extend_from_slice(&color.to_be_bytes());
-        vanillite_protocol::codec::write_varint(&mut options, duration);
+        soulshale_protocol::codec::write_varint(&mut options, duration);
         let particle = crate::level::particles::Particle {
             kind: i32::from(
-                vanillite_data::registry::PARTICLE_TYPE
+                soulshale_data::registry::PARTICLE_TYPE
                     .id("minecraft:trail")
                     .unwrap_or(0),
             ),
@@ -824,7 +824,7 @@ pub fn on_explosion_hit(
         }),
     );
     if let Some(player) = indirect.and_then(|i| level.entities.player(i)) {
-        let prevents = player.game_mode == vanillite_config::GameMode::Creative;
+        let prevents = player.game_mode == soulshale_config::GameMode::Creative;
         try_award_experience(level, state, pos, prevents);
     }
 }

@@ -2,10 +2,10 @@
 //! trader with two llamas may appear near a random player's village bell (or the player).
 //! Its delay and chance are the `minecraft:wandering_trader` saved data.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::entity::ids;
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::entity::ids;
+use soulshale_nbt::{Compound, Tag};
 
 use super::super::state_mut;
 use crate::level::Level;
@@ -199,7 +199,7 @@ fn spawn_event(
     input: &TraderInput<'_>,
     mob: &mut MobData,
     pos: BlockPos,
-) -> vanillite_world::entity::EntityId {
+) -> soulshale_world::entity::EntityId {
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),

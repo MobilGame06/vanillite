@@ -4,10 +4,10 @@
 //! The level has no day cycle yet: [`sky_darken`] and [`sun_angle`] are the seams the time of
 //! day fills in; until then it is always noon (no darkening, sun angle 0°).
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, UseContext};
 use crate::level::signal::{power, with_power};
@@ -59,7 +59,7 @@ pub fn target_projectile_hit(
             .entities
             .store
             .get(o)
-            .is_some_and(|e| e.kind() == vanillite_data::entity::ids::PLAYER)
+            .is_some_and(|e| e.kind() == soulshale_data::entity::ids::PLAYER)
     });
     if let Some(owner) = owner {
         level.award_stat(owner, crate::stats::custom::TARGET_HIT, 1);
@@ -191,7 +191,7 @@ fn mth_cos(value: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_world::entity::NewEntity;
+    use soulshale_world::entity::NewEntity;
 
     use super::*;
     use crate::level::tests::flat_level;
@@ -200,7 +200,7 @@ mod tests {
     /// hit, for 8 ticks (20 for arrows) (`TargetBlock.onProjectileHit`, #119).
     #[test]
     fn projectiles_power_target_blocks() {
-        use vanillite_data::entity::ids as entities;
+        use soulshale_data::entity::ids as entities;
         for (kind, at, strength) in [
             (entities::SNOWBALL, Vec3::new(0.5, -59.0, 0.5), 15),
             (entities::ARROW, Vec3::new(0.0, -59.75, 0.5), 8),

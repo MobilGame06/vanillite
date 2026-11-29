@@ -4,8 +4,8 @@
 //! (`ChunkGenerator.doCreateBiomes`, `ChunkAccess`/`LevelChunkSection.fillBiomesFromNoise`).
 
 use serde_json::Value;
-use vanillite_chunk::BiomeId;
-use vanillite_datapack::LoadedPacks;
+use soulshale_chunk::BiomeId;
+use soulshale_datapack::LoadedPacks;
 
 use super::BiomeRegistry;
 use super::climate::{
@@ -493,7 +493,7 @@ pub fn fill_biomes_from_noise(chunk: &mut ProtoChunk, resolver: &mut impl BiomeR
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::ChunkPos;
+    use soulshale_base::ChunkPos;
 
     use super::*;
 

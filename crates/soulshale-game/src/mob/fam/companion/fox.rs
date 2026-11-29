@@ -2,10 +2,10 @@
 //! carrying an item in the mouth, eating berries, trusting the players that bred it and
 //! defending them.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{G, Goal as FamGoal, MeleeKind, SpawnContext, common, fam, st, st_mut};
 use crate::item::{EquipmentSlot, ItemStack};
@@ -148,7 +148,7 @@ fn pounce_pitch(t: &mut Tick<'_, '_>) {
     let v = t.velocity();
     let mut rot = t.core().rot();
     if v.y * v.y < f64::from(0.03_f32) && rot.x_rot != 0.0 {
-        rot.x_rot += 0.2 * vanillite_base::math::wrap_degrees_f(0.0 - rot.x_rot);
+        rot.x_rot += 0.2 * soulshale_base::math::wrap_degrees_f(0.0 - rot.x_rot);
     } else {
         let horizontal = (v.x * v.x + v.z * v.z).sqrt();
         let bias: f32 = if t.mob_ref().jumping && v.y > 0.0 {
@@ -452,7 +452,7 @@ pub fn ambient_sound_at(t: &mut Tick<'_, '_>) -> &'static str {
         ents.store.for_each_in(&area, true, |id| {
             near |= ents
                 .player(id)
-                .is_some_and(|p| p.game_mode != vanillite_config::GameMode::Spectator);
+                .is_some_and(|p| p.game_mode != soulshale_config::GameMode::Spectator);
         });
         if !near {
             return "minecraft:entity.fox.screech";
@@ -709,7 +709,7 @@ fn path_clear(t: &Tick<'_, '_>, target: Vec3) -> bool {
         for j in 1..4 {
             let pos = BlockPos::containing(p.x + x, p.y + f64::from(j), p.z + z);
             let state = t.level.block(pos);
-            if !(state.is_air() || state.has(vanillite_data::block::flags::REPLACEABLE)) {
+            if !(state.is_air() || state.has(soulshale_data::block::flags::REPLACEABLE)) {
                 return false;
             }
         }
@@ -751,7 +751,7 @@ fn alertable(t: &Tick<'_, '_>) -> bool {
             if pd.survival.is_dead_or_dying()
                 || matches!(
                     pd.game_mode,
-                    vanillite_config::GameMode::Creative | vanillite_config::GameMode::Spectator
+                    soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
                 )
             {
                 return;
@@ -761,7 +761,7 @@ fn alertable(t: &Tick<'_, '_>) -> bool {
                 return;
             }
             found = !e.flags().contains(EntityFlags::CROUCHING)
-                && e.pose() != vanillite_world::entity::Pose::Sleeping;
+                && e.pose() != soulshale_world::entity::Pose::Sleeping;
         }
     });
     found
@@ -893,7 +893,7 @@ fn stroll_through_village_tick(t: &mut Tick<'_, '_>, wanted: BlockPos) {
 fn surface(t: &Tick<'_, '_>, x: i32, z: i32) -> BlockPos {
     let y = crate::mob::spawn::surface_y(
         t.level,
-        vanillite_chunk::HeightmapKind::MotionBlockingNoLeaves,
+        soulshale_chunk::HeightmapKind::MotionBlockingNoLeaves,
         x,
         z,
     );

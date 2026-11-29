@@ -6,18 +6,18 @@
 //! instead: one wake-up and one write per tick, not one per packet.
 
 use crate::sent_log::SentLog;
+use soulshale_multiversion::ClientboundHalf;
+use soulshale_protocol::compress::Codec;
+use soulshale_protocol::frame::{
+    FrameEncoder, encode_body, encode_frame, for_each_body, for_each_id,
+};
+use soulshale_protocol::tap::{Around, BatchMark, PacketTap, Peer, Stage, Verdict};
+use soulshale_protocol::{Direction, Packet, SharedPacket, State};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{Notify, mpsc};
-use vanillite_multiversion::ClientboundHalf;
-use vanillite_protocol::compress::Codec;
-use vanillite_protocol::frame::{
-    FrameEncoder, encode_body, encode_frame, for_each_body, for_each_id,
-};
-use vanillite_protocol::tap::{Around, BatchMark, PacketTap, Peer, Stage, Verdict};
-use vanillite_protocol::{Direction, Packet, SharedPacket, State};
 
 /// A message to a connection's writer.
 #[derive(Debug)]
@@ -449,11 +449,11 @@ struct Wire {
 
 /// Logs a packet the multi-version layer could not translate for the client (it is dropped).
 fn untranslatable(
-    version: vanillite_multiversion::Version,
+    version: soulshale_multiversion::Version,
     body: &[u8],
-    e: &vanillite_protocol::Error,
+    e: &soulshale_protocol::Error,
 ) {
-    let id = vanillite_protocol::codec::Reader::new(body)
+    let id = soulshale_protocol::codec::Reader::new(body)
         .varint()
         .unwrap_or(-1);
     log::debug!(
@@ -739,7 +739,7 @@ fn record(sent: &SentLog, ms: u64, msg: &Out) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_protocol::tap::{Interceptor, Mask};
+    use soulshale_protocol::tap::{Interceptor, Mask};
 
     /// Listeners on packet ids 7 (rewritten per receiver), 8 (cancelled per receiver) and 9
     /// (rewritten per broadcast).

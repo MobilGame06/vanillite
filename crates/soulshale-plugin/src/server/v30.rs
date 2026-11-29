@@ -1,7 +1,7 @@
 //! Functions added with ABI 1.30: the item use of living entities (`startUsingItem`,
 //! `stopUsingItem`, `releaseUsingItem`, `completeUsingItem`).
 
-use vanillite_abi::{self as abi, entity_prop};
+use soulshale_abi::{self as abi, entity_prop};
 
 use super::Ctx;
 use crate::types::{Error, Hand, Uuid, World};

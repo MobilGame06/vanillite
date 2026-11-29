@@ -3,14 +3,14 @@
 
 use std::collections::VecDeque;
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_worldgen::behaviour as shared;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_worldgen::behaviour as shared;
 
 use super::tiles::{PHASE_PART, Phases};
 use super::{BlockEvent, Level, update};
 use crate::block::{self, fluid};
-use vanillite_data::block::BlockState;
+use soulshale_data::block::BlockState;
 
 impl Level {
     /// `tickTime`: the game time advances.
@@ -104,7 +104,7 @@ impl Level {
     }
 
     /// The chunks that get random ticks this tick, in Vanilla's order
-    /// ([`Chunks::random_ticking_chunks`](vanillite_world::chunks::Chunks::random_ticking_chunks)):
+    /// ([`Chunks::random_ticking_chunks`](soulshale_world::chunks::Chunks::random_ticking_chunks)):
     /// the ticking checks run as a parallel phase.
     fn random_ticking_chunks(&self, out: &mut Vec<ChunkPos>, phases: &Phases<'_>) {
         if phases.threads <= 1 {

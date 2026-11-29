@@ -1,12 +1,12 @@
 //! Text components with server-side contents resolved for a command source (Vanilla's
 //! `ComponentUtils.resolve` with a `ResolutionContext`): entity selectors, scores and NBT.
 
-use vanillite_command::error::CommandError;
-use vanillite_command::reader::StringReader;
-use vanillite_command::selector::SelectorParser;
-use vanillite_game::scoreboard::NumberFormat;
-use vanillite_nbt::Tag;
-use vanillite_protocol::text::{Arg, Component, Content, HoverEvent, NbtSource, Style};
+use soulshale_command::error::CommandError;
+use soulshale_command::reader::StringReader;
+use soulshale_command::selector::SelectorParser;
+use soulshale_game::scoreboard::NumberFormat;
+use soulshale_nbt::Tag;
+use soulshale_protocol::text::{Arg, Component, Content, HoverEvent, NbtSource, Style};
 
 use super::Env;
 use super::exec::format_list;
@@ -39,7 +39,7 @@ pub(crate) fn resolve(
             if e.is_player() {
                 e.name.clone()
             } else {
-                vanillite_protocol::types::Uuid(e.uuid).to_string()
+                soulshale_protocol::types::Uuid(e.uuid).to_string()
             }
         }),
     };
@@ -207,7 +207,7 @@ impl Context<'_, '_> {
         self.nbt_count = self.nbt_count.saturating_add(1);
         let commands = self.env.global.commands();
         let limits = commands.limits();
-        let Ok(path) = vanillite_command::nbt_path::parse(&mut StringReader::new(path), limits)
+        let Ok(path) = soulshale_command::nbt_path::parse(&mut StringReader::new(path), limits)
         else {
             return Ok(Component::empty());
         };
@@ -246,7 +246,7 @@ impl Context<'_, '_> {
                     parts.push(self.resolve(&c, depth)?);
                 }
             } else {
-                parts.push(Component::text(vanillite_nbt::snbt::to_string(value)));
+                parts.push(Component::text(soulshale_nbt::snbt::to_string(value)));
             }
         }
         Ok(join(parts, Some(separator)))

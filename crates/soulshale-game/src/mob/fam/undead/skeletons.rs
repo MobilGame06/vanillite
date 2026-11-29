@@ -1,10 +1,10 @@
 //! The skeleton variants (`AbstractSkeleton` subclasses): strays, bogged, parched and wither
 //! skeletons, and the classic skeleton's freezing into a stray.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, Melee, State, goal, level_event, state, state_mut};
 use crate::effect as effects;
@@ -213,7 +213,7 @@ fn attack_interval(kind: Kind, difficulty: Difficulty) -> i32 {
 /// `reassessWeaponGoal`: the bow goal with a bow in hand, else the melee goal; the weapon
 /// slot is replaced in place (a running goal stops first).
 pub fn reassess_weapon_goal(m: &mut MobData, difficulty: Difficulty) {
-    let bow = vanillite_data::item::ids::BOW.0;
+    let bow = soulshale_data::item::ids::BOW.0;
     let holds_bow = m.equipment.holds(bow) || {
         let off = m.equipment.get(EquipmentSlot::OffHand);
         !off.is_empty() && off.item == bow
@@ -305,14 +305,14 @@ pub fn travel(_t: &mut Tick<'_, '_>, _input: Vec3) -> bool {
 fn in_powder_snow(t: &Tick<'_, '_>) -> bool {
     let b = t.aabb().inflate(-1.0e-5, -1.0e-5, -1.0e-5);
     let (x0, y0, z0) = (
-        vanillite_base::math::floor(b.min_x),
-        vanillite_base::math::floor(b.min_y),
-        vanillite_base::math::floor(b.min_z),
+        soulshale_base::math::floor(b.min_x),
+        soulshale_base::math::floor(b.min_y),
+        soulshale_base::math::floor(b.min_z),
     );
     let (x1, y1, z1) = (
-        vanillite_base::math::floor(b.max_x),
-        vanillite_base::math::floor(b.max_y),
-        vanillite_base::math::floor(b.max_z),
+        soulshale_base::math::floor(b.max_x),
+        soulshale_base::math::floor(b.max_y),
+        soulshale_base::math::floor(b.max_z),
     );
     for x in x0..=x1 {
         for y in y0..=y1 {
@@ -342,7 +342,7 @@ pub fn freezing_tick(t: &mut Tick<'_, '_>) {
                     Kind::Stray,
                     true,
                     true,
-                    vanillite_abi::transform_reason::FROZEN,
+                    soulshale_abi::transform_reason::FROZEN,
                     |n| {
                         ss_mut(n).reassess = true;
                     },
@@ -444,7 +444,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         ix.ents,
         ix.env,
         ix.target,
-        vanillite_protocol::packets::play::clientbound::SoundSource::Players,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Players,
     );
     crate::mob::animal::entity_game_event(
         ix.ents,
@@ -467,8 +467,8 @@ pub(crate) fn shear(
     level: &crate::level::Level,
     ents: &mut crate::entities::Entities,
     env: &mut crate::survival::player::Env<'_>,
-    target: vanillite_world::entity::EntityId,
-    source: vanillite_protocol::packets::play::clientbound::SoundSource,
+    target: soulshale_world::entity::EntityId,
+    source: soulshale_protocol::packets::play::clientbound::SoundSource,
 ) {
     let Some(e) = ents.store.get(target) else {
         return;
@@ -604,9 +604,9 @@ mod tests {
             kinds::finalize_spawn(
                 &mut m,
                 &mut ctx,
-                &mut vanillite_base::random::LegacyRandom::new(1),
+                &mut soulshale_base::random::LegacyRandom::new(1),
             );
-            assert!(m.equipment.holds(vanillite_data::item::ids::BOW.0));
+            assert!(m.equipment.holds(soulshale_data::item::ids::BOW.0));
             let interval = m.goals.slots.iter().find_map(|s| match s.goal {
                 goals::Goal::Bow { interval_min, .. } => Some(interval_min),
                 _ => None,
@@ -623,7 +623,7 @@ mod tests {
         kinds::finalize_spawn(
             &mut m,
             &mut ctx,
-            &mut vanillite_base::random::LegacyRandom::new(1),
+            &mut soulshale_base::random::LegacyRandom::new(1),
         );
         assert_eq!(m.attrs.attack_damage, 4.0);
         assert!(

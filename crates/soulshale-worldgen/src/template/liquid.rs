@@ -2,10 +2,10 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_data::fluid::FluidState;
-use vanillite_data::registry::Registry;
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_data::fluid::FluidState;
+use soulshale_data::registry::Registry;
 
 use crate::feature::region::{WorldGenRegion, flags};
 

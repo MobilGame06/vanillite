@@ -5,20 +5,20 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
-use vanillite_abi::{Status, status};
-use vanillite_base::BlockPos;
-use vanillite_config::{Config, RuleSet};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_game::entities::Entities;
-use vanillite_game::hooks::{GameHooks, HookWorld};
-use vanillite_game::level::Level;
-use vanillite_plugin_host::{
+use soulshale_abi::{Status, status};
+use soulshale_base::BlockPos;
+use soulshale_config::{Config, RuleSet};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_game::entities::Entities;
+use soulshale_game::hooks::{GameHooks, HookWorld};
+use soulshale_game::level::Level;
+use soulshale_plugin_host::{
     AccessOp, BlockBox, BossBarOp, InteractTarget, Location, NewText, Particles, PlayerInfo,
     PluginHost, ScoreReply, ScoreboardOp, ServerAccess, ServerStats, SetMode, Settings, Sound,
     Text, Title, WorldAccess,
 };
-use vanillite_protocol::packets::play::clientbound::SystemChat;
-use vanillite_protocol::text::Component;
+use soulshale_protocol::packets::play::clientbound::SystemChat;
+use soulshale_protocol::text::Component;
 
 use crate::compute::Compute;
 use crate::global::Global;
@@ -59,7 +59,7 @@ pub(crate) fn load(
             safe_mode_after_crash: rules.safe_mode_after_crash,
             development: rules.development,
             pins: rules.pins.clone(),
-            data_version: vanillite_data::version::DATA_VERSION,
+            data_version: soulshale_data::version::DATA_VERSION,
             server_jar: server_jar(dir, pack),
         },
     )
@@ -70,15 +70,15 @@ pub(crate) fn load(
 fn server_jar(
     dir: &std::path::Path,
     pack: &crate::net::VanillaPack,
-) -> Option<vanillite_plugin_host::ServerJar> {
+) -> Option<soulshale_plugin_host::ServerJar> {
     let local = match pack {
         crate::net::VanillaPack::None => return None,
         crate::net::VanillaPack::Jar(jar) => Some(jar.clone()),
         crate::net::VanillaPack::Download => None,
     };
     let cache = dir.join("cache");
-    Some(vanillite_plugin_host::ServerJar(Arc::new(move || {
-        vanillite_datapack::vanilla::ensure_server_jar(&cache, local.as_deref())
+    Some(soulshale_plugin_host::ServerJar(Arc::new(move || {
+        soulshale_datapack::vanilla::ensure_server_jar(&cache, local.as_deref())
             .map_err(|e| e.to_string())
     })))
 }
@@ -150,8 +150,8 @@ fn component(text: Text<'_>) -> Component {
 /// pre-phase (on the global owner, not on the frontend's threads).
 pub(crate) struct BedrockForms(pub(crate) Weak<Global>);
 
-impl vanillite_bedrock::FormHandler for BedrockForms {
-    fn response(&self, _player: u128, _id: u32, _response: vanillite_bedrock::forms::FormResponse) {
+impl soulshale_bedrock::FormHandler for BedrockForms {
+    fn response(&self, _player: u128, _id: u32, _response: soulshale_bedrock::forms::FormResponse) {
     }
 
     fn raw_response(&self, player: u128, id: u32, data: Option<&str>) {
@@ -160,7 +160,7 @@ impl vanillite_bedrock::FormHandler for BedrockForms {
         };
         if !global
             .plugins
-            .wants(vanillite_abi::event::BEDROCK_FORM_RESPONSE)
+            .wants(soulshale_abi::event::BEDROCK_FORM_RESPONSE)
         {
             return;
         }
@@ -180,14 +180,14 @@ impl vanillite_bedrock::FormHandler for BedrockForms {
 pub(crate) struct Services {
     pub(crate) global: Weak<Global>,
     pub(crate) compute: Compute,
-    /// `vanillite.toml` rules as TOML text, by key (server rules and the overworld's).
+    /// `soulshale.toml` rules as TOML text, by key (server rules and the overworld's).
     pub(crate) rules: HashMap<String, String>,
     /// The server folder (extra worlds are folders of it).
     pub(crate) dir: std::path::PathBuf,
     /// `level-name`.
     pub(crate) level_name: String,
     /// The player data files (`player_data_load`, `player_data_save`).
-    pub(crate) player_store: vanillite_storage::player_data::PlayerDataStore,
+    pub(crate) player_store: soulshale_storage::player_data::PlayerDataStore,
     /// Batch block calls of plugin threads, per world (`chunk_read`, `chunk_write`).
     batches: batch_api::Queues,
 }
@@ -198,17 +198,17 @@ impl Services {
         compute: &Compute,
         config: &Config,
         dir: &std::path::Path,
-        player_store: &vanillite_storage::player_data::PlayerDataStore,
+        player_store: &soulshale_storage::player_data::PlayerDataStore,
     ) -> Services {
         let mut rules = HashMap::new();
         let server = &config.server;
-        for info in vanillite_config::ServerRules::RULES {
+        for info in soulshale_config::ServerRules::RULES {
             if let Some(v) = server.get(info.key) {
                 rules.insert(info.key.to_owned(), v.to_string());
             }
         }
         let world = config.world_rules(crate::server::VANILLA_DIMENSIONS[0]);
-        for info in vanillite_config::WorldRules::RULES {
+        for info in soulshale_config::WorldRules::RULES {
             if let Some(v) = world.get(info.key) {
                 rules.insert(info.key.to_owned(), v.to_string());
             }
@@ -265,7 +265,7 @@ impl Services {
 }
 
 impl ServerAccess for Services {
-    fn create_world(&self, world: &vanillite_plugin_host::WorldCreator<'_>) -> Result<u32, Status> {
+    fn create_world(&self, world: &soulshale_plugin_host::WorldCreator<'_>) -> Result<u32, Status> {
         self.open_world(crate::worlds::WorldSpec::from_creator(world)?, true)
     }
 
@@ -307,26 +307,26 @@ impl ServerAccess for Services {
             .map_or(0, |g| u32::try_from(g.dimensions.len()).unwrap_or(u32::MAX))
     }
 
-    fn world_info(&self, world: u32) -> Option<vanillite_plugin_host::WorldDescription> {
+    fn world_info(&self, world: u32) -> Option<soulshale_plugin_host::WorldDescription> {
         let global = self.global.upgrade()?;
         let id = crate::world::WorldId(u16::try_from(world).ok()?);
         let dims = &global.dimensions;
         let kind = dims.kind(id)?;
         let environment = match crate::dimensions::Environment::of_kind(kind) {
-            Some(crate::dimensions::Environment::Normal) => vanillite_abi::environment::NORMAL,
-            Some(crate::dimensions::Environment::Nether) => vanillite_abi::environment::NETHER,
-            Some(crate::dimensions::Environment::TheEnd) => vanillite_abi::environment::THE_END,
-            None => vanillite_abi::environment::CUSTOM,
+            Some(crate::dimensions::Environment::Normal) => soulshale_abi::environment::NORMAL,
+            Some(crate::dimensions::Environment::Nether) => soulshale_abi::environment::NETHER,
+            Some(crate::dimensions::Environment::TheEnd) => soulshale_abi::environment::THE_END,
+            None => soulshale_abi::environment::CUSTOM,
         };
         let folder = dims.folder(id);
         let mut flags = 0;
         if dims.is_loaded(id) {
-            flags |= vanillite_abi::world_flag::LOADED;
+            flags |= soulshale_abi::world_flag::LOADED;
         }
         if folder.is_some() {
-            flags |= vanillite_abi::world_flag::EXTRA;
+            flags |= soulshale_abi::world_flag::EXTRA;
         }
-        Some(vanillite_plugin_host::WorldDescription {
+        Some(soulshale_plugin_host::WorldDescription {
             environment,
             flags,
             seed: dims.seed(id).unwrap_or(0),
@@ -334,7 +334,7 @@ impl ServerAccess for Services {
         })
     }
 
-    fn move_player(&self, player: u128, to: vanillite_plugin_host::Location) -> Result<(), Status> {
+    fn move_player(&self, player: u128, to: soulshale_plugin_host::Location) -> Result<(), Status> {
         let global = self.global.upgrade().ok_or(status::WRONG_PHASE)?;
         let from = global
             .players
@@ -345,11 +345,11 @@ impl ServerAccess for Services {
             .ok_or(status::NOT_FOUND)?;
         let dest = crate::commands::exec::plugin_world(&global, to.world)
             .ok_or(status::INVALID_ARGUMENT)?;
-        let pos = vanillite_base::Vec3::new(to.pos[0], to.pos[1], to.pos[2]);
+        let pos = soulshale_base::Vec3::new(to.pos[0], to.pos[1], to.pos[2]);
         if !crate::commands::exec::in_spawnable_bounds(pos) {
             return Err(status::INVALID_ARGUMENT);
         }
-        let cause = vanillite_abi::teleport_cause::PLUGIN;
+        let cause = soulshale_abi::teleport_cause::PLUGIN;
         let (g, rotation) = (Arc::clone(&global), (to.yaw, to.pitch));
         global.run_in_world(from, move |w| {
             if dest != w.id() {
@@ -375,7 +375,7 @@ impl ServerAccess for Services {
         Ok(())
     }
 
-    fn run_on_world(&self, world: u32, task: vanillite_plugin_host::WorldTask) -> bool {
+    fn run_on_world(&self, world: u32, task: soulshale_plugin_host::WorldTask) -> bool {
         self.batches.run(&self.global, world, task)
     }
 
@@ -439,7 +439,7 @@ impl ServerAccess for Services {
         let Some((sink, _)) = global.players.connection(Uuid(player)) else {
             return false;
         };
-        sink.send(&vanillite_protocol::packets::play::clientbound::TabList {
+        sink.send(&soulshale_protocol::packets::play::clientbound::TabList {
             header: component(header),
             footer: component(footer),
         });
@@ -501,7 +501,7 @@ impl ServerAccess for Services {
     fn block_burnable(&self, state: u32) -> bool {
         u16::try_from(state)
             .map(BlockState)
-            .is_ok_and(|s| s.is_valid() && vanillite_game::block::fire::ignite_odds(s) > 0)
+            .is_ok_and(|s| s.is_valid() && soulshale_game::block::fire::ignite_odds(s) > 0)
     }
 
     fn registry_entries(&self, registry: &str) -> Option<Vec<String>> {
@@ -562,7 +562,7 @@ impl ServerAccess for Services {
             return false;
         };
         sink.send(
-            &vanillite_protocol::packets::play::clientbound::SetActionBarText {
+            &soulshale_protocol::packets::play::clientbound::SetActionBarText {
                 text: component(text),
             },
         );
@@ -570,7 +570,7 @@ impl ServerAccess for Services {
     }
 
     fn send_title(&self, player: u128, title: &Title<'_>) -> bool {
-        use vanillite_protocol::packets::play::clientbound::{
+        use soulshale_protocol::packets::play::clientbound::{
             SetSubtitleText, SetTitleText, SetTitlesAnimation,
         };
         let Some(global) = self.global.upgrade() else {
@@ -598,7 +598,7 @@ impl ServerAccess for Services {
     }
 
     fn play_sound(&self, player: u128, sound: &Sound<'_>) -> bool {
-        let Ok(id) = vanillite_protocol::types::Identifier::new(sound.sound) else {
+        let Ok(id) = soulshale_protocol::types::Identifier::new(sound.sound) else {
             return false;
         };
         let Some((sink, _)) = self.connection(player) else {
@@ -609,7 +609,7 @@ impl ServerAccess for Services {
         let eighths = |v: f64| (v * 8.0) as i32;
         let [x, y, z] = sound.pos;
         sink.send(
-            &vanillite_protocol::packets::play::clientbound::SoundDirect {
+            &soulshale_protocol::packets::play::clientbound::SoundDirect {
                 sound: id,
                 fixed_range: None,
                 source: crate::commands::sound_source(u8::try_from(sound.source).unwrap_or(0)),
@@ -625,7 +625,7 @@ impl ServerAccess for Services {
     }
 
     fn stop_sound(&self, player: u128, sound: Option<&str>, source: Option<u32>) -> bool {
-        let sound = match sound.map(vanillite_protocol::types::Identifier::new) {
+        let sound = match sound.map(soulshale_protocol::types::Identifier::new) {
             Some(Ok(id)) => Some(id),
             Some(Err(_)) => return false,
             None => None,
@@ -633,7 +633,7 @@ impl ServerAccess for Services {
         let Some((sink, _)) = self.connection(player) else {
             return false;
         };
-        sink.send(&vanillite_protocol::packets::play::clientbound::StopSound {
+        sink.send(&soulshale_protocol::packets::play::clientbound::StopSound {
             source: source
                 .and_then(|s| u8::try_from(s).ok())
                 .map(crate::commands::sound_source),
@@ -643,7 +643,7 @@ impl ServerAccess for Services {
     }
 
     fn spawn_particle(&self, player: u128, particles: &Particles<'_>) -> Result<(), i32> {
-        use vanillite_abi::status;
+        use soulshale_abi::status;
         let particle = crate::commands::particle(particles.particle, Some(&particles.options))
             .map_err(|_| status::INVALID_ARGUMENT)?;
         let (sink, _) = self.connection(player).ok_or(status::NOT_FOUND)?;
@@ -651,7 +651,7 @@ impl ServerAccess for Services {
         #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let [dx, dy, dz] = particles.delta.map(|v| v as f32);
         sink.send(
-            &vanillite_protocol::packets::play::clientbound::LevelParticles {
+            &soulshale_protocol::packets::play::clientbound::LevelParticles {
                 particle,
                 override_limiter: particles.force,
                 always_show: false,
@@ -675,7 +675,7 @@ impl ServerAccess for Services {
         let Some((sink, _)) = self.connection(player) else {
             return false;
         };
-        sink.send(&vanillite_protocol::packets::play::clientbound::Transfer {
+        sink.send(&soulshale_protocol::packets::play::clientbound::Transfer {
             host: host.to_owned(),
             port: i32::from(port),
         });
@@ -694,7 +694,7 @@ impl ServerAccess for Services {
     }
 
     fn receive_packet(&self, player: u128, body: Vec<u8>, skip_listeners: bool) -> Result<(), i32> {
-        use vanillite_abi::status;
+        use soulshale_abi::status;
         let (sink, _) = self.connection(player).ok_or(status::NOT_FOUND)?;
         if sink.is_closed() {
             return Err(status::NOT_FOUND);
@@ -707,16 +707,16 @@ impl ServerAccess for Services {
     }
 
     fn send_plugin_message(&self, player: u128, channel: &str, data: &[u8]) -> bool {
-        let Ok(channel) = vanillite_protocol::types::Identifier::new(channel) else {
+        let Ok(channel) = soulshale_protocol::types::Identifier::new(channel) else {
             return false;
         };
         let Some((sink, _)) = self.connection(player) else {
             return false;
         };
         sink.send(
-            &vanillite_protocol::packets::play::clientbound::CustomPayload {
+            &soulshale_protocol::packets::play::clientbound::CustomPayload {
                 channel,
-                data: vanillite_protocol::types::RawBytes(data.to_vec()),
+                data: soulshale_protocol::types::RawBytes(data.to_vec()),
             },
         );
         true
@@ -743,26 +743,26 @@ impl ServerAccess for Services {
         Some(global.bedrock.get()?.player(player)?.to_json())
     }
 
-    fn client_info(&self, player: u128) -> Option<vanillite_plugin_host::ClientFacts> {
-        use vanillite_abi::{client_edition, client_flag};
+    fn client_info(&self, player: u128) -> Option<soulshale_plugin_host::ClientFacts> {
+        use soulshale_abi::{client_edition, client_flag};
         let global = self.global.upgrade()?;
         let entry = global
             .players
             .snapshot()
             .into_iter()
             .find(|p| p.uuid.0 == player)?;
-        let own = vanillite_protocol::PROTOCOL_VERSION;
+        let own = soulshale_protocol::PROTOCOL_VERSION;
         let protocol = entry.details.as_ref().map_or(own, |d| d.protocol());
-        let mut facts = vanillite_plugin_host::ClientFacts {
+        let mut facts = soulshale_plugin_host::ClientFacts {
             edition: client_edition::JAVA,
             protocol,
             flags: 0,
             input_mode: 0,
             device_os: 0,
             version: if protocol == own {
-                vanillite_protocol::VERSION_ID.to_owned()
+                soulshale_protocol::VERSION_ID.to_owned()
             } else {
-                vanillite_multiversion::Accepted::all()
+                soulshale_multiversion::Accepted::all()
                     .version(protocol)
                     .and_then(|v| v.names.first().map(|n| (*n).to_owned()))
                     .unwrap_or_default()
@@ -800,13 +800,13 @@ impl ServerAccess for Services {
             return Ok(None);
         };
         let mut out = Vec::new();
-        vanillite_nbt::write::write_named("", &root, &mut out).map_err(|_| status::ERROR)?;
+        soulshale_nbt::write::write_named("", &root, &mut out).map_err(|_| status::ERROR)?;
         Ok(Some(out))
     }
 
     fn player_data_save(&self, player: u128, mut nbt: &[u8]) -> Result<(), Status> {
         let root =
-            vanillite_nbt::read::read_named(&mut nbt, &mut vanillite_nbt::read::Budget::file())
+            soulshale_nbt::read::read_named(&mut nbt, &mut soulshale_nbt::read::Budget::file())
                 .map_err(|_| status::INVALID_ARGUMENT)?;
         let global = self.global.upgrade().ok_or(status::WRONG_PHASE)?;
         if self
@@ -820,13 +820,13 @@ impl ServerAccess for Services {
     }
 
     fn bedrock_send_form(&self, player: u128, json: &str) -> Result<u32, i32> {
-        use vanillite_abi::status;
+        use soulshale_abi::status;
         let global = self.global.upgrade().ok_or(status::WRONG_PHASE)?;
         let forms = global.bedrock.get().ok_or(status::NOT_FOUND)?;
         forms.send_json(player, json).map_err(|e| match e {
-            vanillite_bedrock::SendError::NotFound => status::NOT_FOUND,
-            vanillite_bedrock::SendError::Invalid => status::INVALID_ARGUMENT,
-            vanillite_bedrock::SendError::Full => status::ERROR,
+            soulshale_bedrock::SendError::NotFound => status::NOT_FOUND,
+            soulshale_bedrock::SendError::Invalid => status::INVALID_ARGUMENT,
+            soulshale_bedrock::SendError::Full => status::ERROR,
         })
     }
 
@@ -834,7 +834,7 @@ impl ServerAccess for Services {
         let global = self
             .global
             .upgrade()
-            .ok_or(vanillite_abi::status::WRONG_PHASE)?;
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
         server_api::scoreboard(&global, op)
     }
 
@@ -842,7 +842,7 @@ impl ServerAccess for Services {
         let global = self
             .global
             .upgrade()
-            .ok_or(vanillite_abi::status::WRONG_PHASE)?;
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
         server_api::boss_bar(&global, op)
     }
 
@@ -850,7 +850,7 @@ impl ServerAccess for Services {
         let global = self
             .global
             .upgrade()
-            .ok_or(vanillite_abi::status::WRONG_PHASE)?;
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
         server_api::boss_bar_query(&global, key)
     }
 
@@ -896,7 +896,7 @@ impl ServerAccess for Services {
         let global = self
             .global
             .upgrade()
-            .ok_or(vanillite_abi::status::WRONG_PHASE)?;
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
         server_api::access(&global, op)
     }
 
@@ -908,21 +908,21 @@ impl ServerAccess for Services {
         let global = self
             .global
             .upgrade()
-            .ok_or(vanillite_abi::status::WRONG_PHASE)?;
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
         server_api::set_world_time(&global, world, time)
     }
 
-    fn weather(&self, world: u32) -> Option<vanillite_plugin_host::Weather> {
+    fn weather(&self, world: u32) -> Option<soulshale_plugin_host::Weather> {
         let global = self.global.upgrade()?;
         let id = crate::world::WorldId(u16::try_from(world).ok()?);
         global.dimensions.name(id)?;
         let data = global.level.weather().clone();
         let weather = match (data.raining, data.thundering) {
-            (true, true) => vanillite_abi::weather::THUNDER,
-            (true, false) => vanillite_abi::weather::RAIN,
-            _ => vanillite_abi::weather::CLEAR,
+            (true, true) => soulshale_abi::weather::THUNDER,
+            (true, false) => soulshale_abi::weather::RAIN,
+            _ => soulshale_abi::weather::CLEAR,
         };
-        Some(vanillite_plugin_host::Weather {
+        Some(soulshale_plugin_host::Weather {
             weather,
             rain_time: data.rain_time,
             thunder_time: data.thunder_time,
@@ -934,7 +934,7 @@ impl ServerAccess for Services {
         let global = self
             .global
             .upgrade()
-            .ok_or(vanillite_abi::status::WRONG_PHASE)?;
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
         server_api::set_weather(&global, weather, duration)
     }
 
@@ -946,24 +946,24 @@ impl ServerAccess for Services {
         let global = self
             .global
             .upgrade()
-            .ok_or(vanillite_abi::status::WRONG_PHASE)?;
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
         server_api::set_game_rule(&global, name, value)
     }
 
     fn item_component(
         &self,
-        item: &vanillite_nbt::Compound,
+        item: &soulshale_nbt::Compound,
         component: &str,
-    ) -> Result<Option<vanillite_nbt::Tag>, i32> {
+    ) -> Result<Option<soulshale_nbt::Tag>, i32> {
         world16_api::item_component(item, component)
     }
 
     fn item_set_component(
         &self,
-        item: &vanillite_nbt::Compound,
+        item: &soulshale_nbt::Compound,
         component: &str,
-        value: Option<&vanillite_nbt::Tag>,
-    ) -> Result<vanillite_nbt::Compound, i32> {
+        value: Option<&soulshale_nbt::Tag>,
+    ) -> Result<soulshale_nbt::Compound, i32> {
         world16_api::item_set_component(item, component, value)
     }
 
@@ -988,8 +988,8 @@ pub(crate) fn player_message(
     message: Component,
     fire: impl FnOnce(&str) -> Option<NewText>,
 ) -> Option<Component> {
-    let wanted = global.plugins.wants(vanillite_abi::event::PLAYER_JOIN)
-        || global.plugins.wants(vanillite_abi::event::PLAYER_LEAVE);
+    let wanted = global.plugins.wants(soulshale_abi::event::PLAYER_JOIN)
+        || global.plugins.wants(soulshale_abi::event::PLAYER_LEAVE);
     if !wanted {
         return Some(message);
     }
@@ -1025,17 +1025,17 @@ pub(crate) fn player_kick(
     player: u128,
     reason: Component,
 ) -> Option<Component> {
-    if !host.wants(vanillite_abi::event::PLAYER_KICK) {
+    if !host.wants(soulshale_abi::event::PLAYER_KICK) {
         return Some(reason);
     }
     let text = reason.to_json_string();
-    let mut event = vanillite_plugin_host::GameEvent {
-        kind: vanillite_abi::event::PLAYER_KICK,
+    let mut event = soulshale_plugin_host::GameEvent {
+        kind: soulshale_abi::event::PLAYER_KICK,
         world,
         entity: player,
         entity_type: "minecraft:player",
         text: &text,
-        ..vanillite_plugin_host::GameEvent::default()
+        ..soulshale_plugin_host::GameEvent::default()
     };
     host.game_event(None, &mut event);
     if event.cancelled {
@@ -1045,13 +1045,13 @@ pub(crate) fn player_kick(
 }
 
 /// The game mode as plugins number it.
-pub(crate) fn plugin_game_mode(mode: vanillite_config::GameMode) -> u32 {
-    use vanillite_abi::game_mode;
+pub(crate) fn plugin_game_mode(mode: soulshale_config::GameMode) -> u32 {
+    use soulshale_abi::game_mode;
     match mode {
-        vanillite_config::GameMode::Survival => game_mode::SURVIVAL,
-        vanillite_config::GameMode::Creative => game_mode::CREATIVE,
-        vanillite_config::GameMode::Adventure => game_mode::ADVENTURE,
-        vanillite_config::GameMode::Spectator => game_mode::SPECTATOR,
+        soulshale_config::GameMode::Survival => game_mode::SURVIVAL,
+        soulshale_config::GameMode::Creative => game_mode::CREATIVE,
+        soulshale_config::GameMode::Adventure => game_mode::ADVENTURE,
+        soulshale_config::GameMode::Spectator => game_mode::SPECTATOR,
     }
 }
 
@@ -1060,12 +1060,12 @@ pub(crate) fn game_mode_change(
     global: &Global,
     world: u32,
     player: u128,
-    from: vanillite_config::GameMode,
-    to: vanillite_config::GameMode,
+    from: soulshale_config::GameMode,
+    to: soulshale_config::GameMode,
 ) -> bool {
     !global
         .plugins
-        .wants(vanillite_abi::event::PLAYER_GAME_MODE_CHANGE)
+        .wants(soulshale_abi::event::PLAYER_GAME_MODE_CHANGE)
         || global.plugins.game_mode_change(
             world,
             player,
@@ -1140,7 +1140,7 @@ pub(crate) struct LevelView<'a> {
     id: u32,
     /// A leaving player's persistent data, taken out of the level for its quit event: plugins
     /// change it there (as on Paper) and it is saved with the player.
-    leaving: Option<(u128, &'a mut vanillite_nbt::Compound)>,
+    leaving: Option<(u128, &'a mut soulshale_nbt::Compound)>,
 }
 
 impl<'a> LevelView<'a> {
@@ -1156,7 +1156,7 @@ impl<'a> LevelView<'a> {
     pub(crate) fn with_leaving(
         mut self,
         player: u128,
-        data: &'a mut vanillite_nbt::Compound,
+        data: &'a mut soulshale_nbt::Compound,
     ) -> Self {
         self.leaving = Some((player, data));
         self
@@ -1172,11 +1172,11 @@ impl ReadWorld for LevelView<'_> {
         self.world
             .entities
             .or(self.world.level.map(|l| &l.entities))
-            .ok_or(vanillite_abi::status::WRONG_OWNER)
+            .ok_or(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn level(&self) -> Result<&Level, i32> {
-        self.world.level.ok_or(vanillite_abi::status::WRONG_OWNER)
+        self.world.level.ok_or(soulshale_abi::status::WRONG_OWNER)
     }
 }
 
@@ -1208,7 +1208,7 @@ impl WorldAccess for LevelView<'_> {
         anticheat_api::collide_move(self, bounds, movement, step_height, on_ground)
     }
 
-    fn player_state(&self, player: u128) -> Result<vanillite_abi::PlayerState, i32> {
+    fn player_state(&self, player: u128) -> Result<soulshale_abi::PlayerState, i32> {
         anticheat_api::player_state(self, player)
     }
 
@@ -1218,7 +1218,7 @@ impl WorldAccess for LevelView<'_> {
     }
 
     fn set_block(&mut self, _pos: [i32; 3], _state: &str) -> Result<(), i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn player_position(&self, player: u128) -> Option<[f64; 3]> {
@@ -1232,21 +1232,21 @@ impl WorldAccess for LevelView<'_> {
         ReadWorld::entities(self).is_ok_and(|e| crate::commands::find_player(e, entity).is_some())
     }
 
-    fn entity_data(&self, entity: u128) -> Result<Option<&vanillite_nbt::Compound>, i32> {
+    fn entity_data(&self, entity: u128) -> Result<Option<&soulshale_nbt::Compound>, i32> {
         if let Some((player, data)) = &self.leaving
             && *player == entity
         {
             return Ok(Some(&**data).filter(|d| !d.is_empty()));
         }
         let entities = ReadWorld::entities(self)?;
-        let id = any_entity(entities, entity).ok_or(vanillite_abi::status::NOT_FOUND)?;
+        let id = any_entity(entities, entity).ok_or(soulshale_abi::status::NOT_FOUND)?;
         Ok(entities.persistent_data(id))
     }
 
-    fn entity_data_mut(&mut self, entity: u128) -> Result<&mut vanillite_nbt::Compound, i32> {
+    fn entity_data_mut(&mut self, entity: u128) -> Result<&mut soulshale_nbt::Compound, i32> {
         match &mut self.leaving {
             Some((player, data)) if *player == entity => Ok(&mut **data),
-            _ => Err(vanillite_abi::status::WRONG_OWNER),
+            _ => Err(soulshale_abi::status::WRONG_OWNER),
         }
     }
 
@@ -1258,7 +1258,7 @@ impl WorldAccess for LevelView<'_> {
     }
 
     fn set_block_id(&mut self, _pos: [i32; 3], _state: u32, _mode: SetMode) -> Result<bool, i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn set_blocks(
@@ -1267,7 +1267,7 @@ impl WorldAccess for LevelView<'_> {
         _states: &[u32],
         _mode: SetMode,
     ) -> Result<usize, i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn player_get(&self, player: u128, prop: u32) -> Result<f64, i32> {
@@ -1287,20 +1287,20 @@ impl WorldAccess for LevelView<'_> {
     }
 
     fn player_set(&mut self, _player: u128, _prop: u32, _value: f64) -> Result<(), i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn set_velocity(&mut self, _entity: u128, _velocity: [f64; 3]) -> Result<(), i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn spawn_entity(
         &mut self,
         _kind: &str,
         _pos: [f64; 3],
-        _nbt: &vanillite_nbt::Compound,
+        _nbt: &soulshale_nbt::Compound,
     ) -> Result<u128, i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn entities_near(&self, center: [f64; 3], radius: f64, kind: Option<&str>) -> Vec<u128> {
@@ -1312,29 +1312,29 @@ impl WorldAccess for LevelView<'_> {
         min: [f64; 3],
         max: [f64; 3],
         kind: Option<&str>,
-        found: &mut dyn FnMut(vanillite_plugin_host::EntityInfo),
+        found: &mut dyn FnMut(soulshale_plugin_host::EntityInfo),
     ) {
         world_api::entities_in_box(self, min, max, kind, found);
     }
 
-    fn entity_nbt(&self, entity: u128) -> Result<vanillite_nbt::Compound, i32> {
+    fn entity_nbt(&self, entity: u128) -> Result<soulshale_nbt::Compound, i32> {
         world_api::entity_nbt(self, entity)
     }
 
-    fn item(&self, entity: u128, slot: &str) -> Result<vanillite_nbt::Compound, i32> {
+    fn item(&self, entity: u128, slot: &str) -> Result<soulshale_nbt::Compound, i32> {
         world_api::item(self, entity, slot)
     }
 
-    fn block_entity_nbt(&self, pos: [i32; 3]) -> Result<vanillite_nbt::Compound, i32> {
+    fn block_entity_nbt(&self, pos: [i32; 3]) -> Result<soulshale_nbt::Compound, i32> {
         world_api::block_entity_nbt(self, pos)
     }
 
     fn merge_block_entity_nbt(
         &mut self,
         _pos: [i32; 3],
-        _nbt: &vanillite_nbt::Compound,
+        _nbt: &soulshale_nbt::Compound,
     ) -> Result<(), i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn entity_get(&self, entity: u128, prop: u32) -> Result<f64, i32> {
@@ -1358,11 +1358,11 @@ impl WorldAccess for LevelView<'_> {
     }
 
     fn set_mob_target(&mut self, _mob: u128, _target: Option<u128>) -> Result<(), i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn navigate(&mut self, _mob: u128, _to: [f64; 3], _speed: f64) -> Result<(), i32> {
-        Err(vanillite_abi::status::WRONG_OWNER)
+        Err(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn biome(&self, pos: [i32; 3]) -> Result<String, i32> {
@@ -1388,7 +1388,7 @@ impl WorldAccess for PluginWorld<'_> {
     }
 
     fn set_block(&mut self, [x, y, z]: [i32; 3], state: &str) -> Result<(), i32> {
-        use vanillite_abi::status;
+        use soulshale_abi::status;
         let Some(state) = parse_state(state) else {
             return Err(status::INVALID_ARGUMENT);
         };
@@ -1397,7 +1397,7 @@ impl WorldAccess for PluginWorld<'_> {
         if !level.is_loaded(pos) {
             return Err(status::NOT_FOUND);
         }
-        level.set_block(pos, state, vanillite_game::level::update::ALL);
+        level.set_block(pos, state, soulshale_game::level::update::ALL);
         Ok(())
     }
 
@@ -1413,18 +1413,18 @@ impl WorldAccess for PluginWorld<'_> {
         crate::commands::find_player(entities, entity).is_some()
     }
 
-    fn entity_data(&self, entity: u128) -> Result<Option<&vanillite_nbt::Compound>, i32> {
+    fn entity_data(&self, entity: u128) -> Result<Option<&soulshale_nbt::Compound>, i32> {
         let entities = self.0.entities();
-        let id = any_entity(entities, entity).ok_or(vanillite_abi::status::NOT_FOUND)?;
+        let id = any_entity(entities, entity).ok_or(soulshale_abi::status::NOT_FOUND)?;
         Ok(entities.persistent_data(id))
     }
 
-    fn entity_data_mut(&mut self, entity: u128) -> Result<&mut vanillite_nbt::Compound, i32> {
+    fn entity_data_mut(&mut self, entity: u128) -> Result<&mut soulshale_nbt::Compound, i32> {
         let entities = self.0.entities_mut();
-        let id = any_entity(entities, entity).ok_or(vanillite_abi::status::NOT_FOUND)?;
+        let id = any_entity(entities, entity).ok_or(soulshale_abi::status::NOT_FOUND)?;
         entities
             .persistent_data_mut(id)
-            .ok_or(vanillite_abi::status::NOT_FOUND)
+            .ok_or(soulshale_abi::status::NOT_FOUND)
     }
 
     fn block_id(&self, [x, y, z]: [i32; 3]) -> Option<u32> {
@@ -1441,7 +1441,7 @@ impl WorldAccess for PluginWorld<'_> {
         state: u32,
         mode: SetMode,
     ) -> Result<bool, i32> {
-        use vanillite_abi::status;
+        use soulshale_abi::status;
         let state = plugin_state(state).ok_or(status::INVALID_ARGUMENT)?;
         let pos = BlockPos::new(x, y, z);
         let level = self.0.level_mut();
@@ -1452,7 +1452,7 @@ impl WorldAccess for PluginWorld<'_> {
     }
 
     fn set_blocks(&mut self, area: BlockBox, states: &[u32], mode: SetMode) -> Result<usize, i32> {
-        use vanillite_abi::{limits, status};
+        use soulshale_abi::{limits, status};
         if states
             .iter()
             .any(|&s| s != limits::NO_BLOCK && plugin_state(s).is_none())
@@ -1509,7 +1509,7 @@ impl WorldAccess for PluginWorld<'_> {
         }
         self.0
             .level_mut()
-            .load_chunk(vanillite_base::ChunkPos::new(x, z));
+            .load_chunk(soulshale_base::ChunkPos::new(x, z));
         Ok(())
     }
 
@@ -1530,7 +1530,7 @@ impl WorldAccess for PluginWorld<'_> {
         &mut self,
         kind: &str,
         pos: [f64; 3],
-        nbt: &vanillite_nbt::Compound,
+        nbt: &soulshale_nbt::Compound,
     ) -> Result<u128, i32> {
         world_api::spawn_entity(self, kind, pos, nbt)
     }
@@ -1548,16 +1548,16 @@ impl WorldAccess for PluginWorld<'_> {
         min: [f64; 3],
         max: [f64; 3],
         kind: Option<&str>,
-        found: &mut dyn FnMut(vanillite_plugin_host::EntityInfo),
+        found: &mut dyn FnMut(soulshale_plugin_host::EntityInfo),
     ) {
         world_api::entities_in_box(self, min, max, kind, found);
     }
 
-    fn entity_nbt(&self, entity: u128) -> Result<vanillite_nbt::Compound, i32> {
+    fn entity_nbt(&self, entity: u128) -> Result<soulshale_nbt::Compound, i32> {
         world_api::entity_nbt(self, entity)
     }
 
-    fn merge_entity_nbt(&mut self, entity: u128, nbt: &vanillite_nbt::Compound) -> Result<(), i32> {
+    fn merge_entity_nbt(&mut self, entity: u128, nbt: &soulshale_nbt::Compound) -> Result<(), i32> {
         world_api::merge_entity_nbt(self, entity, nbt)
     }
 
@@ -1576,11 +1576,11 @@ impl WorldAccess for PluginWorld<'_> {
         world_api::remove_effect(self, entity, effect)
     }
 
-    fn give_item(&mut self, player: u128, item: &vanillite_nbt::Compound) -> Result<(), i32> {
+    fn give_item(&mut self, player: u128, item: &soulshale_nbt::Compound) -> Result<(), i32> {
         world_api::give_item(self, player, item)
     }
 
-    fn item(&self, entity: u128, slot: &str) -> Result<vanillite_nbt::Compound, i32> {
+    fn item(&self, entity: u128, slot: &str) -> Result<soulshale_nbt::Compound, i32> {
         world_api::item(self, entity, slot)
     }
 
@@ -1588,19 +1588,19 @@ impl WorldAccess for PluginWorld<'_> {
         &mut self,
         entity: u128,
         slot: &str,
-        item: &vanillite_nbt::Compound,
+        item: &soulshale_nbt::Compound,
     ) -> Result<(), i32> {
         world_api::set_item(self, entity, slot, item)
     }
 
-    fn block_entity_nbt(&self, pos: [i32; 3]) -> Result<vanillite_nbt::Compound, i32> {
+    fn block_entity_nbt(&self, pos: [i32; 3]) -> Result<soulshale_nbt::Compound, i32> {
         world_api::block_entity_nbt(self, pos)
     }
 
     fn merge_block_entity_nbt(
         &mut self,
         pos: [i32; 3],
-        nbt: &vanillite_nbt::Compound,
+        nbt: &soulshale_nbt::Compound,
     ) -> Result<(), i32> {
         world_api::merge_block_entity_nbt(self, pos, nbt)
     }
@@ -1689,7 +1689,7 @@ impl WorldAccess for PluginWorld<'_> {
         entity_api::navigate(self, mob, to, speed)
     }
 
-    fn spawn_npc(&mut self, npc: &vanillite_plugin_host::NpcSpawn<'_>) -> Result<u128, i32> {
+    fn spawn_npc(&mut self, npc: &soulshale_plugin_host::NpcSpawn<'_>) -> Result<u128, i32> {
         npc_api::spawn_npc(self, npc)
     }
 
@@ -1705,7 +1705,7 @@ impl WorldAccess for PluginWorld<'_> {
         npc_api::attack(self, mob, target)
     }
 
-    fn add_goal(&mut self, mob: u128, goal: vanillite_plugin_host::PluginGoal) -> Result<u64, i32> {
+    fn add_goal(&mut self, mob: u128, goal: soulshale_plugin_host::PluginGoal) -> Result<u64, i32> {
         entity_api::add_goal(self, mob, goal)
     }
 
@@ -1737,15 +1737,15 @@ impl WorldAccess for PluginWorld<'_> {
         &self,
         x: i32,
         z: i32,
-    ) -> Result<Box<dyn vanillite_plugin_host::ChunkCaptured>, i32> {
+    ) -> Result<Box<dyn soulshale_plugin_host::ChunkCaptured>, i32> {
         world16_api::chunk_capture(self, x, z)
     }
 
-    fn read_chunk(&mut self, read: &mut vanillite_plugin_host::ChunkRead<'_>) -> Result<(), i32> {
+    fn read_chunk(&mut self, read: &mut soulshale_plugin_host::ChunkRead<'_>) -> Result<(), i32> {
         batch_api::read_chunk(self, read)
     }
 
-    fn write_chunk(&mut self, write: &vanillite_plugin_host::ChunkWrite<'_>) -> Result<u32, i32> {
+    fn write_chunk(&mut self, write: &soulshale_plugin_host::ChunkWrite<'_>) -> Result<u32, i32> {
         batch_api::write_chunk(self, write)
     }
 
@@ -1757,11 +1757,11 @@ impl WorldAccess for PluginWorld<'_> {
         world16_api::chunk_ticket(self, plugin, x, z, add)
     }
 
-    fn border(&self) -> Result<vanillite_abi::BorderInfo, i32> {
+    fn border(&self) -> Result<soulshale_abi::BorderInfo, i32> {
         world16_api::border(self)
     }
 
-    fn set_border(&mut self, border: &vanillite_abi::BorderInfo) -> Result<(), i32> {
+    fn set_border(&mut self, border: &soulshale_abi::BorderInfo) -> Result<(), i32> {
         world16_api::set_border(self, border)
     }
 
@@ -1781,7 +1781,7 @@ impl WorldAccess for PluginWorld<'_> {
         to: [f64; 3],
         flags: u32,
         ignore: Option<u128>,
-    ) -> Result<vanillite_abi::RayHit, i32> {
+    ) -> Result<soulshale_abi::RayHit, i32> {
         world16_api::raytrace(self, from, to, flags, ignore)
     }
 
@@ -1808,19 +1808,19 @@ impl WorldAccess for PluginWorld<'_> {
         anticheat_api::collide_move(self, bounds, movement, step_height, on_ground)
     }
 
-    fn player_state(&self, player: u128) -> Result<vanillite_abi::PlayerState, i32> {
+    fn player_state(&self, player: u128) -> Result<soulshale_abi::PlayerState, i32> {
         anticheat_api::player_state(self, player)
     }
 
     fn open_menu(
         &mut self,
         player: u128,
-        menu: &vanillite_plugin_host::Menu<'_>,
+        menu: &soulshale_plugin_host::Menu<'_>,
     ) -> Result<u32, i32> {
         world16_api::open_menu(self, player, menu)
     }
 
-    fn menu_item(&self, player: u128, slot: u32) -> Result<vanillite_nbt::Compound, i32> {
+    fn menu_item(&self, player: u128, slot: u32) -> Result<soulshale_nbt::Compound, i32> {
         world16_api::menu_item(self, player, slot)
     }
 
@@ -1828,7 +1828,7 @@ impl WorldAccess for PluginWorld<'_> {
         &mut self,
         player: u128,
         slot: u32,
-        item: &vanillite_nbt::Compound,
+        item: &soulshale_nbt::Compound,
     ) -> Result<(), i32> {
         world16_api::set_menu_item(self, player, slot, item)
     }
@@ -1840,9 +1840,9 @@ impl WorldAccess for PluginWorld<'_> {
 
 /// An entity of a world by UUID: players by their index, other entities by a scan.
 fn any_entity(
-    entities: &vanillite_game::entities::Entities,
+    entities: &soulshale_game::entities::Entities,
     uuid: u128,
-) -> Option<vanillite_world::entity::EntityId> {
+) -> Option<soulshale_world::entity::EntityId> {
     entities.store.by_uuid(uuid)
 }
 
@@ -1854,7 +1854,7 @@ fn plugin_state(state: u32) -> Option<BlockState> {
 
 /// The `setBlock` flags of a plugin's block change.
 fn set_flags(mode: SetMode) -> u32 {
-    use vanillite_game::level::update;
+    use soulshale_game::level::update;
     match mode {
         SetMode::Update => update::ALL,
         SetMode::NoPhysics => update::CLIENTS | update::KNOWN_SHAPE,
@@ -1908,7 +1908,7 @@ impl Hooks<'_> {
     }
 }
 
-/// The game hooks a level keeps ([`vanillite_game::level::Level::set_hooks`]): the hooks of
+/// The game hooks a level keeps ([`soulshale_game::level::Level::set_hooks`]): the hooks of
 /// one world, owning a handle of the plugin host.
 #[derive(Debug)]
 pub(crate) struct WorldHooks {
@@ -1940,7 +1940,7 @@ impl GameHooks for WorldHooks {
         self.hooks().wants(kind)
     }
 
-    fn event(&self, world: HookWorld<'_>, event: &mut vanillite_game::hooks::Event) {
+    fn event(&self, world: HookWorld<'_>, event: &mut soulshale_game::hooks::Event) {
         GameHooks::event(&self.hooks(), world, event);
     }
 
@@ -2003,7 +2003,7 @@ impl GameHooks for WorldHooks {
         player: u128,
         damage_type: &str,
         killer: Option<u128>,
-        death: &mut vanillite_game::hooks::Death,
+        death: &mut soulshale_game::hooks::Death,
     ) {
         self.hooks()
             .player_death(world, player, damage_type, killer, death);
@@ -2035,7 +2035,7 @@ impl GameHooks for WorldHooks {
     }
 }
 
-fn place(world: u32, p: vanillite_game::hooks::Place) -> Location {
+fn place(world: u32, p: soulshale_game::hooks::Place) -> Location {
     Location {
         world: p.world.unwrap_or(world),
         pos: p.pos,
@@ -2047,7 +2047,7 @@ fn place(world: u32, p: vanillite_game::hooks::Place) -> Location {
 impl Hooks<'_> {
     /// Fires an event of the kinds since ABI 1.6 without world access; see
     /// [`Hooks::event_in`].
-    pub(crate) fn event(&self, event: &mut vanillite_game::hooks::Event) {
+    pub(crate) fn event(&self, event: &mut soulshale_game::hooks::Event) {
         self.event_in(None, event);
     }
 
@@ -2056,13 +2056,13 @@ impl Hooks<'_> {
     pub(crate) fn event_in(
         &self,
         world: Option<&mut dyn WorldAccess>,
-        event: &mut vanillite_game::hooks::Event,
+        event: &mut soulshale_game::hooks::Event,
     ) {
         if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
             return;
         }
         let state = event.state.map(state_text).unwrap_or_default();
-        let mut e = vanillite_plugin_host::GameEvent {
+        let mut e = soulshale_plugin_host::GameEvent {
             kind: event.kind,
             cancelled: event.cancelled,
             world: self.world,
@@ -2090,7 +2090,7 @@ impl Hooks<'_> {
         };
         self.host.game_event(world, &mut e);
         event.cancelled = e.cancelled;
-        event.to = vanillite_game::hooks::Place {
+        event.to = soulshale_game::hooks::Place {
             world: (e.to.world != self.world).then_some(e.to.world),
             pos: e.to.pos,
             yaw: e.to.yaw,
@@ -2102,8 +2102,8 @@ impl Hooks<'_> {
         event.flags = e.flags;
         event.item_out = e.item_out;
         event.text_out = e.text_out.map(|t| match t {
-            NewText::Plain(s) => vanillite_game::hooks::NewText::Plain(s),
-            NewText::Json(s) => vanillite_game::hooks::NewText::Json(s),
+            NewText::Plain(s) => soulshale_game::hooks::NewText::Plain(s),
+            NewText::Json(s) => soulshale_game::hooks::NewText::Json(s),
         });
     }
 }
@@ -2113,7 +2113,7 @@ impl GameHooks for Hooks<'_> {
         self.host.wants(kind) || self.guard.is_some_and(|g| g.wants(kind))
     }
 
-    fn event(&self, world: HookWorld<'_>, event: &mut vanillite_game::hooks::Event) {
+    fn event(&self, world: HookWorld<'_>, event: &mut soulshale_game::hooks::Event) {
         if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
             return;
         }
@@ -2131,7 +2131,7 @@ impl GameHooks for Hooks<'_> {
         attacker: Option<u128>,
         direct: Option<u128>,
     ) -> Option<f32> {
-        if !self.host.wants(vanillite_abi::event::ENTITY_DAMAGE) {
+        if !self.host.wants(soulshale_abi::event::ENTITY_DAMAGE) {
             return Some(amount);
         }
         self.host.entity_damage(
@@ -2153,7 +2153,7 @@ impl GameHooks for Hooks<'_> {
         pos: BlockPos,
         state: BlockState,
     ) -> bool {
-        use vanillite_abi::event;
+        use soulshale_abi::event;
         if self.guarded(player) {
             return false;
         }
@@ -2175,7 +2175,7 @@ impl GameHooks for Hooks<'_> {
         pos: BlockPos,
         state: BlockState,
     ) -> bool {
-        use vanillite_abi::event;
+        use soulshale_abi::event;
         if self.guarded(player) {
             return false;
         }
@@ -2191,16 +2191,16 @@ impl GameHooks for Hooks<'_> {
     }
 
     fn bed_enter(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
-        self.player_block(vanillite_abi::event::PLAYER_BED_ENTER, player, pos, state)
+        self.player_block(soulshale_abi::event::PLAYER_BED_ENTER, player, pos, state)
     }
 
     fn bed_leave(&self, player: u128, pos: BlockPos, state: BlockState) {
-        self.player_block(vanillite_abi::event::PLAYER_BED_LEAVE, player, pos, state);
+        self.player_block(soulshale_abi::event::PLAYER_BED_LEAVE, player, pos, state);
     }
 
     fn spawn_change(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
         self.player_block(
-            vanillite_abi::event::PLAYER_SPAWN_CHANGE,
+            soulshale_abi::event::PLAYER_SPAWN_CHANGE,
             player,
             pos,
             state,
@@ -2213,9 +2213,9 @@ impl GameHooks for Hooks<'_> {
         player: u128,
         damage_type: &str,
         killer: Option<u128>,
-        death: &mut vanillite_game::hooks::Death,
+        death: &mut soulshale_game::hooks::Death,
     ) {
-        if !self.host.wants(vanillite_abi::event::PLAYER_DEATH) {
+        if !self.host.wants(soulshale_abi::event::PLAYER_DEATH) {
             return;
         }
         let message = death
@@ -2248,7 +2248,7 @@ impl GameHooks for Hooks<'_> {
         damage_type: &str,
         killer: Option<u128>,
     ) {
-        if !self.host.wants(vanillite_abi::event::ENTITY_DEATH) {
+        if !self.host.wants(soulshale_abi::event::ENTITY_DEATH) {
             return;
         }
         self.host.entity_death(
@@ -2276,7 +2276,7 @@ impl GameHooks for Hooks<'_> {
         {
             return false;
         }
-        if !self.host.wants(vanillite_abi::event::PLAYER_INTERACT) {
+        if !self.host.wants(soulshale_abi::event::PLAYER_INTERACT) {
             return true;
         }
         let state = block.map(|(_, _, state)| state_text(state));

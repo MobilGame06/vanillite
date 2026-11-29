@@ -1,4 +1,4 @@
-//! Example Vanillite plugin: a `/hello` command with suggestions, `/hello pad` (bulk block
+//! Example Soulshale plugin: a `/hello` command with suggestions, `/hello pad` (bulk block
 //! access by numeric id from a task on the player's owner), a join message from its config,
 //! a join counter in the player's persistent data shown above the hotbar, in a scoreboard
 //! objective and with a boss bar and a sound, a refused login name, fire protection and kept
@@ -22,12 +22,12 @@
 //! ABI 1.8: `/hello lobby` creates the flat extra world `hello_lobby` (own folder, like a
 //! Multiverse world) on first use and moves the player there once it is loaded.
 //!
-//! Build it with `cargo build -p vanillite-example-hello` and put `plugin.toml` and the library
+//! Build it with `cargo build -p soulshale-example-hello` and put `plugin.toml` and the library
 //! into `plugins/hello/` (or `plugins/hello/native/<target-triple>/`).
 
-use vanillite_plugin::abi;
-use vanillite_plugin::prelude::*;
-use vanillite_plugin::{
+use soulshale_plugin::abi;
+use soulshale_plugin::prelude::*;
+use soulshale_plugin::{
     ChunkBlocks, ChunkGenerator, ChunkGeneratorProvider, Goal, GoalAction, GoalMob, RayHit,
     WorldInfo,
 };
@@ -94,7 +94,7 @@ impl Plugin for Hello {
             let _ = server.boss_bar("welcome").show(player);
             if let Ok(pos) = ctx.player_position(player) {
                 let mut sound = Sound::new("minecraft:entity.player.levelup", pos);
-                sound.source = vanillite_plugin::abi::sound_source::PLAYER;
+                sound.source = soulshale_plugin::abi::sound_source::PLAYER;
                 let _ = server.play_sound(player, &sound);
             }
             if let Some(text) = server.config_string("messages.broadcast") {
@@ -206,13 +206,13 @@ impl Plugin for Hello {
             Command::literal("hello")
                 .executes(|hello: &mut Hello, ctx, invocation| {
                     let name = match invocation.sender() {
-                        vanillite_plugin::Sender::Player(player) => ctx
+                        soulshale_plugin::Sender::Player(player) => ctx
                             .server()
                             .player_name(player)
                             .unwrap_or_else(|| "player".to_owned()),
-                        vanillite_plugin::Sender::Console => "console".to_owned(),
-                        vanillite_plugin::Sender::CommandBlock => "command block".to_owned(),
-                        vanillite_plugin::Sender::Entity(_) => "entity".to_owned(),
+                        soulshale_plugin::Sender::Console => "console".to_owned(),
+                        soulshale_plugin::Sender::CommandBlock => "command block".to_owned(),
+                        soulshale_plugin::Sender::Entity(_) => "entity".to_owned(),
                     };
                     Ok(greet(hello, ctx, invocation, &name))
                 })
@@ -220,7 +220,7 @@ impl Plugin for Hello {
                     Command::literal("treat")
                         .requires_permission("hello.treat")
                         .executes(|_: &mut Hello, ctx, invocation| {
-                            let vanillite_plugin::Sender::Player(player) = invocation.sender()
+                            let soulshale_plugin::Sender::Player(player) = invocation.sender()
                             else {
                                 return Ok(0);
                             };
@@ -261,7 +261,7 @@ impl Plugin for Hello {
                 ))
                 .then(
                     Command::literal("menu").executes(|_: &mut Hello, ctx, invocation| {
-                        let vanillite_plugin::Sender::Player(player) = invocation.sender() else {
+                        let soulshale_plugin::Sender::Player(player) = invocation.sender() else {
                             return Ok(0);
                         };
                         let server = ctx.server();
@@ -277,7 +277,7 @@ impl Plugin for Hello {
                 )
                 .then(
                     Command::literal("lobby").executes(|_: &mut Hello, ctx, invocation| {
-                        let vanillite_plugin::Sender::Player(player) = invocation.sender() else {
+                        let soulshale_plugin::Sender::Player(player) = invocation.sender() else {
                             return Ok(0);
                         };
                         Ok(i32::from(to_lobby(ctx.server(), player)))
@@ -285,7 +285,7 @@ impl Plugin for Hello {
                 )
                 .then(
                     Command::literal("look").executes(|_: &mut Hello, ctx, invocation| {
-                        let vanillite_plugin::Sender::Player(player) = invocation.sender() else {
+                        let soulshale_plugin::Sender::Player(player) = invocation.sender() else {
                             return Ok(0);
                         };
                         let server = ctx.server();
@@ -303,7 +303,7 @@ impl Plugin for Hello {
                     Command::literal("pad")
                         .requires_permission("hello.pad")
                         .executes(|_: &mut Hello, ctx, invocation| {
-                            let vanillite_plugin::Sender::Player(player) = invocation.sender()
+                            let soulshale_plugin::Sender::Player(player) = invocation.sender()
                             else {
                                 return Ok(0);
                             };
@@ -354,26 +354,26 @@ impl Plugin for Hello {
         // it replaces nothing.
         registrar.generator("hello", NamedFlat);
         registrar.on_world_load(priority::MONITOR, |_, _, event| {
-            vanillite_plugin::info!("World {} is loaded", event.key());
+            soulshale_plugin::info!("World {} is loaded", event.key());
         });
-        vanillite_plugin::info!("Hello is loaded");
+        soulshale_plugin::info!("Hello is loaded");
         Ok(Hello { greetings: 0 })
     }
 
     fn enable(&mut self, ctx: &mut Ctx<'_>) {
         let server = ctx.server();
         let worlds = server.worlds().len();
-        vanillite_plugin::info!("Hello is enabled ({worlds} worlds)");
+        soulshale_plugin::info!("Hello is enabled ({worlds} worlds)");
         // Both are saved with the world: they exist after the first start.
         if server.score("hello_joins", "#check").is_none() {
             let _ = server.add_objective("hello_joins", "dummy", Text::colored("Joins", "gold"));
         }
         let _ = server.display_objective(
-            vanillite_plugin::abi::display_slot::LIST,
+            soulshale_plugin::abi::display_slot::LIST,
             Some("hello_joins"),
         );
         if let Ok(bar) = server.create_boss_bar("welcome", Text::colored("Welcome!", "green")) {
-            let _ = bar.set_color(vanillite_plugin::abi::bossbar_color::GREEN);
+            let _ = bar.set_color(soulshale_plugin::abi::bossbar_color::GREEN);
         }
         if let Some(motd) = server.config_string("messages.motd") {
             let _ = server.set_motd(motd);
@@ -382,12 +382,12 @@ impl Plugin for Hello {
         // write statistics to a database here).
         let _ = server.run_async_timer(6000, 6000, move || {
             let online = server.online_players().len();
-            vanillite_plugin::debug!("{online} players online");
+            soulshale_plugin::debug!("{online} players online");
         });
     }
 
     fn disable(&mut self, ctx: &mut Ctx<'_>) {
-        vanillite_plugin::info!("Hello is disabled after {} greetings", self.greetings);
+        soulshale_plugin::info!("Hello is disabled after {} greetings", self.greetings);
         let server = ctx.server();
         if server
             .set_config("stats.greetings", &self.greetings.to_string())
@@ -412,7 +412,7 @@ impl Plugin for Hello {
 fn greet(
     hello: &mut Hello,
     ctx: &mut Ctx<'_>,
-    invocation: &vanillite_plugin::Invocation<'_>,
+    invocation: &soulshale_plugin::Invocation<'_>,
     name: &str,
 ) -> i32 {
     hello.greetings += 1;
@@ -448,7 +448,7 @@ fn pad(ctx: &mut Ctx<'_>, world: World, player: Uuid, glass: u32, air: u32) -> R
         *state = if *state == air {
             glass
         } else {
-            vanillite_plugin::NO_BLOCK
+            soulshale_plugin::NO_BLOCK
         };
     }
     ctx.set_blocks(world, area, &blocks, SetMode::Update)?;
@@ -458,7 +458,7 @@ fn pad(ctx: &mut Ctx<'_>, world: World, player: Uuid, glass: u32, air: u32) -> R
 /// `/hello treat`: a full food bar, a short speed boost, a cookie and hearts, on the player's
 /// owner.
 fn treat(ctx: &mut Ctx<'_>, world: World, player: Uuid) -> Result<(), Error> {
-    use vanillite_plugin::abi::player_prop;
+    use soulshale_plugin::abi::player_prop;
     ctx.set_player_prop(world, player, player_prop::FOOD, 20.0)?;
     ctx.set_player_prop(world, player, player_prop::SATURATION, 5.0)?;
     ctx.add_effect(world, player, &Effect::new("minecraft:speed", 200, 0))?;
@@ -661,7 +661,7 @@ impl ChunkGenerator for Flat {
     }
 }
 
-vanillite_plugin::export_plugin!(Hello);
+soulshale_plugin::export_plugin!(Hello);
 
 /// The extra world of `/hello lobby`.
 const LOBBY: &str = "hello_lobby";
@@ -669,7 +669,7 @@ const LOBBY: &str = "hello_lobby";
 /// Moves a player onto the flat lobby world, which is created on first use; `false` while it
 /// is still loading.
 fn to_lobby(server: Server, player: Uuid) -> bool {
-    let creator = vanillite_plugin::WorldCreator::new(LOBBY).generator("flat");
+    let creator = soulshale_plugin::WorldCreator::new(LOBBY).generator("flat");
     let Ok(world) = server.create_world(&creator) else {
         return false;
     };

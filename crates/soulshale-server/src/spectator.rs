@@ -1,10 +1,10 @@
 //! The spectator camera (`ServerPlayer.camera`, `setCamera` and its part of
 //! `ServerPlayer.tick`) and the spectator packets (`spectator_action`, `teleport_to_entity`).
 
-use vanillite_base::Vec3;
-use vanillite_game::entities::Entities;
-use vanillite_protocol::packets::play::clientbound::SetCamera;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::Vec3;
+use soulshale_game::entities::Entities;
+use soulshale_protocol::packets::play::clientbound::SetCamera;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 /// `isAlive` of a camera entity.
 fn alive(entities: &Entities, id: EntityId) -> bool {
@@ -22,7 +22,7 @@ fn alive(entities: &Entities, id: EntityId) -> bool {
 /// `isPickable`: what a spectator may spectate.
 pub(crate) fn pickable(entities: &Entities, id: EntityId) -> bool {
     if let Some(p) = entities.player(id) {
-        return p.game_mode != vanillite_config::GameMode::Spectator;
+        return p.game_mode != soulshale_config::GameMode::Spectator;
     }
     entities.mob(id).is_some() || entities.boat(id).is_some() || entities.minecart(id).is_some()
 }
@@ -70,7 +70,7 @@ fn teleport(entities: &mut Entities, player: EntityId, to: Vec3, y_rot: f32, x_r
         return;
     };
     let rot = me.rot();
-    let mut body = vanillite_game::player::Body {
+    let mut body = soulshale_game::player::Body {
         pos: me.pos(),
         velocity: me.velocity(),
         y_rot: rot.y_rot,
@@ -101,7 +101,7 @@ pub(crate) fn tick(entities: &mut Entities) {
         .players
         .iter()
         .filter_map(|(id, p)| {
-            let spectator = p.game_mode == vanillite_config::GameMode::Spectator;
+            let spectator = p.game_mode == soulshale_config::GameMode::Spectator;
             p.connection.camera.map(|c| (id, c, spectator))
         })
         .collect();
@@ -140,15 +140,15 @@ pub(crate) fn tick(entities: &mut Entities) {
 /// inside the world border, within interaction range and pickable.
 pub(crate) fn spectate(
     entities: &mut Entities,
-    border: &vanillite_game::level::border::WorldBorder,
-    hooks: &dyn vanillite_game::hooks::GameHooks,
+    border: &soulshale_game::level::border::WorldBorder,
+    hooks: &dyn soulshale_game::hooks::GameHooks,
     player: EntityId,
     target: EntityId,
 ) {
     let Some(pos) = entities.store.get(target).map(|e| e.pos()) else {
         return;
     };
-    let block = vanillite_base::BlockPos::containing(pos.x, pos.y, pos.z);
+    let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
     if border.is_block_within_bounds(block) && pickable(entities, target) {
         // Bukkit's `PlayerTeleportEvent` (`SPECTATE`) of the move to the camera: cancelled,
         // the player keeps its view (the camera decides where it goes).
@@ -156,12 +156,12 @@ pub(crate) fn spectate(
             .player(player)
             .is_some_and(|p| p.connection.camera == Some(target));
         if !watching && let Some(rot) = entities.store.get(player).map(|e| e.rot()) {
-            let to = vanillite_game::hooks::Place::looking(pos, rot.y_rot, rot.x_rot);
-            if vanillite_game::player::movement::teleport_event(
+            let to = soulshale_game::hooks::Place::looking(pos, rot.y_rot, rot.x_rot);
+            if soulshale_game::player::movement::teleport_event(
                 Some(hooks),
                 entities,
                 player,
-                vanillite_abi::teleport_cause::SPECTATE,
+                soulshale_abi::teleport_cause::SPECTATE,
                 to,
             )
             .is_none()

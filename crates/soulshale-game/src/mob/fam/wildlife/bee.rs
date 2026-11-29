@@ -1,9 +1,9 @@
 //! Bees (`Bee`): neutral flyers that pollinate flowers, grow crops on the way home, live in
 //! beehives and bee nests ([`crate::block::beehive`]), sting once and die after stinging.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
 
 use super::{Goal, block_tags, st, st_mut};
 use crate::block::beehive::{self, Beehive};
@@ -17,7 +17,7 @@ use crate::mob::{MobData, Tick, WorldAction, combat, living, nav, randompos};
 use crate::poi::{Occupancy, PoiType};
 use crate::survival::damage::DamageSource;
 use crate::survival::rules::Difficulty;
-use vanillite_world::entity::EntityId;
+use soulshale_world::entity::EntityId;
 
 const FLAG_ROLL: u8 = 2;
 const FLAG_HAS_STUNG: u8 = 4;
@@ -289,14 +289,14 @@ fn find_nearby_hives_with_space(t: &Tick<'_, '_>) -> Vec<BlockPos> {
 }
 
 /// `Bee.attractsBees(state)`.
-pub(crate) fn attracts_bees(state: vanillite_data::block::BlockState) -> bool {
+pub(crate) fn attracts_bees(state: soulshale_data::block::BlockState) -> bool {
     if !block_tags().bee_attractive.contains(state) {
         return false;
     }
     if state.value("waterlogged") == Some("true") {
         return false;
     }
-    state.block() != vanillite_data::block::ids::SUNFLOWER || state.value("half") == Some("upper")
+    state.block() != soulshale_data::block::ids::SUNFLOWER || state.value("half") == Some("upper")
 }
 
 /// `Bee.aiStep` after `super.aiStep()`: cooldowns and the roll animation flag.
@@ -422,7 +422,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 fn pathfind_randomly_towards(t: &mut Tick<'_, '_>, target: BlockPos) {
     let tv = randompos::bottom_center(target);
     let b = t.block_pos();
-    let y_delta = vanillite_base::math::floor(tv.y) - b.y;
+    let y_delta = soulshale_base::math::floor(tv.y) - b.y;
     let y_adjust = if y_delta > 2 {
         4
     } else if y_delta < -2 {
@@ -875,8 +875,8 @@ fn grow_crop(t: &mut Tick<'_, '_>) {
         if !block_tags().bee_growables.contains(state) {
             continue;
         }
-        use vanillite_data::block::BlockKind as K;
-        use vanillite_worldgen::behaviour::StateExt;
+        use soulshale_data::block::BlockKind as K;
+        use soulshale_worldgen::behaviour::StateExt;
         let age = || state.int("age").unwrap_or(0);
         let block = state.block();
         // Crops, stems and berry bushes a stage; cave vines get berries

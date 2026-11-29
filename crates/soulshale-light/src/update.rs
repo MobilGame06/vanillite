@@ -20,12 +20,12 @@
 
 use std::sync::Arc;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_chunk::SectionBlocks;
-use vanillite_chunk::facts::AIR;
-use vanillite_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
-use vanillite_chunk::slots::{ChunkStatus, Neighbours, ProtoChunk};
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_chunk::SectionBlocks;
+use soulshale_chunk::facts::AIR;
+use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
+use soulshale_chunk::slots::{ChunkStatus, Neighbours, ProtoChunk};
 
 use crate::facts::LightFacts;
 use crate::{highest_filled_section, lowest_source};
@@ -592,7 +592,7 @@ impl<'a> Update<'a> {
                 return false;
             }
         }
-        let air = |state| vanillite_chunk::facts::block_flags(state) & AIR != 0;
+        let air = |state| soulshale_chunk::facts::block_flags(state) & AIR != 0;
         let last = (self.height >> 4) - 1;
         let mut seen: Vec<(ChunkPos, i32)> = Vec::new();
         let mut states = [0u16; 4096];

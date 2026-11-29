@@ -1,18 +1,18 @@
 # syntax=docker/dockerfile:1
 #
-# The Vanillite server image: one static (musl) binary on an empty base. /licenses/ holds the
+# The Soulshale server image: one static (musl) binary on an empty base. /licenses/ holds the
 # licences (LICENSE, NOTICE, THIRD-PARTY-LICENSES, THIRD-PARTY-IMAGE.txt).
 #
-#   docker build -t vanillite .                       builds the binary in the image
+#   docker build -t soulshale .                       builds the binary in the image
 #   cargo xtask docker [--push]                       builds the binaries on the host (faster,
 #                                                     sccache) and uses BINARY=prebuilt
 #
 # The build stage runs on the build machine and cross-compiles for each target platform with
 # cargo-zigbuild, so multi-arch builds (linux/amd64, linux/arm64) need no emulation.
 #
-# Plugins: a static binary cannot load libraries, so the image also has `vanillite-gnu` (the same
+# Plugins: a static binary cannot load libraries, so the image also has `soulshale-gnu` (the same
 # commit linked against glibc 2.28) and the glibc files it and a Java runtime need. The static
-# binary starts it in its place only when plugins/ holds plugins (crates/vanillite/src/runtime.rs);
+# binary starts it in its place only when plugins/ holds plugins (crates/soulshale/src/runtime.rs);
 # without plugins nothing of it runs.
 
 ARG BINARY=build
@@ -33,14 +33,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils c
 WORKDIR /src
 COPY . .
 ARG TARGETARCH
-# The commit shown by `vanillite --version` (the build context has no .git).
-ARG VANILLITE_COMMIT=
-ENV VANILLITE_COMMIT=${VANILLITE_COMMIT}
+# The commit shown by `soulshale --version` (the build context has no .git).
+ARG SOULSHALE_COMMIT=
+ENV SOULSHALE_COMMIT=${SOULSHALE_COMMIT}
 # The build extracts the Vanilla data from Mojang's server jars (and downloads a JDK for that)
-# into ~/.cache/vanillite; the cache mount keeps both between builds.
+# into ~/.cache/soulshale; the cache mount keeps both between builds.
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,target=/root/.cache/vanillite,id=vanillite-data,sharing=locked \
-    --mount=type=cache,target=/src/target,id=vanillite-target-${TARGETARCH} \
+    --mount=type=cache,target=/root/.cache/soulshale,id=soulshale-data,sharing=locked \
+    --mount=type=cache,target=/src/target,id=soulshale-target-${TARGETARCH} \
     case "${TARGETARCH}" in \
       amd64) triple=x86_64-unknown-linux-musl gnu=x86_64-unknown-linux-gnu evex=-mevex512 ;; \
       arm64) triple=aarch64-unknown-linux-musl gnu=aarch64-unknown-linux-gnu evex= ;; \
@@ -50,18 +50,18 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     && mkdir -p /out/licenses \
     && python3 scripts/release/third-party-licenses.py --target "${triple}" --target "${gnu}" \
        --output /out/licenses/THIRD-PARTY-LICENSES \
-    && export VANILLITE_THIRD_PARTY_LICENSES=/out/licenses/THIRD-PARTY-LICENSES \
+    && export SOULSHALE_THIRD_PARTY_LICENSES=/out/licenses/THIRD-PARTY-LICENSES \
     # zig's clang turns off evex512 for the x86-64 baseline; libdeflate's AVX-512 code needs it.
-    && CFLAGS_x86_64_unknown_linux_musl=-mevex512 cargo zigbuild --release --locked -p vanillite --target "${triple}" \
-    && mkdir -p /out && cp "target/${triple}/release/vanillite" /out/vanillite \
+    && CFLAGS_x86_64_unknown_linux_musl=-mevex512 cargo zigbuild --release --locked -p soulshale --target "${triple}" \
+    && mkdir -p /out && cp "target/${triple}/release/soulshale" /out/soulshale \
     # Only for the x86-64 target: for arm64 the variable reaches the host's gcc (build scripts).
-    && CFLAGS_x86_64_unknown_linux_gnu="${evex}" cargo zigbuild --release --locked -p vanillite --features mimalloc --target "${gnu}.2.28" \
-    && cp "target/${gnu}/release/vanillite" /out/vanillite-gnu \
+    && CFLAGS_x86_64_unknown_linux_gnu="${evex}" cargo zigbuild --release --locked -p soulshale --features mimalloc --target "${gnu}.2.28" \
+    && cp "target/${gnu}/release/soulshale" /out/soulshale-gnu \
     # amd64: also the x86-64-v3 build (AVX2), which the baseline binary starts where the CPU has it.
     && if [ "${TARGETARCH}" = amd64 ]; then \
          RUSTFLAGS="-C target-cpu=x86-64-v3" CFLAGS_x86_64_unknown_linux_musl=-mevex512 \
-           cargo zigbuild --release --locked -p vanillite --target "${triple}" --target-dir target/v3 \
-         && cp "target/v3/${triple}/release/vanillite" /out/vanillite-x86-64-v3; \
+           cargo zigbuild --release --locked -p soulshale --target "${triple}" --target-dir target/v3 \
+         && cp "target/v3/${triple}/release/soulshale" /out/soulshale-x86-64-v3; \
        fi
 
 FROM scratch AS binary-build
@@ -83,7 +83,7 @@ RUN mkdir -p /rootfs/data /rootfs/tmp /rootfs/bin && chown 10001:10001 /rootfs/d
 
 FROM busybox:stable-musl AS busybox
 
-# The glibc files vanillite-gnu and the Bukkit layer's Java runtime load, from Debian of the
+# The glibc files soulshale-gnu and the Bukkit layer's Java runtime load, from Debian of the
 # target platform. Only copied, nothing runs, so no emulation.
 FROM debian:bookworm-slim AS debian
 FROM scratch AS glibc-amd64
@@ -100,7 +100,7 @@ COPY --from=debian /usr/lib/aarch64-linux-gnu/libc.so.6 /usr/lib/aarch64-linux-g
      /lib/aarch64-linux-gnu/
 FROM glibc-${TARGETARCH} AS glibc
 
-# The licences: Vanillite's, the third-party ones of the binaries (from the binary stage) and
+# The licences: Soulshale's, the third-party ones of the binaries (from the binary stage) and
 # those of the image's other programs, with Debian's copyright files of the glibc packages.
 FROM scratch AS licenses
 COPY LICENSE NOTICE scripts/docker/THIRD-PARTY-IMAGE.txt /licenses/
@@ -120,15 +120,15 @@ USER 10001:10001
 WORKDIR /data
 VOLUME /data
 EXPOSE 25565/tcp
-# Every key of vanillite.toml and server.properties can be set as VANILLITE_<KEY>, e.g.
-# VANILLITE_SERVER_PORT, VANILLITE_MOTD, VANILLITE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS.
-# VANILLITE_EULA=true accepts the Minecraft EULA. An empty variable is ignored.
-# The default profile is paper; VANILLITE_PROFILE=vanilla gives the most exact Vanilla behaviour.
-# Pterodactyl: the egg deploy/pterodactyl/egg-vanillite.json (STARTUP, /home/container).
-ENV VANILLITE_LOG=info
+# Every key of soulshale.toml and server.properties can be set as SOULSHALE_<KEY>, e.g.
+# SOULSHALE_SERVER_PORT, SOULSHALE_MOTD, SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS.
+# SOULSHALE_EULA=true accepts the Minecraft EULA. An empty variable is ignored.
+# The default profile is paper; SOULSHALE_PROFILE=vanilla gives the most exact Vanilla behaviour.
+# Pterodactyl: the egg deploy/pterodactyl/egg-soulshale.json (STARTUP, /home/container).
+ENV SOULSHALE_LOG=info
 # The first start downloads the Vanilla jar and generates the spawn area.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5m --retries=3 \
-    CMD ["/vanillite", "health", "--dir", "/data"]
+    CMD ["/soulshale", "health", "--dir", "/data"]
 # SIGTERM saves all worlds and players, then exits; give it time (docker stop -t 60).
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/entrypoint.sh"]

@@ -1,4 +1,4 @@
-//! Soak parity runs (#166, [`vanillite_test::soak`]); started by `cargo xtask parity soak`,
+//! Soak parity runs (#166, [`soulshale_test::soak`]); started by `cargo xtask parity soak`,
 //! which compiles the Java recorder and passes its class path.
 //!
 //! Runs the soak scenarios (`scenarios/soak/*.json`, or those of `--dir`; all or the named
@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use vanillite_test::scenario::Scenario;
-use vanillite_test::soak::{self, Java, Report, Verdict};
+use soulshale_test::scenario::Scenario;
+use soulshale_test::soak::{self, Java, Report, Verdict};
 
 struct Args {
     java: Java,
@@ -151,8 +151,8 @@ fn main() -> std::process::ExitCode {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     reports.sort_by_key(|r| r.0);
     let mut summary = format!(
-        "{} ({} scenarios, {:.1} min)\n\n| scenario | ticks | result | activity per 100 ticks (Vanillite) | \
-         Vanilla recording | Vanillite |\n|---|---|---|---|---|---|\n",
+        "{} ({} scenarios, {:.1} min)\n\n| scenario | ticks | result | activity per 100 ticks (Soulshale) | \
+         Vanilla recording | Soulshale |\n|---|---|---|---|---|---|\n",
         args.title,
         reports.len(),
         started.elapsed().as_secs_f64() / 60.0

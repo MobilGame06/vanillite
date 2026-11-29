@@ -7,10 +7,10 @@ mod common;
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
-use vanillite_base::ChunkPos;
-use vanillite_base::math::java_string_hash;
-use vanillite_worldgen::proto::WgHeightmap;
-use vanillite_worldgen::{
+use soulshale_base::ChunkPos;
+use soulshale_base::math::java_string_hash;
+use soulshale_worldgen::proto::WgHeightmap;
+use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, ProtoChunk, ReferencedStarts, TerrainGenerator, TerrainJob,
     TerrainStep,
 };
@@ -192,9 +192,9 @@ fn slot_chunk_after_its_neighbours_matches_vanilla() {
 }
 
 fn slot_chunk(neighbours_first: bool) {
+    use soulshale_chunk::slots::{self, ChunkGenerator, ChunkStatus, Neighbours, WorldInfo};
+    use soulshale_worldgen::VanillaChunkGenerator;
     use std::sync::Arc;
-    use vanillite_chunk::slots::{self, ChunkGenerator, ChunkStatus, Neighbours, WorldInfo};
-    use vanillite_worldgen::VanillaChunkGenerator;
 
     let packs = common::packs();
     let golden = common::golden("chunk");

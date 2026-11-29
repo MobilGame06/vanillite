@@ -1,7 +1,7 @@
 //! Tests of the companion family.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_nbt::Compound;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_nbt::Compound;
 
 use super::*;
 use crate::mob::fam::{FamilyHooks, SpawnContext, SpawnReason};
@@ -48,7 +48,7 @@ fn finalize_spawn_is_deterministic_per_seed() {
             crate::mob::kinds::finalize_spawn(
                 &mut m,
                 &mut ctx,
-                &mut vanillite_base::random::LegacyRandom::new(1),
+                &mut soulshale_base::random::LegacyRandom::new(1),
             );
             (
                 m.variant,
@@ -148,7 +148,7 @@ fn nbt_round_trips() {
         crate::mob::kinds::finalize_spawn(
             &mut m,
             &mut ctx,
-            &mut vanillite_base::random::LegacyRandom::new(1),
+            &mut soulshale_base::random::LegacyRandom::new(1),
         );
         m.tame = matches!(kind, Kind::Horse | Kind::Wolf);
         st_mut(&mut m).temper = 17;

@@ -15,9 +15,9 @@ pub mod memory;
 pub mod sensing;
 pub mod sensor;
 
-use vanillite_base::BlockPos;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_world::entity::EntityId;
+use soulshale_base::BlockPos;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_world::entity::EntityId;
 
 pub use behavior::{Behavior, Spec, Status};
 pub use memory::{
@@ -509,7 +509,7 @@ impl Brain {
     }
 
     /// A vector memory.
-    pub fn vec3(&self, m: MemoryType) -> Option<vanillite_base::Vec3> {
+    pub fn vec3(&self, m: MemoryType) -> Option<soulshale_base::Vec3> {
         match self.get(m)? {
             MemValue::Vec3(v) => Some(*v),
             _ => None,
@@ -693,14 +693,14 @@ pub const ACTIVITIES: [Activity; 26] = [
 ];
 
 /// `getTargetFromBrain`: the ticking mob's target is about to follow `ATTACK_TARGET` to
-/// `target`. A plugin may cancel the change (`vanillite_abi::event::ENTITY_TARGET`): the
+/// `target`. A plugin may cancel the change (`soulshale_abi::event::ENTITY_TARGET`): the
 /// memory then goes back to the old target. Returns whether the target follows.
 pub fn target_changed(t: &mut Tick<'_, '_>, target: Option<EntityId>) -> bool {
     let old = t.mob_ref().target;
     let reason = if target.is_none() {
-        vanillite_abi::target_reason::FORGET
+        soulshale_abi::target_reason::FORGET
     } else {
-        vanillite_abi::target_reason::UNKNOWN
+        soulshale_abi::target_reason::UNKNOWN
     };
     if crate::mob::goals::target_event(t.ents, t.id, old, target, reason) {
         return true;
@@ -828,8 +828,8 @@ pub fn stop_all(t: &mut Tick<'_, '_>) {
 // --- NBT ------------------------------------------------------------------------------------
 
 /// Writes `Brain: {memories: {...}}` with the serializable memories (`Brain.pack`).
-pub fn save(brain: &Brain, out: &mut vanillite_nbt::Compound) {
-    use vanillite_nbt::{Compound, List, Tag};
+pub fn save(brain: &Brain, out: &mut soulshale_nbt::Compound) {
+    use soulshale_nbt::{Compound, List, Tag};
     let mut memories = Compound::new();
     for s in &brain.slots {
         if !s.memory.serializable() {
@@ -862,7 +862,7 @@ pub fn save(brain: &Brain, out: &mut vanillite_nbt::Compound) {
     out.insert("Brain", c);
 }
 
-fn uuid_tag(u: u128) -> vanillite_nbt::Tag {
+fn uuid_tag(u: u128) -> soulshale_nbt::Tag {
     #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     let v = vec![
         (u >> 96) as i32,
@@ -870,18 +870,18 @@ fn uuid_tag(u: u128) -> vanillite_nbt::Tag {
         (u >> 32) as i32,
         u as i32,
     ];
-    vanillite_nbt::Tag::IntArray(v)
+    soulshale_nbt::Tag::IntArray(v)
 }
 
-fn global_pos_tag(g: &GlobalPos) -> vanillite_nbt::Tag {
-    let mut c = vanillite_nbt::Compound::new();
+fn global_pos_tag(g: &GlobalPos) -> soulshale_nbt::Tag {
+    let mut c = soulshale_nbt::Compound::new();
     c.insert("dimension", &*g.dimension);
     c.insert("pos", vec![g.pos.x, g.pos.y, g.pos.z]);
-    vanillite_nbt::Tag::Compound(c)
+    soulshale_nbt::Tag::Compound(c)
 }
 
-fn global_pos_of(t: &vanillite_nbt::Tag) -> Option<GlobalPos> {
-    use vanillite_nbt::Tag;
+fn global_pos_of(t: &soulshale_nbt::Tag) -> Option<GlobalPos> {
+    use soulshale_nbt::Tag;
     let Tag::Compound(c) = t else {
         return None;
     };
@@ -896,8 +896,8 @@ fn global_pos_of(t: &vanillite_nbt::Tag) -> Option<GlobalPos> {
 }
 
 /// Reads `Brain.memories` into the registered memories (`makeBrain(packed)`).
-pub fn load(brain: &mut Brain, tag: &vanillite_nbt::Compound) {
-    use vanillite_nbt::Tag;
+pub fn load(brain: &mut Brain, tag: &soulshale_nbt::Compound) {
+    use soulshale_nbt::Tag;
     let Some(Tag::Compound(b)) = tag.get("Brain") else {
         return;
     };

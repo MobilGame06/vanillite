@@ -16,12 +16,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
-use vanillite_base::ChunkPos;
-use vanillite_base::random::RandomSource;
-use vanillite_base::scratch::ScratchPool;
-use vanillite_chunk::{BiomeId, Biomes, DensePool, HeightmapKind, PalettedContainer, facts};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_datapack::LoadedPacks;
+use soulshale_base::ChunkPos;
+use soulshale_base::random::RandomSource;
+use soulshale_base::scratch::ScratchPool;
+use soulshale_chunk::{BiomeId, Biomes, DensePool, HeightmapKind, PalettedContainer, facts};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 use crate::anchor::WorldGenerationContext;
@@ -191,7 +191,7 @@ impl NeighbourBiomes {
 type Observer<'a> = &'a mut dyn FnMut(TerrainStep, &ProtoChunk);
 
 /// The three steps of [`Stage::Terrain`], in order.
-pub use vanillite_chunk::slots::{FeatureSteps, TerrainStep, TerrainSteps};
+pub use soulshale_chunk::slots::{FeatureSteps, TerrainStep, TerrainSteps};
 
 /// What [`TerrainGenerator::generate_terrain_steps`] calls after each terrain step, with the
 /// chunk to change (through `block` / `set_block` only).
@@ -242,7 +242,7 @@ pub struct TerrainGenerator {
     /// The interpolation corners on chunk borders, kept for the neighbours (#291).
     corners: Arc<CornerCache>,
     /// Every how many terrain jobs one is built again on its own and compared (0: never):
-    /// `VANILLITE_VERIFY_TERRAIN=<n>` ([`Self::verify_terrain`], #367).
+    /// `SOULSHALE_VERIFY_TERRAIN=<n>` ([`Self::verify_terrain`], #367).
     verify_every: u32,
     /// Terrain jobs counted for [`Self::verify_every`].
     verify_count: AtomicU32,
@@ -286,7 +286,7 @@ impl FlatSettings {
     /// villages and strongholds.
     pub fn classic() -> Self {
         let state = |id: BlockId| id.default_state();
-        use vanillite_data::block::ids;
+        use soulshale_data::block::ids;
         Self {
             layers: vec![
                 state(ids::BEDROCK),
@@ -577,8 +577,8 @@ impl TerrainGenerator {
         // The final density is only sampled as whole volumes.
         program.set_masked_cache_root(final_density);
         // The pointwise parts of the functions run as compiled kernels (#291 S7);
-        // `VANILLITE_DENSITY_KERNELS=off` keeps the interpreter for all of them (A/B, debugging).
-        if std::env::var_os("VANILLITE_DENSITY_KERNELS").is_none_or(|v| v != "off") {
+        // `SOULSHALE_DENSITY_KERNELS=off` keeps the interpreter for all of them (A/B, debugging).
+        if std::env::var_os("SOULSHALE_DENSITY_KERNELS").is_none_or(|v| v != "off") {
             program.bind_kernels(&crate::density_kernels::KERNELS);
         }
 
@@ -661,15 +661,15 @@ impl TerrainGenerator {
             carvers,
             carver_plans: CarverPlans::default(),
             terrain_scratch: ScratchPool::default(),
-            // `VANILLITE_DENSE_CHUNKS=<n>` changes the cap (0: no chunk stays dense; A/B).
+            // `SOULSHALE_DENSE_CHUNKS=<n>` changes the cap (0: no chunk stays dense; A/B).
             dense_pool: DensePool::new(
-                std::env::var("VANILLITE_DENSE_CHUNKS")
+                std::env::var("SOULSHALE_DENSE_CHUNKS")
                     .ok()
                     .and_then(|n| n.parse().ok())
                     .unwrap_or(DENSE_CHUNKS),
             ),
             corners: Arc::default(),
-            verify_every: std::env::var("VANILLITE_VERIFY_TERRAIN")
+            verify_every: std::env::var("SOULSHALE_VERIFY_TERRAIN")
                 .ok()
                 .and_then(|n| n.parse().ok())
                 .unwrap_or(0),

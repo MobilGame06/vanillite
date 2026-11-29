@@ -3,10 +3,10 @@
 //! iteration order of `java.util.HashSet<BlockPos>`.
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::BlockState;
-use vanillite_data::fluid::FluidState;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::BlockState;
+use soulshale_data::fluid::FluidState;
 
 use crate::Error;
 
@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn shuffle_matches_vanilla_swaps() {
-        use vanillite_base::random::LegacyRandom;
+        use soulshale_base::random::LegacyRandom;
         let mut list = [0, 1, 2, 3];
         let mut random = LegacyRandom::new(0);
         let mut expected = [0, 1, 2, 3];

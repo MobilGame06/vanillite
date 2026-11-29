@@ -6,9 +6,9 @@
 //! `updateCursors` reduces to dropping discharged and far away cursors.
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, flags as state_flags, ids};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, flags as state_flags, ids};
 
 use super::{
     axis, direction_name, is, is_face_full, is_source, is_still_water, shuffle, shuffled_directions,

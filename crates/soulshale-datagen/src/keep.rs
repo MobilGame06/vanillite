@@ -1,4 +1,4 @@
-//! The facts of an older version that the multi-version layer needs (`vanillite-multiversion`,
+//! The facts of an older version that the multi-version layer needs (`soulshale-multiversion`,
 //! architecture 14.3), from its extracted server jar:
 //!
 //! - `version.toml`, `packets.json`, `registries.json`: as for the current version;

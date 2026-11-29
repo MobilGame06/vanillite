@@ -6,6 +6,7 @@
 //! start, with `plugins.safe-mode-after-crash`, a plugin listed there is skipped as long as its
 //! library is the same build (same SHA-256).
 
+use soulshale_abi as abi;
 use std::cell::{Cell, RefCell};
 use std::ffi::CString;
 use std::fmt::Write as _;
@@ -13,7 +14,6 @@ use std::path::Path;
 use std::ptr;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
-use vanillite_abi as abi;
 
 /// The crash file in the plugin folder.
 pub(crate) const CRASH_FILE: &str = ".crashed";

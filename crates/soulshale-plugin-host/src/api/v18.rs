@@ -1,7 +1,7 @@
 //! The host functions added with ABI 1.8: extra worlds (create, load, unload, list) and moving
 //! players between worlds from any thread.
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use super::{arg, ctx, done, guard, valid_pos, with, write, write_str};
 use crate::{Location, WorldCreator};

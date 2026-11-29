@@ -6,10 +6,10 @@
 //! 48 and 70.
 
 use serde_json::Value;
-use vanillite_base::random::{DecorationRandom, LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
 
 use super::legacy::{PieceWeight, place_spawner, with_props};
 use crate::Error;

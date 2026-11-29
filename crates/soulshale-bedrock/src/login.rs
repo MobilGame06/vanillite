@@ -412,7 +412,7 @@ pub fn java_profile(identity: &Identity, prefix: &str) -> (u128, String) {
     }
     let uuid = match identity.xuid.parse::<u64>() {
         Ok(xuid) if identity.authenticated => u128::from(xuid),
-        _ => vanillite_protocol::types::Uuid::offline(&name).0,
+        _ => soulshale_protocol::types::Uuid::offline(&name).0,
     };
     (uuid, name)
 }
@@ -430,7 +430,7 @@ pub struct Handshake {
 pub fn handshake(client: &p384::PublicKey) -> Result<Handshake, LoginError> {
     let secret = <p384::SecretKey as Generate>::generate();
     let public = secret.public_key();
-    let salt: [u8; 16] = vanillite_net::rand_bytes();
+    let salt: [u8; 16] = soulshale_net::rand_bytes();
     let shared = p384::ecdh::diffie_hellman(secret.to_nonzero_scalar(), client.as_affine());
     let mut h = Sha256::new();
     h.update(salt);
@@ -548,7 +548,7 @@ mod tests {
         assert_eq!(name, ".Some_Tag");
         assert_eq!(
             uuid,
-            vanillite_protocol::types::Uuid::offline(".Some_Tag").0
+            soulshale_protocol::types::Uuid::offline(".Some_Tag").0
         );
     }
 

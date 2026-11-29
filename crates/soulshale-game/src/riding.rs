@@ -1,13 +1,13 @@
 //! Riding (`Entity.startRiding`, `stopRiding`, `positionRider`, `getDismountLocationForPassenger`)
 //! and the moves of player-steered vehicles (`handleMoveVehicle`, `handlePaddleBoat`).
 
-use vanillite_base::math::floor;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{MoveVehicleBack, SetPassengers};
-use vanillite_protocol::types::VarIntList;
-use vanillite_world::entity::{EntityFlags, EntityId, Pose, Rotation, TickCursor};
+use soulshale_base::math::floor;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{MoveVehicleBack, SetPassengers};
+use soulshale_protocol::types::VarIntList;
+use soulshale_world::entity::{EntityFlags, EntityId, Pose, Rotation, TickCursor};
 
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::entities::Entities;
@@ -203,7 +203,7 @@ fn can_add_passenger(ents: &Entities, vehicle: EntityId) -> bool {
     if ents
         .store
         .get(vehicle)
-        .is_some_and(|e| e.kind() == vanillite_data::entity::ids::MARKER)
+        .is_some_and(|e| e.kind() == soulshale_data::entity::ids::MARKER)
     {
         return false;
     }
@@ -264,7 +264,7 @@ pub fn start_riding(
     }
     if !riding_event(
         ents,
-        vanillite_abi::event::VEHICLE_ENTER,
+        soulshale_abi::event::VEHICLE_ENTER,
         passenger,
         vehicle,
     ) {
@@ -352,7 +352,7 @@ pub fn start_riding(
     true
 }
 
-/// The plugins' `VEHICLE_ENTER` or `VEHICLE_EXIT` event (`vanillite_abi::event`) of
+/// The plugins' `VEHICLE_ENTER` or `VEHICLE_EXIT` event (`soulshale_abi::event`) of
 /// `passenger` and `vehicle`: whether it may. Without listeners one branch.
 fn riding_event(ents: &Entities, kind: u32, passenger: EntityId, vehicle: EntityId) -> bool {
     let Some(hooks) = ents.hooks_for(kind) else {
@@ -379,7 +379,7 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
     if let Some(vehicle) = level.entities.vehicle_of(passenger) {
         riding_event(
             &level.entities,
-            vanillite_abi::event::VEHICLE_EXIT,
+            soulshale_abi::event::VEHICLE_EXIT,
             passenger,
             vehicle,
         );
@@ -420,7 +420,7 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
     level
         .output()
         .nearby_packets
-        .push((at, 64.0, vanillite_protocol::SharedPacket::of(&packet)));
+        .push((at, 64.0, soulshale_protocol::SharedPacket::of(&packet)));
 }
 
 /// `removePassenger`: the passenger may not get on a vehicle by itself for 60 ticks (players
@@ -452,7 +452,7 @@ pub fn stop_riding(
     passenger: EntityId,
 ) -> Option<EntityId> {
     let vehicle = ents.vehicle_of(passenger)?;
-    if !riding_event(ents, vanillite_abi::event::VEHICLE_EXIT, passenger, vehicle) {
+    if !riding_event(ents, soulshale_abi::event::VEHICLE_EXIT, passenger, vehicle) {
         send_passengers(ents, env, vehicle);
         return None;
     }
@@ -495,7 +495,7 @@ fn dismount(ents: &mut Entities, env: &mut Env<'_>, passenger: EntityId) -> Opti
 pub fn eject_passengers(ents: &mut Entities, env: &mut Env<'_>, vehicle: EntityId) {
     let list: Vec<EntityId> = ents.riding.passengers_of(vehicle).to_vec();
     for p in list.into_iter().rev() {
-        riding_event(ents, vanillite_abi::event::VEHICLE_EXIT, p, vehicle);
+        riding_event(ents, soulshale_abi::event::VEHICLE_EXIT, p, vehicle);
         dismount(ents, env, p);
     }
 }
@@ -513,13 +513,13 @@ fn dismount_to(
     };
     let mut rot = e.rot();
     let mut target = target;
-    if ents.player(passenger).is_some() && hooks.wants(vanillite_abi::event::PLAYER_TELEPORT) {
+    if ents.player(passenger).is_some() && hooks.wants(soulshale_abi::event::PLAYER_TELEPORT) {
         let to = crate::hooks::Place::looking(target, rot.y_rot, rot.x_rot);
         let Some(place) = crate::player::movement::teleport_event(
             Some(hooks),
             ents,
             passenger,
-            vanillite_abi::teleport_cause::DISMOUNT,
+            soulshale_abi::teleport_cause::DISMOUNT,
             to,
         ) else {
             return;
@@ -567,10 +567,10 @@ struct EnvBlocks<'a>(
 );
 
 impl physics::Blocks for EnvBlocks<'_> {
-    fn state(&self, pos: BlockPos) -> vanillite_data::block::BlockState {
+    fn state(&self, pos: BlockPos) -> soulshale_data::block::BlockState {
         self.0
             .block_state(pos)
-            .unwrap_or(vanillite_data::block::BlockState::AIR)
+            .unwrap_or(soulshale_data::block::BlockState::AIR)
     }
 
     fn border(&self) -> Option<&crate::level::border::WorldBorder> {
@@ -658,8 +658,8 @@ fn dismount_location(
         #[allow(clippy::cast_possible_truncation)]
         let a = f64::from(p.rot().y_rot * (std::f64::consts::PI / 180.0) as f32);
         let (xd, zd) = (
-            f64::from(-vanillite_base::math::sin(a)),
-            f64::from(vanillite_base::math::cos(a)),
+            f64::from(-soulshale_base::math::sin(a)),
+            f64::from(soulshale_base::math::cos(a)),
         );
         let d2 = xd.abs().max(zd.abs());
         let (tx, tz) = (vpos.x + xd * d / d2, vpos.z + zd * d / d2);
@@ -761,7 +761,7 @@ fn horse_dismount(
         // `getCollisionHorizontalEscapeVector(width, passengerWidth, yRot +- 90)`.
         let distance = (vw + pw + f64::from(1.0e-5_f32)) / 2.0;
         let a = f64::from((y_rot + side) * (std::f32::consts::PI / 180.0));
-        let (xd, zd) = (-vanillite_base::math::sin(a), vanillite_base::math::cos(a));
+        let (xd, zd) = (-soulshale_base::math::sin(a), soulshale_base::math::cos(a));
         let scale = xd.abs().max(zd.abs());
         let (tx, tz) = (
             vpos.x + f64::from(xd) * distance / f64::from(scale),
@@ -811,7 +811,7 @@ fn strider_dismount(
         // `getCollisionHorizontalEscapeVector(width, passengerWidth, yRot)`.
         let distance = (f64::from(vw) + f64::from(pw) + f64::from(1.0e-5_f32)) / 2.0;
         let a = f64::from((y_rot + offset) * (std::f32::consts::PI / 180.0));
-        let (xd, zd) = (-vanillite_base::math::sin(a), vanillite_base::math::cos(a));
+        let (xd, zd) = (-soulshale_base::math::sin(a), soulshale_base::math::cos(a));
         let scale = xd.abs().max(zd.abs());
         let mut pos = BlockPos::containing(
             vpos.x + f64::from(xd) * distance / f64::from(scale),
@@ -926,7 +926,7 @@ fn minecart_dismount(
 
 /// `instanceof Animal`: the entity types whose class extends `Animal` (not villagers, golems,
 /// fish, bats, allays or armor stands).
-fn is_animal(kind: vanillite_data::entity::EntityTypeId) -> bool {
+fn is_animal(kind: soulshale_data::entity::EntityTypeId) -> bool {
     matches!(
         kind.name().strip_prefix("minecraft:").unwrap_or(""),
         "armadillo"
@@ -1023,9 +1023,9 @@ fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId
             } else {
                 let angle = -y_rot * (std::f32::consts::PI / 180.0);
                 Vec3::new(
-                    z * f64::from(vanillite_base::math::sin(f64::from(angle))),
+                    z * f64::from(soulshale_base::math::sin(f64::from(angle))),
                     0.0,
-                    z * f64::from(vanillite_base::math::cos(f64::from(angle))),
+                    z * f64::from(soulshale_base::math::cos(f64::from(angle))),
                 )
             };
             if crate::mob::fam::companion::is_horse(m.kind) {
@@ -1086,7 +1086,7 @@ fn boat_turn_mob(ents: &mut Entities, p: EntityId, boat_y_rot: f32, delta: f32, 
     m.y_body_rot = body;
     rot.y_rot = body;
     let limit = crate::mob::kinds::max_head_y_rot(m);
-    let d = vanillite_base::math::wrap_degrees_f(body - rot.y_head_rot);
+    let d = soulshale_base::math::wrap_degrees_f(body - rot.y_head_rot);
     rot.y_head_rot = rot.y_head_rot + d - d.clamp(-limit, limit);
     if let Some(mut e) = ents.store.get_mut(p) {
         e.set_rot(rot);
@@ -1303,7 +1303,7 @@ pub fn controls(ents: &Entities, player: EntityId, vehicle: EntityId) -> bool {
                 && holds_item(
                     ents,
                     player,
-                    vanillite_data::item::ids::WARPED_FUNGUS_ON_A_STICK.0,
+                    soulshale_data::item::ids::WARPED_FUNGUS_ON_A_STICK.0,
                 ))
             || (m.kind.family() != crate::mob::Family::Classic
                 && crate::mob::fam::rider_controls_mob(m))
@@ -1328,7 +1328,7 @@ fn holds_carrot_on_a_stick(ents: &Entities, player: EntityId) -> bool {
     let Some(p) = ents.player(player) else {
         return false;
     };
-    let id = vanillite_data::item::ids::CARROT_ON_A_STICK.0;
+    let id = soulshale_data::item::ids::CARROT_ON_A_STICK.0;
     [
         crate::item::EquipmentSlot::MainHand,
         crate::item::EquipmentSlot::OffHand,
@@ -1366,7 +1366,7 @@ pub fn move_vehicle(
     let send_back = |ents: &mut Entities| {
         if let Some(p) = ents.player(player) {
             p.connection.sink.send(&MoveVehicleBack {
-                position: vanillite_protocol::types::Vec3 {
+                position: soulshale_protocol::types::Vec3 {
                     x: old.x,
                     y: old.y,
                     z: old.z,
@@ -1408,7 +1408,7 @@ pub fn move_vehicle(
     }
     if let Some(mut e) = ents.store.get_mut(vehicle) {
         e.set_pos(target);
-        e.set_rot(vanillite_world::entity::Rotation {
+        e.set_rot(soulshale_world::entity::Rotation {
             y_rot,
             x_rot,
             y_head_rot: y_rot,
@@ -1449,7 +1449,7 @@ pub fn boost(
     player: EntityId,
     stack: &mut crate::item::ItemStack,
     creative: bool,
-    hand: vanillite_protocol::packets::play::serverbound::Hand,
+    hand: soulshale_protocol::packets::play::serverbound::Hand,
 ) -> bool {
     let Some(vehicle) = ents.vehicle_of(player) else {
         return false;
@@ -1461,7 +1461,7 @@ pub fn boost(
         return false;
     };
     // `vehicle.is(canInteractWith)` and `consumeItemDamage`.
-    let fungus = stack.item == vanillite_data::item::ids::WARPED_FUNGUS_ON_A_STICK.0;
+    let fungus = stack.item == soulshale_data::item::ids::WARPED_FUNGUS_ON_A_STICK.0;
     let wanted = if fungus { Kind::Strider } else { Kind::Pig };
     if m.kind != wanted || m.boosting {
         return false;
@@ -1499,17 +1499,17 @@ pub fn boost(
     if d >= crate::item::max_damage(stack) {
         // `onEquippedItemBroken`.
         let slot = match hand {
-            vanillite_protocol::packets::play::serverbound::Hand::MainHand => {
+            soulshale_protocol::packets::play::serverbound::Hand::MainHand => {
                 crate::item::EquipmentSlot::MainHand
             }
-            vanillite_protocol::packets::play::serverbound::Hand::OffHand => {
+            soulshale_protocol::packets::play::serverbound::Hand::OffHand => {
                 crate::item::EquipmentSlot::OffHand
             }
         };
         crate::durability::broken_in_env(ents, env, player, slot);
         // `hurtAndConvertOnBreak(cost, FISHING_ROD)`: the components stay, the damage resets.
         let mut rod = stack.clone();
-        rod.item = vanillite_data::item::ids::FISHING_ROD.0;
+        rod.item = soulshale_data::item::ids::FISHING_ROD.0;
         rod.count = 1;
         crate::item::set_damage(&mut rod, 0);
         *stack = rod;
@@ -1533,8 +1533,8 @@ pub fn riding_jump(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, str
 /// `getMoveSimulationType() == SERVER_AND_CLIENT` (items, falling blocks, TNT, experience
 /// orbs, projectiles) or `!type.hasUpdateInterval()` (area effect clouds, cushions, end
 /// crystals, item frames, leash knots): kinds whose teleports go to every tracking player.
-pub fn teleport_reaches_trackers(kind: vanillite_data::entity::EntityTypeId) -> bool {
-    use vanillite_data::entity::ids as e;
+pub fn teleport_reaches_trackers(kind: soulshale_data::entity::EntityTypeId) -> bool {
+    use soulshale_data::entity::ids as e;
     kind.info().update_interval == i32::MAX
         || [
             e::ITEM,
@@ -1572,12 +1572,12 @@ pub fn teleport_reaches_trackers(kind: vanillite_data::entity::EntityTypeId) -> 
 pub fn send_teleport_transition(
     level: &mut Level,
     id: EntityId,
-    transition: vanillite_protocol::packets::play::clientbound::PositionMoveRotation,
+    transition: soulshale_protocol::packets::play::clientbound::PositionMoveRotation,
     relatives: i32,
     old_pos: Vec3,
     on_ground: bool,
 ) {
-    use vanillite_protocol::packets::play::clientbound::{PositionMoveRotation, TeleportEntity};
+    use soulshale_protocol::packets::play::clientbound::{PositionMoveRotation, TeleportEntity};
     let ents = &level.entities;
     let Some(e) = ents.store.get(id) else {
         return;
@@ -1632,8 +1632,8 @@ pub fn send_teleport_transition(
 }
 
 /// A position for the wire.
-pub fn wire_vec(v: Vec3) -> vanillite_protocol::types::Vec3 {
-    vanillite_protocol::types::Vec3 {
+pub fn wire_vec(v: Vec3) -> soulshale_protocol::types::Vec3 {
+    soulshale_protocol::types::Vec3 {
         x: v.x,
         y: v.y,
         z: v.z,

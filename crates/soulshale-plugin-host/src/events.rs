@@ -8,7 +8,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use crate::api::CallCtx;
 use crate::{Inner, Location, PluginHost, SendPtr, Subscriber, WorldAccess};

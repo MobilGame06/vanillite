@@ -1,14 +1,14 @@
 //! The entities of one world: the core store plus one kind store per entity kind.
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_world::entity::{
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_world::entity::{
     Dense, EntityId, EntityStore, NetworkId, NetworkIds, NewEntity, Removed, Rotation,
 };
 
 use crate::experience_orb::ExperienceOrbData;
-use vanillite_base::hash::FxHashMap;
+use soulshale_base::hash::FxHashMap;
 
 use crate::item_entity::ItemData;
 use crate::mob::MobData;
@@ -60,12 +60,12 @@ pub struct FallingBlockData {
     /// `fallDistance`.
     pub fall_distance: f64,
     /// `stuckSpeedMultiplier`: cobwebs and powder snow slow the next move.
-    pub stuck: vanillite_base::Vec3,
+    pub stuck: soulshale_base::Vec3,
     /// The seed of the entity's own random (`Entity.random`), drawn once by an anvil's chip
     /// roll.
     pub seed: i64,
     /// `blockData` (`TileEntityData`): merged into the block entity of the landed block.
-    pub block_data: Option<Box<vanillite_nbt::Compound>>,
+    pub block_data: Option<Box<soulshale_nbt::Compound>>,
 }
 
 impl FallingBlockData {
@@ -81,7 +81,7 @@ impl FallingBlockData {
             fall_hurt_max: 40,
             cancel_drop: false,
             fall_distance: 0.0,
-            stuck: vanillite_base::Vec3::ZERO,
+            stuck: soulshale_base::Vec3::ZERO,
             seed,
             block_data: None,
         }
@@ -113,7 +113,7 @@ pub const PERSISTENT_DATA: &str = "BukkitValues";
 
 /// Whether a key of saved entity data is one Paper, Spigot or Bukkit adds and Vanilla never
 /// reads (`Paper.SpawnReason`, `Bukkit.Aware`, `Spigot.ticksLived`, `WorldUUIDMost`, ...).
-/// Vanillite keeps them on the entity and saves them again, so a world goes back to Paper with
+/// Soulshale keeps them on the entity and saves them again, so a world goes back to Paper with
 /// them (#461).
 pub fn foreign_entity_key(key: &str) -> bool {
     key.starts_with("Paper.")
@@ -127,7 +127,7 @@ pub fn foreign_entity_key(key: &str) -> bool {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EntityExtra {
     /// `Entity.customData` (the `data` tag).
-    pub data: Option<vanillite_nbt::Compound>,
+    pub data: Option<soulshale_nbt::Compound>,
     /// `Mob.lootTable` (`DeathLootTable`): drops instead of the type's table.
     pub death_loot_table: Option<String>,
     /// `Mob.lootTableSeed` (`DeathLootTableSeed`); 0 = the table's random sequence.
@@ -176,10 +176,10 @@ pub struct Entities {
     tags: std::collections::HashMap<EntityId, Vec<String>>,
     /// Plugins' persistent data (`BukkitValues`, as Paper saves it) of the entities that have
     /// any.
-    persistent: std::collections::HashMap<EntityId, vanillite_nbt::Compound>,
+    persistent: std::collections::HashMap<EntityId, soulshale_nbt::Compound>,
     /// The keys Paper, Spigot and Bukkit add to saved entities ([`foreign_entity_key`]) of the
     /// entities loaded with any: kept as they are and saved again.
-    foreign: std::collections::HashMap<EntityId, vanillite_nbt::Compound>,
+    foreign: std::collections::HashMap<EntityId, soulshale_nbt::Compound>,
     /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
     /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
     destroyed: Vec<u128>,
@@ -336,12 +336,12 @@ impl Entities {
         }
     }
 
-    /// `addFreshEntity`'s spawn event (`vanillite_abi::event::ENTITY_SPAWN`) of an entity just
-    /// added with a reason of `vanillite_abi::spawn_reason`; `parent` is the parent or spawner
+    /// `addFreshEntity`'s spawn event (`soulshale_abi::event::ENTITY_SPAWN`) of an entity just
+    /// added with a reason of `soulshale_abi::spawn_reason`; `parent` is the parent or spawner
     /// entity (0 for none). A cancelled spawn removes the entity again (it was never sent to a
     /// client). Returns whether the entity stays. Without listeners one branch.
     pub fn spawned(&mut self, id: EntityId, reason: u32, parent: u128) -> bool {
-        let Some(hooks) = self.hooks_for(vanillite_abi::event::ENTITY_SPAWN) else {
+        let Some(hooks) = self.hooks_for(soulshale_abi::event::ENTITY_SPAWN) else {
             return true;
         };
         let Some(e) = self.store.get(id) else {
@@ -357,7 +357,7 @@ impl Entities {
             cause: reason,
             other: parent,
             to: crate::hooks::Place::looking(e.pos(), r.y_rot, r.x_rot),
-            ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_SPAWN)
+            ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_SPAWN)
         };
         hooks.event(crate::hooks::HookWorld::entities(self), &mut ev);
         if ev.cancelled {
@@ -368,17 +368,17 @@ impl Entities {
     }
 
     /// A projectile just added by `shooter` (`Projectile.spawnProjectile`): the spawn event
-    /// (`vanillite_abi::spawn_reason::DEFAULT`), then the launch event
-    /// (`vanillite_abi::event::PROJECTILE_LAUNCH`). Either cancelled removes the projectile
+    /// (`soulshale_abi::spawn_reason::DEFAULT`), then the launch event
+    /// (`soulshale_abi::event::PROJECTILE_LAUNCH`). Either cancelled removes the projectile
     /// again. Returns whether it stays. Without listeners two branches.
     pub fn launched(&mut self, id: EntityId, shooter: Option<EntityId>) -> bool {
         let shooter = shooter
             .and_then(|s| self.store.get(s))
             .map_or(0, |e| e.uuid());
-        if !self.spawned(id, vanillite_abi::spawn_reason::DEFAULT, shooter) {
+        if !self.spawned(id, soulshale_abi::spawn_reason::DEFAULT, shooter) {
             return false;
         }
-        let Some(hooks) = self.hooks_for(vanillite_abi::event::PROJECTILE_LAUNCH) else {
+        let Some(hooks) = self.hooks_for(soulshale_abi::event::PROJECTILE_LAUNCH) else {
             return true;
         };
         let Some(e) = self.store.get(id) else {
@@ -389,7 +389,7 @@ impl Entities {
             entity_type: e.kind().name().to_owned(),
             other: shooter,
             to: crate::hooks::Place::at(e.pos()),
-            ..crate::hooks::Event::new(vanillite_abi::event::PROJECTILE_LAUNCH)
+            ..crate::hooks::Event::new(soulshale_abi::event::PROJECTILE_LAUNCH)
         };
         hooks.event(crate::hooks::HookWorld::entities(self), &mut ev);
         if ev.cancelled {
@@ -399,9 +399,9 @@ impl Entities {
         true
     }
 
-    /// The transform event (`vanillite_abi::event::ENTITY_TRANSFORM`, `convertTo`) of `id`
+    /// The transform event (`soulshale_abi::event::ENTITY_TRANSFORM`, `convertTo`) of `id`
     /// about to become an entity of `into` with the UUID `new_uuid`, for a reason of
-    /// `vanillite_abi::transform_reason`. Returns whether it may (`false`: it stays as it is).
+    /// `soulshale_abi::transform_reason`. Returns whether it may (`false`: it stays as it is).
     /// Without listeners one branch.
     pub fn transforming(
         &self,
@@ -410,7 +410,7 @@ impl Entities {
         new_uuid: u128,
         reason: u32,
     ) -> bool {
-        let Some(hooks) = self.hooks_for(vanillite_abi::event::ENTITY_TRANSFORM) else {
+        let Some(hooks) = self.hooks_for(soulshale_abi::event::ENTITY_TRANSFORM) else {
             return true;
         };
         let Some(e) = self.store.get(id) else {
@@ -422,7 +422,7 @@ impl Entities {
             key: into.name().to_owned(),
             other: new_uuid,
             cause: reason,
-            ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_TRANSFORM)
+            ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_TRANSFORM)
         };
         hooks.event(crate::hooks::HookWorld::entities(self), &mut ev);
         !ev.cancelled
@@ -443,7 +443,7 @@ impl Entities {
     /// Adds a player entity with a given network id (a respawned player keeps its id).
     pub fn spawn_player_as(
         &mut self,
-        network_id: vanillite_world::entity::NetworkId,
+        network_id: soulshale_world::entity::NetworkId,
         uuid: u128,
         pos: Vec3,
         rot: Rotation,
@@ -722,15 +722,15 @@ impl Entities {
 
     /// The `Tags` list of an entity's data (`List.copyOf(tags)` of Vanilla's `HashSet`):
     /// `None` without tags.
-    pub fn tags_nbt(&self, id: EntityId) -> Option<vanillite_nbt::Tag> {
+    pub fn tags_nbt(&self, id: EntityId) -> Option<soulshale_nbt::Tag> {
         let tags = self.tags_of(id);
         if tags.is_empty() {
             return None;
         }
-        Some(vanillite_nbt::Tag::List(vanillite_nbt::List(
+        Some(soulshale_nbt::Tag::List(soulshale_nbt::List(
             java_hash_set_order(tags)
                 .into_iter()
-                .map(|t| vanillite_nbt::Tag::String(t.clone()))
+                .map(|t| soulshale_nbt::Tag::String(t.clone()))
                 .collect(),
         )))
     }
@@ -745,12 +745,12 @@ impl Entities {
     }
 
     /// The plugins' persistent data of an entity (`BukkitValues`), if it has any.
-    pub fn persistent_data(&self, id: EntityId) -> Option<&vanillite_nbt::Compound> {
+    pub fn persistent_data(&self, id: EntityId) -> Option<&soulshale_nbt::Compound> {
         self.persistent.get(&id).filter(|d| !d.is_empty())
     }
 
     /// The plugins' persistent data of a live entity, for changing (created empty).
-    pub fn persistent_data_mut(&mut self, id: EntityId) -> Option<&mut vanillite_nbt::Compound> {
+    pub fn persistent_data_mut(&mut self, id: EntityId) -> Option<&mut soulshale_nbt::Compound> {
         if !self.store.contains(id) {
             return None;
         }
@@ -758,20 +758,20 @@ impl Entities {
     }
 
     /// `Entity.customData` of an entity (NBT `data`), if it has any.
-    pub fn custom_data(&self, id: EntityId) -> Option<&vanillite_nbt::Compound> {
+    pub fn custom_data(&self, id: EntityId) -> Option<&soulshale_nbt::Compound> {
         self.extras.get(&id).and_then(|x| x.data.as_ref())
     }
 
     /// Replaces `Entity.customData` of an entity (loading, `custom_data` of the item it was
     /// made from).
-    pub fn set_custom_data(&mut self, id: EntityId, data: Option<vanillite_nbt::Compound>) {
+    pub fn set_custom_data(&mut self, id: EntityId, data: Option<soulshale_nbt::Compound>) {
         let mut extra = self.extra(id).cloned().unwrap_or_default();
         extra.data = data.filter(|d| !d.is_empty());
         self.set_extra(id, extra);
     }
 
     /// Replaces the plugins' persistent data of an entity (loading, travelling).
-    pub fn set_persistent_data(&mut self, id: EntityId, data: Option<vanillite_nbt::Compound>) {
+    pub fn set_persistent_data(&mut self, id: EntityId, data: Option<soulshale_nbt::Compound>) {
         match data.filter(|d| !d.is_empty()) {
             Some(data) if self.store.contains(id) => {
                 self.persistent.insert(id, data);
@@ -783,12 +783,12 @@ impl Entities {
     }
 
     /// The keys of another server ([`foreign_entity_key`]) an entity was loaded with.
-    pub fn foreign_data(&self, id: EntityId) -> Option<&vanillite_nbt::Compound> {
+    pub fn foreign_data(&self, id: EntityId) -> Option<&soulshale_nbt::Compound> {
         self.foreign.get(&id)
     }
 
     /// Replaces the keys of another server an entity keeps (loading).
-    pub fn set_foreign_data(&mut self, id: EntityId, data: vanillite_nbt::Compound) {
+    pub fn set_foreign_data(&mut self, id: EntityId, data: soulshale_nbt::Compound) {
         if data.is_empty() {
             self.foreign.remove(&id);
         } else if self.store.contains(id) {
@@ -1134,9 +1134,9 @@ pub fn in_ticking_range(level: &crate::level::Level, id: EntityId) -> bool {
     level.entities.store.get(id).is_some_and(|entity| {
         entity.kind() == ids::PLAYER || {
             let pos = entity.pos();
-            let chunk = vanillite_base::ChunkPos::new(
-                vanillite_base::math::floor(pos.x) >> 4,
-                vanillite_base::math::floor(pos.z) >> 4,
+            let chunk = soulshale_base::ChunkPos::new(
+                soulshale_base::math::floor(pos.x) >> 4,
+                soulshale_base::math::floor(pos.z) >> 4,
             );
             level.chunks.in_entity_ticking_range(chunk)
         }
@@ -1146,16 +1146,16 @@ pub fn in_ticking_range(level: &crate::level::Level, id: EntityId) -> bool {
 /// `ServerLevel.isPositionEntityTicking`: the entities of the chunk at `pos` tick
 /// (`canPositionTick`) and it is in simulation distance (`inEntityTickingRange`).
 pub fn is_position_entity_ticking(
-    chunks: &vanillite_world::chunks::Chunks,
+    chunks: &soulshale_world::chunks::Chunks,
     store: &EntityStore,
     pos: Vec3,
 ) -> bool {
     let (x, z) = (
-        vanillite_base::math::floor(pos.x) >> 4,
-        vanillite_base::math::floor(pos.z) >> 4,
+        soulshale_base::math::floor(pos.x) >> 4,
+        soulshale_base::math::floor(pos.z) >> 4,
     );
     store.is_chunk_ticking(x, z)
-        && chunks.in_entity_ticking_range(vanillite_base::ChunkPos::new(x, z))
+        && chunks.in_entity_ticking_range(soulshale_base::ChunkPos::new(x, z))
 }
 
 /// `isPushable` of an entity in the mob store (`LivingEntity.isPushable` and the kinds'
@@ -1163,7 +1163,7 @@ pub fn is_position_entity_ticking(
 /// in the others' `pushEntities`. A climbing spider (`Spider.onClimbable`) is not pushable
 /// either; a `#climbable` block at the feet is the caller's (only the ticking mob checks it).
 pub fn mob_pushable(
-    chunks: &vanillite_world::chunks::Chunks,
+    chunks: &soulshale_world::chunks::Chunks,
     ents: &Entities,
     id: EntityId,
     m: &MobData,
@@ -1260,7 +1260,7 @@ pub fn java_hash_set_order(items: &[String]) -> Vec<&String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_base::slot_map::SlotMap;
+    use soulshale_base::slot_map::SlotMap;
 
     #[test]
     fn players_ride_in_front() {

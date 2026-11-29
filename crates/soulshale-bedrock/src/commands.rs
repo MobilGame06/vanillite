@@ -7,7 +7,7 @@
 //! frontend asks the server once per argument ([`Probe`]) and fills them in.
 
 use rustc_hash::FxHashMap;
-use vanillite_protocol::commands::{CommandTree, NodeKind, ParserProps, StringKind};
+use soulshale_protocol::commands::{CommandTree, NodeKind, ParserProps, StringKind};
 
 use crate::io;
 
@@ -89,7 +89,7 @@ impl Builder {
         if let Some(&i) = self.enum_index.get(name) {
             return Some(i);
         }
-        let r = vanillite_data::registry::Registry::by_name(registry)?;
+        let r = soulshale_data::registry::Registry::by_name(registry)?;
         let names: Vec<&'static str> = (0..r.len())
             .filter_map(|i| r.name(u16::try_from(i).ok()?))
             .map(|n| n.strip_prefix("minecraft:").unwrap_or(n))
@@ -119,7 +119,7 @@ impl Builder {
     }
 
     /// The Bedrock parameter of a Java argument.
-    fn argument(&mut self, name: &str, parser: &vanillite_protocol::commands::Parser) -> Param {
+    fn argument(&mut self, name: &str, parser: &soulshale_protocol::commands::Parser) -> Param {
         let simple = |kind: u32| VALID | kind;
         let kind = match (parser.name, &parser.props) {
             ("brigadier:bool", _) => ENUM | VALID | self.enumeration("Boolean", ["true", "false"]),
@@ -168,7 +168,7 @@ impl Builder {
 
 /// Collects the overloads below `node` (the path so far in `path`).
 /// A text that parses as the argument, to ask for the suggestions of later arguments.
-fn sample(parser: &vanillite_protocol::commands::Parser) -> Option<&'static str> {
+fn sample(parser: &soulshale_protocol::commands::Parser) -> Option<&'static str> {
     Some(match (parser.name, &parser.props) {
         ("brigadier:bool", _) => "true",
         ("brigadier:integer" | "brigadier:long" | "brigadier:float" | "brigadier:double", _) => "0",
@@ -360,7 +360,7 @@ pub fn update_soft_enum(name: &str, values: &[String]) -> Vec<u8> {
 )]
 mod tests {
     use super::*;
-    use vanillite_protocol::commands::{Node, Parser};
+    use soulshale_protocol::commands::{Node, Parser};
 
     fn node(kind: NodeKind, executable: bool, children: Vec<i32>) -> Node {
         Node {
@@ -433,7 +433,7 @@ mod tests {
                             props: ParserProps::None,
                         },
                         suggestions: Some(
-                            vanillite_protocol::types::Identifier::new("minecraft:ask_server")
+                            soulshale_protocol::types::Identifier::new("minecraft:ask_server")
                                 .unwrap(),
                         ),
                     },

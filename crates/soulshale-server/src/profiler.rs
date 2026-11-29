@@ -1,4 +1,4 @@
-//! `/vanillite profile`: a phase profiler that runs only while a profile is taken (#250).
+//! `/soulshale profile`: a phase profiler that runs only while a profile is taken (#250).
 //!
 //! Without a profile a world tick pays one relaxed atomic load and a branch per phase. While
 //! one runs, each world times its tick phases and every ticked entity (by type and chunk)
@@ -11,9 +11,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_data::entity::EntityTypeId;
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_data::entity::EntityTypeId;
 
 use crate::commands::CommandSource;
 
@@ -432,7 +432,7 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
 /// The report as text (the file under `profiles/`).
 pub(crate) fn report_text(report: &Report, version: &str) -> String {
     let mut out = String::new();
-    let _ = writeln!(out, "Vanillite profile ({version})");
+    let _ = writeln!(out, "Soulshale profile ({version})");
     let _ = writeln!(
         out,
         "{:.1} s, {} ticks, {:.2} ms per tick on average (TPS {:.2})",
@@ -528,7 +528,7 @@ mod tests {
             report.chunks[0].chunk,
             Some(("minecraft:overworld".to_owned(), ChunkPos::new(1, 2)))
         );
-        let text = report_text(&report, "Vanillite test");
+        let text = report_text(&report, "Soulshale test");
         assert!(text.contains("20 ticks"), "{text}");
         assert!(text.contains("zombie"), "{text}");
     }

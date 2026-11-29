@@ -1,6 +1,6 @@
 //! Syntax of the world commands: gamerule, kill, seed, time, weather.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, argument, literal};
 
 use super::{CommandId, level, suggest};
 

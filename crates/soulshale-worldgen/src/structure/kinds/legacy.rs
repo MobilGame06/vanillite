@@ -1,9 +1,9 @@
 //! Helpers shared by the procedural piece structures (mineshafts, strongholds, nether
 //! fortresses): spawners, block state properties and the `PieceWeight` tables.
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, List, Tag};
 
 use crate::feature::region::WorldGenRegion;
 

@@ -2,7 +2,7 @@
 //!
 //! Own-format records keep block state, block, fluid and block entity type ids of the data
 //! version that wrote them, and every world keeps the names of those ids in
-//! `vanillite/ids-<data version>.txt.zst`. A server of a later version builds an old → new
+//! `soulshale/ids-<data version>.txt.zst`. A server of a later version builds an old → new
 //! [`IdRemap`] from that file and its own registries for every older data version the world's
 //! records may still have ([`Upgrades`]); [`crate::OwnCodec`] maps the ids of such records on
 //! load and every save writes the current data version.
@@ -18,9 +18,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fs, io};
 
-use vanillite_data::block::{BlockId, BlockState, STATE_COUNT};
-use vanillite_data::registry::{BLOCK, BLOCK_ENTITY_TYPE, FLUID, Registry};
-use vanillite_data::version::DATA_VERSION;
+use soulshale_data::block::{BlockId, BlockState, STATE_COUNT};
+use soulshale_data::registry::{BLOCK, BLOCK_ENTITY_TYPE, FLUID, Registry};
+use soulshale_data::version::DATA_VERSION;
 
 use crate::compression::zstd_decompress;
 
@@ -28,10 +28,10 @@ use crate::compression::zstd_decompress;
 /// states of older tables. A version update adds the renames of the new version's schemas.
 const RENAMED_BLOCKS: &[(&str, &str)] = &[];
 
-/// `<level>/vanillite/ids-<data version>.txt.zst`.
+/// `<level>/soulshale/ids-<data version>.txt.zst`.
 pub fn id_table_path(level_dir: &Path, data_version: i32) -> PathBuf {
     level_dir
-        .join("vanillite")
+        .join("soulshale")
         .join(format!("ids-{data_version}.txt.zst"))
 }
 

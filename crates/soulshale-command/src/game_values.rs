@@ -2,8 +2,8 @@
 //! `BlockInput`, `ItemInput`, `ResourceOrIdArgument.Result`, ...). The parsers only check
 //! syntax and what the [`Source`](crate::Source) knows; the game resolves the values.
 
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::text::{Component, Style};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::text::{Component, Style};
 
 use crate::selector::EntitySelector;
 

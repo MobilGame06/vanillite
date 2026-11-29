@@ -2,18 +2,18 @@
 //! `TellRawCommand`, `TitleCommand`, `EmoteCommands`, `TeamMsgCommand`, `TriggerCommand`,
 //! `DialogCommand`).
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, GameValue, InlineOrId, Parsed};
-use vanillite_game::commands::{CommandId, TitleOp, TriggerOp};
-use vanillite_game::player::chat::ChatMessage;
-use vanillite_game::scoreboard::CriteriaKind;
-use vanillite_protocol::chat::ChatTypeBound;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, GameValue, InlineOrId, Parsed};
+use soulshale_game::commands::{CommandId, TitleOp, TriggerOp};
+use soulshale_game::player::chat::ChatMessage;
+use soulshale_game::scoreboard::CriteriaKind;
+use soulshale_protocol::chat::ChatTypeBound;
+use soulshale_protocol::packets::play::clientbound::{
     ClearDialog, ClearTitles, DialogRef, SetActionBarText, SetSubtitleText, SetTitleText,
     SetTitlesAnimation, ShowDialog, SystemChat,
 };
-use vanillite_protocol::text::{Arg, ClickEvent, Component, HoverEvent};
-use vanillite_protocol::types::Nbt;
+use soulshale_protocol::text::{Arg, ClickEvent, Component, HoverEvent};
+use soulshale_protocol::types::Nbt;
 
 use super::select::{self, Target};
 use super::source::CommandSource;
@@ -187,7 +187,7 @@ fn team_msg(
     let own_name = if entity.is_player() {
         entity.name.clone()
     } else {
-        vanillite_protocol::types::Uuid(entity.uuid).to_string()
+        soulshale_protocol::types::Uuid(entity.uuid).to_string()
     };
     let (team, receivers) = {
         let board = global.systems.scoreboard();

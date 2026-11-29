@@ -4,17 +4,17 @@
 //! `handleEntityTagQuery` and `handleTeleportToEntityPacket`). Every request checks the
 //! sender's permission like Vanilla does: client checks count for nothing.
 
-use vanillite_command::reader::StringReader;
-use vanillite_config::GameMode;
-use vanillite_game::level::Level;
-use vanillite_game::player::AdminRequest;
-use vanillite_game::survival::rules::{RULES, Rule, RuleType};
-use vanillite_nbt::Tag;
-use vanillite_protocol::packets::play::clientbound::{GameRuleValues, SystemChat, TagQuery};
-use vanillite_protocol::packets::play::serverbound::GameRuleEntry;
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_protocol::types::{Identifier, Nbt};
-use vanillite_world::entity::EntityId;
+use soulshale_command::reader::StringReader;
+use soulshale_config::GameMode;
+use soulshale_game::level::Level;
+use soulshale_game::player::AdminRequest;
+use soulshale_game::survival::rules::{RULES, Rule, RuleType};
+use soulshale_nbt::Tag;
+use soulshale_protocol::packets::play::clientbound::{GameRuleValues, SystemChat, TagQuery};
+use soulshale_protocol::packets::play::serverbound::GameRuleEntry;
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_protocol::types::{Identifier, Nbt};
+use soulshale_world::entity::EntityId;
 
 use super::{permission_level, player_source, select};
 use crate::global::Global;
@@ -46,7 +46,7 @@ pub(crate) fn handle(
         AdminRequest::ChangeDifficulty(raw) => {
             // `Difficulty.STREAM_CODEC`: out-of-range ids wrap.
             let difficulty =
-                vanillite_game::survival::rules::Difficulty::from_id(raw.rem_euclid(4));
+                soulshale_game::survival::rules::Difficulty::from_id(raw.rem_euclid(4));
             if !gamemaster {
                 log::warn!(
                     "Player {name} tried to change difficulty to {} without required permissions",
@@ -209,7 +209,7 @@ fn teleport_to_entity(level: &mut Level, global: &Global, id: EntityId, world: W
             0,
             rot.y_rot,
             rot.x_rot,
-            vanillite_abi::teleport_cause::SPECTATE,
+            soulshale_abi::teleport_cause::SPECTATE,
         );
         return;
     }
@@ -235,7 +235,7 @@ fn teleport_to_entity(level: &mut Level, global: &Global, id: EntityId, world: W
                 other,
                 pos,
                 Some((rot.y_rot, rot.x_rot)),
-                Some(vanillite_abi::teleport_cause::SPECTATE),
+                Some(soulshale_abi::teleport_cause::SPECTATE),
             );
         });
     }
@@ -286,8 +286,8 @@ fn broadcast_to_operators(global: &Global, rule: Rule, value: i32) {
 }
 
 /// `Difficulty.getDisplayName` in English, for the log.
-fn difficulty_display(d: vanillite_game::survival::rules::Difficulty) -> &'static str {
-    use vanillite_game::survival::rules::Difficulty;
+fn difficulty_display(d: soulshale_game::survival::rules::Difficulty) -> &'static str {
+    use soulshale_game::survival::rules::Difficulty;
     match d {
         Difficulty::Peaceful => "Peaceful",
         Difficulty::Easy => "Easy",

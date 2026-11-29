@@ -12,8 +12,8 @@ pub mod placement;
 pub mod pools;
 
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_chunk::HeightmapKind;
+use soulshale_base::BlockPos;
+use soulshale_chunk::HeightmapKind;
 
 use self::pools::{PoolAliasBinding, PoolAliasLookup, PoolId, PoolsBuilder, Symbol, TemplatePools};
 use crate::Error;

@@ -5,13 +5,13 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{Aabb, BlockPos, ChunkPos};
-use vanillite_data::block::{BlockId, ids};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::packets::play::serverbound::{TestInstanceBlockAction, TestInstanceData};
-use vanillite_protocol::text::{Arg, Color, Component, NamedColor};
-use vanillite_worldgen::template::structure::StructureTemplate;
-use vanillite_worldgen::template::transform::Rotation;
+use soulshale_base::{Aabb, BlockPos, ChunkPos};
+use soulshale_data::block::{BlockId, ids};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::packets::play::serverbound::{TestInstanceBlockAction, TestInstanceData};
+use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
+use soulshale_worldgen::template::structure::StructureTemplate;
+use soulshale_worldgen::template::transform::Rotation;
 
 use super::Editor;
 use super::templates::PlaceSettings;
@@ -486,7 +486,7 @@ pub fn remove_barriers(level: &mut Level, pos: BlockPos, shape: TestShape) {
     };
     for p in structure_boundary(t, pos, shape) {
         if level.block(p).block() == ids::BARRIER {
-            level.set_block(p, vanillite_data::block::BlockState::AIR, update::ALL);
+            level.set_block(p, soulshale_data::block::BlockState::AIR, update::ALL);
         }
     }
 }
@@ -513,7 +513,7 @@ pub fn clear_space(level: &mut Level, area: BlockBox) {
         let state = if p.y < ground {
             ids::STONE.default_state()
         } else {
-            vanillite_data::block::BlockState::AIR
+            soulshale_data::block::BlockState::AIR
         };
         level.set_block(p, state, PLACE_FLAGS);
         level.update_neighbors_at(p, state.block());

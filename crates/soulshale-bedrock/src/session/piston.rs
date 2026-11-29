@@ -10,7 +10,7 @@
 //! jump to their place when the server sends the end of the move.
 
 use rustc_hash::FxHashMap;
-use vanillite_data::block::{BlockState, PushReaction, flags};
+use soulshale_data::block::{BlockState, PushReaction, flags};
 
 use super::Session;
 use crate::nbt::Compound;
@@ -299,8 +299,8 @@ mod tests {
     use super::*;
 
     fn state(name: &str) -> u32 {
-        let id = vanillite_data::registry::BLOCK.id(name).unwrap();
-        u32::from(vanillite_data::block::BlockId(id).default_state().0)
+        let id = soulshale_data::registry::BLOCK.id(name).unwrap();
+        u32::from(soulshale_data::block::BlockId(id).default_state().0)
     }
 
     #[test]

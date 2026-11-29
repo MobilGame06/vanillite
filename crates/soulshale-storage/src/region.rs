@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::store::RecordMeta;
+use soulshale_base::ChunkPos;
+use soulshale_chunk::store::RecordMeta;
 
 use crate::compression::{Compression, MAX_DECOMPRESSED};
 
@@ -472,7 +472,7 @@ mod tests {
 
     #[test]
     fn write_read_and_external() {
-        let dir = std::env::temp_dir().join(format!("vanillite-region-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-region-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("r.0.0.mca");
         let _ = fs::remove_file(&path);
@@ -502,7 +502,7 @@ mod tests {
     /// Neighbouring records come in one read; read-ahead takes only those near a wanted one.
     #[test]
     fn neighbours_are_read_together() {
-        let dir = std::env::temp_dir().join(format!("vanillite-region-n-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-region-n-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("r.0.0.mca");
         let _ = fs::remove_file(&path);

@@ -7,14 +7,14 @@
 //! click code ([`super::click`]) its slots: the container's first, then the main inventory
 //! (27) and the hotbar (9), like `addStandardInventorySlots`.
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::BlockId;
-use vanillite_data::item::ids as items;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockId;
+use soulshale_data::item::ids as items;
+use soulshale_protocol::packets::play::clientbound::{
     ContainerCloseClientbound, MountScreenOpen, OpenScreen,
 };
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::EntityId;
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::EntityId;
 
 use super::{ClickContext, MenuSlots, MenuState};
 use crate::advancements::award::Award;
@@ -85,7 +85,7 @@ impl MenuKind {
         if let MenuKind::Mount { .. } = self {
             return -1;
         }
-        vanillite_data::registry::MENU
+        soulshale_data::registry::MENU
             .id(self.name())
             .map_or(0, i32::from)
     }
@@ -253,7 +253,7 @@ pub struct ContainerMenu {
     /// (`FurnaceResultSlot.removeCount` is spent).
     pub(super) quick_crafted: bool,
     /// Opened by a plugin (`menu_open`): its container slots are the menu's own (`local`)
-    /// and its events carry `vanillite_abi::menu_flag::PLUGIN`.
+    /// and its events carry `soulshale_abi::menu_flag::PLUGIN`.
     pub plugin: bool,
     /// The UUID of the player it is open for, when plugins are loaded (0 otherwise): what its
     /// plugin events name.
@@ -346,7 +346,7 @@ pub struct ContainerView<'a> {
     pub xp: Option<&'a mut crate::survival::player::Experience>,
     /// The player's own random (`Entity.random`: anvil wear, enchantment seed); `None`: the
     /// level random.
-    pub random: Option<&'a mut vanillite_base::random::LegacyRandom>,
+    pub random: Option<&'a mut soulshale_base::random::LegacyRandom>,
 }
 
 /// `getSlot(slot).getItem()` of an open container menu.
@@ -376,13 +376,13 @@ impl ContainerView<'_> {
         player: u128,
         slot: i16,
         button: i8,
-        input: vanillite_protocol::packets::play::serverbound::ContainerInput,
+        input: soulshale_protocol::packets::play::serverbound::ContainerInput,
     ) -> bool {
         let info = super::MenuEventInfo {
             player,
             key: self.menu.kind.name(),
             flags: if self.menu.plugin {
-                vanillite_abi::menu_flag::PLUGIN
+                soulshale_abi::menu_flag::PLUGIN
             } else {
                 0
             },
@@ -547,7 +547,7 @@ impl ContainerView<'_> {
         for item in std::mem::take(&mut self.menu.result_updates) {
             let state_id = self.menu.state.next_state_id();
             sink.send(
-                &vanillite_protocol::packets::play::clientbound::ContainerSetSlot {
+                &soulshale_protocol::packets::play::clientbound::ContainerSetSlot {
                     container_id: self.menu.state.container_id,
                     state_id,
                     slot: 0,
@@ -805,11 +805,11 @@ impl MenuSlots for ContainerView<'_> {
             (MenuKind::BrewingStand, 0..=2) => {
                 // `PotionSlot.onTake`: `BREWED_POTION` with the potion contents.
                 if taken
-                    .component(vanillite_protocol::components::ids::POTION_CONTENTS)
+                    .component(soulshale_protocol::components::ids::POTION_CONTENTS)
                     .is_some()
                 {
                     let potion = crate::recipe::potion_of(taken)
-                        .and_then(|p| vanillite_data::registry::POTION.name(p))
+                        .and_then(|p| soulshale_data::registry::POTION.name(p))
                         .map(str::to_owned);
                     self.inv
                         .awards
@@ -1149,7 +1149,7 @@ impl ContainerView<'_> {
                 .collect()
         });
         // Bukkit's `FurnaceExtractEvent`: plugins may change the (summed) experience.
-        if let Some(hooks) = self.level.hooks_for(vanillite_abi::event::FURNACE_EXTRACT) {
+        if let Some(hooks) = self.level.hooks_for(soulshale_abi::event::FURNACE_EXTRACT) {
             let mut rewards = crate::block::furnace::pop_experience(self.level, pos);
             /// The most experience a plugin may give.
             const MAX_XP: i64 = 100_000;
@@ -1164,7 +1164,7 @@ impl ContainerView<'_> {
                 state: Some(self.level.block(pos)),
                 item: crate::hooks::item_snbt(&taken),
                 value: rewards.iter().map(|&x| i64::from(x)).sum(),
-                ..crate::hooks::Event::new(vanillite_abi::event::FURNACE_EXTRACT)
+                ..crate::hooks::Event::new(soulshale_abi::event::FURNACE_EXTRACT)
             };
             hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
             rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
@@ -1221,7 +1221,7 @@ impl ContainerView<'_> {
 pub fn is_shulker_box(stack: &ItemStack) -> bool {
     item::item_id(stack)
         .block()
-        .is_some_and(|b| b.info().kind == vanillite_data::block::BlockKind::ShulkerBoxBlock)
+        .is_some_and(|b| b.info().kind == soulshale_data::block::BlockKind::ShulkerBoxBlock)
 }
 
 /// What opening and closing need to know about the player.
@@ -1249,9 +1249,9 @@ pub fn open(
 
 /// `ServerPlayer.openMenu` without a menu for a spectator: `container.spectatorCantOpen`.
 fn spectator_cant_open(sink: &dyn PacketSink) {
-    use vanillite_protocol::text::{Color, NamedColor};
+    use soulshale_protocol::text::{Color, NamedColor};
     sink.send(
-        &vanillite_protocol::packets::play::clientbound::SystemChat {
+        &soulshale_protocol::packets::play::clientbound::SystemChat {
             content: Component::translatable("container.spectatorCantOpen", Vec::new())
                 .color(Color::Named(NamedColor::Red)),
             overlay: true,
@@ -1268,7 +1268,7 @@ fn send_chest_locked(
     sink: &dyn PacketSink,
 ) {
     sink.send(
-        &vanillite_protocol::packets::play::clientbound::SystemChat {
+        &soulshale_protocol::packets::play::clientbound::SystemChat {
             content: Component::translatable("container.isLocked", vec![title.clone()]),
             overlay: true,
         },
@@ -1360,7 +1360,7 @@ fn open_with(
         _ => 0,
     };
     // Bukkit's `InventoryOpenEvent`: a cancelled menu stays closed.
-    if let Some(hooks) = level.hooks_for(vanillite_abi::event::INVENTORY_OPEN) {
+    if let Some(hooks) = level.hooks_for(soulshale_abi::event::INVENTORY_OPEN) {
         let mut ev = crate::hooks::Event {
             entity: player,
             key: kind.name().to_owned(),
@@ -1368,11 +1368,11 @@ fn open_with(
             text: request.title.to_json_string(),
             pos: request.pos,
             flags: if plugin_items.is_some() {
-                vanillite_abi::menu_flag::PLUGIN
+                soulshale_abi::menu_flag::PLUGIN
             } else {
                 0
             },
-            ..crate::hooks::Event::new(vanillite_abi::event::INVENTORY_OPEN)
+            ..crate::hooks::Event::new(soulshale_abi::event::INVENTORY_OPEN)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {
@@ -1494,8 +1494,8 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
             continue;
         };
         let who = Opener {
-            spectator: p.game_mode == vanillite_config::GameMode::Spectator,
-            infinite: p.game_mode == vanillite_config::GameMode::Creative,
+            spectator: p.game_mode == soulshale_config::GameMode::Spectator,
+            infinite: p.game_mode == soulshale_config::GameMode::Creative,
             disconnected: false,
         };
         let sink = std::sync::Arc::clone(&p.connection.sink);
@@ -1550,8 +1550,8 @@ fn with_player<R>(
     let mut drops = Vec::new();
     let result = players.get_mut(row).map(|p| {
         let who = Opener {
-            spectator: p.game_mode == vanillite_config::GameMode::Spectator,
-            infinite: p.game_mode == vanillite_config::GameMode::Creative,
+            spectator: p.game_mode == soulshale_config::GameMode::Spectator,
+            infinite: p.game_mode == soulshale_config::GameMode::Creative,
             disconnected: false,
         };
         let sink = std::sync::Arc::clone(&p.connection.sink);
@@ -1582,7 +1582,7 @@ pub fn open_plugin(
         storage: Storage::Local,
         title,
         pos: BlockPos::default(),
-        block: vanillite_data::block::ids::AIR,
+        block: soulshale_data::block::ids::AIR,
     };
     with_player(level, player, |inv, level, who, _, drops, sink| {
         open_with(inv, level, request, who, drops, sink, Some(items));
@@ -1633,7 +1633,7 @@ pub fn with_view<R>(
     level: &mut Level,
     player_pos: Vec3,
     xp: Option<&mut crate::survival::player::Experience>,
-    random: Option<&mut vanillite_base::random::LegacyRandom>,
+    random: Option<&mut soulshale_base::random::LegacyRandom>,
     f: impl FnOnce(&mut ContainerView<'_>) -> R,
 ) -> Option<R> {
     let mut menu = inv.container.take()?;
@@ -1665,8 +1665,8 @@ pub fn close(
     let Some(mut menu) = inv.container.take() else {
         return;
     };
-    if let Some(hooks) = level.hooks_for(vanillite_abi::event::INVENTORY_CLOSE) {
-        let mut ev = menu_event(&menu, vanillite_abi::event::INVENTORY_CLOSE);
+    if let Some(hooks) = level.hooks_for(soulshale_abi::event::INVENTORY_CLOSE) {
+        let mut ev = menu_event(&menu, soulshale_abi::event::INVENTORY_CLOSE);
         ev.pos = menu.pos;
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     }
@@ -1731,14 +1731,14 @@ pub fn close(
 }
 
 /// An event of `kind` about an open menu: `entity` the player, `key` the menu type, `value`
-/// the container id, `flags` [`vanillite_abi::menu_flag::PLUGIN`] for plugin menus.
+/// the container id, `flags` [`soulshale_abi::menu_flag::PLUGIN`] for plugin menus.
 pub fn menu_event(menu: &ContainerMenu, kind: u32) -> crate::hooks::Event {
     crate::hooks::Event {
         entity: menu.player,
         key: menu.kind.name().to_owned(),
         value: i64::from(menu.state.container_id),
         flags: if menu.plugin {
-            vanillite_abi::menu_flag::PLUGIN
+            soulshale_abi::menu_flag::PLUGIN
         } else {
             0
         },
@@ -1789,9 +1789,9 @@ pub fn close_on_leave(
 pub fn still_valid(
     inv: &PlayerInventory,
     level: &Level,
-    player: Option<vanillite_world::entity::EntityId>,
+    player: Option<soulshale_world::entity::EntityId>,
     in_range: &dyn Fn(BlockPos) -> bool,
-    in_entity_range: &dyn Fn(&vanillite_base::Aabb) -> bool,
+    in_entity_range: &dyn Fn(&soulshale_base::Aabb) -> bool,
 ) -> bool {
     let Some(menu) = &inv.container else {
         return true;

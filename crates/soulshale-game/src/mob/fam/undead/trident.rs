@@ -4,12 +4,12 @@
 //! it sticks in plus one, `ints[2]` bit 0 dealt damage, bit 1 returning (no physics), the
 //! bits above the ticks in the ground of `inGroundTime`, `ints[3]` the loyalty level.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityId, Rotation};
 
 use crate::item::ItemStack;
 use crate::mob::missile::{MissileData, MissileKind, MissileTick};
@@ -36,7 +36,7 @@ pub fn throw(t: &mut Tick<'_, '_>, start: Vec3, dir: Vec3, item: ItemStack, unce
 
 /// `ItemStack.hasFoil`: the glint override, else whether it is enchanted.
 pub fn has_foil(item: &ItemStack) -> bool {
-    use vanillite_protocol::components::ids::ENCHANTMENT_GLINT_OVERRIDE;
+    use soulshale_protocol::components::ids::ENCHANTMENT_GLINT_OVERRIDE;
     match crate::item_nbt::effective_component(item, ENCHANTMENT_GLINT_OVERRIDE) {
         Some(v) => v.first().is_some_and(|&b| b != 0),
         None => !crate::item::enchantments(item).is_empty(),
@@ -86,7 +86,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     }
     let was_in_ground = d.in_ground;
     let was_returning = d.ints[2] & RETURNING != 0;
-    let mut own = vanillite_base::random::LegacyRandom::from_state(d.random_state);
+    let mut own = soulshale_base::random::LegacyRandom::from_state(d.random_state);
     let Some(e) = t.ents.store.get(id) else {
         return;
     };
@@ -109,7 +109,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
             let alive = t.ents.mob(o).is_some_and(crate::mob::MobData::is_alive)
                 || t.ents.player(o).is_some_and(|p| {
                     !p.survival.is_dead_or_dying()
-                        && p.game_mode != vanillite_config::GameMode::Spectator
+                        && p.game_mode != soulshale_config::GameMode::Spectator
                 });
             let eye_height = crate::mob::missile::eye_height(t.ents, o);
             let eye = Vec3::new(oe.pos().x, oe.pos().y + eye_height, oe.pos().z);
@@ -229,7 +229,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
                 entity_hit.is_some() || hit_event(crate::mob::missile::HitWhat::Block(hit_pos, at))
             });
             let deflector = entity_hit.map(|(target, _)| target).filter(|&target| {
-                crate::mob::missile::deflects(t.ents, target, vanillite_data::entity::ids::TRIDENT)
+                crate::mob::missile::deflects(t.ents, target, soulshale_data::entity::ids::TRIDENT)
             });
             if let Some(target) = deflector {
                 // `hitTargetOrDeflectSelf`: a breeze turns the trident back, once in a row.
@@ -481,7 +481,7 @@ pub fn try_pickup(
     if !(d.in_ground || returning) || d.shake > 0 {
         return false;
     }
-    let infinite = player.game_mode == vanillite_config::GameMode::Creative;
+    let infinite = player.game_mode == soulshale_config::GameMode::Creative;
     let mut item = d.item.clone();
     let taken = match d.pickup {
         1 => player.inventory.add(None, &mut item, infinite),
@@ -598,13 +598,13 @@ mod tests {
         let player = crate::block::spawner_tests::add_player(
             &mut level,
             at,
-            vanillite_config::GameMode::Survival,
+            soulshale_config::GameMode::Survival,
         );
         let mut d = MissileData::new(MissileKind::Trident);
         d.owner_uuid = Some(OWNER);
         d.in_ground = true;
         d.pickup = 1;
-        d.item = ItemStack::new(vanillite_data::item::ids::TRIDENT.0, 1);
+        d.item = ItemStack::new(soulshale_data::item::ids::TRIDENT.0, 1);
         let network_ids = std::sync::Arc::clone(level.network_ids_arc());
         let trident = crate::mob::missile::spawn(
             &mut level.entities,
@@ -633,7 +633,7 @@ mod tests {
         d.shake = 5;
         d.arrow_hit_sound = true;
         d.in_ground = true;
-        d.ints[1] = i32::from(vanillite_data::block::ids::STONE.default_state().0) + 1;
+        d.ints[1] = i32::from(soulshale_data::block::ids::STONE.default_state().0) + 1;
         let mut out = Compound::new();
         save(&d, &mut out);
         assert_eq!(out.get("damage"), Some(&Tag::Double(2.0)));

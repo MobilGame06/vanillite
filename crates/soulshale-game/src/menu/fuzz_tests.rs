@@ -6,12 +6,12 @@
 
 use std::sync::Arc;
 
-use vanillite_base::random::{RandomSource, XoroshiroRandom};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids as blocks};
-use vanillite_protocol::codec::write_varint;
-use vanillite_protocol::components::ids as components;
-use vanillite_protocol::packets::play::serverbound::{HashedItem, HashedStack};
+use soulshale_base::random::{RandomSource, XoroshiroRandom};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids as blocks};
+use soulshale_protocol::codec::write_varint;
+use soulshale_protocol::components::ids as components;
+use soulshale_protocol::packets::play::serverbound::{HashedItem, HashedStack};
 
 use super::container::{MenuKind, Opener, Storage};
 use super::tests::{

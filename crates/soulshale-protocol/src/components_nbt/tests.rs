@@ -116,7 +116,7 @@ fn round_trip(names: &TestNames, type_name: &str, value: &Tag) -> std::result::R
 #[test]
 fn vanilla_default_components_round_trip() {
     let items: serde_json::Value =
-        serde_json::from_str(vanillite_data::raw::ITEMS_JSON).expect("items.json");
+        serde_json::from_str(soulshale_data::raw::ITEMS_JSON).expect("items.json");
     let names = TestNames::default();
     let mut seen = 0;
     let mut failures = Vec::new();
@@ -338,14 +338,14 @@ fn samples_round_trip_and_every_type_is_covered() {
     let mut covered = BTreeSet::new();
     let mut failures = Vec::new();
     for (name, snbt) in SAMPLES {
-        let tag = vanillite_nbt::snbt::parse(snbt)
+        let tag = soulshale_nbt::snbt::parse(snbt)
             .unwrap_or_else(|e| panic!("{name}: bad sample: {e:?}"));
         if let Err(e) = round_trip(&names, &format!("minecraft:{name}"), &tag) {
             failures.push(e);
         }
         covered.insert(format!("minecraft:{name}"));
     }
-    let items: serde_json::Value = serde_json::from_str(vanillite_data::raw::ITEMS_JSON).unwrap();
+    let items: serde_json::Value = serde_json::from_str(soulshale_data::raw::ITEMS_JSON).unwrap();
     for item in items.as_array().unwrap() {
         for name in item["components"].as_object().unwrap().keys() {
             covered.insert(name.clone());
@@ -404,13 +404,13 @@ fn command_shorthands_decode() {
         ("damage", "10"),
     ] {
         let t = type_by_name(&format!("minecraft:{name}")).unwrap();
-        let tag = vanillite_nbt::snbt::parse(snbt).unwrap();
+        let tag = soulshale_nbt::snbt::parse(snbt).unwrap();
         if let Err(e) = from_nbt(t, &tag, &names) {
             panic!("{name}={snbt}: {e}");
         }
     }
     let dyed = type_by_name("minecraft:dyed_color").unwrap();
-    let rgb = vanillite_nbt::snbt::parse("[1.0f,0.0f,0.5f]").unwrap();
+    let rgb = soulshale_nbt::snbt::parse("[1.0f,0.0f,0.5f]").unwrap();
     assert_eq!(
         &*from_nbt(dyed, &rgb, &names).unwrap(),
         &0xFFFF_007F_u32.to_be_bytes()
@@ -422,7 +422,7 @@ fn command_shorthands_decode() {
         ("fireworks", r#"{explosions:[{shape:"square"}]}"#),
     ] {
         let t = type_by_name(&format!("minecraft:{name}")).unwrap();
-        let tag = vanillite_nbt::snbt::parse(snbt).unwrap();
+        let tag = soulshale_nbt::snbt::parse(snbt).unwrap();
         assert!(from_nbt(t, &tag, &names).is_err(), "{name}: {snbt}");
     }
 }
@@ -437,7 +437,7 @@ fn defaults_are_omitted_like_vanilla() {
     write_varint(&mut wire, 1);
     wire.push(1);
     let tag = to_nbt(t, &wire, &names).unwrap();
-    let expected = vanillite_nbt::snbt::parse("{rules:[]}").unwrap();
+    let expected = soulshale_nbt::snbt::parse("{rules:[]}").unwrap();
     assert_eq!(tag, expected);
 }
 
@@ -468,7 +468,7 @@ fn bad_nbt_is_rejected() {
         ),
     ] {
         let t = type_by_name(&format!("minecraft:{name}")).unwrap();
-        let tag = vanillite_nbt::snbt::parse(snbt).unwrap();
+        let tag = soulshale_nbt::snbt::parse(snbt).unwrap();
         assert!(from_nbt(t, &tag, &names).is_err(), "{name}: {snbt}");
     }
 }
@@ -496,7 +496,7 @@ fn snbt_strings_for_compound_components() {
     let back = to_nbt(id("custom_data"), &wire, &names).unwrap();
     assert_eq!(
         back,
-        Tag::Compound(vanillite_nbt::snbt::parse_compound("{quest:1b,list:[1,2]}").unwrap())
+        Tag::Compound(soulshale_nbt::snbt::parse_compound("{quest:1b,list:[1,2]}").unwrap())
     );
     assert!(from_nbt(id("bucket_entity_data"), &snbt, &names).is_ok());
     let typed = Tag::String("{id:\"minecraft:pig\",NoAI:1b}".into());

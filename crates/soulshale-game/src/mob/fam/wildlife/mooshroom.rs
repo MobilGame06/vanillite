@@ -1,11 +1,11 @@
 //! Mooshrooms (`MushroomCow`): cows of the mushroom fields that give stew and suspicious
 //! stew, turn into cows when sheared and switch colour when lightning strikes.
 
-use vanillite_base::Vec3;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::Vec3;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{st, st_mut};
 use crate::effect::MobEffect;
@@ -64,9 +64,9 @@ pub(crate) fn flower_effect(name: &str) -> Option<(MobEffect, i32)> {
 /// The `suspicious_stew_effects` component value of one effect.
 fn stew_component(effect: MobEffect, duration: i32) -> Box<[u8]> {
     let mut out = Vec::new();
-    vanillite_protocol::codec::write_varint(&mut out, 1);
-    vanillite_protocol::codec::write_varint(&mut out, i32::from(effect.0));
-    vanillite_protocol::codec::write_varint(&mut out, duration);
+    soulshale_protocol::codec::write_varint(&mut out, 1);
+    soulshale_protocol::codec::write_varint(&mut out, i32::from(effect.0));
+    soulshale_protocol::codec::write_varint(&mut out, duration);
     out.into()
 }
 
@@ -81,7 +81,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         let (mut stack, sound) = match stew {
             Some((effect, duration)) => {
                 let mut s = crate::mob::equipment::stack("minecraft:suspicious_stew");
-                if let Some(id) = vanillite_data::registry::DATA_COMPONENT_TYPE
+                if let Some(id) = soulshale_data::registry::DATA_COMPONENT_TYPE
                     .id("minecraft:suspicious_stew_effects")
                 {
                     s.set_component(id, stew_component(effect, duration));
@@ -201,7 +201,7 @@ pub(crate) fn shear(
     ents: &mut crate::entities::Entities,
     env: &mut crate::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
-    target: vanillite_world::entity::EntityId,
+    target: soulshale_world::entity::EntityId,
     source: SoundSource,
 ) {
     crate::survival::play_entity_sound(
@@ -234,7 +234,7 @@ pub(crate) fn shear(
         target,
         Kind::Cow.type_id(),
         uuid,
-        vanillite_abi::transform_reason::SHEARED,
+        soulshale_abi::transform_reason::SHEARED,
     ) {
         return;
     }
@@ -256,7 +256,7 @@ pub(crate) fn shear(
         },
         cow,
     );
-    if ents.spawned(id, vanillite_abi::spawn_reason::CONVERSION, parent) {
+    if ents.spawned(id, soulshale_abi::spawn_reason::CONVERSION, parent) {
         if let Some(mut e) = ents.store.get_mut(id) {
             e.set_velocity(velocity);
         }

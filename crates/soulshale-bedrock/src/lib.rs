@@ -48,10 +48,10 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use rustc_hash::FxHashMap;
+use soulshale_net::VirtualConnection;
+use soulshale_protocol::types::GameProfile;
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::mpsc;
-use vanillite_net::VirtualConnection;
-use vanillite_protocol::types::GameProfile;
 
 pub use forms::{BedrockPlayer, FormHandler, Forms, SendError};
 pub use raknet::Limits as RakNetLimits;
@@ -104,8 +104,8 @@ pub struct BedrockConfig {
     /// key every start).
     pub identity_file: Option<std::path::PathBuf>,
     /// The Java server's English translations, to show its texts (empty: translation keys).
-    pub language: Arc<vanillite_protocol::text::Language>,
-    /// Directory for a debug dump of every session's packets (default: `VANILLITE_BEDROCK_DUMP`,
+    pub language: Arc<soulshale_protocol::text::Language>,
+    /// Directory for a debug dump of every session's packets (default: `SOULSHALE_BEDROCK_DUMP`,
     /// unset = no dump).
     pub packet_dump: Option<std::path::PathBuf>,
 }
@@ -117,7 +117,7 @@ impl Default for BedrockConfig {
             online_mode: true,
             min_protocol: 0,
             name_prefix: ".".into(),
-            world_name: "Vanillite".into(),
+            world_name: "Soulshale".into(),
             max_connections: 1000,
             max_connections_per_ip: 8,
             login_timeout: Duration::from_secs(30),
@@ -203,7 +203,7 @@ impl Status {
         };
         let motd = self.motd.read().map(|m| clean(&m)).unwrap_or_default();
         format!(
-            "MCPE;{motd};{};{};{};{};{guid};Vanillite;Survival;1;{port};{port};0;",
+            "MCPE;{motd};{};{};{};{};{guid};Soulshale;Survival;1;{port};{port};0;",
             Version::latest().protocol,
             Version::latest().name(),
             self.online.load(Ordering::Relaxed),
@@ -237,7 +237,7 @@ impl Frontend {
     ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(threads.max(1))
-            .thread_name("vanillite-bedrock")
+            .thread_name("soulshale-bedrock")
             .enable_io()
             .enable_time()
             .build()?;
@@ -289,7 +289,7 @@ impl Frontend {
             skins: Mutex::new(FxHashMap::default()),
             plain: Arc::new(skin::Skin::plain()),
             status,
-            guid: i64::from_ne_bytes(vanillite_net::rand_bytes()),
+            guid: i64::from_ne_bytes(soulshale_net::rand_bytes()),
             entity_types,
             java_skins: Mutex::new(FxHashMap::default()),
             forms: Arc::clone(&forms),

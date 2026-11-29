@@ -2,8 +2,8 @@
 
 use crate::Result;
 use crate::table::Remap;
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_varint};
 
 /// Longest string a rewritten packet carries (Vanilla's default `readUtf` limit).
 pub(crate) const MAX_STRING: usize = 32767;
@@ -24,7 +24,7 @@ pub(crate) fn bytes(r: &mut Reader<'_>, out: &mut Vec<u8>, n: usize) -> Result<(
 /// Copies a string.
 pub(crate) fn string(r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
     let s = r.string(MAX_STRING)?;
-    vanillite_protocol::codec::write_str(out, s);
+    soulshale_protocol::codec::write_str(out, s);
     Ok(())
 }
 
@@ -41,11 +41,11 @@ pub(crate) fn boolean(r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<bool> {
 
 /// Copies one network NBT tag.
 pub(crate) fn nbt(r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
-    let mut budget = vanillite_nbt::Budget::new(
-        vanillite_nbt::read::NETWORK_QUOTA,
-        vanillite_nbt::read::MAX_DEPTH,
+    let mut budget = soulshale_nbt::Budget::new(
+        soulshale_nbt::read::NETWORK_QUOTA,
+        soulshale_nbt::read::MAX_DEPTH,
     );
-    let len = vanillite_nbt::read::skip_network(r.rest(), &mut budget)?;
+    let len = soulshale_nbt::read::skip_network(r.rest(), &mut budget)?;
     bytes(r, out, len)
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn len(r: &mut Reader<'_>, max: usize, min: usize) -> Result<usize> {
 
 /// Writes a length.
 pub(crate) fn write_len(out: &mut Vec<u8>, n: usize) {
-    vanillite_protocol::codec::write_len(out, n);
+    soulshale_protocol::codec::write_len(out, n);
 }
 
 /// Copies a text component (network NBT). With `old_events` (a client before 1.21.5) its click
@@ -74,18 +74,18 @@ pub(crate) fn component(r: &mut Reader<'_>, out: &mut Vec<u8>, old_events: bool)
     if !old_events {
         return nbt(r, out);
     }
-    let mut budget = vanillite_nbt::Budget::new(
-        vanillite_nbt::read::NETWORK_QUOTA,
-        vanillite_nbt::read::MAX_DEPTH,
+    let mut budget = soulshale_nbt::Budget::new(
+        soulshale_nbt::read::NETWORK_QUOTA,
+        soulshale_nbt::read::MAX_DEPTH,
     );
     let mut input = r.rest();
     let before = input.len();
-    let tag = vanillite_nbt::read::read_network(&mut input, &mut budget)?;
+    let tag = soulshale_nbt::read::read_network(&mut input, &mut budget)?;
     r.skip(before.saturating_sub(input.len()))?;
     match tag {
         Some(mut tag) => {
             text_events_to_old(&mut tag);
-            vanillite_nbt::write::write_network(&tag, out)?;
+            soulshale_nbt::write::write_network(&tag, out)?;
         }
         None => out.push(0),
     }
@@ -95,8 +95,8 @@ pub(crate) fn component(r: &mut Reader<'_>, out: &mut Vec<u8>, old_events: bool)
 /// 1.21.5 renamed `clickEvent`/`hoverEvent` to `click_event`/`hover_event` and gave each action
 /// its own fields; this writes them back as `{action, value}` and `{action, contents}`, in the
 /// component and its children. The depth is bounded by the NBT reader's.
-pub(crate) fn text_events_to_old(tag: &mut vanillite_nbt::Tag) {
-    use vanillite_nbt::{Compound, Tag};
+pub(crate) fn text_events_to_old(tag: &mut soulshale_nbt::Tag) {
+    use soulshale_nbt::{Compound, Tag};
     match tag {
         Tag::List(list) => list.0.iter_mut().for_each(text_events_to_old),
         Tag::Compound(c) => {

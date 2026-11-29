@@ -6,12 +6,12 @@
 //! 0.04 and drag 0.98 and becomes a block again where it lands, or drops as an item where it
 //! cannot.
 
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_world::entity::{EntityFlags, EntityId, NewEntity};
-use vanillite_worldgen::behaviour::{self as shared, Class, class_of};
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
+use soulshale_worldgen::behaviour::{self as shared, Class, class_of};
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{can_be_replaced, drops, fluid, is_fire};
 use crate::entities::FallingBlockData;
@@ -83,7 +83,7 @@ pub fn scaffolding_on_place(
 /// `ScaffoldingBlock.tick`: takes its distance to support; without support it falls (if it
 /// had none before) or breaks.
 pub fn scaffolding_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let distance = vanillite_worldgen::behaviour::scaffolding_distance(level, pos);
+    let distance = soulshale_worldgen::behaviour::scaffolding_distance(level, pos);
     let bottom = distance > 0 && !level.block(pos.below()).is(ids::SCAFFOLDING);
     let new = state
         .set_int("distance", distance)
@@ -103,7 +103,7 @@ pub fn scaffolding_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
 pub fn is_free(state: BlockState) -> bool {
     state.is_air()
         || is_fire(state)
-        || state.has(vanillite_data::block::flags::LIQUID)
+        || state.has(soulshale_data::block::flags::LIQUID)
         || can_be_replaced(state)
 }
 
@@ -131,7 +131,7 @@ pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool
     let id = level.entities.spawn_falling_block(new, data);
     level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0);
+        .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);
     id
 }
 
@@ -227,7 +227,7 @@ fn falling_block_fall_on(level: &mut Level, on: BlockState, distance: f64) -> Op
         Landing::Bed => Some(distance * f64::from(1.0_f32 - 0.5)),
         Landing::Farmland => {
             // `level.getRandom().nextFloat() < fallDistance - 0.5` runs for every entity.
-            let _ = vanillite_base::random::RandomSource::next_float(level.random());
+            let _ = soulshale_base::random::RandomSource::next_float(level.random());
             Some(distance)
         }
         _ => Some(distance),
@@ -271,7 +271,7 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
         let alive = if let Some(p) = ents.player(e) {
             !matches!(
                 p.game_mode,
-                vanillite_config::GameMode::Creative | vanillite_config::GameMode::Spectator
+                soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
             ) && p.survival.health > 0.0
         } else {
             ents.mob(e).is_some_and(crate::mob::MobData::is_alive)
@@ -291,10 +291,10 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
     }
     if is_anvil(block) && damage > 0.0 {
         // The entity's own random: its first draw.
-        let mut random = vanillite_base::random::LegacyRandom::new(data.seed);
+        let mut random = soulshale_base::random::LegacyRandom::new(data.seed);
         #[allow(clippy::cast_precision_loss)]
         let chance = 0.05 + n as f32 * 0.05;
-        if vanillite_base::random::RandomSource::next_float(&mut random) < chance
+        if soulshale_base::random::RandomSource::next_float(&mut random) < chance
             && let Some(d) = level.entities.falling_block_mut(id)
         {
             // `AnvilBlock.damage`.
@@ -593,7 +593,7 @@ fn merge_block_data(
     level: &mut Level,
     pos: BlockPos,
     state: BlockState,
-    extra: &vanillite_nbt::Compound,
+    extra: &soulshale_nbt::Compound,
 ) {
     if state.block().info().block_entity == u16::MAX {
         return;
@@ -614,7 +614,7 @@ fn merge_block_data(
 fn inside_blocks(
     level: &mut Level,
     id: EntityId,
-    dims: vanillite_world::entity::Dimensions,
+    dims: soulshale_world::entity::Dimensions,
     way: &[crate::survival::inside::Movement],
     mut velocity: Vec3,
 ) -> Vec3 {
@@ -675,7 +675,7 @@ fn inside_blocks(
                 };
                 let ground = e
                     .flags()
-                    .contains(vanillite_world::entity::EntityFlags::ON_GROUND);
+                    .contains(soulshale_world::entity::EntityFlags::ON_GROUND);
                 if super::contact::honey_slide(pos, e.pos(), ground, dims.width, &mut velocity)
                     && let Some(d) = level.entities.falling_block_mut(id)
                 {
@@ -715,7 +715,7 @@ fn on_land(level: &mut Level, pos: BlockPos, state: BlockState, replaced: BlockS
             {
                 super::hook_events::set_block_and_update(
                     level,
-                    vanillite_abi::event::BLOCK_FORM,
+                    soulshale_abi::event::BLOCK_FORM,
                     pos,
                     concrete.default_state(),
                 );
@@ -809,12 +809,12 @@ fn collide_with_snow(
 /// `add_transient_block` of the new state to the players tracking the entity, so the client
 /// shows the block before the entity disappears.
 fn landed_packets(level: &mut Level, id: EntityId, pos: BlockPos) {
-    use vanillite_protocol::packets::play::clientbound::{AddTransientBlock, BlockUpdate};
+    use soulshale_protocol::packets::play::clientbound::{AddTransientBlock, BlockUpdate};
     let Some(at) = level.entities.store.get(id).map(|e| e.pos()) else {
         return;
     };
     let state = i32::from(level.block(pos).0);
-    let wire = vanillite_protocol::types::BlockPos {
+    let wire = soulshale_protocol::types::BlockPos {
         x: pos.x,
         y: pos.y,
         z: pos.z,
@@ -824,12 +824,12 @@ fn landed_packets(level: &mut Level, id: EntityId, pos: BlockPos) {
     out.nearby_packets.push((
         at,
         range,
-        vanillite_protocol::SharedPacket::of(&BlockUpdate { pos: wire, state }),
+        soulshale_protocol::SharedPacket::of(&BlockUpdate { pos: wire, state }),
     ));
     out.nearby_packets.push((
         at,
         range,
-        vanillite_protocol::SharedPacket::of(&AddTransientBlock { pos: wire, state }),
+        soulshale_protocol::SharedPacket::of(&AddTransientBlock { pos: wire, state }),
     ));
 }
 

@@ -13,10 +13,10 @@ mod crowd;
 use std::sync::{Mutex, PoisonError};
 
 use rustc_hash::FxHashMap;
-use vanillite_base::math::{java_round, pack_degrees};
-use vanillite_base::slot_map::SlotKey;
-use vanillite_base::{ChunkPos, SectionPos, Vec3};
-use vanillite_data::entity::EntityTypeId;
+use soulshale_base::math::{java_round, pack_degrees};
+use soulshale_base::slot_map::SlotKey;
+use soulshale_base::{ChunkPos, SectionPos, Vec3};
+use soulshale_data::entity::EntityTypeId;
 
 use super::{
     EntityTracker, EntityTrackerProvider, EntityUpdate, TrackerInput, TrackerOutput,
@@ -1363,8 +1363,8 @@ mod tests {
     use super::*;
     use crate::entity::NewEntity;
     use crate::tracking::{Fork, inline_fork};
-    use vanillite_config::{Profile, RuleSet, WorldRules};
-    use vanillite_data::entity::ids;
+    use soulshale_config::{Profile, RuleSet, WorldRules};
+    use soulshale_data::entity::ids;
 
     /// Runs the jobs of a fork in reverse order, as threads might finish them.
     fn reverse_fork(n: usize, job: &(dyn Fn(usize) + Sync)) {

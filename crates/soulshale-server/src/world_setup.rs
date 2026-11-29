@@ -5,19 +5,19 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_chunk::packet::BlockEntityWire;
-use vanillite_game::player::ChunkSource;
-use vanillite_protocol::packets::play::clientbound::LevelChunkWithLight;
-use vanillite_protocol::{Packet, SharedPacket};
-use vanillite_world::chunks::Chunks;
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_chunk::packet::BlockEntityWire;
+use soulshale_game::player::ChunkSource;
+use soulshale_protocol::packets::play::clientbound::LevelChunkWithLight;
+use soulshale_protocol::{Packet, SharedPacket};
+use soulshale_world::chunks::Chunks;
 
-use vanillite_chunk::slots::{ChunkGenerator, ChunkGeneratorProvider, FlatGenerator, WorldInfo};
-use vanillite_datapack::LoadedPacks;
-use vanillite_world::chunks::Executor;
-use vanillite_worldgen::settings::NoiseGeneratorSettings;
-use vanillite_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
+use soulshale_chunk::slots::{ChunkGenerator, ChunkGeneratorProvider, FlatGenerator, WorldInfo};
+use soulshale_datapack::LoadedPacks;
+use soulshale_world::chunks::Executor;
+use soulshale_worldgen::settings::NoiseGeneratorSettings;
+use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
 use crate::compute::Compute;
 use crate::server::StartError;
@@ -26,7 +26,7 @@ use crate::server::StartError;
 /// packs (tests) the heightmap tags are empty and there is one biome.
 pub(crate) fn install_facts(packs: Option<&LoadedPacks>) -> Result<(), StartError> {
     let Some(packs) = packs else {
-        vanillite_chunk::facts::install_vanilla(&[], &[], 1);
+        soulshale_chunk::facts::install_vanilla(&[], &[], 1);
         return Ok(());
     };
     let tag = |name: &str| {
@@ -37,7 +37,7 @@ pub(crate) fn install_facts(packs: Option<&LoadedPacks>) -> Result<(), StartErro
     let biomes = packs
         .registry("minecraft:worldgen/biome")
         .map_or(0, |r| r.entries().len());
-    vanillite_chunk::facts::install_vanilla(
+    soulshale_chunk::facts::install_vanilla(
         &tag("minecraft:blocks_motion_in_heightmap")?,
         &tag("minecraft:blocks_motion_in_heightmap_no_leaves")?,
         u32::try_from(biomes).unwrap_or(u32::MAX),
@@ -113,9 +113,9 @@ impl WorldGen {
     /// Reads the world's `data/minecraft/world_gen_settings.dat` (Paper keeps it in the
     /// overworld's folder); `None` if there is none.
     pub(crate) fn load(level_dir: &Path) -> Result<Option<Self>, StartError> {
-        let overworld = vanillite_storage::dimension_dir(level_dir, "minecraft:overworld");
+        let overworld = soulshale_storage::dimension_dir(level_dir, "minecraft:overworld");
         for dir in [level_dir, overworld.as_path()] {
-            let data = vanillite_storage::read_saved_data(dir, WORLD_GEN_SETTINGS)
+            let data = soulshale_storage::read_saved_data(dir, WORLD_GEN_SETTINGS)
                 .map_err(|e| StartError::io(dir, e))?;
             if let Some(data) = data {
                 return Ok(Some(Self::from_nbt(&data)));
@@ -184,7 +184,7 @@ impl WorldGen {
 
     pub(crate) fn load_or_create(
         level_dir: &Path,
-        properties: &vanillite_config::ServerProperties,
+        properties: &soulshale_config::ServerProperties,
         packs: Option<&LoadedPacks>,
     ) -> Result<Self, StartError> {
         if let Some(world_gen) = Self::load(level_dir)? {
@@ -210,18 +210,18 @@ impl WorldGen {
             }
             .bake(packs));
         };
-        let mut stems = vanillite_nbt::Compound::new();
+        let mut stems = soulshale_nbt::Compound::new();
         for (key, stem) in &dimensions {
-            if let vanillite_nbt::Tag::Compound(stem) = json_to_nbt(stem) {
+            if let soulshale_nbt::Tag::Compound(stem) = json_to_nbt(stem) {
                 stems.insert(key.clone(), stem);
             }
         }
-        let data = vanillite_nbt::Compound::new()
+        let data = soulshale_nbt::Compound::new()
             .with("generate_structures", properties.generate_structures)
             .with("bonus_chest", false)
             .with("seed", seed)
             .with("dimensions", stems);
-        vanillite_storage::write_saved_data(level_dir, WORLD_GEN_SETTINGS, data.clone())
+        soulshale_storage::write_saved_data(level_dir, WORLD_GEN_SETTINGS, data.clone())
             .map_err(|e| StartError::io(level_dir, e))?;
         log::info!("New world: preset {preset}, seed {seed}");
         Ok(Self::from_nbt(&data).bake(packs))
@@ -237,18 +237,18 @@ impl WorldGen {
         seed: i64,
         generate_structures: bool,
     ) -> Result<Self, StartError> {
-        let mut stem = vanillite_nbt::Compound::new().with("type", kind);
+        let mut stem = soulshale_nbt::Compound::new().with("type", kind);
         if let Some(generator) = &generator
-            && let vanillite_nbt::Tag::Compound(generator) = json_to_nbt(generator)
+            && let soulshale_nbt::Tag::Compound(generator) = json_to_nbt(generator)
         {
             stem.insert("generator", generator);
         }
-        let data = vanillite_nbt::Compound::new()
+        let data = soulshale_nbt::Compound::new()
             .with("generate_structures", generate_structures)
             .with("bonus_chest", false)
             .with("seed", seed)
-            .with("dimensions", vanillite_nbt::Compound::new().with(id, stem));
-        vanillite_storage::write_saved_data(level_dir, WORLD_GEN_SETTINGS, data.clone())
+            .with("dimensions", soulshale_nbt::Compound::new().with(id, stem));
+        soulshale_storage::write_saved_data(level_dir, WORLD_GEN_SETTINGS, data.clone())
             .map_err(|e| StartError::io(level_dir, e))?;
         Ok(Self::from_nbt(&data))
     }
@@ -276,15 +276,15 @@ impl WorldGen {
         self.generator(dimension).cloned()
     }
 
-    fn from_nbt(data: &vanillite_nbt::Compound) -> Self {
+    fn from_nbt(data: &soulshale_nbt::Compound) -> Self {
         let seed = data
             .get("seed")
-            .and_then(vanillite_nbt::Tag::as_i64)
+            .and_then(soulshale_nbt::Tag::as_i64)
             .unwrap_or(0);
         let mut stems = Vec::new();
         if let Some(dimensions) = data
             .get("dimensions")
-            .and_then(vanillite_nbt::Tag::as_compound)
+            .and_then(soulshale_nbt::Tag::as_compound)
         {
             for (key, stem) in dimensions.iter() {
                 stems.push(Stem::from_json(key, &nbt_to_json(stem)));
@@ -293,7 +293,7 @@ impl WorldGen {
         // Vanilla reads a missing or non-byte value as `true`.
         let generate_structures = !matches!(
             data.get("generate_structures"),
-            Some(vanillite_nbt::Tag::Byte(0))
+            Some(soulshale_nbt::Tag::Byte(0))
         );
         Self {
             seed,
@@ -347,11 +347,11 @@ impl WorldGen {
 
 /// JSON as NBT the way Vanilla's codecs read it back: integers as `Int` (`Long` if too large),
 /// other numbers as `Double`, booleans as `Byte`; `null` becomes an empty compound.
-fn json_to_nbt(json: &serde_json::Value) -> vanillite_nbt::Tag {
+fn json_to_nbt(json: &serde_json::Value) -> soulshale_nbt::Tag {
     use serde_json::Value;
-    use vanillite_nbt::Tag;
+    use soulshale_nbt::Tag;
     match json {
-        Value::Null => Tag::Compound(vanillite_nbt::Compound::new()),
+        Value::Null => Tag::Compound(soulshale_nbt::Compound::new()),
         Value::Bool(b) => Tag::from(*b),
         Value::Number(n) => match n.as_i64() {
             Some(v) => i32::try_from(v).map_or(Tag::Long(v), Tag::Int),
@@ -359,10 +359,10 @@ fn json_to_nbt(json: &serde_json::Value) -> vanillite_nbt::Tag {
         },
         Value::String(s) => Tag::String(s.clone()),
         Value::Array(items) => {
-            Tag::List(vanillite_nbt::List(items.iter().map(json_to_nbt).collect()))
+            Tag::List(soulshale_nbt::List(items.iter().map(json_to_nbt).collect()))
         }
         Value::Object(map) => {
-            let mut c = vanillite_nbt::Compound::with_capacity(map.len());
+            let mut c = soulshale_nbt::Compound::with_capacity(map.len());
             for (k, v) in map {
                 c.insert(k.clone(), json_to_nbt(v));
             }
@@ -372,9 +372,9 @@ fn json_to_nbt(json: &serde_json::Value) -> vanillite_nbt::Tag {
 }
 
 /// NBT as JSON for the data-driven parsers (numbers stay numbers, `Byte` too).
-pub(crate) fn nbt_to_json(tag: &vanillite_nbt::Tag) -> serde_json::Value {
+pub(crate) fn nbt_to_json(tag: &soulshale_nbt::Tag) -> serde_json::Value {
     use serde_json::Value;
-    use vanillite_nbt::Tag;
+    use soulshale_nbt::Tag;
     match tag {
         Tag::Byte(v) => Value::from(*v),
         Tag::Short(v) => Value::from(*v),
@@ -406,16 +406,16 @@ pub(crate) struct BuiltInGenerators {
     /// The settings of the extra worlds, by dimension key.
     pub(crate) extra: ExtraWorldGens,
     /// The server's structure template cache.
-    pub(crate) templates: Arc<vanillite_worldgen::template::StructureTemplateManager>,
+    pub(crate) templates: Arc<soulshale_worldgen::template::StructureTemplateManager>,
 }
 
 /// The generator settings of the extra worlds by dimension key, shared with the server.
 pub(crate) type ExtraWorldGens =
-    Arc<std::sync::Mutex<vanillite_base::hash::FxHashMap<String, WorldGen>>>;
+    Arc<std::sync::Mutex<soulshale_base::hash::FxHashMap<String, WorldGen>>>;
 
 /// Terrain generators by dimension, shared with the levels.
 pub(crate) type GeneratorsByDimension = Arc<
-    std::sync::Mutex<vanillite_base::hash::FxHashMap<String, vanillite_game::level::Generation>>,
+    std::sync::Mutex<soulshale_base::hash::FxHashMap<String, soulshale_game::level::Generation>>,
 >;
 
 impl ChunkGeneratorProvider for BuiltInGenerators {
@@ -445,9 +445,9 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
         // overrides, through the same pipeline as the noise generator.
         let flat = match kind {
             Some("minecraft:flat") => Some(match generator.and_then(|g| g.get("settings")) {
-                Some(settings) => vanillite_worldgen::FlatSettings::from_json(settings)
+                Some(settings) => soulshale_worldgen::FlatSettings::from_json(settings)
                     .map_err(|e| format!("{}: {e}", world.dimension))?,
-                None => vanillite_worldgen::FlatSettings::classic(),
+                None => soulshale_worldgen::FlatSettings::classic(),
             }),
             _ => None,
         };
@@ -484,7 +484,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
             let (packs, biome_source) = (Arc::clone(packs), biome_source.clone());
             let (seed, dimension) = (world_gen.seed, world.dimension.clone());
             let templates = Arc::clone(&self.templates);
-            vanillite_worldgen::SharedTerrain::deferred(move || {
+            soulshale_worldgen::SharedTerrain::deferred(move || {
                 let started = std::time::Instant::now();
                 let spec = DimensionSpec {
                     noise_settings: noise_settings.as_str().unwrap_or_default(),
@@ -529,7 +529,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(
                 world.dimension.clone(),
-                vanillite_game::level::Generation {
+                soulshale_game::level::Generation {
                     shared: generator.shared(),
                     dimension: world.dimension.clone(),
                     structures: generator.generates_structures(),
@@ -556,7 +556,7 @@ fn flat_generator(world: &WorldInfo, settings: Option<&serde_json::Value>) -> Fl
         let block = layer
             .get("block")
             .and_then(serde_json::Value::as_str)
-            .and_then(vanillite_data::block::BlockId::by_name);
+            .and_then(soulshale_data::block::BlockId::by_name);
         let height = layer
             .get("height")
             .and_then(serde_json::Value::as_u64)
@@ -589,7 +589,7 @@ struct DebugGenerator {
 impl DebugGenerator {
     /// `DebugLevelSource.GRID_WIDTH` and `GRID_HEIGHT`.
     fn grid() -> (i32, i32) {
-        let count = vanillite_data::block::STATE_COUNT;
+        let count = soulshale_data::block::STATE_COUNT;
         #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         let width = (count as f32).sqrt().ceil() as i32;
         #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
@@ -614,16 +614,16 @@ impl DebugGenerator {
             return None;
         }
         let index = usize::try_from(x.wrapping_mul(width).wrapping_add(z).unsigned_abs()).ok()?;
-        (index < vanillite_data::block::STATE_COUNT)
+        (index < soulshale_data::block::STATE_COUNT)
             .then(|| u16::try_from(index).ok())
             .flatten()
     }
 }
 
 impl ChunkGenerator for DebugGenerator {
-    fn new_chunk(&self, pos: ChunkPos) -> vanillite_chunk::ProtoChunk {
-        let mut proto = vanillite_chunk::ProtoChunk::empty(pos, &self.world);
-        let barrier = vanillite_data::block::ids::BARRIER.default_state().0;
+    fn new_chunk(&self, pos: ChunkPos) -> soulshale_chunk::ProtoChunk {
+        let mut proto = soulshale_chunk::ProtoChunk::empty(pos, &self.world);
+        let barrier = soulshale_data::block::ids::BARRIER.default_state().0;
         for z in 0..16u32 {
             for x in 0..16u32 {
                 proto.chunk.set_block(x, 60, z, barrier);
@@ -639,9 +639,9 @@ impl ChunkGenerator for DebugGenerator {
 
     fn generate(
         &self,
-        _: vanillite_chunk::ChunkStatus,
-        _: &mut [vanillite_chunk::ProtoChunk],
-        _: &mut vanillite_chunk::slots::Neighbours<'_>,
+        _: soulshale_chunk::ChunkStatus,
+        _: &mut [soulshale_chunk::ProtoChunk],
+        _: &mut soulshale_chunk::slots::Neighbours<'_>,
     ) {
     }
 
@@ -701,7 +701,7 @@ pub(crate) fn world_info(
         has_sky_light,
         biomes,
         default_biome,
-        air: vanillite_data::block::BlockState::AIR.0,
+        air: soulshale_data::block::BlockState::AIR.0,
     })
 }
 
@@ -742,7 +742,7 @@ pub(crate) struct ChunkPackets {
     /// `anticheat.anti-xray`, `None` when disabled.
     anti_xray: Option<crate::anti_xray::AntiXray>,
     /// Block changes of the tick, for Anti-Xray.
-    changes: Vec<vanillite_base::BlockPos>,
+    changes: Vec<soulshale_base::BlockPos>,
 }
 
 impl ChunkPackets {
@@ -814,7 +814,7 @@ impl ChunkPackets {
         let (tx, rx) = std::sync::mpsc::channel();
         self.recompressing = Some(rx);
         compute.spawn_background(u32::MAX, move || {
-            let mut codec = vanillite_protocol::compress::Codec::owned(level);
+            let mut codec = soulshale_protocol::compress::Codec::owned(level);
             let done = batch
                 .into_iter()
                 .filter_map(|(pos, old)| {
@@ -829,12 +829,12 @@ impl ChunkPackets {
     /// Applies the world's `anticheat.anti-xray` rules; changed rules drop every packet.
     pub(crate) fn set_anti_xray(
         &mut self,
-        rules: &vanillite_config::AntiXrayRules,
+        rules: &soulshale_config::AntiXrayRules,
         dimension: &str,
     ) {
         let same = match &self.anti_xray {
             Some(current) => current.built_from(rules),
-            None => rules.engine_mode == vanillite_config::AntiXrayMode::Disabled,
+            None => rules.engine_mode == soulshale_config::AntiXrayMode::Disabled,
         };
         if !same {
             self.anti_xray = crate::anti_xray::AntiXray::new(rules, dimension);
@@ -848,8 +848,8 @@ impl ChunkPackets {
     pub(crate) fn invalidate(
         &mut self,
         chunks: &mut Chunks,
-        light: &[(ChunkPos, vanillite_world::chunks::LightChange)],
-        changed: &mut FxHashMap<vanillite_base::SectionPos, vanillite_game::level::SectionChanges>,
+        light: &[(ChunkPos, soulshale_world::chunks::LightChange)],
+        changed: &mut FxHashMap<soulshale_base::SectionPos, soulshale_game::level::SectionChanges>,
     ) {
         let cache = self.cache.get_mut();
         for (pos, _) in light {
@@ -906,7 +906,7 @@ impl ChunkPackets {
     pub(crate) fn source<'a>(
         &'a self,
         chunks: &'a Chunks,
-        block_entities: &'a vanillite_game::level::BlockEntities,
+        block_entities: &'a soulshale_game::level::BlockEntities,
     ) -> WorldChunkSource<'a> {
         WorldChunkSource {
             chunks,
@@ -933,7 +933,7 @@ type Recompressed = Vec<(ChunkPos, Arc<SharedPacket>, SharedPacket)>;
 /// [`ChunkSource`] over the full chunks of a world.
 pub(crate) struct WorldChunkSource<'a> {
     chunks: &'a Chunks,
-    block_entities: &'a vanillite_game::level::BlockEntities,
+    block_entities: &'a soulshale_game::level::BlockEntities,
     cache: &'a RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
     /// [`ChunkPackets::reused`], `None` without recompression.
     reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
@@ -963,20 +963,20 @@ impl ChunkSource for WorldChunkSource<'_> {
         let chunk = self.chunks.chunk(pos)?;
         // Block entities go out with their update tag (`getUpdateTag`): live ones from the
         // level, stored ones of kinds the level does not model with their type only.
-        let mut tags: Vec<(vanillite_base::BlockPos, u32, Vec<u8>)> = Vec::new();
+        let mut tags: Vec<(soulshale_base::BlockPos, u32, Vec<u8>)> = Vec::new();
         for (bpos, entity) in self.block_entities.in_chunk(pos) {
             let Some(id) = self.chunks.block(bpos) else {
                 continue;
             };
-            let state = vanillite_data::block::BlockState(id);
+            let state = soulshale_data::block::BlockState(id);
             let kind = state.block().info().block_entity;
             if kind == u16::MAX {
                 continue;
             }
             let mut nbt = Vec::new();
-            match vanillite_game::level::block_entity::update_tag(entity, state) {
+            match soulshale_game::level::block_entity::update_tag(entity, state) {
                 Some(tag) => {
-                    if vanillite_nbt::write::write_network_compound(&tag, &mut nbt).is_err() {
+                    if soulshale_nbt::write::write_network_compound(&tag, &mut nbt).is_err() {
                         nbt = vec![0];
                     }
                 }
@@ -1031,8 +1031,8 @@ impl ChunkSource for WorldChunkSource<'_> {
             })
             .collect();
         let mut body = Vec::with_capacity(16 * 1024);
-        vanillite_protocol::codec::write_varint(&mut body, LevelChunkWithLight::ID);
-        vanillite_chunk::packet::encode_chunk_with_sections(
+        soulshale_protocol::codec::write_varint(&mut body, LevelChunkWithLight::ID);
+        soulshale_chunk::packet::encode_chunk_with_sections(
             &mut body,
             pos.x,
             pos.z,
@@ -1088,9 +1088,9 @@ pub(crate) fn level_settings(
     packs: Option<&LoadedPacks>,
     info: &WorldInfo,
     kind: &str,
-    rules: &vanillite_config::WorldRules,
-    properties: &vanillite_config::ServerProperties,
-) -> vanillite_game::level::LevelSettings {
+    rules: &soulshale_config::WorldRules,
+    properties: &soulshale_config::ServerProperties,
+) -> soulshale_game::level::LevelSettings {
     let attribute = |name: &str| {
         packs
             .and_then(|p| p.registry("minecraft:dimension_type"))
@@ -1105,7 +1105,7 @@ pub(crate) fn level_settings(
         .and_then(|entry| serde_json::from_str::<serde_json::Value>(entry.json.get()).ok())
         .and_then(|json| Some(json.get("infiniburn")?.as_str()?.to_owned()))
         .map_or_else(Default::default, |tag| {
-            vanillite_game::block::fire::Infiniburn::from_tag(&tag)
+            soulshale_game::block::fire::Infiniburn::from_tag(&tag)
         });
     let attribute_value = |name: &str| {
         packs
@@ -1114,19 +1114,19 @@ pub(crate) fn level_settings(
             .and_then(|entry| serde_json::from_str::<serde_json::Value>(entry.json.get()).ok())
             .and_then(|json| json.get("attributes")?.get(name).cloned())
     };
-    let bed_rule = |name: &str, default: vanillite_game::block::bed::BedRule| {
+    let bed_rule = |name: &str, default: soulshale_game::block::bed::BedRule| {
         attribute_value(name)
-            .and_then(|v| vanillite_game::block::bed::BedRule::from_json(&v))
+            .and_then(|v| soulshale_game::block::bed::BedRule::from_json(&v))
             .unwrap_or(default)
     };
-    let mut settings = vanillite_game::level::LevelSettings {
+    let mut settings = soulshale_game::level::LevelSettings {
         bed_rule: bed_rule(
             "minecraft:gameplay/bed_rule",
-            vanillite_game::block::bed::BedRule::can_sleep_when_dark(),
+            soulshale_game::block::bed::BedRule::can_sleep_when_dark(),
         ),
         straw_bed_rule: bed_rule(
             "minecraft:gameplay/straw_bed_rule",
-            vanillite_game::block::bed::BedRule::destroy_on_leave(),
+            soulshale_game::block::bed::BedRule::destroy_on_leave(),
         ),
         respawn_anchor_works: attribute("minecraft:gameplay/respawn_anchor_works"),
         dimension: info.dimension.clone(),
@@ -1149,7 +1149,7 @@ pub(crate) fn level_settings(
             info.dimension.as_str(),
             "minecraft:overworld" | "minecraft:the_nether"
         ),
-        ..vanillite_game::level::LevelSettings::default()
+        ..soulshale_game::level::LevelSettings::default()
     };
     apply_simulation_rules(
         &mut settings,
@@ -1161,10 +1161,10 @@ pub(crate) fn level_settings(
 
 /// The exploit switches of `exploits` (decision D1).
 pub(crate) fn exploit_settings(
-    rules: &vanillite_config::WorldRules,
-) -> vanillite_game::level::ExploitSettings {
+    rules: &soulshale_config::WorldRules,
+) -> soulshale_game::level::ExploitSettings {
     let e = &rules.exploits;
-    vanillite_game::level::ExploitSettings {
+    soulshale_game::level::ExploitSettings {
         tnt_duplication: e.tnt_duplication,
         carpet_duplication: e.carpet_duplication,
         rail_duplication: e.rail_duplication,
@@ -1177,16 +1177,16 @@ pub(crate) fn exploit_settings(
 /// Sets the budgets of `performance.simulation`; `vanilla_max_chained` is
 /// `max-chained-neighbor-updates` of `server.properties`.
 pub fn apply_simulation_rules(
-    settings: &mut vanillite_game::level::LevelSettings,
-    rules: &vanillite_config::WorldRules,
+    settings: &mut soulshale_game::level::LevelSettings,
+    rules: &soulshale_config::WorldRules,
     vanilla_max_chained: i32,
 ) {
     let simulation = &rules.simulation;
     settings.max_block_ticks = usize::try_from(simulation.max_block_ticks).unwrap_or(usize::MAX);
     settings.max_fluid_ticks = usize::try_from(simulation.max_fluid_ticks).unwrap_or(usize::MAX);
     settings.max_chained_neighbor_updates = match simulation.max_chained_neighbor_updates {
-        vanillite_config::VanillaOr::Value(v) => i32::try_from(v).unwrap_or(i32::MAX),
-        vanillite_config::VanillaOr::Vanilla => vanilla_max_chained,
+        soulshale_config::VanillaOr::Value(v) => i32::try_from(v).unwrap_or(i32::MAX),
+        soulshale_config::VanillaOr::Vanilla => vanilla_max_chained,
     };
     settings.exploits = exploit_settings(rules);
     settings.hopper_transfer_cooldown = i32::from(rules.hoppers.transfer_cooldown);
@@ -1202,9 +1202,9 @@ pub(crate) fn climate(
     packs: Option<&LoadedPacks>,
     world_gen: &WorldGen,
     dimension: &str,
-) -> Option<vanillite_game::block::weather::Climate> {
+) -> Option<soulshale_game::block::weather::Climate> {
     let packs = packs?;
-    let biomes = match vanillite_worldgen::biome::BiomeRegistry::load(packs) {
+    let biomes = match soulshale_worldgen::biome::BiomeRegistry::load(packs) {
         Ok(biomes) => biomes,
         Err(e) => {
             log::warn!("{dimension}: biomes for the simulation: {e}");
@@ -1223,19 +1223,19 @@ pub(crate) fn climate(
         .and_then(|json: serde_json::Value| json.get("sea_level")?.as_i64())
         .and_then(|v| i32::try_from(v).ok())
         .unwrap_or(-63);
-    Some(vanillite_game::block::weather::Climate {
+    Some(soulshale_game::block::weather::Climate {
         biomes,
-        manager: vanillite_worldgen::biome::BiomeManager::for_world_seed(world_gen.seed),
+        manager: soulshale_worldgen::biome::BiomeManager::for_world_seed(world_gen.seed),
         sea_level,
     })
 }
 
 /// A `SpawnerData` (`type`, `weight`, `count`) of biome or structure spawns.
-fn spawn_entry(e: &serde_json::Value) -> Option<vanillite_game::mob::spawn::SpawnEntry> {
+fn spawn_entry(e: &serde_json::Value) -> Option<soulshale_game::mob::spawn::SpawnEntry> {
     let type_id = e
         .get("type")
         .and_then(serde_json::Value::as_str)
-        .and_then(vanillite_data::entity::EntityTypeId::by_name)?;
+        .and_then(soulshale_data::entity::EntityTypeId::by_name)?;
     let int = |v: Option<&serde_json::Value>| {
         v.and_then(serde_json::Value::as_i64)
             .and_then(|v| i32::try_from(v).ok())
@@ -1259,7 +1259,7 @@ fn spawn_entry(e: &serde_json::Value) -> Option<vanillite_game::mob::spawn::Spaw
             (n, n, true)
         }
     };
-    Some(vanillite_game::mob::spawn::SpawnEntry {
+    Some(soulshale_game::mob::spawn::SpawnEntry {
         type_id,
         weight,
         min,
@@ -1272,10 +1272,10 @@ fn spawn_entry(e: &serde_json::Value) -> Option<vanillite_game::mob::spawn::Spaw
 pub(crate) fn tree_features(
     packs: Option<&LoadedPacks>,
     seed: i64,
-) -> Option<Arc<vanillite_game::block::tree::TreeFeatures>> {
+) -> Option<Arc<soulshale_game::block::tree::TreeFeatures>> {
     let packs = packs?;
-    let biomes = vanillite_worldgen::biome::BiomeRegistry::load(packs).ok()?;
-    match vanillite_game::block::tree::TreeFeatures::load(packs, &biomes, seed, -64, 384, 63) {
+    let biomes = soulshale_worldgen::biome::BiomeRegistry::load(packs).ok()?;
+    match soulshale_game::block::tree::TreeFeatures::load(packs, &biomes, seed, -64, 384, 63) {
         Ok(trees) => Some(Arc::new(trees)),
         Err(e) => {
             log::warn!("tree features: {e}");
@@ -1287,9 +1287,9 @@ pub(crate) fn tree_features(
 /// The spawn settings of every biome from the data packs: `gameplay/natural_mob_spawns`,
 /// `gameplay/creature_world_gen_spawn_probability` and the farm animal climate tags. `None`
 /// without data packs.
-pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<vanillite_game::mob::spawn::SpawnTable> {
-    use vanillite_game::mob::kinds::FarmClimate;
-    use vanillite_game::mob::spawn::{BiomeSpawns, Category, SpawnTable};
+pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::spawn::SpawnTable> {
+    use soulshale_game::mob::kinds::FarmClimate;
+    use soulshale_game::mob::spawn::{BiomeSpawns, Category, SpawnTable};
     let packs = packs?;
     let registry = packs.registry("minecraft:worldgen/biome")?;
     let tag = |name: &str| {
@@ -1367,7 +1367,7 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<vanillite_game::mob::s
             .and_then(serde_json::Value::as_object)
         {
             for (name, cost) in costs {
-                let Some(type_id) = vanillite_data::entity::EntityTypeId::by_name(name) else {
+                let Some(type_id) = soulshale_data::entity::EntityTypeId::by_name(name) else {
                     continue;
                 };
                 let num = |k: &str| cost.get(k).and_then(serde_json::Value::as_f64);
@@ -1393,7 +1393,7 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<vanillite_game::mob::s
         }
         biomes.push(b);
     }
-    let mut structures = vanillite_base::hash::FxHashMap::default();
+    let mut structures = soulshale_base::hash::FxHashMap::default();
     if let Some(registry) = packs.registry("minecraft:worldgen/structure") {
         for entry in registry.entries() {
             let json: serde_json::Value =
@@ -1404,7 +1404,7 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<vanillite_game::mob::s
             else {
                 continue;
             };
-            let mut by_category: [Option<vanillite_game::mob::spawn::StructureOverride>; 7] =
+            let mut by_category: [Option<soulshale_game::mob::spawn::StructureOverride>; 7] =
                 Default::default();
             for (category, o) in overrides {
                 let Some(c) = Category::by_name(category) else {
@@ -1418,7 +1418,7 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<vanillite_game::mob::s
                     .map(|l| l.iter().filter_map(spawn_entry).collect())
                     .unwrap_or_default();
                 by_category[c as usize] =
-                    Some(vanillite_game::mob::spawn::StructureOverride { piece, spawns });
+                    Some(soulshale_game::mob::spawn::StructureOverride { piece, spawns });
             }
             structures.insert(entry.id.as_str().into(), by_category);
         }

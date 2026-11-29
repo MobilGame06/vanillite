@@ -1,8 +1,8 @@
 //! Attached and hanging blocks: torches, signs, banners, heads, buttons, levers, vines,
 //! multiface blocks, candles, …
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, Shape, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, Shape, ids};
 
 use super::tags;
 use super::util::{self, DirExt, HORIZONTAL, StateExt, Support};
@@ -760,7 +760,7 @@ fn growing_plant_survives(state: BlockState, pos: BlockPos, level: &dyn BlockRea
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::{BlockPos, Direction, Vec3};
+    use soulshale_base::{BlockPos, Direction, Vec3};
 
     use super::super::tests::*;
     use super::super::util::StateExt;

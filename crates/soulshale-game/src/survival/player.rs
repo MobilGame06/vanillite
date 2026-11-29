@@ -1,16 +1,16 @@
 //! The survival state of a player and its logic: `LivingEntity`/`Player`/`ServerPlayer`'s
 //! damage, death, regeneration, air, fire, fall damage, exhaustion and experience.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{
     DamageEvent, EntityEvent, PlayerCombatKill, SetExperience, SetHealth, SoundSource,
 };
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::{EntityFlags, EntityId, EntityMut, Pose};
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::{EntityFlags, EntityId, EntityMut, Pose};
 
 use super::blocks::{self, BlockAccess, BlockFacts, FluidContact, Landing};
 use super::combat::{self, CombatEntry, CombatTracker, FallLocation, SourceNames};
@@ -176,9 +176,9 @@ impl PlayerTime {
     /// `packet` with this time on the world's default clock `clock`: a fixed time stands still.
     pub fn apply(
         self,
-        packet: &vanillite_protocol::packets::play::clientbound::SetTime,
+        packet: &soulshale_protocol::packets::play::clientbound::SetTime,
         clock: Option<usize>,
-    ) -> vanillite_protocol::packets::play::clientbound::SetTime {
+    ) -> soulshale_protocol::packets::play::clientbound::SetTime {
         let mut out = packet.clone();
         for c in &mut out.clocks {
             if usize::try_from(c.clock).ok() == clock {
@@ -302,7 +302,7 @@ pub struct Survival {
     /// `isRemoved()`: `tickDeath` removed the dead player (once, until it respawns).
     pub removed: bool,
     /// The block boxes of the pose fit test (`updatePlayerPose`), kept between ticks.
-    pub pose_scratch: Vec<vanillite_base::Aabb>,
+    pub pose_scratch: Vec<soulshale_base::Aabb>,
     /// `skipDropExperience` (`wasExperienceConsumed`): a sculk catalyst took the experience
     /// reward (an armor stand the player broke next to one); the player drops no orbs and
     /// feeds no catalyst until it respawns.
@@ -336,7 +336,7 @@ pub struct Survival {
     /// Portal cooldown, the portal the player stands in and the end credits.
     pub portal: crate::portal::PortalState,
     /// The player's box at the end of the last tick, for portals touched on the way.
-    last_box: Option<vanillite_base::Aabb>,
+    last_box: Option<soulshale_base::Aabb>,
     /// `attackStrengthTicker`.
     pub attack_ticker: i32,
     /// `takeXpDelay`: ticks until the next experience orb can be taken.
@@ -357,7 +357,7 @@ pub struct Survival {
     pub last_crystal_tick: i32,
     /// Game events of the player's moves (`STEP`, `SWIM`, `HIT_GROUND`) for the world to
     /// post: event, position and the affected block.
-    pub game_events: Vec<(u16, Vec3, Option<vanillite_data::block::BlockState>)>,
+    pub game_events: Vec<(u16, Vec3, Option<soulshale_data::block::BlockState>)>,
     /// World changes of the player's contact with blocks (trampled farmland, redstone ore
     /// stepped on) for the world to apply.
     pub world_actions: Vec<crate::mob::WorldAction>,
@@ -380,22 +380,22 @@ pub struct Survival {
     pub ticks_frozen: i32,
     pub in_powder_snow: bool,
     /// `lastHurtMob` with the tick it was hit (`lastHurtMobTimestamp`).
-    pub last_hurt_mob: Option<(vanillite_world::entity::EntityId, i32)>,
+    pub last_hurt_mob: Option<(soulshale_world::entity::EntityId, i32)>,
     /// `swingState`: the ticks of the running swing and its duration.
     pub swing: Option<(i32, i32)>,
     /// `spawnExtraParticlesOnFall`: the next landing bursts block particles (mace smash).
     pub spawn_extra_particles_on_fall: bool,
     /// `lastHurtByMob` with the tick it hit (`lastHurtByMobTimestamp`).
-    pub last_hurt_by_mob: Option<(vanillite_world::entity::EntityId, i32)>,
+    pub last_hurt_by_mob: Option<(soulshale_world::entity::EntityId, i32)>,
     /// `lastHurtByPlayer` with the ticks it is still remembered (`lastHurtByPlayerMemoryTime`).
-    pub last_hurt_by_player: Option<(vanillite_world::entity::EntityId, i32)>,
+    pub last_hurt_by_player: Option<(soulshale_world::entity::EntityId, i32)>,
     /// The display names of `lastHurtByMob` and `lastHurtByPlayer` (`getKillCredit` of the
     /// death message).
     pub last_hurt_by_names: (Option<Component>, Option<Component>),
     /// The item in use (`useItem`): its hand and the ticks it has been used.
     pub using_item: Option<crate::player::using::UsingItem>,
     /// `recentKineticEnemies`: the entities the spear in use hit, with the game time.
-    pub stabbed: Vec<(vanillite_world::entity::EntityId, i64)>,
+    pub stabbed: Vec<(soulshale_world::entity::EntityId, i64)>,
     /// A hit blocked by the item in use whose attacker reacts itself
     /// ([`DamageSource::own_blocked_by_item`]): whether it was fully blocked.
     pub blocked_by_item: Option<bool>,
@@ -667,7 +667,7 @@ pub struct Env<'a> {
 #[derive(Debug)]
 pub struct LendSpares {
     player: Box<PlayerData>,
-    store: Box<vanillite_world::entity::EntityStore>,
+    store: Box<soulshale_world::entity::EntityStore>,
 }
 
 impl LendSpares {
@@ -711,7 +711,7 @@ impl<'a> PlayerLend<'a> {
         hooks: &dyn crate::hooks::GameHooks,
         spares: &'a mut Option<LendSpares>,
     ) -> Self {
-        use vanillite_abi::event;
+        use soulshale_abi::event;
         let lending = [
             event::ENTITY_DAMAGE,
             event::ENTITY_RESURRECT,
@@ -843,9 +843,9 @@ pub struct MoveRecord {
 
 pub(crate) fn block_pos(v: Vec3) -> BlockPos {
     BlockPos::new(
-        vanillite_base::math::floor(v.x),
-        vanillite_base::math::floor(v.y),
-        vanillite_base::math::floor(v.z),
+        soulshale_base::math::floor(v.x),
+        soulshale_base::math::floor(v.y),
+        soulshale_base::math::floor(v.z),
     )
 }
 
@@ -1076,7 +1076,7 @@ impl Survival {
     /// `getAttribute(MOVEMENT_SPEED).setBaseValue(speed)` of a loaded player.
     fn set_movement_speed_base(&mut self, speed: f32) {
         use crate::effect::attribute::Attribute;
-        use vanillite_data::entity::ids;
+        use soulshale_data::entity::ids;
         let a = Attribute::MOVEMENT_SPEED;
         let base = a.sanitize(f64::from(speed));
         let default = base.to_bits() == a.base_of(ids::PLAYER).to_bits();
@@ -1095,7 +1095,7 @@ impl Survival {
     /// `AttributeMap.apply` of a player's `attributes` list: base values and permanent
     /// modifiers, kept for the save.
     fn load_attributes(&mut self, tag: Option<&Tag>) {
-        use vanillite_data::entity::ids;
+        use soulshale_data::entity::ids;
         for a in crate::mob::entity_nbt::read_attributes(ids::PLAYER, tag) {
             let base = a.attribute.sanitize(a.base);
             if base.to_bits() != a.attribute.base_of(ids::PLAYER).to_bits() {
@@ -1161,7 +1161,7 @@ impl Survival {
         }
         // `getArmorValue`: `Mth.floor` of the armour attribute with the equipment's modifiers.
         let base =
-            crate::effect::attribute::Attribute::ARMOR.base_of(vanillite_data::entity::ids::PLAYER);
+            crate::effect::attribute::Attribute::ARMOR.base_of(soulshale_data::entity::ids::PLAYER);
         #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let armor = self
             .effects
@@ -1272,7 +1272,7 @@ fn use_totem(
         let mut roll = || rolls.next().unwrap_or(0.0);
         crate::totem::apply_effects(
             &effects,
-            vanillite_data::entity::ids::PLAYER,
+            soulshale_data::entity::ids::PLAYER,
             &mut host,
             &mut roll,
             &mut |s| sounds.push(s.to_owned()),
@@ -1288,7 +1288,7 @@ fn use_totem(
             env.out,
             at,
             &s,
-            vanillite_protocol::packets::play::clientbound::SoundSource::Players,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Players,
         );
     }
     let (id, network_id) = (entity.as_ref().id(), entity.as_ref().network_id().0);
@@ -1371,8 +1371,8 @@ pub fn hurt(
 
 /// Whether the plugins' damage or death events need the UUIDs of a player's attackers.
 pub fn wants_attackers(hooks: &dyn crate::hooks::GameHooks) -> bool {
-    hooks.wants(vanillite_abi::event::ENTITY_DAMAGE)
-        || hooks.wants(vanillite_abi::event::PLAYER_DEATH)
+    hooks.wants(soulshale_abi::event::ENTITY_DAMAGE)
+        || hooks.wants(soulshale_abi::event::PLAYER_DEATH)
 }
 
 /// [`hurt`] with the armour effectiveness of the source's weapon (Breach, see
@@ -1487,7 +1487,7 @@ impl PlayerHurt {
                         return Some(false);
                     };
                     self.stage = HurtStage::Damage(Some(damage));
-                    if env.hooks.wants(vanillite_abi::event::ENTITY_DAMAGE) {
+                    if env.hooks.wants(soulshale_abi::event::ENTITY_DAMAGE) {
                         return None;
                     }
                 }
@@ -1525,7 +1525,7 @@ impl PlayerHurt {
                         None
                     };
                     let ask =
-                        hand.is_some() && env.hooks.wants(vanillite_abi::event::ENTITY_RESURRECT);
+                        hand.is_some() && env.hooks.wants(soulshale_abi::event::ENTITY_RESURRECT);
                     self.stage = HurtStage::Totem {
                         tail,
                         took_full,
@@ -1550,7 +1550,7 @@ impl PlayerHurt {
                     }
                     let death = Box::new(die_start(entity, player, env));
                     self.stage = HurtStage::Death { tail, death };
-                    if env.hooks.wants(vanillite_abi::event::PLAYER_DEATH) {
+                    if env.hooks.wants(soulshale_abi::event::PLAYER_DEATH) {
                         return None;
                     }
                 }
@@ -1775,7 +1775,7 @@ fn hurt_apply(
                 source_position: source
                     .position
                     .filter(|_| source.cause.is_none() && source.direct.is_none())
-                    .map(|p| vanillite_protocol::types::Vec3 {
+                    .map(|p| soulshale_protocol::types::Vec3 {
                         x: p.x,
                         y: p.y,
                         z: p.z,
@@ -1816,7 +1816,7 @@ fn hurt_apply(
                 env.out.push(Effect::To {
                     player: id,
                     packet: SharedPacket::of(
-                        &vanillite_protocol::packets::play::clientbound::HurtAnimation {
+                        &soulshale_protocol::packets::play::clientbound::HurtAnimation {
                             entity_id: entity.as_ref().network_id().0,
                             yaw,
                         },
@@ -1892,7 +1892,7 @@ fn hurt_tail(
 /// A player's voice pitch is constant (`Player.getVoicePitch`): no draws.
 fn player_sound(
     env: &mut Env<'_>,
-    except: vanillite_world::entity::EntityId,
+    except: soulshale_world::entity::EntityId,
     pos: Vec3,
     sound: &str,
 ) {
@@ -2170,7 +2170,7 @@ fn apply_item_blocking(
     source: &DamageSource,
     damage: f32,
 ) -> (f32, Option<Option<crate::consumable::Sound>>) {
-    use vanillite_protocol::packets::play::serverbound::Hand;
+    use soulshale_protocol::packets::play::serverbound::Hand;
     if damage <= 0.0 {
         return (0.0, None);
     }
@@ -2322,7 +2322,7 @@ const LAST_HURT_BY_PLAYER_MEMORY: i32 = 100;
 
 /// `LivingEntity.getKillCredit`: the player that hurt it last, else the last attacker, while
 /// remembered (`baseTick` forgets them).
-pub fn kill_credit(s: &Survival) -> Option<vanillite_world::entity::EntityId> {
+pub fn kill_credit(s: &Survival) -> Option<soulshale_world::entity::EntityId> {
     s.last_hurt_by_player
         .map(|(by, _)| by)
         .or(s.last_hurt_by_mob.map(|(by, _)| by))
@@ -2333,7 +2333,7 @@ pub fn kill_credit(s: &Survival) -> Option<vanillite_world::entity::EntityId> {
 /// `ServerPlayer.onLeaveCombat` and `onEnterCombat`: `player_combat_end` and
 /// `player_combat_enter` to the player itself.
 fn combat_packets(env: &mut Env<'_>, player: EntityId, change: combat::CombatChange) {
-    use vanillite_protocol::packets::play::clientbound::{PlayerCombatEnd, PlayerCombatEnter};
+    use soulshale_protocol::packets::play::clientbound::{PlayerCombatEnd, PlayerCombatEnter};
     if let Some(duration) = change.left {
         env.out.push(Effect::To {
             player,
@@ -2465,15 +2465,15 @@ fn die_drops(
         // `getBaseExperienceReward`.
         let amount = player.survival.xp.level.saturating_mul(7).min(100);
         let from = Vec3::new(pos.x, eye_y - f64::from(0.3_f32), pos.z);
-        if env.hooks.wants(vanillite_abi::event::ENTITY_DROPS) {
+        if env.hooks.wants(soulshale_abi::event::ENTITY_DROPS) {
             rest.event = Some(crate::hooks::Event {
                 entity: uuid,
-                entity_type: vanillite_data::entity::ids::PLAYER.name().to_owned(),
+                entity_type: soulshale_data::entity::ids::PLAYER.name().to_owned(),
                 key: env.types.get(source.kind).id.clone(),
                 item: crate::hooks::items_snbt(&drops),
                 value: i64::from(amount),
                 to: crate::hooks::Place::at(pos),
-                ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_DROPS)
+                ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_DROPS)
             });
             rest.loot = Some((drops, amount, from));
             return Some(Box::new(rest));
@@ -2596,9 +2596,9 @@ fn throw_drops(
         let pow = random.next_float() * 0.5;
         let dir = random.next_float() * std::f32::consts::TAU;
         let velocity = Vec3::new(
-            f64::from(-vanillite_base::math::sin(f64::from(dir)) * pow),
+            f64::from(-soulshale_base::math::sin(f64::from(dir)) * pow),
             f64::from(0.2f32),
-            f64::from(vanillite_base::math::cos(f64::from(dir)) * pow),
+            f64::from(soulshale_base::math::cos(f64::from(dir)) * pow),
         );
         env.out.push(Effect::DropItem {
             random: item_random,
@@ -3048,7 +3048,7 @@ pub fn do_tick_end(
     // `Player.tick`: the turtle helmet outside water, then the item cool-downs.
     if !player.survival.fluids.eye_in_water {
         let head = player.inventory.equipment(crate::item::EquipmentSlot::Head);
-        if crate::item::item_id(head) == vanillite_data::item::ids::TURTLE_HELMET {
+        if crate::item::item_id(head) == soulshale_data::item::ids::TURTLE_HELMET {
             let mut host = crate::effect::living::PlayerHost {
                 entity,
                 player,
@@ -3112,8 +3112,8 @@ fn push_by_fluid(entity: &mut EntityMut<'_>, env: &Env<'_>, water: bool, scale: 
     let e = entity.as_ref();
     let aabb = e.aabb();
     let b = aabb.inflate(-0.001, -0.001, -0.001);
-    let ceil = vanillite_base::math::ceil;
-    let floor = vanillite_base::math::floor;
+    let ceil = soulshale_base::math::ceil;
+    let floor = soulshale_base::math::floor;
     let flows = MoveBlocks(env.blocks, env.border);
     let (mut sum, mut count, mut height) = (Vec3::ZERO, 0_u32, 0.0_f64);
     for x in floor(b.min_x)..ceil(b.max_x) {
@@ -3218,7 +3218,7 @@ fn enter_portals(entity: &EntityMut<'_>, player: &mut PlayerData, env: &mut Env<
     use crate::portal::PortalKind;
     let now = entity.as_ref().aabb();
     let swept = match player.survival.last_box {
-        Some(last) => vanillite_base::Aabb {
+        Some(last) => soulshale_base::Aabb {
             min_x: now.min_x.min(last.min_x),
             min_y: now.min_y.min(last.min_y),
             min_z: now.min_z.min(last.min_z),
@@ -3244,8 +3244,8 @@ fn enter_portals(entity: &EntityMut<'_>, player: &mut PlayerData, env: &mut Env<
             if !portal.won_game {
                 portal.won_game = true;
                 player.connection.sink.send(
-                    &vanillite_protocol::packets::play::clientbound::GameEvent {
-                        event: vanillite_protocol::packets::play::clientbound::GameEvent::WIN_GAME,
+                    &soulshale_protocol::packets::play::clientbound::GameEvent {
+                        event: soulshale_protocol::packets::play::clientbound::GameEvent::WIN_GAME,
                         param: 0.0,
                     },
                 );
@@ -3271,7 +3271,7 @@ fn honey_slide(
     player: &mut PlayerData,
     env: &mut Env<'_>,
     block: BlockPos,
-    state: vanillite_data::block::BlockState,
+    state: soulshale_data::block::BlockState,
 ) {
     let old_dy = |dy: f64| dy / f64::from(0.98_f32) + 0.08;
     let new_dy = |dy: f64| (dy - 0.08) * f64::from(0.98_f32);
@@ -3334,9 +3334,9 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     let dims = e.dims();
     if flags.contains(EntityFlags::ON_GROUND) {
         let on = BlockPos::new(
-            vanillite_base::math::floor(pos.x),
-            vanillite_base::math::floor(pos.y - 0.2),
-            vanillite_base::math::floor(pos.z),
+            soulshale_base::math::floor(pos.x),
+            soulshale_base::math::floor(pos.y - 0.2),
+            soulshale_base::math::floor(pos.z),
         );
         let on_state = env.blocks.block_state(on);
         // `MagmaBlock.stepOn`: careful (sneaking) players are safe.
@@ -3372,9 +3372,9 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
         if listens && cell.in_block {
             entered.push(cell.state);
         }
-        if cell.state.block() == vanillite_data::block::ids::HONEY_BLOCK {
+        if cell.state.block() == soulshale_data::block::ids::HONEY_BLOCK {
             honey.push((cell.pos, cell.state));
-        } else if cell.state.block() == vanillite_data::block::ids::BUBBLE_COLUMN && cell.precise {
+        } else if cell.state.block() == soulshale_data::block::ids::BUBBLE_COLUMN && cell.precise {
             bubbles.push(cell.pos);
         }
     };
@@ -3397,7 +3397,7 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
             let above = env
                 .blocks
                 .block_state(BlockPos::new(column.x, column.y + 1, column.z))
-                .unwrap_or(vanillite_data::block::BlockState::AIR);
+                .unwrap_or(soulshale_data::block::BlockState::AIR);
             if above.collision_shape().is_empty() && above.fluid_state().is_empty() {
                 player
                     .survival
@@ -3424,7 +3424,7 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
         && env
             .blocks
             .block_state(BlockPos::containing(pos.x, pos.y, pos.z))
-            .is_some_and(|s| s.block() == vanillite_data::block::ids::POWDER_SNOW);
+            .is_some_and(|s| s.block() == soulshale_data::block::ids::POWDER_SNOW);
     if (inside.cobweb || inside.berry_bush.is_some() || feet_in_snow) && !player.survival.flying {
         crate::advancements::tracking::reset_fall_distance(player);
     }
@@ -3530,9 +3530,9 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     }
     let raining = (env.raining_at)(block_pos(pos))
         || (env.raining_at)(BlockPos::new(
-            vanillite_base::math::floor(pos.x),
-            vanillite_base::math::floor(aabb.max_y),
-            vanillite_base::math::floor(pos.z),
+            soulshale_base::math::floor(pos.x),
+            soulshale_base::math::floor(aabb.max_y),
+            soulshale_base::math::floor(pos.z),
         ));
     if raining {
         let s = &mut player.survival;
@@ -3565,7 +3565,7 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
 /// `LivingEntity.canFreeze` of a player: not a spectator, no leather armor.
 fn player_can_freeze(player: &PlayerData) -> bool {
     use crate::item::EquipmentSlot;
-    use vanillite_data::item::ids;
+    use soulshale_data::item::ids;
     if player.game_mode == GameMode::Spectator {
         return false;
     }
@@ -3716,8 +3716,8 @@ fn jump_from_ground(
     let mut v = Vec3::new(v.x, f64::from(power).max(v.y), v.z);
     if sprinting {
         let angle = f64::from(entity.as_ref().rot().y_rot * crate::mob::DEG_TO_RAD);
-        v.x += f64::from(-vanillite_base::math::sin(angle)) * 0.2;
-        v.z += f64::from(vanillite_base::math::cos(angle)) * 0.2;
+        v.x += f64::from(-soulshale_base::math::sin(angle)) * 0.2;
+        v.z += f64::from(soulshale_base::math::cos(angle)) * 0.2;
     }
     entity.set_velocity(v);
     entity.set_flags(EntityFlags::HAS_IMPULSE, true);
@@ -3776,9 +3776,9 @@ fn movement_emission(
     let pos = mv.to;
     let at = |dy: f64| {
         BlockPos::new(
-            vanillite_base::math::floor(pos.x),
-            vanillite_base::math::floor(pos.y - dy),
-            vanillite_base::math::floor(pos.z),
+            soulshale_base::math::floor(pos.x),
+            soulshale_base::math::floor(pos.y - dy),
+            soulshale_base::math::floor(pos.z),
         )
     };
     // `getOnPos()` and `getOnPosLegacy()` from the feet (the supporting block search of
@@ -3846,7 +3846,7 @@ fn step_sound_event(
     env: &mut Env<'_>,
     id: EntityId,
     pos: Vec3,
-    sound: vanillite_protocol::packets::play::clientbound::SoundEvent,
+    sound: soulshale_protocol::packets::play::clientbound::SoundEvent,
     volume: f32,
     pitch: f32,
 ) {
@@ -3868,12 +3868,12 @@ fn block_step_sound(
     env: &mut Env<'_>,
     id: EntityId,
     pos: Vec3,
-    state: vanillite_data::block::BlockState,
+    state: soulshale_data::block::BlockState,
     muffled: bool,
 ) {
     let st = state.block().sound();
     let sound =
-        vanillite_protocol::packets::play::clientbound::SoundEvent(i32::from(st.step_sound));
+        soulshale_protocol::packets::play::clientbound::SoundEvent(i32::from(st.step_sound));
     if muffled {
         step_sound_event(env, id, pos, sound, st.volume * 0.05, st.pitch * 0.8);
     } else {
@@ -3910,7 +3910,7 @@ fn player_walking_step_sound(
     pos: Vec3,
     velocity: Vec3,
     on_pos: BlockPos,
-    on_state: vanillite_data::block::BlockState,
+    on_state: soulshale_data::block::BlockState,
 ) {
     use crate::mob::spawn::in_block_tag;
     if player.survival.fluids.in_water() {
@@ -3990,9 +3990,9 @@ fn check_fall_damage(
     }
     let pos = entity.as_ref().pos();
     let on_pos = BlockPos::new(
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(pos.y - 0.2),
-        vanillite_base::math::floor(pos.z),
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y - 0.2),
+        soulshale_base::math::floor(pos.z),
     );
     let Some(on_state) = env.blocks.block_state(on_pos) else {
         // `touchingUnloadedChunk`.
@@ -4015,7 +4015,7 @@ fn check_fall_damage(
         #[allow(clippy::cast_possible_truncation)]
         let count = (50.0 * player.survival.fall_distance).clamp(0.0, 200.0) as i32;
         let mut particle = crate::level::particles::simple("minecraft:block");
-        vanillite_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
+        soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
         let packet = crate::level::particles::packet(
             particle,
             center,
@@ -4045,7 +4045,7 @@ fn check_fall_damage(
             ));
             // `TurtleEggBlock.fallOn`: one egg in three breaks (spawn protection is not
             // checked).
-            if on_state.block() == vanillite_data::block::ids::TURTLE_EGG {
+            if on_state.block() == soulshale_data::block::ids::TURTLE_EGG {
                 player
                     .survival
                     .world_actions
@@ -4126,9 +4126,9 @@ fn check_fall_damage(
 /// movement (`getBlockPosBelowThatAffectsMyMovement`) of an entity at `pos`.
 pub fn shelf_mushroom_bounce(out: &mut Vec<Effect>, pos: Vec3) {
     let below = BlockPos::new(
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(pos.y - 0.500_001),
-        vanillite_base::math::floor(pos.z),
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y - 0.500_001),
+        soulshale_base::math::floor(pos.z),
     );
     play_sound(
         out,
@@ -4139,7 +4139,7 @@ pub fn shelf_mushroom_bounce(out: &mut Vec<Effect>, pos: Vec3) {
             f64::from(below.z) + 0.5,
         ),
         "minecraft:block.shelf_mushroom.bounce",
-        vanillite_protocol::packets::play::clientbound::SoundSource::Blocks,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
         1.0,
         1.0,
         super::sound_seed(),
@@ -4155,7 +4155,7 @@ pub fn fall_damage(fall_distance: f64, multiplier: f32) -> i32 {
 pub fn fall_damage_with(fall_distance: f64, multiplier: f32, safe_fall_distance: f64) -> i32 {
     let power = fall_distance + 1.0e-6 - safe_fall_distance;
     // `Mth.floor(double)`.
-    vanillite_base::math::floor(power * f64::from(multiplier))
+    soulshale_base::math::floor(power * f64::from(multiplier))
 }
 
 /// `Entity.propagateFallToPassengers` for a player riding a falling mob.
@@ -4221,14 +4221,14 @@ fn cause_fall_damage(
         player_sound(env, id, pos, sound);
         // `playBlockFallSound`: the block 0.2 below the feet.
         if let Some(st) = env.blocks.block_state(BlockPos::new(
-            vanillite_base::math::floor(pos.x),
-            vanillite_base::math::floor(pos.y - f64::from(0.2_f32)),
-            vanillite_base::math::floor(pos.z),
+            soulshale_base::math::floor(pos.x),
+            soulshale_base::math::floor(pos.y - f64::from(0.2_f32)),
+            soulshale_base::math::floor(pos.z),
         )) && !st.is_air()
         {
             let t = st.block().sound();
             let sound =
-                vanillite_protocol::packets::play::clientbound::SoundEvent(i32::from(t.fall_sound));
+                soulshale_protocol::packets::play::clientbound::SoundEvent(i32::from(t.fall_sound));
             step_sound_event(env, id, pos, sound, t.volume * 0.5, t.pitch * 0.75);
         }
         player.survival.impulse_impact = None;
@@ -4653,22 +4653,22 @@ struct MoveBlocks<'a>(
 );
 
 impl crate::mob::physics::Blocks for MoveBlocks<'_> {
-    fn state(&self, pos: BlockPos) -> vanillite_data::block::BlockState {
+    fn state(&self, pos: BlockPos) -> soulshale_data::block::BlockState {
         self.0
             .block_state(pos)
-            .unwrap_or(vanillite_data::block::BlockState::AIR)
+            .unwrap_or(soulshale_data::block::BlockState::AIR)
     }
 
     fn states_in(
         &self,
         min: BlockPos,
         max: BlockPos,
-        out: &mut [vanillite_data::block::BlockState],
+        out: &mut [soulshale_data::block::BlockState],
     ) {
         let mut slots = out.iter_mut();
         self.0.block_states_in(min, max, &mut |state| {
             if let Some(slot) = slots.next() {
-                *slot = state.unwrap_or(vanillite_data::block::BlockState::AIR);
+                *slot = state.unwrap_or(soulshale_data::block::BlockState::AIR);
             }
         });
     }
@@ -4681,7 +4681,7 @@ impl crate::mob::physics::Blocks for MoveBlocks<'_> {
         &self,
         pos: BlockPos,
         out: &mut Vec<[f64; 6]>,
-    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
+    ) -> Option<&'static soulshale_data::block::CollisionGrid> {
         self.0.moving_piston_boxes(pos, out)
     }
 }
@@ -4749,9 +4749,9 @@ fn simulate_move(
             let gravity = player_gravity(entity, player);
             let below = entity.as_ref().pos();
             let effect_state = env.blocks.block_state(BlockPos::new(
-                vanillite_base::math::floor(below.x),
-                vanillite_base::math::floor(below.y - 0.2),
-                vanillite_base::math::floor(below.z),
+                soulshale_base::math::floor(below.x),
+                soulshale_base::math::floor(below.y - 0.2),
+                soulshale_base::math::floor(below.z),
             ));
             let restitution = match effect_state {
                 Some(state)
@@ -4774,7 +4774,7 @@ fn simulate_move(
             };
             if restitution > 0.0 {
                 if effect_state
-                    .is_some_and(|s| s.block() == vanillite_data::block::ids::SHELF_MUSHROOM)
+                    .is_some_and(|s| s.block() == soulshale_data::block::ids::SHELF_MUSHROOM)
                 {
                     shelf_mushroom_bounce(env.out, below);
                 }
@@ -4817,13 +4817,13 @@ fn simulate_move(
 }
 
 /// `Block.getBounceRestitution` of the block a living entity lands on.
-fn bounce_restitution(state: vanillite_data::block::BlockState) -> f64 {
-    use vanillite_data::block::ids;
+fn bounce_restitution(state: soulshale_data::block::BlockState) -> f64 {
+    use soulshale_data::block::ids;
     let block = state.block();
     if block == ids::SLIME_BLOCK {
         1.0
     } else if block == ids::SHELF_MUSHROOM
-        || (block.info().kind == vanillite_data::block::BlockKind::BedBlock)
+        || (block.info().kind == soulshale_data::block::BlockKind::BedBlock)
     {
         f64::from(0.75_f32)
     } else {
@@ -4848,16 +4848,16 @@ fn tick_head_turn(entity: &EntityMut<'_>, s: &mut Survival) {
     if side > 0.002_500_000_2 {
         #[allow(clippy::cast_possible_truncation)]
         let walk =
-            vanillite_base::math::atan2(d.z, d.x) as f32 * (180.0 / std::f32::consts::PI) - 90.0;
-        let diff = (vanillite_base::math::wrap_degrees_f(yaw) - walk).abs();
+            soulshale_base::math::atan2(d.z, d.x) as f32 * (180.0 / std::f32::consts::PI) - 90.0;
+        let diff = (soulshale_base::math::wrap_degrees_f(yaw) - walk).abs();
         target = if 95.0 < diff && diff < 265.0 {
             walk - 180.0
         } else {
             walk
         };
     }
-    s.y_body_rot += vanillite_base::math::wrap_degrees_f(target - s.y_body_rot) * 0.3;
-    let head = vanillite_base::math::wrap_degrees_f(yaw - s.y_body_rot);
+    s.y_body_rot += soulshale_base::math::wrap_degrees_f(target - s.y_body_rot) * 0.3;
+    let head = soulshale_base::math::wrap_degrees_f(yaw - s.y_body_rot);
     if head.abs() > 50.0 {
         s.y_body_rot += head - head.signum() * 50.0;
     }

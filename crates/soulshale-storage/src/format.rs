@@ -1,8 +1,8 @@
 //! World formats (#25): Anvil (`.mca`, Vanilla's) and the own format (`.vwr`, the default for
 //! new worlds), their detection, and the offline conversion and export between them.
 //!
-//! A world is in the own format when `<level>/vanillite/format` exists. Next to it,
-//! `vanillite/ids-<data version>.txt.zst` keeps the block state, block, fluid and block entity
+//! A world is in the own format when `<level>/soulshale/format` exists. Next to it,
+//! `soulshale/ids-<data version>.txt.zst` keeps the block state, block, fluid and block entity
 //! type names in id order of the data version the records were written with. A server of a
 //! later version reads such worlds ([`crate::upgrade`]): it stamps its data version into the
 //! marker and lists the older ones (`older-data-versions`) until [`upgrade_world`] rewrote every
@@ -15,7 +15,7 @@
 //! marker is written (to the own format) or removed (to Anvil), which is the commit point, and
 //! the originals are moved into a backup folder or deleted.
 //!
-//! An in-place conversion keeps a journal, `vanillite/convert` (#167): the target format, one
+//! An in-place conversion keeps a journal, `soulshale/convert` (#167): the target format, one
 //! line per verified file with the size and modification time its source had, and `committed`
 //! once every file is verified. A conversion that stopped (killed, disk full, an unreadable
 //! chunk) is resumed by running it again: verified files whose source did not change since are
@@ -30,13 +30,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::slots::WorldInfo;
-use vanillite_chunk::store::{ChunkCodec, RecordMeta, Stream};
-use vanillite_chunk::{
+use soulshale_base::ChunkPos;
+use soulshale_chunk::slots::WorldInfo;
+use soulshale_chunk::store::{ChunkCodec, RecordMeta, Stream};
+use soulshale_chunk::{
     Biomes, BlockStates, LightNibbles, PalettedContainer, ProtoChunk, Section, Strategy,
 };
-use vanillite_data::version::DATA_VERSION;
+use soulshale_data::version::DATA_VERSION;
 
 use crate::compression::{Compression, zstd_compress, zstd_decompress};
 use crate::own_codec::OwnCodec;
@@ -51,7 +51,7 @@ pub enum WorldFormat {
     /// Vanilla's region files (`r.<x>.<z>.mca`).
     Anvil,
     /// The own format (`r.<x>.<z>.vwr`, [`crate::vwr`]).
-    Vanillite,
+    Soulshale,
 }
 
 impl WorldFormat {
@@ -59,7 +59,7 @@ impl WorldFormat {
     pub const fn extension(self) -> &'static str {
         match self {
             WorldFormat::Anvil => "mca",
-            WorldFormat::Vanillite => "vwr",
+            WorldFormat::Soulshale => "vwr",
         }
     }
 
@@ -67,14 +67,14 @@ impl WorldFormat {
     pub const fn name(self) -> &'static str {
         match self {
             WorldFormat::Anvil => "anvil",
-            WorldFormat::Vanillite => "vanillite",
+            WorldFormat::Soulshale => "soulshale",
         }
     }
 
     fn other(self) -> Self {
         match self {
-            WorldFormat::Anvil => WorldFormat::Vanillite,
-            WorldFormat::Vanillite => WorldFormat::Anvil,
+            WorldFormat::Anvil => WorldFormat::Soulshale,
+            WorldFormat::Soulshale => WorldFormat::Anvil,
         }
     }
 }
@@ -86,9 +86,9 @@ const STREAMS: [(Stream, &str); 3] = [
     (Stream::Poi, "poi"),
 ];
 
-/// `<level>/vanillite/convert`, the journal of an in-place conversion.
+/// `<level>/soulshale/convert`, the journal of an in-place conversion.
 fn journal_path(level_dir: &Path) -> PathBuf {
-    level_dir.join("vanillite").join("convert")
+    level_dir.join("soulshale").join("convert")
 }
 
 /// The journal of an in-place conversion.
@@ -108,7 +108,7 @@ fn read_journal(level_dir: &Path) -> io::Result<Option<Journal>> {
         Err(e) => return Err(e),
     };
     let mut journal = Journal {
-        to: WorldFormat::Vanillite,
+        to: WorldFormat::Soulshale,
         committed: false,
         verified: Default::default(),
     };
@@ -119,7 +119,8 @@ fn read_journal(level_dir: &Path) -> io::Result<Option<Journal>> {
             _ if line.starts_with("to=") => {
                 to = match &line[3..] {
                     "anvil" => Some(WorldFormat::Anvil),
-                    "vanillite" => Some(WorldFormat::Vanillite),
+                    // `vanillite`: journals written before the rename (#480).
+                    "soulshale" | "vanillite" => Some(WorldFormat::Soulshale),
                     _ => None,
                 };
             }
@@ -189,6 +190,7 @@ pub fn finish_interrupted(
     dimension_dirs: &[PathBuf],
     backup: Option<&Path>,
 ) -> io::Result<Interrupted> {
+    adopt_legacy_dir(level_dir)?;
     let Some(journal) = read_journal(level_dir)? else {
         return Ok(Interrupted::None);
     };
@@ -214,7 +216,7 @@ fn finish(
     backup: Option<&Path>,
 ) -> io::Result<()> {
     match to {
-        WorldFormat::Vanillite => mark_own_format(level_dir)?,
+        WorldFormat::Soulshale => mark_own_format(level_dir)?,
         WorldFormat::Anvil => match fs::remove_file(marker_path(level_dir)) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -308,12 +310,24 @@ fn unknown_dimensions(
     ))
 }
 
-/// `<level>/vanillite/format`.
-pub fn marker_path(level_dir: &Path) -> PathBuf {
-    level_dir.join("vanillite").join("format")
+/// Renames the own format's folder of a world written before the project was renamed (#480),
+/// `<level>/vanillite/`, to `<level>/soulshale/`.
+fn adopt_legacy_dir(level_dir: &Path) -> io::Result<()> {
+    let legacy = level_dir.join("vanillite");
+    let own = level_dir.join("soulshale");
+    if legacy.is_dir() && !own.exists() {
+        fs::rename(&legacy, &own)?;
+        log::info!("Renamed {} to {}", legacy.display(), own.display());
+    }
+    Ok(())
 }
 
-/// The contents of `vanillite/format`.
+/// `<level>/soulshale/format`.
+pub fn marker_path(level_dir: &Path) -> PathBuf {
+    level_dir.join("soulshale").join("format")
+}
+
+/// The contents of `soulshale/format`.
 struct Marker {
     data_version: i32,
     older: Vec<i32>,
@@ -388,6 +402,7 @@ pub fn older_data_versions(level_dir: &Path) -> io::Result<Vec<i32>> {
 /// later data version is an error: its ids are unknown here, and loading would regenerate
 /// every chunk.
 pub fn detect(level_dir: &Path, dimension_dirs: &[PathBuf]) -> io::Result<Option<WorldFormat>> {
+    adopt_legacy_dir(level_dir)?;
     if let Some(marker) = read_marker(level_dir)? {
         if marker.data_version > DATA_VERSION {
             return Err(io::Error::new(
@@ -395,12 +410,12 @@ pub fn detect(level_dir: &Path, dimension_dirs: &[PathBuf]) -> io::Result<Option
                 format!(
                     "the world was written in the own format by data version {}, this server is \
                      {DATA_VERSION}: worlds cannot go back to an older Minecraft version; export \
-                     it with the newer server (`vanillite export`)",
+                     it with the newer server (`soulshale export`)",
                     marker.data_version
                 ),
             ));
         }
-        return Ok(Some(WorldFormat::Vanillite));
+        return Ok(Some(WorldFormat::Soulshale));
     }
     let anvil = level_dir.join("level.dat").exists()
         || dimension_dirs
@@ -459,13 +474,13 @@ pub fn stamp_current(level_dir: &Path) -> io::Result<Option<i32>> {
     write_marker(level_dir, &older)?;
     log::info!(
         "The world was written by data version {}, this server is {DATA_VERSION}: chunks are \
-         upgraded when they are saved; `vanillite upgrade-world` rewrites all of them",
+         upgraded when they are saved; `soulshale upgrade-world` rewrites all of them",
         marker.data_version
     );
     Ok(Some(marker.data_version))
 }
 
-/// `vanillite/ids-<data version>.txt.zst`: the names of the ids the records use, in id order.
+/// `soulshale/ids-<data version>.txt.zst`: the names of the ids the records use, in id order.
 fn write_id_table(level_dir: &Path) -> io::Result<()> {
     let path = id_table_path(level_dir, DATA_VERSION);
     if path.exists() {
@@ -603,7 +618,7 @@ pub fn convert_world(
                 if kept.contains(&path) {
                     continue;
                 }
-                if to == WorldFormat::Vanillite || verified.contains_key(&relative(&path)) {
+                if to == WorldFormat::Soulshale || verified.contains_key(&relative(&path)) {
                     fs::remove_file(&path)?;
                 } else {
                     return Err(io::Error::new(
@@ -631,7 +646,7 @@ pub fn convert_world(
         }
     );
     let upgrades = match from {
-        WorldFormat::Vanillite => Upgrades::load(level_dir)?,
+        WorldFormat::Soulshale => Upgrades::load(level_dir)?,
         WorldFormat::Anvil => Upgrades::none(),
     };
     let journal_file = {
@@ -739,12 +754,12 @@ pub fn export_world(
         }
     }
     let upgrades = match (from, level_dirs.first()) {
-        (WorldFormat::Vanillite, Some(level)) => Upgrades::load(level)?,
+        (WorldFormat::Soulshale, Some(level)) => Upgrades::load(level)?,
         _ => Upgrades::none(),
     };
     let started = Instant::now();
     let stats = run_jobs(&jobs, dimensions, from, to, settings, &upgrades, None)?;
-    if to == WorldFormat::Vanillite
+    if to == WorldFormat::Soulshale
         && let Some(level) = level_dirs.first()
     {
         mark_own_format(&target.join(relative(level)))?;
@@ -772,7 +787,7 @@ pub fn copy_to_anvil(
 ) -> io::Result<ConvertStats> {
     let mut jobs = Vec::new();
     for (stream, folder) in STREAMS {
-        for (source, region) in region_files(&dir.join(folder), WorldFormat::Vanillite) {
+        for (source, region) in region_files(&dir.join(folder), WorldFormat::Soulshale) {
             jobs.push(Job {
                 dimension: 0,
                 stream,
@@ -785,7 +800,7 @@ pub fn copy_to_anvil(
     let stats = run_jobs(
         &jobs,
         std::slice::from_ref(info),
-        WorldFormat::Vanillite,
+        WorldFormat::Soulshale,
         WorldFormat::Anvil,
         settings,
         upgrades,
@@ -812,7 +827,7 @@ pub fn upgrade_world(
     let upgrades = Upgrades::load(level_dir)?;
     let mut jobs = Vec::new();
     for (index, info) in dimensions.iter().enumerate() {
-        for (source, region) in region_files(&info.dir.join("region"), WorldFormat::Vanillite) {
+        for (source, region) in region_files(&info.dir.join("region"), WorldFormat::Soulshale) {
             jobs.push(Job {
                 dimension: index,
                 stream: Stream::Chunk,
@@ -831,8 +846,8 @@ pub fn upgrade_world(
     let stats = match run_jobs(
         &jobs,
         dimensions,
-        WorldFormat::Vanillite,
-        WorldFormat::Vanillite,
+        WorldFormat::Soulshale,
+        WorldFormat::Soulshale,
         settings,
         &upgrades,
         None,
@@ -869,7 +884,7 @@ pub fn upgrade_world(
 }
 
 /// Copies a folder without the region files of `format` (they are converted), the lock,
-/// temporary files and the own format's `vanillite/` folder.
+/// temporary files and the own format's `soulshale/` folder.
 fn copy_tree(from: &Path, to: &Path, format: WorldFormat) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
@@ -878,7 +893,7 @@ fn copy_tree(from: &Path, to: &Path, format: WorldFormat) -> io::Result<()> {
         let name = name.to_string_lossy();
         let path = entry.path();
         let region_file = match format {
-            WorldFormat::Vanillite => name.ends_with(".vwr"),
+            WorldFormat::Soulshale => name.ends_with(".vwr"),
             WorldFormat::Anvil => {
                 (name.starts_with("r.") && name.ends_with(".mca"))
                     || (name.starts_with("c.") && name.ends_with(".mcc"))
@@ -887,7 +902,7 @@ fn copy_tree(from: &Path, to: &Path, format: WorldFormat) -> io::Result<()> {
         if region_file
             || name == "session.lock"
             || name.ends_with(".tmp")
-            || (name == "vanillite" && path.join("format").exists())
+            || (name == "soulshale" && path.join("format").exists())
         {
             continue;
         }
@@ -1004,10 +1019,10 @@ fn decode_chunk(
     pos: ChunkPos,
     meta: &RecordMeta,
     record: &[u8],
-) -> io::Result<vanillite_chunk::ProtoChunk> {
+) -> io::Result<soulshale_chunk::ProtoChunk> {
     match format {
         WorldFormat::Anvil => codecs.anvil.decode(pos, meta, record),
-        WorldFormat::Vanillite => codecs.own.decode(pos, meta, record),
+        WorldFormat::Soulshale => codecs.own.decode(pos, meta, record),
     }
 }
 
@@ -1024,7 +1039,7 @@ fn decode_nbt(format: WorldFormat, record: &[u8]) -> io::Result<Vec<u8>> {
                 })?
                 .decompress(data)
         }
-        WorldFormat::Vanillite => zstd_decompress(record),
+        WorldFormat::Soulshale => zstd_decompress(record),
     }
 }
 
@@ -1109,7 +1124,7 @@ fn convert_file(
             let (meta, raw) = codecs.own.encode_raw(&chunk);
             expected[read.slot] = Some(chunk_digest(&codecs.own, &chunk));
             let (meta, stored) = match to {
-                WorldFormat::Vanillite => (meta, zstd_compress(&raw, settings.level)?),
+                WorldFormat::Soulshale => (meta, zstd_compress(&raw, settings.level)?),
                 WorldFormat::Anvil => {
                     let (meta, stored) = codecs.anvil.encode(&chunk).map_err(at)?;
                     (meta, stored.to_vec())
@@ -1121,7 +1136,7 @@ fn convert_file(
             let nbt = decode_nbt(from, &record).map_err(at)?;
             expected[read.slot] = Some(hash(&nbt));
             let (meta, stored) = match to {
-                WorldFormat::Vanillite => (
+                WorldFormat::Soulshale => (
                     RecordMeta {
                         raw_len: nbt.len() as u32,
                         ..RecordMeta::default()
@@ -1188,12 +1203,12 @@ mod tests {
     use super::*;
     use crate::chunk_nbt::tests::{codec, diff, golden, without};
     use crate::region::RegionFile;
-    use vanillite_chunk::ChunkStatus;
-    use vanillite_nbt::{Budget, Tag};
+    use soulshale_chunk::ChunkStatus;
+    use soulshale_nbt::{Budget, Tag};
 
     fn temp(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("vanillite-format-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("soulshale-format-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -1205,7 +1220,7 @@ mod tests {
     }
 
     /// An Anvil world with Vanilla's golden chunks and an entity record per chunk.
-    fn anvil_world(level: &Path) -> (WorldInfo, Vec<(ChunkPos, Vec<u8>, vanillite_nbt::Compound)>) {
+    fn anvil_world(level: &Path) -> (WorldInfo, Vec<(ChunkPos, Vec<u8>, soulshale_nbt::Compound)>) {
         let chunks = golden();
         let mut info = codec(&chunks).info().clone();
         info.dir = level.to_path_buf();
@@ -1238,7 +1253,7 @@ mod tests {
     /// Reads a chunk of an Anvil world and compares it with Vanilla's original.
     fn assert_same_as_vanilla(
         dir: &Path,
-        chunks: &[(ChunkPos, Vec<u8>, vanillite_nbt::Compound)],
+        chunks: &[(ChunkPos, Vec<u8>, soulshale_nbt::Compound)],
         info: &WorldInfo,
     ) {
         let anvil = crate::Codec::new(info);
@@ -1249,7 +1264,7 @@ mod tests {
             let (compression, data) = file.read(*pos).unwrap().unwrap();
             let nbt = compression.decompress(&data).unwrap();
             let read =
-                vanillite_nbt::read::read_named(&mut nbt.as_slice(), &mut Budget::file()).unwrap();
+                soulshale_nbt::read::read_named(&mut nbt.as_slice(), &mut Budget::file()).unwrap();
             let full = anvil.read(*pos, read.clone()).unwrap().status == ChunkStatus::Full;
             let ignored: &[&str] = if full {
                 &["DataVersion"]
@@ -1294,17 +1309,17 @@ mod tests {
             &server,
             &level,
             std::slice::from_ref(&info),
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             &settings(Some(backup.clone())),
         )
         .unwrap();
         assert_eq!((stats.chunks, stats.records), (3, 3));
-        assert_eq!(detect(&level, &dims).unwrap(), Some(WorldFormat::Vanillite));
+        assert_eq!(detect(&level, &dims).unwrap(), Some(WorldFormat::Soulshale));
         assert_eq!(count_files(&level, WorldFormat::Anvil), 0);
         assert_eq!(count_files(&backup.join("world"), WorldFormat::Anvil), 4);
         assert!(
             level
-                .join("vanillite")
+                .join("soulshale")
                 .join(format!("ids-{DATA_VERSION}.txt.zst"))
                 .exists()
         );
@@ -1322,7 +1337,7 @@ mod tests {
         assert!(export.join("world/level.dat").exists());
         assert!(!marker_path(&export.join("world")).exists());
         assert_eq!(
-            count_files(&export.join("world"), WorldFormat::Vanillite),
+            count_files(&export.join("world"), WorldFormat::Soulshale),
             0
         );
         assert_same_as_vanilla(&export.join("world"), &chunks, &info);
@@ -1336,7 +1351,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(detect(&level, &dims).unwrap(), Some(WorldFormat::Anvil));
-        assert_eq!(count_files(&level, WorldFormat::Vanillite), 0);
+        assert_eq!(count_files(&level, WorldFormat::Soulshale), 0);
         assert_same_as_vanilla(&level, &chunks, &info);
         assert!(!journal_path(&level).exists());
 
@@ -1347,14 +1362,14 @@ mod tests {
             std::slice::from_ref(&level),
             std::slice::from_ref(&info),
             &own,
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             &settings(None),
         )
         .unwrap();
         let own_level = own.join("world");
         assert_eq!(
             detect(&own_level, std::slice::from_ref(&own_level)).unwrap(),
-            Some(WorldFormat::Vanillite)
+            Some(WorldFormat::Soulshale)
         );
         assert_eq!(count_files(&own_level, WorldFormat::Anvil), 0);
         assert!(own_level.join("level.dat").exists());
@@ -1396,7 +1411,7 @@ mod tests {
             let path = entry.unwrap().path();
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             if path.is_dir() {
-                if name != "vanillite" {
+                if name != "soulshale" {
                     other_files(&path, below, out);
                 }
             } else if !(name.ends_with(".mca") || name.ends_with(".vwr") || name == "session.lock")
@@ -1408,14 +1423,14 @@ mod tests {
         out.sort();
     }
 
-    /// A real Paper world (`VANILLITE_TEST_WORLD`, a copy; it is only read): Anvil → own
+    /// A real Paper world (`SOULSHALE_TEST_WORLD`, a copy; it is only read): Anvil → own
     /// format copy → Anvil copy gives every entity and POI record back byte for byte, every
     /// chunk with the same decoded content and every tag the codec does not decode unchanged,
     /// and every other file (`level.dat`, players, saved data, data packs) unchanged. Skipped
     /// without the variable.
     #[test]
     fn paper_world_round_trip() {
-        let Some(world) = std::env::var_os("VANILLITE_TEST_WORLD").map(PathBuf::from) else {
+        let Some(world) = std::env::var_os("SOULSHALE_TEST_WORLD").map(PathBuf::from) else {
             return;
         };
         let source = world.parent().unwrap();
@@ -1429,7 +1444,7 @@ mod tests {
         for dim in dims {
             for (pos, bytes) in anvil_records(&dim_dir(source, dim).join("region")) {
                 let root =
-                    vanillite_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
+                    soulshale_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
                         .unwrap();
                 all.push((ChunkPos::new(pos.0, pos.1), bytes, root));
             }
@@ -1454,7 +1469,7 @@ mod tests {
             std::slice::from_ref(&world),
             &infos(source),
             &own,
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             &settings(None),
         )
         .unwrap();
@@ -1492,7 +1507,7 @@ mod tests {
                     chunks += 1;
                     let pos = ChunkPos::new(key.0, key.1);
                     let read = |bytes: &[u8]| {
-                        vanillite_nbt::read::read_named(&mut &bytes[..], &mut Budget::file())
+                        soulshale_nbt::read::read_named(&mut &bytes[..], &mut Budget::file())
                             .unwrap()
                     };
                     let (root, root_again) = (read(bytes), read(again));
@@ -1535,7 +1550,7 @@ mod tests {
             &server,
             &level,
             std::slice::from_ref(&info),
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             &settings(None),
         )
         .unwrap_err();
@@ -1544,7 +1559,7 @@ mod tests {
             detect(&level, std::slice::from_ref(&level)).unwrap(),
             Some(WorldFormat::Anvil)
         );
-        assert_eq!(count_files(&level, WorldFormat::Vanillite), 0);
+        assert_eq!(count_files(&level, WorldFormat::Soulshale), 0);
         fs::remove_dir_all(server).unwrap();
     }
 
@@ -1589,7 +1604,7 @@ mod tests {
         let min_y = info.min_y;
         chunk.post_processing = [(1, 40), (2, 3), (5, 41), (9, 4), (2, 70)]
             .into_iter()
-            .map(|(x, y)| vanillite_base::BlockPos::new(pos.x * 16 + x, min_y + y, pos.z * 16 + 7))
+            .map(|(x, y)| soulshale_base::BlockPos::new(pos.x * 16 + x, min_y + y, pos.z * 16 + 7))
             .collect();
         chunk
     }
@@ -1631,7 +1646,7 @@ mod tests {
                 let chunk = generated_chunk(info, pos, statuses[i % statuses.len()]);
                 let path = region_path(&info.dir, "region", pos, "vwr");
                 fs::create_dir_all(path.parent().unwrap()).unwrap();
-                let mut file = OpenFile::open(WorldFormat::Vanillite, &path, true)
+                let mut file = OpenFile::open(WorldFormat::Soulshale, &path, true)
                     .unwrap()
                     .unwrap();
                 let (meta, raw) = own.encode_raw(&chunk);
@@ -1660,9 +1675,9 @@ mod tests {
         let stats = copy_to_anvil(&infos[0], &snapshot, &upgrades, &settings(None)).unwrap();
         assert_eq!(stats.chunks, 6);
         assert_eq!(count_files(&snapshot, WorldFormat::Anvil), 4);
-        assert_eq!(count_files(&snapshot, WorldFormat::Vanillite), 0);
+        assert_eq!(count_files(&snapshot, WorldFormat::Soulshale), 0);
 
-        for to in [WorldFormat::Anvil, WorldFormat::Vanillite] {
+        for to in [WorldFormat::Anvil, WorldFormat::Soulshale] {
             let stats = convert_world(&server, &level, &infos, to, &settings(None)).unwrap();
             assert_eq!(stats.chunks, 12, "to {}", to.name());
             for info in &infos {
@@ -1674,7 +1689,7 @@ mod tests {
             let own = OwnCodec::new(info, 3);
             let pos = chunk.pos;
             let file = OpenFile::open(
-                WorldFormat::Vanillite,
+                WorldFormat::Soulshale,
                 &region_path(&info.dir, "region", pos, "vwr"),
                 false,
             )
@@ -1745,7 +1760,7 @@ mod tests {
             &server,
             &level,
             std::slice::from_ref(&info),
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             &settings(Some(server.join("backup"))),
         )
         .unwrap_err();
@@ -1761,7 +1776,7 @@ mod tests {
         let journal = read_journal(&level).unwrap().unwrap();
         assert_eq!(
             journal.verified.len(),
-            count_files(&level, WorldFormat::Vanillite)
+            count_files(&level, WorldFormat::Soulshale)
         );
         let mut file = RegionFile::open(&path, false).unwrap().unwrap();
         file.delete(ChunkPos::new(chunks[0].0.x + 1, chunks[0].0.z))
@@ -1771,17 +1786,17 @@ mod tests {
             &server,
             &level,
             std::slice::from_ref(&info),
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             &settings(None),
         )
         .unwrap();
         assert_eq!(stats.files as usize, 4 - journal.verified.len());
         assert_eq!(
             detect(&level, std::slice::from_ref(&level)).unwrap(),
-            Some(WorldFormat::Vanillite)
+            Some(WorldFormat::Soulshale)
         );
         assert_eq!(count_files(&level, WorldFormat::Anvil), 0);
-        assert_eq!(count_files(&level, WorldFormat::Vanillite), 4);
+        assert_eq!(count_files(&level, WorldFormat::Soulshale), 4);
         assert!(!journal_path(&level).exists());
         fs::remove_dir_all(server).unwrap();
     }
@@ -1797,7 +1812,7 @@ mod tests {
             &server,
             &level,
             std::slice::from_ref(&info),
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             &settings(Some(server.join("backup"))),
         )
         .unwrap();
@@ -1810,17 +1825,17 @@ mod tests {
                 fs::copy(entry.path(), level.join(folder).join(entry.file_name())).unwrap();
             }
         }
-        fs::write(journal_path(&level), "to=vanillite\ncommitted\n").unwrap();
+        fs::write(journal_path(&level), "to=soulshale\ncommitted\n").unwrap();
         assert_eq!(
             finish_interrupted(&server, &level, std::slice::from_ref(&level), None).unwrap(),
-            Interrupted::Finished(WorldFormat::Vanillite)
+            Interrupted::Finished(WorldFormat::Soulshale)
         );
         assert_eq!(
             detect(&level, std::slice::from_ref(&level)).unwrap(),
-            Some(WorldFormat::Vanillite)
+            Some(WorldFormat::Soulshale)
         );
         assert_eq!(count_files(&level, WorldFormat::Anvil), 0);
-        assert_eq!(count_files(&level, WorldFormat::Vanillite), 4);
+        assert_eq!(count_files(&level, WorldFormat::Soulshale), 4);
         assert!(!journal_path(&level).exists());
         fs::remove_dir_all(server).unwrap();
     }
@@ -1831,7 +1846,7 @@ mod tests {
     fn later_data_versions_are_refused() {
         let server = temp("version");
         let level = server.join("world");
-        fs::create_dir_all(level.join("vanillite")).unwrap();
+        fs::create_dir_all(level.join("soulshale")).unwrap();
         let later = DATA_VERSION + 1;
         fs::write(
             marker_path(&level),
@@ -1846,7 +1861,7 @@ mod tests {
         fs::write(marker_path(&level), "format = \"vwr\"\ndata-version = 1\n").unwrap();
         assert_eq!(
             detect(&level, std::slice::from_ref(&level)).unwrap(),
-            Some(WorldFormat::Vanillite)
+            Some(WorldFormat::Soulshale)
         );
         assert_eq!(detect(&server.join("new"), &[]).unwrap(), None);
         fs::remove_dir_all(server).unwrap();
@@ -1867,7 +1882,7 @@ mod tests {
             &server,
             &level,
             std::slice::from_ref(&info),
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             &settings(None),
         )
         .unwrap();
@@ -1885,9 +1900,9 @@ mod tests {
             format!("format = \"vwr\"\ndata-version = {old}\n"),
         )
         .unwrap();
-        for (path, region) in region_files(&level.join("region"), WorldFormat::Vanillite) {
+        for (path, region) in region_files(&level.join("region"), WorldFormat::Soulshale) {
             let mut records = Vec::new();
-            let file = OpenFile::open(WorldFormat::Vanillite, &path, false)
+            let file = OpenFile::open(WorldFormat::Soulshale, &path, false)
                 .unwrap()
                 .unwrap();
             read_all(&file, region, |read| {
@@ -1900,7 +1915,7 @@ mod tests {
             })
             .unwrap();
             drop(file);
-            let mut file = OpenFile::open(WorldFormat::Vanillite, &path, true)
+            let mut file = OpenFile::open(WorldFormat::Soulshale, &path, true)
                 .unwrap()
                 .unwrap();
             for (slot, meta, raw) in records {
@@ -1913,7 +1928,7 @@ mod tests {
             }
             file.commit(true).unwrap();
         }
-        assert_eq!(detect(&level, &dims).unwrap(), Some(WorldFormat::Vanillite));
+        assert_eq!(detect(&level, &dims).unwrap(), Some(WorldFormat::Soulshale));
         assert_eq!(stamp_current(&level).unwrap(), Some(old));
         assert_eq!(stamp_current(&level).unwrap(), None);
         assert_eq!(older_data_versions(&level).unwrap(), [old]);
@@ -1922,8 +1937,8 @@ mod tests {
         let upgraded = OwnCodec::new(&info, 3).with_upgrades(Upgrades::load(&level).unwrap());
         let chunks = |codec: &OwnCodec, version: u32| {
             let mut out = Vec::new();
-            for (path, region) in region_files(&level.join("region"), WorldFormat::Vanillite) {
-                let file = OpenFile::open(WorldFormat::Vanillite, &path, false)
+            for (path, region) in region_files(&level.join("region"), WorldFormat::Soulshale) {
+                let file = OpenFile::open(WorldFormat::Soulshale, &path, false)
                     .unwrap()
                     .unwrap();
                 read_all(&file, region, |read| {
@@ -1967,8 +1982,8 @@ mod tests {
             expected
         );
         assert_eq!(
-            count_files(&server.join("backup/world"), WorldFormat::Vanillite),
-            region_files(&level.join("region"), WorldFormat::Vanillite).len()
+            count_files(&server.join("backup/world"), WorldFormat::Soulshale),
+            region_files(&level.join("region"), WorldFormat::Soulshale).len()
         );
         assert!(
             fs::read_dir(level.join("region")).unwrap().all(|e| !e

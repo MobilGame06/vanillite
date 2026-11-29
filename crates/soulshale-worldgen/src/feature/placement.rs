@@ -6,10 +6,10 @@
 //! placement package's helpers that feature configurations use too.
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, ids};
 
 use super::predicate::{BlockPredicate, parse_vec3i};
 use super::region::WorldGenRegion;
@@ -627,7 +627,7 @@ fn bool_or(json: &Value, name: &str, default: bool) -> Result<bool, Error> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use vanillite_base::random::LegacyRandom;
+    use soulshale_base::random::LegacyRandom;
 
     use super::*;
 

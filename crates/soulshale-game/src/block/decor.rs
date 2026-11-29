@@ -1,10 +1,10 @@
 //! Skulls and banners (`SkullBlockEntity`, `BannerBlockEntity`): what the client draws, kept
 //! as component values (`profile`, `note_block_sound`, `banner_patterns`, `custom_name`).
 
-use vanillite_data::block::BlockId;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::components::ids;
-use vanillite_protocol::text::Component;
+use soulshale_data::block::BlockId;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::components::ids;
+use soulshale_protocol::text::Component;
 
 use crate::level::block_entity::{encode_name, load_component, save_component};
 
@@ -50,7 +50,7 @@ impl Skull {
         } else if id == ids::NOTE_BLOCK_SOUND {
             let sound = self.note_block_sound.as_ref()?;
             let mut out = Vec::new();
-            vanillite_protocol::codec::write_str(&mut out, sound);
+            soulshale_protocol::codec::write_str(&mut out, sound);
             Some(out.into_boxed_slice())
         } else if id == ids::CUSTOM_NAME {
             encode_name(self.custom_name.as_ref())
@@ -63,7 +63,7 @@ impl Skull {
     pub fn apply(&mut self, stack: &crate::item::ItemStack) {
         self.profile = stack.component(ids::PROFILE).map(Box::from);
         self.note_block_sound = stack.component(ids::NOTE_BLOCK_SOUND).and_then(|v| {
-            let mut r = vanillite_protocol::codec::Reader::new(v);
+            let mut r = soulshale_protocol::codec::Reader::new(v);
             r.string(32767).ok().map(str::to_owned)
         });
         self.custom_name = crate::level::block_entity::decode_name(stack);
@@ -144,13 +144,13 @@ pub fn is_skull(block: BlockId) -> bool {
 /// piglin heads move while powered).
 pub(super) fn skull_neighbor_changed(
     level: &mut crate::level::Level,
-    state: vanillite_data::block::BlockState,
-    pos: vanillite_base::BlockPos,
+    state: soulshale_data::block::BlockState,
+    pos: soulshale_base::BlockPos,
     _source: BlockId,
     _moved: bool,
 ) {
     let signal = level.has_neighbor_signal(pos);
-    use vanillite_worldgen::behaviour::StateExt;
+    use soulshale_worldgen::behaviour::StateExt;
     if state.flag("powered") != signal {
         level.set_block(
             pos,
@@ -171,7 +171,7 @@ pub fn block_entity_type(block: BlockId) -> &'static str {
     if id == u16::MAX {
         return "";
     }
-    vanillite_data::registry::BLOCK_ENTITY_TYPE
+    soulshale_data::registry::BLOCK_ENTITY_TYPE
         .name(id)
         .unwrap_or_default()
 }

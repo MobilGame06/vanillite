@@ -16,14 +16,14 @@
 
 use std::sync::{Arc, PoisonError};
 
-use vanillite_abi::{self as abi, gen_step, status};
-use vanillite_base::ChunkPos;
-use vanillite_chunk::chunk::Chunk;
-use vanillite_chunk::slots::{
+use soulshale_abi::{self as abi, gen_step, status};
+use soulshale_base::ChunkPos;
+use soulshale_chunk::chunk::Chunk;
+use soulshale_chunk::slots::{
     ChunkGenerator, ChunkGeneratorProvider, ChunkStatus, FeatureSteps, Neighbours, ProtoChunk,
     TerrainChunk, TerrainStep, TerrainSteps, WorldInfo,
 };
-use vanillite_data::block::BlockState;
+use soulshale_data::block::BlockState;
 
 use crate::{Inner, Plugin, PluginHost};
 

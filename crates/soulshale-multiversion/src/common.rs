@@ -5,8 +5,8 @@ use crate::Result;
 use crate::chunk::{self, Kind};
 use crate::io;
 use crate::table::{Remap, Tables, similar};
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_str, write_varint};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_str, write_varint};
 
 /// A synchronised registry as the client knows it: newer index → older index.
 #[derive(Debug)]

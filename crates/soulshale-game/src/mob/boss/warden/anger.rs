@@ -1,7 +1,7 @@
 //! `AngerManagement` and `AngerLevel` of the warden.
 
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::EntityId;
 
 /// `AngerManagement.MAX_ANGER`.
 pub const MAX_ANGER: i32 = 150;
@@ -290,7 +290,7 @@ mod tests {
     use super::*;
 
     fn id(n: u64) -> EntityId {
-        use vanillite_base::slot_map::{RawKey, SlotKey};
+        use soulshale_base::slot_map::{RawKey, SlotKey};
         EntityId::from_raw(RawKey::from_bits(1 << 32 | n).expect("live key"))
     }
 

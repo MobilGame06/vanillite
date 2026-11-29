@@ -4,12 +4,12 @@
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use vanillite_base::random::{RandomSource, XoroshiroRandom};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::ids as blocks;
-use vanillite_data::item::ids as items;
-use vanillite_data::registry::ITEM;
-use vanillite_protocol::packets::play::serverbound::ContainerInput;
+use soulshale_base::random::{RandomSource, XoroshiroRandom};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::ids as blocks;
+use soulshale_data::item::ids as items;
+use soulshale_data::registry::ITEM;
+use soulshale_protocol::packets::play::serverbound::ContainerInput;
 
 use super::container::{MenuKind, MenuRequest, Storage};
 use super::{ClickContext, MenuSlots};
@@ -23,14 +23,14 @@ use crate::recipe::{CookingKind, CraftingInput, Recipes};
 pub(crate) fn install_data() -> std::sync::Arc<GameData> {
     static DONE: OnceLock<()> = OnceLock::new();
     DONE.get_or_init(|| {
-        let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
             PathBuf::from,
         );
-        let jar = std::env::var_os("VANILLITE_SERVER_JAR").map(PathBuf::from);
-        let pack = vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-            .expect("Vanilla data pack (set VANILLITE_SERVER_JAR for an offline copy)");
-        let packs = vanillite_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
+        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
+        let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
+            .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
+        let packs = soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
         let tag = |t: &str| -> Vec<u16> {
             packs
                 .tag_ids("minecraft:item", t)
@@ -237,7 +237,7 @@ fn shapeless_and_transmute_recipes() {
     // Dyeing a shulker box keeps its components.
     let mut boxed = stack("shulker_box", 1);
     boxed.patch_mut().set(
-        vanillite_protocol::components::ids::CONTAINER,
+        soulshale_protocol::components::ids::CONTAINER,
         vec![0].into_boxed_slice(),
     );
     let grid = [
@@ -406,7 +406,7 @@ fn random_inventory_clicks_conserve_items() {
 }
 
 /// A flat level with a block at `pos`.
-pub(super) fn level_with(pos: BlockPos, state: vanillite_data::block::BlockState) -> Level {
+pub(super) fn level_with(pos: BlockPos, state: soulshale_data::block::BlockState) -> Level {
     let mut level = crate::level::tests::flat_level();
     level.set_block(pos, state, update::ALL);
     level
@@ -416,13 +416,13 @@ pub(super) fn request(
     kind: MenuKind,
     storage: Storage,
     pos: BlockPos,
-    block: vanillite_data::block::BlockId,
+    block: soulshale_data::block::BlockId,
 ) -> MenuRequest {
     MenuRequest {
         player: None,
         menu: kind,
         storage,
-        title: vanillite_protocol::text::Component::text("test"),
+        title: soulshale_protocol::text::Component::text("test"),
         pos,
         block,
     }
@@ -435,7 +435,7 @@ impl crate::player::PacketSink for NullSink {
     fn send_body(&self, _: Vec<u8>) -> bool {
         true
     }
-    fn send_shared(&self, _: &Arc<vanillite_protocol::SharedPacket>) -> bool {
+    fn send_shared(&self, _: &Arc<soulshale_protocol::SharedPacket>) -> bool {
         true
     }
     fn close(&self) {}
@@ -590,7 +590,7 @@ fn breaking_a_chest_drops_its_contents_and_closing_returns_the_carried_stack() {
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
         super::click(view, 3, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
     });
-    level.set_block(pos, vanillite_data::block::BlockState::AIR, update::ALL);
+    level.set_block(pos, soulshale_data::block::BlockState::AIR, update::ALL);
     let dropped: i32 = level
         .entities
         .items
@@ -691,7 +691,7 @@ fn furnace_smelts_in_200_ticks_and_burns_coal() {
 }
 
 /// Opens a workstation menu at a block.
-fn workstation(kind: MenuKind, block: vanillite_data::block::BlockId) -> (PlayerInventory, Level) {
+fn workstation(kind: MenuKind, block: soulshale_data::block::BlockId) -> (PlayerInventory, Level) {
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let mut level = level_with(pos, block.default_state());
@@ -859,14 +859,14 @@ fn brewing_stand_brews_awkward_potions_with_blaze_powder() {
         .find(|r| r.id == "minecraft:brewing/potion_water_nether_wart")
         .expect("recipe");
     let mut bottle = stack("potion", 1);
-    let water_id = vanillite_data::registry::POTION
+    let water_id = soulshale_data::registry::POTION
         .id("minecraft:water")
         .expect("water");
     let mut contents = vec![1u8];
-    vanillite_protocol::codec::write_varint(&mut contents, i32::from(water_id));
+    soulshale_protocol::codec::write_varint(&mut contents, i32::from(water_id));
     contents.extend_from_slice(&[0, 0, 0]);
     bottle.patch_mut().set(
-        vanillite_protocol::components::ids::POTION_CONTENTS,
+        soulshale_protocol::components::ids::POTION_CONTENTS,
         contents.into_boxed_slice(),
     );
     if let Some(BlockEntity::BrewingStand(b)) = level.block_entity_mut(pos) {
@@ -937,7 +937,7 @@ fn enchanting_table_enchants_with_lapis_and_levels() {
             let item = view.item(0).clone();
             for slot in 0..3usize {
                 let mut r =
-                    vanillite_base::random::LegacyRandom::new(i64::from(seed) + slot as i64);
+                    soulshale_base::random::LegacyRandom::new(i64::from(seed) + slot as i64);
                 let cost = view.menu.data[slot];
                 let list = crate::enchant::select_enchantment(
                     &d.enchanting,
@@ -947,7 +947,7 @@ fn enchanting_table_enchants_with_lapis_and_levels() {
                     &d.enchanting.table,
                 );
                 let len = i32::try_from(list.len()).unwrap_or(1);
-                let pick = vanillite_base::random::RandomSource::next_int_bounded(&mut r, len);
+                let pick = soulshale_base::random::RandomSource::next_int_bounded(&mut r, len);
                 let (id, level) = list[usize::try_from(pick).unwrap_or(0)];
                 assert_eq!(
                     (view.menu.data[4 + slot], view.menu.data[7 + slot]),

@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::Uuid;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Uuid;
 
 use crate::admin::legacy_colors;
 use crate::{Control, Shared};

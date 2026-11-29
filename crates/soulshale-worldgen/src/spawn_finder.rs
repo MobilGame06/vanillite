@@ -1,7 +1,7 @@
 //! `NoiseSpawnFinder`: the climate based search for a dimension's origin (the world spawn
 //! area), used by `NoiseBasedChunkGenerator.getOrigin`.
 
-use vanillite_base::ChunkPos;
+use soulshale_base::ChunkPos;
 
 use crate::biome::climate::{Parameter, quantize_coord};
 use crate::density::{FnId, Program, SamplerContext};

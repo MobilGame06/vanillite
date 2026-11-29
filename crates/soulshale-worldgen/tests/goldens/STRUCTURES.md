@@ -1,7 +1,7 @@
 # Structure goldens
 
 Vanilla 26.3 parity goldens for structures, recorded by
-`tools/extractor/src/dev/vanillite/extractor/golden/StructureGoldens.java` with the real
+`tools/extractor/src/dev/soulshale/extractor/golden/StructureGoldens.java` with the real
 `NoiseBasedChunkGenerator`, `ChunkGeneratorStructureState` and `StructureManager` (structures on,
 no blending). Each file has a `"format"` member with the same description in short; the class
 comment of `StructureGoldens.java` is the reference.
@@ -10,7 +10,7 @@ Regenerate (from the repository root; needs the unpacked 26.3 jar in
 `target/vanilla/26.3/{versions,libraries}`):
 
 ```sh
-VANILLITE_JAVA_HOME=$HOME/jdks/temurin-25-jdk cargo xtask golden regen StructureGoldens
+SOULSHALE_JAVA_HOME=$HOME/jdks/temurin-25-jdk cargo xtask golden regen StructureGoldens
 ```
 
 The output is deterministic (two runs give identical files). Layout of every file: one top-level
@@ -22,8 +22,8 @@ structure id, how many items match and the first difference of the others, lists
 whose type is still a stub (`src/structure/kinds/unported.rs`) apart, and fails if anything
 differs. A start (or a reference to it) of a ported structure where Vanilla started a stubbed
 structure of the same structure set (e.g. a bastion remnant where Vanilla has a fortress: the
-stub never generates, so the set's selection goes on) is listed with the stubs too. `VANILLITE_STRUCTURE=minecraft:igloo` checks one structure id (with all details);
-`VANILLITE_STRUCTURE_DIFFS=100` lists more differences per item.
+stub never generates, so the set's selection goes on) is listed with the stubs too. `SOULSHALE_STRUCTURE=minecraft:igloo` checks one structure id (with all details);
+`SOULSHALE_STRUCTURE_DIFFS=100` lists more differences per item.
 
 ## Worlds
 
@@ -155,7 +155,7 @@ area (entity variant conditions use it, e.g. the swamp hut cat).
 ## structure_large.json
 
 Whole starts of the large structures, checked by `tests/large_structure_goldens.rs`
-(`VANILLITE_STRUCTURE` selects one structure id there too).
+(`SOULSHALE_STRUCTURE` selects one structure id there too).
 
 - `starts`, one per line: for each target (world 0: 3 monuments, 2 mansions; world 2: one bastion
   remnant per start pool variant — units, hoglin stable, treasure, bridge; world 3: 4 end cities)

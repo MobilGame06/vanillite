@@ -3,11 +3,11 @@
 //! the server moves itself (`travelFallFlying`), the player's pose, and putting worn items on
 //! with a right click (`Equippable.swapWithEquipmentSlot`).
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_config::GameMode;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityId, EntityMut, EntityRef, Pose};
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_config::GameMode;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId, EntityMut, EntityRef, Pose};
 
 use crate::entities::Entities;
 use crate::item::{self, EquipmentSlot, ItemStack};
@@ -186,7 +186,7 @@ pub fn fall_flying_movement(movement: Vec3, x_rot: f32, y_rot: f32, gravity: f64
         );
     }
     if lean < 0.0 && look_h > 0.0 {
-        let convert = move_h * f64::from(-vanillite_base::math::sin(f64::from(lean))) * 0.04;
+        let convert = move_h * f64::from(-soulshale_base::math::sin(f64::from(lean))) * 0.04;
         m = m + Vec3::new(
             -look.x * convert / look_h,
             convert * 3.2,
@@ -225,7 +225,7 @@ pub fn update_player_pose(
     flying: bool,
     exempt: bool,
     scale: f64,
-    fits: &mut dyn FnMut(Vec3, vanillite_world::entity::Dimensions) -> bool,
+    fits: &mut dyn FnMut(Vec3, soulshale_world::entity::Dimensions) -> bool,
 ) {
     let current = entity.as_ref().pose();
     if matches!(current, Pose::Sleeping | Pose::Dying) {

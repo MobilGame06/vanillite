@@ -5,7 +5,7 @@ use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use crate::ffi::{self, Host, guard, read_string};
 use crate::types::{
@@ -110,7 +110,7 @@ impl Server {
         (s == status::OK).then_some(v != 0)
     }
 
-    /// The value of a `vanillite.toml` rule as TOML text, e.g. `chat.max-pending-messages`.
+    /// The value of a `soulshale.toml` rule as TOML text, e.g. `chat.max-pending-messages`.
     pub fn rule(&self, key: &str) -> Option<String> {
         // SAFETY: valid host function, key and buffer.
         read_string(|out| unsafe {

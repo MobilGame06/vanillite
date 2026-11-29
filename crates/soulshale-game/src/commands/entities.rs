@@ -1,6 +1,6 @@
 //! Syntax of the entity commands: bossbar, damage, effect, swing, ride, rotate, summon.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, argument, literal};
 
 use super::{BossbarOp, CommandId, level, suggest};
 

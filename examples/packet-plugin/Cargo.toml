@@ -1,6 +1,6 @@
 [package]
-name = "vanillite-example-packets"
-description = "Example Vanillite plugin for the packet interface: name tags hidden per viewer, a prefix on system messages and read-only signs."
+name = "soulshale-example-packets"
+description = "Example Soulshale plugin for the packet interface: name tags hidden per viewer, a prefix on system messages and read-only signs."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,8 +14,8 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-# `packets`: the typed packets of vanillite-protocol next to the raw packet bodies.
-vanillite-plugin = { workspace = true, features = ["packets"] }
+# `packets`: the typed packets of soulshale-protocol next to the raw packet bodies.
+soulshale-plugin = { workspace = true, features = ["packets"] }
 
 [lints]
 workspace = true

@@ -3,8 +3,8 @@
 //! is `None`). Outputs that Vanilla keeps in block entities are approximated there: a powered
 //! comparator gives 15; trapped chests, jukeboxes and test blocks give 0.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockKind, BlockState};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockKind, BlockState};
 
 use super::BlockReader;
 use super::functional::{horizontal_index, wire_connection_sides, wire_sides};

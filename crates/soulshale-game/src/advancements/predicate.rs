@@ -7,10 +7,10 @@
 use std::borrow::Cow;
 
 use serde_json::{Map, Value};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::registry;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::registry;
 
 use crate::item::ItemStack;
 use crate::stats::{Stat, StatType, StatsCounter};
@@ -63,7 +63,7 @@ pub trait World {
         false
     }
     /// `BlockEntity.saveWithFullMetadata` of the block entity at a loaded `pos`.
-    fn block_entity_nbt(&self, _pos: BlockPos) -> Option<vanillite_nbt::Compound> {
+    fn block_entity_nbt(&self, _pos: BlockPos) -> Option<soulshale_nbt::Compound> {
         None
     }
     /// `BlockEntity.collectComponents` of the block entity at a loaded `pos` (wire values by
@@ -112,7 +112,7 @@ pub struct PlayerFacts<'a> {
     /// conditions fail).
     pub recipes: Option<&'a crate::recipe::book::PlayerRecipeBook>,
     /// `getLastClientInput()`.
-    pub input: vanillite_protocol::packets::play::serverbound::Input,
+    pub input: soulshale_protocol::packets::play::serverbound::Input,
     /// The player whose triggers run: [`World::progress`] and [`World::looking_at`] are its
     /// own (other players fail `advancements` and `looking_at` conditions).
     pub own: bool,
@@ -172,7 +172,7 @@ pub struct EntityView<'a> {
     pub inventory: Option<Cow<'a, [ItemStack]>>,
     /// `NbtPredicate.getEntityTagToCompare`: kept only while a loaded predicate reads entity
     /// data ([`entity_nbt_wanted`]).
-    pub nbt: Option<Box<vanillite_nbt::Compound>>,
+    pub nbt: Option<Box<soulshale_nbt::Compound>>,
     /// `entityTags()`.
     pub tags: Vec<String>,
     /// `LightningBolt.getHitEntities` of a lightning bolt: the alive entities a flash struck.
@@ -195,8 +195,8 @@ fn want_entity_nbt() {
 impl EntityView<'_> {
     /// `Entity.get(type)` in the persistent form, for the components the views know:
     /// `custom_data` (`CustomData.EMPTY` without data), `custom_name` and the variants.
-    fn component(&self, name: &str) -> Option<vanillite_nbt::Tag> {
-        use vanillite_nbt::{Compound, Tag};
+    fn component(&self, name: &str) -> Option<soulshale_nbt::Tag> {
+        use soulshale_nbt::{Compound, Tag};
         match name {
             "minecraft:custom_data" => Some(
                 self.nbt
@@ -216,9 +216,9 @@ impl EntityView<'_> {
 
 /// A component value in the form a stack's wire value converts to (`None`: it does not
 /// convert); types without a codec keep their value.
-fn normalized_component(name: &str, tag: &vanillite_nbt::Tag) -> Option<vanillite_nbt::Tag> {
+fn normalized_component(name: &str, tag: &soulshale_nbt::Tag) -> Option<soulshale_nbt::Tag> {
     use crate::item_nbt::{component_from_nbt, component_to_nbt};
-    match vanillite_protocol::components_nbt::type_by_name(name) {
+    match soulshale_protocol::components_nbt::type_by_name(name) {
         Some(t) if !name.contains('/') => {
             component_from_nbt(t, tag).and_then(|w| component_to_nbt(t, &w))
         }
@@ -395,7 +395,7 @@ enum SubPredicate {
     /// `potion_contents`: the potions (`effects` is not evaluated).
     Potions(Option<IdSet>),
     /// `custom_data`: `NbtUtils.compareNbt` against the custom data.
-    CustomData(vanillite_nbt::Tag),
+    CustomData(soulshale_nbt::Tag),
     /// `jukebox_playable`: the songs.
     JukeboxPlayable(Option<IdSet>),
     /// `trim`: the materials and the patterns.
@@ -418,7 +418,7 @@ enum SubPredicate {
     /// `written_book_content`: pages (raw text components), author, title, generation,
     /// resolved.
     WrittenBook {
-        pages: Option<CollectionPredicate<vanillite_nbt::Tag>>,
+        pages: Option<CollectionPredicate<soulshale_nbt::Tag>>,
         author: Option<String>,
         title: Option<String>,
         generation: Bounds,
@@ -437,10 +437,10 @@ enum SubPredicate {
 }
 
 /// `NbtPredicate.CODEC` (`TagParser.LENIENT_CODEC`): SNBT or the compound itself.
-fn lenient_nbt(v: &Value) -> Res<vanillite_nbt::Tag> {
+fn lenient_nbt(v: &Value) -> Res<soulshale_nbt::Tag> {
     Ok(match v {
-        Value::String(s) => vanillite_nbt::snbt::parse_compound(s)
-            .map(vanillite_nbt::Tag::Compound)
+        Value::String(s) => soulshale_nbt::snbt::parse_compound(s)
+            .map(soulshale_nbt::Tag::Compound)
             .map_err(|e| format!("bad nbt {s}: {e:?}"))?,
         other => crate::item_nbt::json_to_nbt(other),
     })
@@ -448,8 +448,8 @@ fn lenient_nbt(v: &Value) -> Res<vanillite_nbt::Tag> {
 
 /// The holder of a component in its persistent form: a registry id string (else `None`, e.g.
 /// an inline value).
-fn holder_name(tag: Option<&vanillite_nbt::Tag>) -> Option<&str> {
-    tag.and_then(vanillite_nbt::Tag::as_str)
+fn holder_name(tag: Option<&soulshale_nbt::Tag>) -> Option<&str> {
+    tag.and_then(soulshale_nbt::Tag::as_str)
 }
 
 impl SubPredicate {
@@ -556,7 +556,7 @@ impl SubPredicate {
                     .map(|m| CollectionPredicate::parse(m, ModifierTest::parse))
                     .transpose()?,
             ),
-            other => match vanillite_protocol::components_nbt::type_by_name(other) {
+            other => match soulshale_protocol::components_nbt::type_by_name(other) {
                 Some(t) => SubPredicate::Present(t),
                 None => return Err(format!("unknown item sub-predicate {other}")),
             },
@@ -574,7 +574,7 @@ impl SubPredicate {
                 holder_name(e.component("minecraft:villager/variant").as_ref())
                     .is_some_and(|n| types.contains("minecraft:villager_type", n, world))
             }
-            SubPredicate::Present(t) => vanillite_data::registry::DATA_COMPONENT_TYPE
+            SubPredicate::Present(t) => soulshale_data::registry::DATA_COMPONENT_TYPE
                 .name(*t)
                 .is_some_and(|n| e.component(n).is_some()),
             _ => false,
@@ -584,12 +584,12 @@ impl SubPredicate {
     /// `matches(components)`: single component predicates need their component.
     fn matches(&self, stack: &ItemStack, world: &dyn World) -> bool {
         use crate::item_nbt::{component_to_nbt, effective_component};
-        use vanillite_protocol::components::ids;
+        use soulshale_protocol::components::ids;
         let nbt = |t: u16| effective_component(stack, t).and_then(|v| component_to_nbt(t, &v));
         match self {
             SubPredicate::Damage { durability, damage } => {
                 let Some(d) = effective_component(stack, ids::DAMAGE)
-                    .and_then(|v| vanillite_protocol::codec::Reader::new(&v).varint().ok())
+                    .and_then(|v| soulshale_protocol::codec::Reader::new(&v).varint().ok())
                 else {
                     return false;
                 };
@@ -631,7 +631,7 @@ impl SubPredicate {
                     .id("minecraft:custom_data")
                     .and_then(nbt)
                     .unwrap_or_else(
-                        || vanillite_nbt::Tag::Compound(vanillite_nbt::Compound::new()),
+                        || soulshale_nbt::Tag::Compound(soulshale_nbt::Compound::new()),
                     );
                 crate::item_nbt::compare_nbt(expected, &actual)
             }
@@ -650,7 +650,7 @@ impl SubPredicate {
                 })
             }
             SubPredicate::Trim { material, pattern } => {
-                let Some(vanillite_nbt::Tag::Compound(trim)) = nbt(ids::TRIM) else {
+                let Some(soulshale_nbt::Tag::Compound(trim)) = nbt(ids::TRIM) else {
                     return false;
                 };
                 let holder_in = |set: &Option<IdSet>, key: &str, registry: &str| {
@@ -696,16 +696,16 @@ impl SubPredicate {
                 potion_ok && effects.test(&all, |p, e| p.test(e))
             }
             SubPredicate::FireworkExplosion(test) => {
-                matches!(nbt(ids::FIREWORK_EXPLOSION), Some(vanillite_nbt::Tag::Compound(c)) if test.test(&c))
+                matches!(nbt(ids::FIREWORK_EXPLOSION), Some(soulshale_nbt::Tag::Compound(c)) if test.test(&c))
             }
             SubPredicate::Fireworks(explosions, flight) => {
-                let Some(vanillite_nbt::Tag::Compound(c)) = nbt(ids::FIREWORKS) else {
+                let Some(soulshale_nbt::Tag::Compound(c)) = nbt(ids::FIREWORKS) else {
                     return false;
                 };
                 let list = compounds(c.get("explosions"));
                 let duration = c
                     .get("flight_duration")
-                    .and_then(vanillite_nbt::Tag::as_i64)
+                    .and_then(soulshale_nbt::Tag::as_i64)
                     .and_then(|v| i32::try_from(v).ok())
                     .map_or(0.0, f64::from);
                 explosions
@@ -714,7 +714,7 @@ impl SubPredicate {
                     && flight.matches(duration)
             }
             SubPredicate::WritableBook(pages) => {
-                let Some(vanillite_nbt::Tag::Compound(c)) = nbt(ids::WRITABLE_BOOK_CONTENT) else {
+                let Some(soulshale_nbt::Tag::Compound(c)) = nbt(ids::WRITABLE_BOOK_CONTENT) else {
                     return false;
                 };
                 let raw: Vec<String> = pages_of(c.get("pages"))
@@ -732,34 +732,34 @@ impl SubPredicate {
                 generation,
                 resolved,
             } => {
-                let Some(vanillite_nbt::Tag::Compound(c)) = nbt(ids::WRITTEN_BOOK_CONTENT) else {
+                let Some(soulshale_nbt::Tag::Compound(c)) = nbt(ids::WRITTEN_BOOK_CONTENT) else {
                     return false;
                 };
-                let str_of = |k: &str| c.get(k).and_then(vanillite_nbt::Tag::as_str);
+                let str_of = |k: &str| c.get(k).and_then(soulshale_nbt::Tag::as_str);
                 let title_raw = pages_of(
                     c.get("title")
-                        .map(|t| vanillite_nbt::Tag::List(vanillite_nbt::List(vec![t.clone()])))
+                        .map(|t| soulshale_nbt::Tag::List(soulshale_nbt::List(vec![t.clone()])))
                         .as_ref(),
                 )
                 .into_iter()
                 .next();
-                let raw: Vec<vanillite_nbt::Tag> =
+                let raw: Vec<soulshale_nbt::Tag> =
                     pages_of(c.get("pages")).iter().map(text_nbt).collect();
                 author
                     .as_deref()
                     .is_none_or(|a| str_of("author") == Some(a))
                     && title.as_deref().is_none_or(|t| {
-                        title_raw.as_ref().and_then(vanillite_nbt::Tag::as_str) == Some(t)
+                        title_raw.as_ref().and_then(soulshale_nbt::Tag::as_str) == Some(t)
                     })
                     && generation.matches(
                         c.get("generation")
-                            .and_then(vanillite_nbt::Tag::as_i64)
+                            .and_then(soulshale_nbt::Tag::as_i64)
                             .and_then(|v| i32::try_from(v).ok())
                             .map_or(0.0, f64::from),
                     )
                     && resolved.is_none_or(|r| {
                         (c.get("resolved")
-                            .and_then(vanillite_nbt::Tag::as_i64)
+                            .and_then(soulshale_nbt::Tag::as_i64)
                             .unwrap_or(0)
                             != 0)
                             == r
@@ -787,7 +787,7 @@ impl SubPredicate {
                     let Some(v) = effective_component(stack, ids::CONTAINER) else {
                         return false;
                     };
-                    vanillite_protocol::item::decode_container_contents(&v)
+                    soulshale_protocol::item::decode_container_contents(&v)
                         .unwrap_or_default()
                         .into_iter()
                         .filter(|s| !s.is_empty())
@@ -811,7 +811,7 @@ pub struct ItemPredicate {
     /// `DataComponentExactPredicate`: the component types and their values in the persistent
     /// form the stack's values convert to (`None`: a value that does not convert never
     /// matches).
-    exact: Vec<(u16, Option<vanillite_nbt::Tag>)>,
+    exact: Vec<(u16, Option<soulshale_nbt::Tag>)>,
     /// The sub-predicates (`predicates`).
     predicates: Vec<SubPredicate>,
 }
@@ -841,7 +841,7 @@ impl ItemPredicate {
             .flatten()
         {
             let name = qualify(k);
-            let t = vanillite_protocol::components_nbt::type_by_name(&name)
+            let t = soulshale_protocol::components_nbt::type_by_name(&name)
                 .ok_or_else(|| format!("unknown component {name}"))?;
             // Both sides in the form the stack's wire value converts to.
             let value =
@@ -965,12 +965,12 @@ impl<P> CollectionPredicate<P> {
 }
 
 /// The compounds of a list tag.
-fn compounds(tag: Option<&vanillite_nbt::Tag>) -> Vec<vanillite_nbt::Compound> {
+fn compounds(tag: Option<&soulshale_nbt::Tag>) -> Vec<soulshale_nbt::Compound> {
     match tag {
-        Some(vanillite_nbt::Tag::List(l)) => {
+        Some(soulshale_nbt::Tag::List(l)) => {
             l.0.iter()
                 .filter_map(|t| match t {
-                    vanillite_nbt::Tag::Compound(c) => Some(c.clone()),
+                    soulshale_nbt::Tag::Compound(c) => Some(c.clone()),
                     _ => None,
                 })
                 .collect()
@@ -980,13 +980,13 @@ fn compounds(tag: Option<&vanillite_nbt::Tag>) -> Vec<vanillite_nbt::Compound> {
 }
 
 /// The raw values of a list of `Filterable`s (a value, or `{raw, filtered}`).
-fn pages_of(tag: Option<&vanillite_nbt::Tag>) -> Vec<vanillite_nbt::Tag> {
+fn pages_of(tag: Option<&soulshale_nbt::Tag>) -> Vec<soulshale_nbt::Tag> {
     match tag {
-        Some(vanillite_nbt::Tag::List(l)) => l
+        Some(soulshale_nbt::Tag::List(l)) => l
             .0
             .iter()
             .filter_map(|t| match t {
-                vanillite_nbt::Tag::Compound(c) if c.get("raw").is_some() => c.get("raw").cloned(),
+                soulshale_nbt::Tag::Compound(c) if c.get("raw").is_some() => c.get("raw").cloned(),
                 other => Some(other.clone()),
             })
             .collect(),
@@ -995,10 +995,10 @@ fn pages_of(tag: Option<&vanillite_nbt::Tag>) -> Vec<vanillite_nbt::Tag> {
 }
 
 /// A text component in one comparable form: a plain string becomes `{text: ...}`.
-fn text_nbt(tag: &vanillite_nbt::Tag) -> vanillite_nbt::Tag {
+fn text_nbt(tag: &soulshale_nbt::Tag) -> soulshale_nbt::Tag {
     match tag {
-        vanillite_nbt::Tag::String(s) => {
-            vanillite_nbt::Tag::Compound(vanillite_nbt::Compound::new().with("text", s.as_str()))
+        soulshale_nbt::Tag::String(s) => {
+            soulshale_nbt::Tag::Compound(soulshale_nbt::Compound::new().with("text", s.as_str()))
         }
         other => other.clone(),
     }
@@ -1022,11 +1022,11 @@ impl ExplosionTest {
         })
     }
 
-    fn test(&self, c: &vanillite_nbt::Compound) -> bool {
-        let flag = |k: &str| c.get(k).and_then(vanillite_nbt::Tag::as_i64).unwrap_or(0) != 0;
+    fn test(&self, c: &soulshale_nbt::Compound) -> bool {
+        let flag = |k: &str| c.get(k).and_then(soulshale_nbt::Tag::as_i64).unwrap_or(0) != 0;
         self.shape
             .as_deref()
-            .is_none_or(|s| c.get("shape").and_then(vanillite_nbt::Tag::as_str) == Some(s))
+            .is_none_or(|s| c.get("shape").and_then(soulshale_nbt::Tag::as_str) == Some(s))
             && self.twinkle.is_none_or(|t| flag("has_twinkle") == t)
             && self.trail.is_none_or(|t| flag("has_trail") == t)
     }
@@ -1057,8 +1057,8 @@ impl ModifierTest {
         })
     }
 
-    fn test(&self, e: &vanillite_nbt::Compound, world: &dyn World) -> bool {
-        let s = |k: &str| e.get(k).and_then(vanillite_nbt::Tag::as_str);
+    fn test(&self, e: &soulshale_nbt::Compound, world: &dyn World) -> bool {
+        let s = |k: &str| e.get(k).and_then(soulshale_nbt::Tag::as_str);
         self.attribute.as_ref().is_none_or(|set| {
             s("type").is_some_and(|a| set.contains("minecraft:attribute", &qualify(a), world))
         }) && self
@@ -1066,7 +1066,7 @@ impl ModifierTest {
             .as_deref()
             .is_none_or(|i| s("id").map(qualify).as_deref() == Some(i))
             && self.amount.matches(match e.get("amount") {
-                Some(vanillite_nbt::Tag::Double(d)) => *d,
+                Some(soulshale_nbt::Tag::Double(d)) => *d,
                 _ => 0.0,
             })
             && self
@@ -1386,7 +1386,7 @@ pub struct BlockPredicate {
     blocks: Option<IdSet>,
     state: Option<StateMatcher>,
     /// `nbt`: compared with the block entity's full data (`NbtPredicate.matches`).
-    nbt: Option<vanillite_nbt::Compound>,
+    nbt: Option<soulshale_nbt::Compound>,
     /// `components` and `predicates` (`DataComponentMatchers`) against the block entity's
     /// collected components, as an item predicate over them; `None` when both are empty.
     components: Option<ItemPredicate>,
@@ -1405,7 +1405,7 @@ impl BlockPredicate {
         let nbt = match o.get("nbt") {
             None => None,
             Some(Value::String(s)) => Some(
-                vanillite_nbt::snbt::parse_compound(s)
+                soulshale_nbt::snbt::parse_compound(s)
                     .map_err(|e| format!("bad nbt {s}: {e:?}"))?,
             ),
             Some(other) => return Err(format!("bad nbt {other}")),
@@ -1453,7 +1453,7 @@ impl BlockPredicate {
     pub fn matches_block(
         &self,
         state: BlockState,
-        nbt: Option<&vanillite_nbt::Compound>,
+        nbt: Option<&soulshale_nbt::Compound>,
         components: Option<&crate::loot::ComponentList>,
         world: &dyn World,
     ) -> bool {
@@ -1720,11 +1720,11 @@ enum EntityPart {
     Effects(MobEffectsPredicate),
     /// Exact entity components by name and expected value (normalised; `None`: a value that
     /// does not convert never matches).
-    Components(Vec<(String, Option<vanillite_nbt::Tag>)>),
+    Components(Vec<(String, Option<soulshale_nbt::Tag>)>),
     /// `predicates`: partial component predicates.
     Predicates(Vec<SubPredicate>),
     /// `nbt`.
-    Nbt(vanillite_nbt::Tag),
+    Nbt(soulshale_nbt::Tag),
     /// `entity_tags`: any of, all of, none of.
     Tags([Option<Vec<String>>; 3]),
     /// `type_specific/lightning`: blocks set on fire, `entity_struck`.
@@ -1884,7 +1884,7 @@ impl PlayerPart {
     }
 
     /// `InputPredicate.matches(input)`.
-    fn input_matches(&self, input: vanillite_protocol::packets::play::serverbound::Input) -> bool {
+    fn input_matches(&self, input: soulshale_protocol::packets::play::serverbound::Input) -> bool {
         let pressed = [
             input.forward,
             input.backward,
@@ -1962,7 +1962,7 @@ impl EntityPredicate {
                         let expected = match v {
                             // Registry holders (variants) by id.
                             Value::String(s) if name.contains('/') => {
-                                Some(vanillite_nbt::Tag::String(qualify(s)))
+                                Some(soulshale_nbt::Tag::String(qualify(s)))
                             }
                             other => {
                                 normalized_component(&name, &crate::item_nbt::json_to_nbt(other))
@@ -2260,7 +2260,7 @@ impl EntityPredicate {
                 predicates.iter().all(|p| p.matches_entity(e, world))
             }
             EntityPart::Nbt(expected) => e.nbt.as_ref().is_some_and(|n| {
-                crate::item_nbt::compare_nbt(expected, &vanillite_nbt::Tag::Compound((**n).clone()))
+                crate::item_nbt::compare_nbt(expected, &soulshale_nbt::Tag::Compound((**n).clone()))
             }),
             EntityPart::Tags([any, all, none]) => {
                 let has = |t: &String| e.tags.contains(t);
@@ -2645,7 +2645,7 @@ mod tests {
     /// (codecs of `EntitySubPredicates`, `PotionsPredicate`, `CollectionPredicate`).
     #[test]
     fn entity_data_and_collection_sub_predicates() {
-        use vanillite_nbt::{Compound, Tag};
+        use soulshale_nbt::{Compound, Tag};
         let p = EntityPredicate::parse(&json!({
             "nbt": "{data:{quest:1},Tags:[\"a\"]}",
             "entity_tags": {"all_of": ["a"], "none_of": ["b"]},
@@ -2661,7 +2661,7 @@ mod tests {
         nbt.insert("data", Tag::Compound(data));
         nbt.insert(
             "Tags",
-            Tag::List(vanillite_nbt::List(vec![Tag::String("a".into())])),
+            Tag::List(soulshale_nbt::List(vec![Tag::String("a".into())])),
         );
         v.nbt = Some(Box::new(nbt));
         v.tags = vec!["a".into()];
@@ -2690,7 +2690,7 @@ mod tests {
         let potion = registry::POTION.id("minecraft:strong_swiftness").unwrap();
         let mut stack = ItemStack::new(registry::ITEM.id("minecraft:potion").unwrap(), 1);
         stack.set_component(
-            vanillite_protocol::components::ids::POTION_CONTENTS,
+            soulshale_protocol::components::ids::POTION_CONTENTS,
             crate::effect::potion::PotionContents::of(potion).encode(),
         );
         let fx = |amp: i32, size: i32| {
@@ -2711,8 +2711,8 @@ mod tests {
             ItemStack::new(registry::ITEM.id("minecraft:stone").unwrap(), 1),
         ];
         chest.set_component(
-            vanillite_protocol::components::ids::CONTAINER,
-            vanillite_protocol::item::encode_container_contents(&items).unwrap(),
+            soulshale_protocol::components::ids::CONTAINER,
+            soulshale_protocol::item::encode_container_contents(&items).unwrap(),
         );
         let c = |count: i32, size: i32| {
             ItemPredicate::parse(&json!({"predicates": {"container": {"items": {
@@ -2743,12 +2743,12 @@ mod tests {
                 false
             }
             fn block_components(&self, pos: BlockPos) -> Option<Vec<(u16, Box<[u8]>)>> {
-                use vanillite_protocol::components::ids::CUSTOM_DATA;
-                let mut c = vanillite_nbt::Compound::new();
-                c.insert("k", vanillite_nbt::Tag::Int(2));
+                use soulshale_protocol::components::ids::CUSTOM_DATA;
+                let mut c = soulshale_nbt::Compound::new();
+                c.insert("k", soulshale_nbt::Tag::Int(2));
                 let v = crate::item_nbt::component_from_nbt(
                     CUSTOM_DATA,
-                    &vanillite_nbt::Tag::Compound(c),
+                    &soulshale_nbt::Tag::Compound(c),
                 )?;
                 (pos.y == -1).then(|| vec![(CUSTOM_DATA, v)])
             }
@@ -2800,10 +2800,10 @@ mod tests {
     /// `attribute_modifiers` (the rest of A-05 of #272).
     #[test]
     fn firework_book_and_modifier_sub_predicates() {
-        use vanillite_protocol::components::ids;
+        use soulshale_protocol::components::ids;
         let with = |item: &str, t: u16, snbt: &str| {
             let mut stack = ItemStack::new(registry::ITEM.id(item).unwrap(), 1);
-            let tag = vanillite_nbt::snbt::parse(snbt).unwrap();
+            let tag = soulshale_nbt::snbt::parse(snbt).unwrap();
             stack.set_component(t, crate::item_nbt::component_from_nbt(t, &tag).unwrap());
             stack
         };

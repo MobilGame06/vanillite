@@ -3,7 +3,7 @@
 //! Ids come from the generated tables ([`crate::generated::v26_2`]); this module rewrites the
 //! packets whose fields changed and the ones that carry registry ids. Everything else only gets
 //! its packet id rewritten. The wire formats on both sides are this step's own knowledge: it
-//! never uses the typed packets of `vanillite-protocol`, which follow the current version.
+//! never uses the typed packets of `soulshale-protocol`, which follow the current version.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -22,10 +22,10 @@ use g::new_play_clientbound as npc;
 use g::new_play_serverbound as nps;
 use g::old_configuration_serverbound as ocs;
 use g::old_play_serverbound as ops;
-use vanillite_nbt::{List, Tag};
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::components::Ref;
+use soulshale_nbt::{List, Tag};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components::Ref;
 
 /// Opens both halves of the step for one connection.
 ///
@@ -126,7 +126,7 @@ fn pot_decorations(value: &[u8], out: &mut Vec<u8>) -> Result<()> {
 fn block_entity_nbt(kind: i32, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
     let pot = u16::try_from(kind)
         .ok()
-        .and_then(|k| vanillite_data::registry::BLOCK_ENTITY_TYPE.name(k))
+        .and_then(|k| soulshale_data::registry::BLOCK_ENTITY_TYPE.name(k))
         == Some("minecraft:decorated_pot");
     if !pot {
         return io::nbt(r, out);
@@ -149,7 +149,7 @@ fn block_entity_nbt(kind: i32, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<
         });
         root.insert("sherds", Tag::List(List(names.into())));
     }
-    vanillite_nbt::write::write_network_compound(&root, out)?;
+    soulshale_nbt::write::write_network_compound(&root, out)?;
     Ok(())
 }
 
@@ -515,7 +515,7 @@ impl Clientbound {
                     let v = r.varlong()?;
                     let state = i32::try_from(v >> 12).unwrap_or(0);
                     let packed = (i64::from(block_state_to_old(state)) << 12) | (v & 0xfff);
-                    vanillite_protocol::codec::write_varlong(out, packed);
+                    soulshale_protocol::codec::write_varlong(out, packed);
                 }
             }
             npc::BLOCK_EVENT => {

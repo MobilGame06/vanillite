@@ -1,10 +1,10 @@
 //! Syntax of the system commands: debug, fetchprofile, jfr, random, schedule, spectate,
 //! stopwatch, test, version, waypoint.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
 
 use super::{
-    CommandId, FetchProfileOp, RandomOp, StopwatchOp, TestOp, VanilliteOp, WaypointOp, level,
+    CommandId, FetchProfileOp, RandomOp, SoulshaleOp, StopwatchOp, TestOp, WaypointOp, level,
     suggest,
 };
 
@@ -173,43 +173,51 @@ pub(super) fn register_bukkit_version(d: &mut Dispatcher<CommandId>) {
     }
 }
 
-/// Vanillite's own `vanillite <sub>` and its alias `vl`, also namespaced `vanillite:`; `tps`
+/// Soulshale's own `soulshale <sub>` and its alias `ss`, also namespaced `soulshale:`, and the
+/// labels of the old name (#480), `vanillite` and `vl`; `tps`
 /// and `mspt` as commands of their own, without a namespace only with `paper_aliases`. Each
-/// subcommand needs its node `vanillite.command.<sub>`, which a permission plugin can grant or
-/// deny; without its answer the default permission level of [`VanilliteOp::SUBCOMMANDS`].
-pub(super) fn register_vanillite(d: &mut Dispatcher<CommandId>, paper_aliases: bool) {
-    let run = CommandId::Vanillite;
-    let guarded = |op: VanilliteOp, node: Builder<CommandId>| {
-        let (_, _, permission, default) = VanilliteOp::SUBCOMMANDS
+/// subcommand needs its node `soulshale.command.<sub>`, which a permission plugin can grant or
+/// deny; without its answer the default permission level of [`SoulshaleOp::SUBCOMMANDS`].
+pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: bool) {
+    let run = CommandId::Soulshale;
+    let guarded = |op: SoulshaleOp, node: Builder<CommandId>| {
+        let (_, _, permission, default) = SoulshaleOp::SUBCOMMANDS
             .into_iter()
             .find(|(o, ..)| *o == op)
-            .unwrap_or((op, "", "vanillite.command", level::OWNERS));
+            .unwrap_or((op, "", "soulshale.command", level::OWNERS));
         node.permission_or_level(permission, default)
     };
     let world = || argument("world", ArgumentType::Dimension);
-    for label in ["vanillite", "vl", "vanillite:vanillite", "vanillite:vl"] {
+    for label in [
+        "soulshale",
+        "ss",
+        "vanillite",
+        "vl",
+        "soulshale:soulshale",
+        "soulshale:ss",
+    ] {
         d.register(
             literal(label)
-                .executes(run(VanilliteOp::Help))
+                .executes(run(SoulshaleOp::Help))
                 .then(guarded(
-                    VanilliteOp::Version,
-                    literal("version").executes(run(VanilliteOp::Version)),
+                    SoulshaleOp::Version,
+                    literal("version").executes(run(SoulshaleOp::Version)),
                 ))
                 .then(guarded(
-                    VanilliteOp::Status,
-                    literal("status").executes(run(VanilliteOp::Status)),
+                    SoulshaleOp::Status,
+                    literal("status").executes(run(SoulshaleOp::Status)),
                 ))
                 .then(guarded(
-                    VanilliteOp::Tps,
-                    literal("tps").executes(run(VanilliteOp::Tps)),
+                    SoulshaleOp::Tps,
+                    literal("tps").executes(run(SoulshaleOp::Tps)),
                 ))
                 .then(guarded(
-                    VanilliteOp::Mspt,
-                    literal("mspt").executes(run(VanilliteOp::Mspt)),
+                    SoulshaleOp::Mspt,
+                    literal("mspt").executes(run(SoulshaleOp::Mspt)),
                 ))
                 .then(guarded(
-                    VanilliteOp::Profile,
-                    literal("profile").executes(run(VanilliteOp::Profile)).then(
+                    SoulshaleOp::Profile,
+                    literal("profile").executes(run(SoulshaleOp::Profile)).then(
                         argument(
                             "seconds",
                             ArgumentType::Integer {
@@ -217,42 +225,42 @@ pub(super) fn register_vanillite(d: &mut Dispatcher<CommandId>, paper_aliases: b
                                 max: Some(600),
                             },
                         )
-                        .executes(run(VanilliteOp::Profile)),
+                        .executes(run(SoulshaleOp::Profile)),
                     ),
                 ))
                 .then(guarded(
-                    VanilliteOp::Chunks,
+                    SoulshaleOp::Chunks,
                     literal("chunks")
-                        .executes(run(VanilliteOp::Chunks))
-                        .then(world().executes(run(VanilliteOp::Chunks))),
+                        .executes(run(SoulshaleOp::Chunks))
+                        .then(world().executes(run(SoulshaleOp::Chunks))),
                 ))
                 .then(guarded(
-                    VanilliteOp::Entities,
+                    SoulshaleOp::Entities,
                     literal("entities")
-                        .executes(run(VanilliteOp::Entities))
+                        .executes(run(SoulshaleOp::Entities))
                         .then(
-                            world().executes(run(VanilliteOp::Entities)).then(
+                            world().executes(run(SoulshaleOp::Entities)).then(
                                 argument(
                                     "type",
                                     ArgumentType::Resource {
                                         registry: "minecraft:entity_type",
                                     },
                                 )
-                                .executes(run(VanilliteOp::Entities)),
+                                .executes(run(SoulshaleOp::Entities)),
                             ),
                         ),
                 ))
                 .then(guarded(
-                    VanilliteOp::Memory,
-                    literal("memory").executes(run(VanilliteOp::Memory)),
+                    SoulshaleOp::Memory,
+                    literal("memory").executes(run(SoulshaleOp::Memory)),
                 ))
                 .then(guarded(
-                    VanilliteOp::ReloadConfig,
+                    SoulshaleOp::ReloadConfig,
                     literal("reload")
-                        .then(literal("config").executes(run(VanilliteOp::ReloadConfig))),
+                        .then(literal("config").executes(run(SoulshaleOp::ReloadConfig))),
                 ))
                 .then(guarded(
-                    VanilliteOp::Debug,
+                    SoulshaleOp::Debug,
                     literal("debug").then(
                         argument(
                             "player",
@@ -261,38 +269,38 @@ pub(super) fn register_vanillite(d: &mut Dispatcher<CommandId>, paper_aliases: b
                                 players_only: true,
                             },
                         )
-                        .executes(run(VanilliteOp::Debug)),
+                        .executes(run(SoulshaleOp::Debug)),
                     ),
                 ))
                 .then(guarded(
-                    VanilliteOp::Session,
-                    literal("session").executes(run(VanilliteOp::Session)).then(
+                    SoulshaleOp::Session,
+                    literal("session").executes(run(SoulshaleOp::Session)).then(
                         literal("mark")
-                            .executes(run(VanilliteOp::SessionMark))
+                            .executes(run(SoulshaleOp::SessionMark))
                             .then(
                                 argument("note", ArgumentType::String(StringKind::GreedyPhrase))
-                                    .executes(run(VanilliteOp::SessionMark)),
+                                    .executes(run(SoulshaleOp::SessionMark)),
                             ),
                     ),
                 ))
                 .then(guarded(
-                    VanilliteOp::Replay,
-                    literal("replay").executes(run(VanilliteOp::Replay)).then(
+                    SoulshaleOp::Replay,
+                    literal("replay").executes(run(SoulshaleOp::Replay)).then(
                         argument("args", ArgumentType::String(StringKind::GreedyPhrase))
-                            .executes(run(VanilliteOp::Replay)),
+                            .executes(run(SoulshaleOp::Replay)),
                     ),
                 )),
         );
     }
-    let mut short = vec!["vanillite:tps", "vanillite:mspt"];
+    let mut short = vec!["soulshale:tps", "soulshale:mspt"];
     if paper_aliases {
         short.extend(["tps", "mspt"]);
     }
     for label in short {
         let op = if label.ends_with("tps") {
-            VanilliteOp::Tps
+            SoulshaleOp::Tps
         } else {
-            VanilliteOp::Mspt
+            SoulshaleOp::Mspt
         };
         d.register(guarded(op, literal(label).executes(run(op))));
     }

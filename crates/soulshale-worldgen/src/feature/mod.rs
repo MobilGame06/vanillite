@@ -19,11 +19,11 @@ pub mod state_provider;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_base::random::DecorationRandom;
-use vanillite_chunk::BiomeId;
-use vanillite_data::block::BlockState;
-use vanillite_datapack::LoadedPacks;
+use soulshale_base::BlockPos;
+use soulshale_base::random::DecorationRandom;
+use soulshale_chunk::BiomeId;
+use soulshale_data::block::BlockState;
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 use crate::anchor::WorldGenerationContext;
@@ -599,7 +599,7 @@ macro_rules! unported_feature {
             fn place(
                 &self,
                 _ctx: &mut $crate::feature::FeatureContext<'_, '_>,
-                _origin: vanillite_base::BlockPos,
+                _origin: soulshale_base::BlockPos,
             ) -> bool {
                 false
             }

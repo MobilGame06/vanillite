@@ -1,11 +1,11 @@
 //! Suspicious sand and gravel (`BrushableBlock`, `BrushableBlockEntity`): brushing ten times
 //! uncovers the item of their archaeology loot table.
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level};
@@ -292,7 +292,7 @@ fn drop_content(
         f64::from(drop.y) + 0.5 + height / 2.0,
         f64::from(drop.z) + 0.5 * center_range + half,
     );
-    let n = vanillite_base::random::RandomSource::next_int_bounded(level.random(), 21) + 10;
+    let n = soulshale_base::random::RandomSource::next_int_bounded(level.random(), 21) + 10;
     let part = item.split(n);
     // `new ItemEntity(level, x, y, z, stack)` draws a velocity from the item's own random,
     // replaced by zero.

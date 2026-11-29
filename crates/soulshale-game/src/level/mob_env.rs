@@ -4,8 +4,8 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::BlockState;
+use soulshale_base::BlockPos;
+use soulshale_data::block::BlockState;
 
 use super::Level;
 use crate::entities::Entities;
@@ -45,7 +45,7 @@ pub fn with_mob_env<R>(
         let blocks = Blocks(level_ref);
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+        let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         let hooks = level_ref.hooks().cloned();
         let hooks: &dyn crate::hooks::GameHooks = match &hooks {
             Some(h) => &**h,
@@ -117,7 +117,7 @@ fn apply(level: &mut Level, out: Vec<Effect>, mut cx: MobContext) {
                 );
                 level
                     .entities
-                    .spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0);
+                    .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);
             }
             Effect::Experience { pos, amount } => level.output().experience.push((pos, amount)),
             Effect::GameEvent {

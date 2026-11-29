@@ -1,7 +1,7 @@
 //! `ConversionType.SINGLE` and `convertCommon`: what a mob that turns into another kind
 //! (`Mob.convertTo`) hands to the new mob, shared by every family's conversion.
 
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::brain::{self, MemoryType};
 use super::{MobData, Tick, WorldAction};

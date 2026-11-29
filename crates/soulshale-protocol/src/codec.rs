@@ -34,7 +34,7 @@ pub enum Error {
     /// A packet id not known in the current state.
     UnknownPacket { id: i32 },
     /// NBT input was rejected.
-    Nbt(vanillite_nbt::Error),
+    Nbt(soulshale_nbt::Error),
     /// A frame does not respect the framing rules (length, compression).
     BadFrame(&'static str),
 }
@@ -60,8 +60,8 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-impl From<vanillite_nbt::Error> for Error {
-    fn from(e: vanillite_nbt::Error) -> Self {
+impl From<soulshale_nbt::Error> for Error {
+    fn from(e: soulshale_nbt::Error) -> Self {
         Self::Nbt(e)
     }
 }

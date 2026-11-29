@@ -13,9 +13,9 @@
 
 use std::time::Duration;
 
-use vanillite_bedrock::Version;
-use vanillite_bedrock::client::{self, AuthInput, Client, input_flag, packet_id as id};
-use vanillite_server::{ServerBuilder, VanillaPack};
+use soulshale_bedrock::Version;
+use soulshale_bedrock::client::{self, AuthInput, Client, input_flag, packet_id as id};
+use soulshale_server::{ServerBuilder, VanillaPack};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -67,7 +67,7 @@ fn vari32(v: i32) -> Vec<u8> {
 #[test]
 fn java_only_features_reach_bedrock() {
     let version = Version::latest();
-    let dir = std::env::temp_dir().join(format!("vanillite-bedrock-hud-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-bedrock-hud-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -76,7 +76,7 @@ fn java_only_features_reach_bedrock() {
     )
     .unwrap();
     std::fs::write(
-        dir.join("vanillite.toml"),
+        dir.join("soulshale.toml"),
         "profile = \"vanilla\"\n[bedrock]\nenabled = true\nonline-mode = false\n",
     )
     .unwrap();

@@ -2,8 +2,8 @@
 //! at a position, and their evaluation (`compile` + `RuleEvaluator.tryApply`).
 
 use serde_json::Value;
-use vanillite_base::random::{PositionalRandomFactory, RandomSource};
-use vanillite_data::block::BlockState;
+use soulshale_base::random::{PositionalRandomFactory, RandomSource};
+use soulshale_data::block::BlockState;
 
 use super::condition::{CondId, Condition};
 use super::context::MaterialRuleContext;

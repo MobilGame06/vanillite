@@ -1,11 +1,11 @@
 //! Frogs and tadpoles (`Frog`, `FrogAi`, `ShootTongue`, `Croak`, `TryLaySpawnOnFluidNearLand`,
 //! `TryFindLandNearLiquid`, `FrogAttackablesSensor`, `Tadpole`, `TadpoleAi`).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityId, Pose};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::goat::{Jumper, long_jump_specs};
 use super::{SpawnContext, nbt_bool, nbt_int, sound_at, spec, state, state_mut};
@@ -459,7 +459,7 @@ fn set_tadpole_age(t: &mut Tick<'_, '_>, age: i32) {
             Kind::Frog,
             false,
             false,
-            vanillite_abi::transform_reason::METAMORPHOSIS,
+            soulshale_abi::transform_reason::METAMORPHOSIS,
         ) else {
             return;
         };
@@ -530,7 +530,7 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
         crate::player::encode::serializer::OPTIONAL_UNSIGNED_INT,
         tongue == 0,
         |o| {
-            vanillite_protocol::codec::write_varint(o, tongue_net_id(s));
+            soulshale_protocol::codec::write_varint(o, tongue_net_id(s));
         },
     );
 }
@@ -859,9 +859,9 @@ pub fn trigger(b: &mut Behavior, t: &mut Tick<'_, '_>, now: i64) -> bool {
                 if state.collision_shape().is_empty() && supports {
                     let spawn = BlockPos::new(rel.x, rel.y + 1, rel.z);
                     if t.level.block(spawn).is_air()
-                        && let Some(id) = vanillite_data::registry::BLOCK.id("minecraft:frogspawn")
+                        && let Some(id) = soulshale_data::registry::BLOCK.id("minecraft:frogspawn")
                     {
-                        let block = vanillite_data::block::BlockId(id).default_state();
+                        let block = soulshale_data::block::BlockId(id).default_state();
                         t.cx.actions
                             .push(crate::mob::WorldAction::SetBlock(spawn, block, 3));
                         super::entity_sound_at(

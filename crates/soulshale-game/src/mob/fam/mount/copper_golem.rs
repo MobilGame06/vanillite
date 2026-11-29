@@ -2,11 +2,11 @@
 //! axes scrape it back), turn into a statue when fully oxidized, lose their antenna item to
 //! shears and sort items between chests with their brain (in [`super::ai`]).
 
-use vanillite_base::BlockPos;
-use vanillite_base::random::RandomSource;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::EntityId;
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::EntityId;
 
 use super::State;
 use crate::item::{EquipmentSlot, ItemStack};
@@ -122,7 +122,7 @@ pub fn golem_mut(m: &mut MobData) -> &mut CopperGolem {
 /// network id `bolt` takes one oxidation stage off and restarts the weathering timer.
 pub fn thunder_hit(
     ents: &mut crate::entities::Entities,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
     bolt: i32,
 ) {
     let Some(m) = ents.mob_mut(id) else {
@@ -230,11 +230,11 @@ fn can_turn_to_statue(t: &mut Tick<'_, '_>) -> bool {
 /// name; the golem is gone.
 fn turn_to_statue(t: &mut Tick<'_, '_>) {
     let pos = t.block_pos();
-    let Some(block) = vanillite_data::registry::BLOCK.id("minecraft:oxidized_copper_golem_statue")
+    let Some(block) = soulshale_data::registry::BLOCK.id("minecraft:oxidized_copper_golem_statue")
     else {
         return;
     };
-    let mut state = vanillite_data::block::BlockId(block).default_state();
+    let mut state = soulshale_data::block::BlockId(block).default_state();
     const POSES: [&str; 4] = ["standing", "sitting", "running", "star"];
     let pose = POSES[usize::try_from(t.mob().random.next_int_bounded(4)).unwrap_or(0)];
     if let Some(s) = state.with("copper_golem_pose", pose) {
@@ -317,7 +317,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             ix.target,
             held,
             player_pos,
-            vanillite_base::Vec3::new(0.3, 0.3, 0.3),
+            soulshale_base::Vec3::new(0.3, 0.3, 0.3),
             0.3,
         );
         return Interaction::Success;
@@ -326,7 +326,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     let in_tag = |tag: &str| {
         crate::player::play::game_data().is_some_and(|d| d.item_in_tag(ix.stack.item, tag))
     };
-    let block = vanillite_base::BlockPos::containing(pos.x, pos.y, pos.z);
+    let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
     if name == "minecraft:shears" && ready_for_shearing(m) {
         shear(ix.ents, ix.env, ix.target, SoundSource::Players);
         crate::mob::animal::entity_game_event(
@@ -434,7 +434,7 @@ pub(crate) fn ready_for_shearing(m: &MobData) -> bool {
 
 fn drop_above(
     env: &mut crate::survival::player::Env<'_>,
-    pos: vanillite_base::Vec3,
+    pos: soulshale_base::Vec3,
     stack: ItemStack,
 ) {
     if stack.is_empty() {
@@ -444,7 +444,7 @@ fn drop_above(
     env.out.push(crate::survival::Effect::DropItem {
         random: item_random,
         uuid,
-        pos: vanillite_base::Vec3::new(pos.x, pos.y + 1.5, pos.z),
+        pos: soulshale_base::Vec3::new(pos.x, pos.y + 1.5, pos.z),
         velocity,
         y_rot,
         pickup_delay: 10,
@@ -461,13 +461,13 @@ fn block_sound(ix: &mut Interact<'_, '_>, pos: BlockPos, sound: &str) {
     crate::survival::play_sound(
         ix.env.out,
         None,
-        vanillite_base::Vec3::new(
+        soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 0.5,
             f64::from(pos.z) + 0.5,
         ),
         sound,
-        vanillite_protocol::packets::play::clientbound::SoundSource::Blocks,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
         1.0,
         1.0,
         seed,

@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
@@ -28,18 +28,18 @@ import java.security.ProtectionDomain;
  *       counter, so a recording is the same on every run.
  *   <li>the end of the {@code Entity} constructor calls {@link ParityHooks#entityCreated}, which
  *       reseeds the new entity's random from the scenario's entity seed stream (the subclass
- *       constructors run after it and see the seeded random). Vanillite seeds new entities from
+ *       constructors run after it and see the seeded random). Soulshale seeds new entities from
  *       the same stream.
  *   <li>{@code EntityType.create(ValueInput, Level, EntitySpawnRequest)} calls {@link
  *       ParityHooks#loading} first and {@link ParityHooks#loaded} before it returns: an entity
- *       loaded from storage is seeded from its UUID and the game time, as in Vanillite.
+ *       loaded from storage is seeded from its UUID and the game time, as in Soulshale.
  *   <li>{@code EntityStorage.loadEntities} first asks {@link ParityHooks#deferEntityLoad}: while
  *       the recorder settles the chunk system it runs the loads in a fixed order.
  *   <li>the {@code ShufflingList} constructors take their random from {@link
  *       ParityHooks#shuffleRandom()}: in a scenario every shuffled behaviour list starts from the
- *       same seed, as in Vanillite's scenario world.
+ *       same seed, as in Soulshale's scenario world.
  *   <li>the {@code Raid} constructors take their random from {@link ParityHooks#raidRandom()}:
- *       in a scenario a new raid is seeded from the entity seed stream, as in Vanillite.
+ *       in a scenario a new raid is seeded from the entity seed stream, as in Soulshale.
  *   <li>{@code Collections.shuffle(list)} in {@code LongJumpToRandomPos} and {@code
  *       InsideBrownianWalk} (a JVM wide unseeded random) becomes {@link ParityHooks#shuffle}: in
  *       a scenario every such shuffle starts from the same seed.
@@ -47,15 +47,15 @@ import java.security.ProtectionDomain;
  *       and {@code NearestBedSensor} becomes {@link ParityHooks#orderedSet}: their sets of
  *       {@code Pair<Holder<PoiType>, BlockPos>} hash the holder by identity, so a {@code HashSet}
  *       iterates them (and {@code AcquirePoi} draws its retry delays) in an order that changes
- *       from JVM run to JVM run; the ordered set keeps the stream's order, as Vanillite does.
+ *       from JVM run to JVM run; the ordered set keeps the stream's order, as Soulshale does.
  *   <li>{@code RandomSource.create()} of the {@code WanderingTraderSpawner} becomes {@link
  *       ParityHooks#shuffleRandom}: in a scenario the spawner's chance and position rolls start
- *       from the same seed, as Vanillite's spawner does in parity runs.
+ *       from the same seed, as Soulshale's spawner does in parity runs.
  *   <li>{@code Maps.newHashMap()} in {@code PoiSection} (its {@code byType}) becomes {@link
  *       ParityHooks#poiTypeMap}: the map's keys are {@code Holder<PoiType>}, hashed by identity,
  *       so {@code getRecords} (and {@code PoiManager.find}) visited the types in an order that
  *       depends on the JVM's identity hashes; the hook's map visits them in registry order, as
- *       Vanillite does.
+ *       Soulshale does.
  * </ul>
  *
  * <p>Only Vanilla's randomness changes; no game logic does.

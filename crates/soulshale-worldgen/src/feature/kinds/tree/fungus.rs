@@ -1,9 +1,9 @@
 //! Huge nether fungi (`HugeFungusFeature`).
 
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_base::random::{DecorationRandom, RandomSource};
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::BlockPos;
+use soulshale_base::random::{DecorationRandom, RandomSource};
+use soulshale_data::block::{BlockState, ids};
 
 use super::try_set_int;
 use crate::Error;

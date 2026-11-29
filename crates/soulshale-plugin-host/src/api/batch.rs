@@ -4,8 +4,8 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc;
 
-use vanillite_abi::{self as abi, Status, status};
-use vanillite_nbt::Tag;
+use soulshale_abi::{self as abi, Status, status};
+use soulshale_nbt::Tag;
 
 use super::{guard, with_owned, write_sink};
 use crate::{ChunkRead, ChunkWrite, Inner, SectionRead, SectionWrite, SendPtr, WorldAccess};
@@ -181,15 +181,15 @@ fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<V
     let Some(list) = read.block_entities else {
         return (status::OK, None);
     };
-    let mut root = vanillite_nbt::Compound::new();
+    let mut root = soulshale_nbt::Compound::new();
     root.insert(
         BLOCK_ENTITIES,
-        Tag::List(vanillite_nbt::List(
+        Tag::List(soulshale_nbt::List(
             list.into_iter().map(Tag::Compound).collect(),
         )),
     );
     let mut out = Vec::new();
-    match vanillite_nbt::write::write_named("", &root, &mut out) {
+    match soulshale_nbt::write::write_named("", &root, &mut out) {
         Ok(()) => (status::OK, Some(out)),
         Err(_) => (status::ERROR, None),
     }
@@ -240,8 +240,8 @@ fn write(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> Status {
     if bytes.len > 0 {
         // SAFETY: the plugin passes `len` readable bytes, valid for the call.
         let mut input = unsafe { std::slice::from_raw_parts(bytes.ptr, bytes.len) };
-        let mut budget = vanillite_nbt::Budget::file();
-        let Ok(mut root) = vanillite_nbt::read::read_named(&mut input, &mut budget) else {
+        let mut budget = soulshale_nbt::Budget::file();
+        let Ok(mut root) = soulshale_nbt::read::read_named(&mut input, &mut budget) else {
             return status::INVALID_ARGUMENT;
         };
         match root.remove(BLOCK_ENTITIES) {

@@ -17,16 +17,16 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rustc_hash::FxHashMap;
-use vanillite_nbt::{Budget, Compound, List, Tag};
+use soulshale_nbt::{Budget, Compound, List, Tag};
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::slots::{
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::slots::{
     self, BlockEntityData, ChunkGenerator, ChunkStatus, FeatureSteps, GenerationState, Neighbours,
     SavedTick, TerrainChunk, TerrainHook, TerrainSteps, WorldInfo,
 };
-use vanillite_chunk::{Chunk, Heightmap, HeightmapKind, Section};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::registry::BLOCK_ENTITY_TYPE;
+use soulshale_chunk::{Chunk, Heightmap, HeightmapKind, Section};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::registry::BLOCK_ENTITY_TYPE;
 
 use crate::generator::TerrainMemo;
 use crate::proto::ProtoTick;
@@ -231,7 +231,7 @@ fn extra(chunk: &slots::ProtoChunk) -> Compound {
         .extra
         .as_ref()
         .and_then(|bytes| {
-            vanillite_nbt::read::read_network(&mut &bytes[..], &mut Budget::file()).ok()
+            soulshale_nbt::read::read_network(&mut &bytes[..], &mut Budget::file()).ok()
         })
         .and_then(|tag| match tag {
             Some(Tag::Compound(c)) => Some(c),
@@ -348,7 +348,7 @@ fn put(chunk: &mut slots::ProtoChunk, mut proto: ProtoChunk) {
             (kind, None)
         };
         let mut nbt = Vec::new();
-        if vanillite_nbt::write::write_network_compound(
+        if soulshale_nbt::write::write_network_compound(
             placeholder.as_ref().unwrap_or(data),
             &mut nbt,
         )
@@ -474,7 +474,7 @@ impl VanillaChunkGenerator {
             tags.insert("entities", Tag::List(List(entities)));
         }
         let mut bytes = Vec::new();
-        if vanillite_nbt::write::write_network_compound(&tags, &mut bytes).is_ok() {
+        if soulshale_nbt::write::write_network_compound(&tags, &mut bytes).is_ok() {
             chunk.extra = Some(bytes.into());
         }
         put(chunk, proto);

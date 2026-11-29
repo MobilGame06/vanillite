@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use crate::ffi::{guard, str};
 use crate::generator::{ChunkBlocks, WorldInfo};

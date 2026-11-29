@@ -16,8 +16,8 @@
     {"tick": 4, "op": "command", "command": "execute if blocks 0 0 0 1 0 1 2 0 2 all run setblock 0 2 0 minecraft:gold_block"},
     {"tick": 4, "op": "command", "command": "scoreboard players operation a t += b t"},
     {"tick": 4, "op": "command", "command": "execute if score a t matches 19 run setblock 3 2 3 minecraft:diamond_block"},
-    {"tick": 4, "op": "command", "command": "data modify storage vanillite:test v set value 7"},
-    {"tick": 5, "op": "command", "command": "execute store result score c t run data get storage vanillite:test v"},
+    {"tick": 4, "op": "command", "command": "data modify storage soulshale:test v set value 7"},
+    {"tick": 5, "op": "command", "command": "execute store result score c t run data get storage soulshale:test v"},
     {"tick": 5, "op": "command", "command": "execute if score c t matches 7 unless block 0 3 0 minecraft:stone run setblock 0 3 0 minecraft:emerald_block"},
     {"tick": 5, "op": "command", "command": "execute unless entity @e[type=minecraft:cow] run setblock 3 3 3 minecraft:sea_lantern"}
   ]

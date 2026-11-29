@@ -1,7 +1,7 @@
 //! The Vanilla data pack, taken from Mojang's server jar on first start.
 //!
-//! Mojang content is never shipped with Vanillite. The server downloads `server.jar` from the
-//! URL pinned in `vanillite_data::version` (the user has accepted the EULA), checks its SHA-1,
+//! Mojang content is never shipped with Soulshale. The server downloads `server.jar` from the
+//! URL pinned in `soulshale_data::version` (the user has accepted the EULA), checks its SHA-1,
 //! and extracts `data/**` of the inner server jar into `<cache>/vanilla/<sha1>/`. Offline
 //! installs pass a local copy of the same jar instead.
 
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sha1::{Digest, Sha1};
-use vanillite_data::version::{SERVER_JAR_SHA1, SERVER_JAR_URL, VERSION_ID};
+use soulshale_data::version::{SERVER_JAR_SHA1, SERVER_JAR_URL, VERSION_ID};
 
 use crate::{Error, io_err};
 
@@ -139,7 +139,7 @@ fn check_jar(jar: &Path, downloaded: bool) -> Result<(), Error> {
 }
 
 /// Returns Vanilla's `en_us.json` of the extracted pack at `pack`, extracting it from the
-/// server jar first if a pack of an older Vanillite lacks it (`local_jar` or a download).
+/// server jar first if a pack of an older Soulshale lacks it (`local_jar` or a download).
 pub fn ensure_language(pack: &Path, local_jar: Option<&Path>) -> Result<PathBuf, Error> {
     let file = pack.join(LANGUAGE_FILE);
     if file.exists() {

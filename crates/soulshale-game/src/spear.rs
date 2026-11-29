@@ -11,13 +11,13 @@
 
 use std::borrow::Cow;
 
-use vanillite_base::{Aabb, Vec3};
-use vanillite_config::GameMode;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::packets::play::clientbound::{EntityEvent, SoundSource, SwingAnimation};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::EntityId;
+use soulshale_base::{Aabb, Vec3};
+use soulshale_config::GameMode;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource, SwingAnimation};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::EntityId;
 
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
@@ -99,7 +99,7 @@ pub struct AttackRange {
 }
 
 fn component_id(name: &str) -> Option<u16> {
-    vanillite_data::registry::DATA_COMPONENT_TYPE.id(name)
+    soulshale_data::registry::DATA_COMPONENT_TYPE.id(name)
 }
 
 /// The patched value of a component: `Some(None)` when the patch removes it.
@@ -127,7 +127,7 @@ fn read_sound(r: &mut Reader<'_>) -> Option<Sound> {
         return Some(Cow::Owned(name));
     }
     let id = u16::try_from(id - 1).ok()?;
-    vanillite_data::registry::SOUND_EVENT
+    soulshale_data::registry::SOUND_EVENT
         .name(id)
         .map(Cow::Borrowed)
 }
@@ -201,7 +201,7 @@ pub fn kinetic_weapon(stack: &ItemStack) -> Option<KineticWeapon> {
         return v.and_then(|v| decode_kinetic(&v));
     }
     let k = item::item_id(stack).info().kinetic_weapon?;
-    let condition = |c: Option<vanillite_data::item::KineticConditionInfo>| {
+    let condition = |c: Option<soulshale_data::item::KineticConditionInfo>| {
         c.map(|c| Condition {
             max_duration_ticks: c.max_duration_ticks,
             min_speed: c.min_speed,
@@ -596,8 +596,8 @@ fn cause_extra_knockback(
     if amount > 0.0 && living {
         let rad = f64::from(a.y_rot * crate::mob::DEG_TO_RAD);
         let (sin, cos) = (
-            f64::from(vanillite_base::math::sin(rad)),
-            f64::from(vanillite_base::math::cos(rad)),
+            f64::from(soulshale_base::math::sin(rad)),
+            f64::from(soulshale_base::math::cos(rad)),
         );
         combat::knock_living(ents, env, target, f64::from(amount), sin, -cos, by);
         if let Some(mut e) = ents.store.get_mut(a.id) {
@@ -885,7 +885,7 @@ pub fn damage_entities(
         if dismount || knockback || damage {
             #[allow(clippy::cast_possible_truncation)]
             let dealt = base_damage
-                + vanillite_base::math::floor(relative * f64::from(kinetic.damage_multiplier))
+                + soulshale_base::math::floor(relative * f64::from(kinetic.damage_multiplier))
                     as f32;
             let stab = Stab {
                 deals_damage: damage,

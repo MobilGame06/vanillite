@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::ProtoChunk;
-use vanillite_chunk::store::{ChunkCodec, RecordMeta};
+use soulshale_base::ChunkPos;
+use soulshale_chunk::ProtoChunk;
+use soulshale_chunk::store::{ChunkCodec, RecordMeta};
 
 use crate::files;
 
@@ -133,7 +133,7 @@ mod tests {
     fn unreadable_records_are_kept() {
         let chunks = golden();
         let anvil = codec(&chunks);
-        let dir = std::env::temp_dir().join(format!("vanillite-unreadable-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-unreadable-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let keeping = KeepUnreadable::new(OwnCodec::new(anvil.info(), DEFAULT_LEVEL), dir.clone());
         let pos = ChunkPos::new(-8, -15);

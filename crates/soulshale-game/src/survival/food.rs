@@ -1,7 +1,7 @@
 //! Hunger: `FoodData` (food level, saturation, exhaustion, the regeneration timer) and the
 //! `minecraft:food` item component (`FoodProperties`).
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use super::rules::Difficulty;
 

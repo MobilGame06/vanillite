@@ -1,10 +1,10 @@
 //! `JigsawBlock`: the connection points of jigsaw structures and `jigsaw_generate`.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::serverbound::{JigsawGenerate, SetJigsawBlock};
-use vanillite_worldgen::template::structure::jigsaw_front;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::serverbound::{JigsawGenerate, SetJigsawBlock};
+use soulshale_worldgen::template::structure::jigsaw_front;
 
 use super::Editor;
 use super::structure_block::{int_or, string_or, try_parse_identifier};
@@ -166,7 +166,7 @@ pub fn handle(level: &mut Level, p: SetJigsawBlock, editor: &Editor<'_>) {
 /// the block's pool from its target in front of it. Worlds without the noise generator and
 /// pools that do not exist generate nothing.
 pub fn handle_generate(level: &mut Level, p: JigsawGenerate, editor: &Editor<'_>) {
-    use vanillite_worldgen::place as wgp;
+    use soulshale_worldgen::place as wgp;
     if !editor.allowed {
         return;
     }
@@ -187,7 +187,7 @@ pub fn handle_generate(level: &mut Level, p: JigsawGenerate, editor: &Editor<'_>
     if !wgp::has_entry(&packs, "minecraft:worldgen/template_pool", &pool) {
         return;
     }
-    let height = vanillite_worldgen::structure::LevelHeight {
+    let height = soulshale_worldgen::structure::LevelHeight {
         min_y: level.min_y(),
         height: level.max_y() - level.min_y() + 1,
     };
@@ -205,12 +205,12 @@ pub fn handle_generate(level: &mut Level, p: JigsawGenerate, editor: &Editor<'_>
     let (mut min, mut max) = (start.chunk(), start.chunk());
     for piece in &pieces {
         let bb = piece.bounding_box();
-        min = vanillite_base::ChunkPos::new(min.x.min(bb.min_x() >> 4), min.z.min(bb.min_z() >> 4));
-        max = vanillite_base::ChunkPos::new(max.x.max(bb.max_x() >> 4), max.z.max(bb.max_z() >> 4));
+        min = soulshale_base::ChunkPos::new(min.x.min(bb.min_x() >> 4), min.z.min(bb.min_z() >> 4));
+        max = soulshale_base::ChunkPos::new(max.x.max(bb.max_x() >> 4), max.z.max(bb.max_z() >> 4));
     }
     // `poolPiece.place(level, …, level.getRandom(), …)`: the pieces draw from the level
     // random itself.
-    let mut random = vanillite_base::random::DecorationRandom::legacy(level.random().clone());
+    let mut random = soulshale_base::random::DecorationRandom::legacy(level.random().clone());
     let mut area = crate::level::place::PlaceArea::copy(level, &generator, min, max);
     area.run(&generator, |region| {
         wgp::place_jigsaw(

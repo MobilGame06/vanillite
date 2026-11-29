@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use vanillite_datapack::repository::{self, DataPackConfig, Pack, PackRepository};
-use vanillite_datapack::{LoadedPacks, OpenedPack};
-use vanillite_protocol::packets::common::RegistryTags;
-use vanillite_protocol::text::Component;
-use vanillite_storage::level_dat::LevelData;
+use soulshale_datapack::repository::{self, DataPackConfig, Pack, PackRepository};
+use soulshale_datapack::{LoadedPacks, OpenedPack};
+use soulshale_protocol::packets::common::RegistryTags;
+use soulshale_protocol::text::Component;
+use soulshale_storage::level_dat::LevelData;
 
 use crate::commands::CommandSource;
 use crate::commands::functions::{self, FunctionLibrary};
@@ -135,8 +135,8 @@ struct Reloaded {
     functions: FunctionLibrary,
     /// Loot tables, predicates, item modifiers, recipes and the item and block data read
     /// from tags.
-    game: Option<vanillite_game::player::play::GameData>,
-    advancements: vanillite_game::advancements::Advancements,
+    game: Option<soulshale_game::player::play::GameData>,
+    advancements: soulshale_game::advancements::Advancements,
     advancement_roots: Vec<std::path::PathBuf>,
 }
 
@@ -190,7 +190,7 @@ impl DataPacks {
                 (
                     Some((
                         registry_tags(&reloaded),
-                        vanillite_net::network_tags(&reloaded),
+                        soulshale_net::network_tags(&reloaded),
                     )),
                     Some(game),
                 )
@@ -215,19 +215,19 @@ impl DataPacks {
 
     /// The end of `reloadResources` on the server thread: the new tags and functions
     /// (`#minecraft:load` runs next tick); players and joining clients get the tags.
-    fn apply(&self, global: &Global, reloaded: Reloaded, network: Option<&vanillite_net::Network>) {
+    fn apply(&self, global: &Global, reloaded: Reloaded, network: Option<&soulshale_net::Network>) {
         if let Some((tags, network_tags)) = reloaded.tags {
             global.systems.set_tags(tags);
             // `PlayerList.reloadResources`.
             global.players.broadcast(
-                &vanillite_protocol::packets::play::clientbound::UpdateTags {
+                &soulshale_protocol::packets::play::clientbound::UpdateTags {
                     registries: network_tags.clone(),
                 },
                 None,
             );
             if let Some(network) = network {
                 network.set_tags(
-                    &vanillite_protocol::packets::configuration::clientbound::UpdateTags {
+                    &soulshale_protocol::packets::configuration::clientbound::UpdateTags {
                         registries: network_tags,
                     },
                 );
@@ -238,7 +238,7 @@ impl DataPacks {
         global.templates.reload(reloaded.template_roots);
         if let Some(game) = reloaded.game {
             // `PlayerList.reloadResources`: the recipes go to every player.
-            let packet = vanillite_protocol::SharedPacket::of(&game.recipes.update_packet());
+            let packet = soulshale_protocol::SharedPacket::of(&game.recipes.update_packet());
             global.set_game(Arc::new(game));
             *global
                 .recipes_packet

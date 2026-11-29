@@ -5,7 +5,7 @@ use std::any::Any;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use crate::server::Ctx;
 use crate::{Plugin, Registrar};
@@ -103,7 +103,7 @@ pub fn info<P: Plugin>() -> *const abi::PluginInfo {
             },
             data_version: 0,
             sdk_version: abi::Str::new(env!("CARGO_PKG_VERSION")),
-            target: abi::Str::new(env!("VANILLITE_PLUGIN_TARGET")),
+            target: abi::Str::new(env!("SOULSHALE_PLUGIN_TARGET")),
             load: load::<P>,
             enable: enable::<P>,
             disable: disable::<P>,

@@ -1,27 +1,27 @@
 //! Runs a parsed command: reads its typed arguments, resolves selectors and messages, and calls
 //! the command's implementation in [`super::exec`].
 
-use vanillite_command::error::CommandError;
-use vanillite_command::selector::EntitySelector;
-use vanillite_command::values::Anchor;
-use vanillite_command::{GameProfileArg, Message, Parsed, Source as _};
-use vanillite_game::commands::{CommandId, ExecuteOp};
-use vanillite_game::player::chat::ChatMessage;
-use vanillite_game::player::join::display_name;
-use vanillite_protocol::packets::play::clientbound::{LookAtEntity, PlayerLookAt};
-use vanillite_protocol::text::Component;
+use soulshale_command::error::CommandError;
+use soulshale_command::selector::EntitySelector;
+use soulshale_command::values::Anchor;
+use soulshale_command::{GameProfileArg, Message, Parsed, Source as _};
+use soulshale_game::commands::{CommandId, ExecuteOp};
+use soulshale_game::player::chat::ChatMessage;
+use soulshale_game::player::join::display_name;
+use soulshale_protocol::packets::play::clientbound::{LookAtEntity, PlayerLookAt};
+use soulshale_protocol::text::Component;
 
 use super::exec::{self, Destination, Profile, config_game_mode, format_list};
 use super::select::{self, Target};
 use super::source::CommandSource;
 use super::survival;
 use super::{Env, SignedArguments};
-use vanillite_game::survival::rules::Rule;
+use soulshale_game::survival::rules::Rule;
 
 fn missing(name: &str) -> CommandError {
     CommandError::new(
         "command.exception",
-        vec![vanillite_command::Arg::Str(format!(
+        vec![soulshale_command::Arg::Str(format!(
             "missing argument {name}"
         ))],
     )
@@ -87,7 +87,7 @@ pub(super) fn profiles(
             };
             let offline = || {
                 (!global.online_mode).then(|| Profile {
-                    uuid: vanillite_protocol::types::Uuid::offline(name).0,
+                    uuid: soulshale_protocol::types::Uuid::offline(name).0,
                     name: name.clone(),
                 })
             };
@@ -182,7 +182,7 @@ pub(crate) fn self_target(env: &Env<'_>, source: &CommandSource) -> Result<Targe
                     world: own.world,
                     entity: None,
                     place: None,
-                    game_mode: vanillite_config::GameMode::Survival,
+                    game_mode: soulshale_config::GameMode::Survival,
                     kind: own.kind,
                     custom: None,
                 })
@@ -528,7 +528,7 @@ pub(crate) fn execute(
         | CommandId::DebugStop
         | CommandId::SetIdleTimeout
         | CommandId::Transfer => super::system_cmd::run(parsed, source, env),
-        CommandId::Vanillite(op) => super::vanillite_cmd::run(op, parsed, source, env),
+        CommandId::Soulshale(op) => super::soulshale_cmd::run(op, parsed, source, env),
         CommandId::SetBlock(mode) => super::blocks_cmd::set_block(mode, &parsed.args, source, env),
         CommandId::Fill(mode) => super::blocks_cmd::fill(mode, &parsed.args, source, env),
         CommandId::Clone {
@@ -582,12 +582,12 @@ pub(crate) fn execute(
 pub(crate) fn plugin_args(
     env: Option<&Env<'_>>,
     source: &CommandSource,
-    args: &vanillite_command::Args,
+    args: &soulshale_command::Args,
     input: &str,
-) -> Result<Vec<vanillite_plugin_host::Arg>, CommandError> {
-    use vanillite_abi::arg;
-    use vanillite_command::{ArgValue as V, ArgumentType as T, NodeKind};
-    use vanillite_plugin_host::{Arg, ArgValue};
+) -> Result<Vec<soulshale_plugin_host::Arg>, CommandError> {
+    use soulshale_abi::arg;
+    use soulshale_command::{ArgValue as V, ArgumentType as T, NodeKind};
+    use soulshale_plugin_host::{Arg, ArgValue};
     let mut out = Vec::new();
     let commands = source.global.commands();
     for a in args.iter() {
@@ -633,17 +633,17 @@ pub(crate) fn plugin_args(
             (V::Coordinates(coordinates), _) => {
                 let pos = exec::resolve_position(source, coordinates);
                 ArgValue::Pos([
-                    vanillite_base::math::floor(pos.x),
-                    vanillite_base::math::floor(pos.y),
-                    vanillite_base::math::floor(pos.z),
+                    soulshale_base::math::floor(pos.x),
+                    soulshale_base::math::floor(pos.y),
+                    soulshale_base::math::floor(pos.z),
                 ])
             }
             (V::Identifier(id), _) => ArgValue::Raw(arg::IDENTIFIER, id.clone()),
             (V::Uuid(_), _) => raw(arg::UUID),
             (V::Compound(_), _) => raw(arg::NBT_COMPOUND),
             (V::GameMode(mode), _) => {
-                use vanillite_abi::game_mode as g;
-                use vanillite_command::values::GameMode as M;
+                use soulshale_abi::game_mode as g;
+                use soulshale_command::values::GameMode as M;
                 let mode = match mode {
                     M::Survival => g::SURVIVAL,
                     M::Creative => g::CREATIVE,

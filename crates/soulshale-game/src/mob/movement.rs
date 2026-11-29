@@ -4,11 +4,11 @@
 //! snow, doors (`OpenDoorGoal`, `BreakDoorGoal`) and breaking blocks (`RemoveBlockGoal`, the
 //! zombies' turtle egg trampling).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{BlockDestruction, SoundSource};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{BlockDestruction, SoundSource};
 
 use super::common::MoveToBlock;
 use super::goals::{Goal, flag, reduced};
@@ -348,7 +348,7 @@ fn destroy_progress(t: &mut Tick<'_, '_>, pos: BlockPos, progress: i32) {
     let id = t.core().network_id().0;
     let packet = SharedPacket::of(&BlockDestruction {
         id,
-        pos: vanillite_protocol::types::BlockPos {
+        pos: soulshale_protocol::types::BlockPos {
             x: pos.x,
             y: pos.y,
             z: pos.z,
@@ -366,7 +366,7 @@ fn destroy_progress(t: &mut Tick<'_, '_>, pos: BlockPos, progress: i32) {
 /// The powder snow a mob stands in (`isInPowderSnow` / `wasInPowderSnow`).
 fn in_powder_snow(t: &Tick<'_, '_>) -> bool {
     let b = t.aabb().inflate(-1.0e-5, -1.0e-5, -1.0e-5);
-    let floor = vanillite_base::math::floor;
+    let floor = soulshale_base::math::floor;
     for x in floor(b.min_x)..=floor(b.max_x) {
         for y in floor(b.min_y)..=floor(b.max_y) {
             for z in floor(b.min_z)..=floor(b.max_z) {
@@ -577,7 +577,7 @@ pub fn start(t: &mut Tick<'_, '_>, g: &mut MoveGoal) {
         }
         MoveGoal::TryFindLiquid { lava } => {
             let p = t.pos();
-            let floor = vanillite_base::math::floor;
+            let floor = soulshale_base::math::floor;
             let (x0, y0, z0) = (floor(p.x - 2.0), floor(p.y - 2.0), floor(p.z - 2.0));
             let (x1, y1, z1) = (floor(p.x + 2.0), t.block_pos().y, floor(p.z + 2.0));
             // `BlockPos.betweenClosed`: x fastest, then y, then z.
@@ -728,7 +728,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut MoveGoal) {
                     f64::from(eat.y) + 0.7,
                     f64::from(eat.z) + 0.5,
                 );
-                let egg = crate::level::particles::item(vanillite_data::item::ids::EGG.0);
+                let egg = crate::level::particles::item(soulshale_data::item::ids::EGG.0);
                 t.cx.send_particles(egg, at, 3, dist, f64::from(0.15_f32));
             }
             if *ticks_since_reached % 2 == 0 {

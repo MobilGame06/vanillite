@@ -1,6 +1,6 @@
 [package]
-name = "vanillite-proxy"
-description = "Velocity-compatible proxy in front of Vanillite and Paper servers: modern forwarding, server switching without reconnect, fallback on server loss."
+name = "soulshale-proxy"
+description = "Velocity-compatible proxy in front of Soulshale and Paper servers: modern forwarding, server switching without reconnect, fallback on server loss."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,10 +11,11 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-protocol.workspace = true
-vanillite-net.workspace = true
-vanillite-multiversion.workspace = true
-vanillite-bedrock.workspace = true
+soulshale-config.workspace = true
+soulshale-protocol.workspace = true
+soulshale-net.workspace = true
+soulshale-multiversion.workspace = true
+soulshale-bedrock.workspace = true
 ctrlc.workspace = true
 env_logger.workspace = true
 flate2.workspace = true
@@ -24,7 +25,7 @@ tokio.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
-vanillite-server.workspace = true
+soulshale-server.workspace = true
 
 # SEC-07: input-handling crate. Cargo cannot extend `[lints] workspace = true`,
 # so this repeats the workspace lints and adds the SEC-07 set.

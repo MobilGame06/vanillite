@@ -1,11 +1,11 @@
 //! Saving and loading mobs and experience orbs in Vanilla's entity NBT (`saveWithoutId` /
 //! `load` with the keys of 26.3), as stored in the `entities/` region files.
 
-use vanillite_base::Vec3;
-use vanillite_base::random::LegacyRandom;
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::{EntityFlags, EntityRef, Rotation};
+use soulshale_base::Vec3;
+use soulshale_base::random::LegacyRandom;
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::{EntityFlags, EntityRef, Rotation};
 
 use super::{Kind, MobData, entity_nbt};
 use crate::experience_orb::ExperienceOrbData;
@@ -57,8 +57,8 @@ fn uuid_key(tag: &Compound, key: &str) -> Option<u128> {
 /// A text component of a `custom_name` component value (network NBT) as an NBT tag.
 pub fn component_tag(encoded: &[u8]) -> Option<Tag> {
     let mut input = encoded;
-    let mut budget = vanillite_nbt::read::Budget::new(1 << 16, 64);
-    vanillite_nbt::read::read_network(&mut input, &mut budget)
+    let mut budget = soulshale_nbt::read::Budget::new(1 << 16, 64);
+    soulshale_nbt::read::read_network(&mut input, &mut budget)
         .ok()
         .flatten()
 }
@@ -66,7 +66,7 @@ pub fn component_tag(encoded: &[u8]) -> Option<Tag> {
 /// The `custom_name` component value (network NBT) of a text component NBT tag.
 pub fn tag_component(tag: &Tag) -> Option<Box<[u8]>> {
     let mut out = Vec::new();
-    vanillite_nbt::write::write_network(tag, &mut out).ok()?;
+    soulshale_nbt::write::write_network(tag, &mut out).ok()?;
     Some(out.into())
 }
 
@@ -152,7 +152,7 @@ pub fn save_cloud(core: &EntityRef<'_>, data: &crate::effect::cloud::CloudData) 
 
 /// An area effect cloud loaded from entity NBT: position, UUID and data.
 pub fn load_cloud(tag: &Compound) -> Option<(Vec3, u128, crate::effect::cloud::CloudData)> {
-    if type_of(tag)? != vanillite_data::entity::ids::AREA_EFFECT_CLOUD {
+    if type_of(tag)? != soulshale_data::entity::ids::AREA_EFFECT_CLOUD {
         return None;
     }
     let pos = vec3_of(tag, "Pos")?;
@@ -192,7 +192,7 @@ pub fn load_special(
         .map_or_else(Rotation::default, |(y, x)| loaded_rotation(y, x));
     // Generated entities (the pillars' crystals) have no UUID yet.
     let uuid = uuid_of(tag).unwrap_or_else(|| {
-        let mut r = vanillite_base::random::LegacyRandom::new(seed);
+        let mut r = soulshale_base::random::LegacyRandom::new(seed);
         super::random_uuid(&mut r)
     });
     Some((kind, pos, velocity, rot, uuid, data))
@@ -348,7 +348,7 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
         out.insert("Brain", brain);
     }
     if out.get("attributes").is_none() {
-        out.insert("attributes", vanillite_nbt::List(created_attributes(m)));
+        out.insert("attributes", soulshale_nbt::List(created_attributes(m)));
     }
     out.insert("current_impulse_context_reset_grace_time", 0);
     out
@@ -367,7 +367,7 @@ fn created_attributes(m: &MobData) -> Vec<Tag> {
         let mut c = Compound::new();
         c.insert("id", "minecraft:follow_range");
         c.insert("base", super::Attrs::of(m.kind.type_id()).follow_range);
-        c.insert("modifiers", vanillite_nbt::List(vec![Tag::Compound(bonus)]));
+        c.insert("modifiers", soulshale_nbt::List(vec![Tag::Compound(bonus)]));
         list.push(Tag::Compound(c));
     }
     // `Shulker.COVERED_ARMOR_MODIFIER` of a closed shulker.
@@ -387,7 +387,7 @@ fn created_attributes(m: &MobData) -> Vec<Tag> {
         c.insert("base", super::Attrs::of(m.kind.type_id()).armor);
         c.insert(
             "modifiers",
-            vanillite_nbt::List(vec![Tag::Compound(modifier)]),
+            soulshale_nbt::List(vec![Tag::Compound(modifier)]),
         );
         list.push(Tag::Compound(c));
     }
@@ -432,7 +432,7 @@ pub fn load_mob(tag: &Compound, seed: i64) -> Option<LoadedMob> {
     let velocity = entity_nbt::motion(tag.get("Motion")).unwrap_or(Vec3::ZERO);
     let (y_rot, x_rot) = entity_nbt::rotation(tag.get("Rotation")).unwrap_or_default();
     let uuid = uuid_of(tag).unwrap_or_else(|| {
-        let mut r = vanillite_base::random::LegacyRandom::new(seed);
+        let mut r = soulshale_base::random::LegacyRandom::new(seed);
         super::random_uuid(&mut r)
     });
     let mut m = MobData::new(kind, seed);
@@ -523,7 +523,7 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
         && v.len() == 3
     {
         m.restrict_radius = r;
-        m.restrict_center = vanillite_base::BlockPos::new(v[0], v[1], v[2]);
+        m.restrict_center = soulshale_base::BlockPos::new(v[0], v[1], v[2]);
     }
     m.owner = uuid_key(tag, "Owner");
     m.tame = m.owner.is_some();
@@ -654,7 +654,7 @@ pub fn load_orb(tag: &Compound) -> Option<(Vec3, Vec3, u128, ExperienceOrbData)>
             tick_count: 0,
             fire_ticks: 0,
             // A summon replaces it with the seed its constructor took.
-            random_state: vanillite_base::random::LegacyRandom::new(crate::mob::new_unique_seed())
+            random_state: soulshale_base::random::LegacyRandom::new(crate::mob::new_unique_seed())
                 .state(),
             fall_distance: double(tag, "fall_distance").unwrap_or(0.0),
             fresh: false,
@@ -823,7 +823,7 @@ pub fn load_arrow(
         } else {
             "minecraft:arrow"
         };
-        crate::item::ItemStack::new(vanillite_data::registry::ITEM.id(name).unwrap_or(0), 1)
+        crate::item::ItemStack::new(soulshale_data::registry::ITEM.id(name).unwrap_or(0), 1)
     } else {
         item
     };
@@ -905,7 +905,7 @@ fn leash_ref(tag: &Compound) -> Option<super::LeashRef> {
     match tag.get("leash") {
         Some(Tag::Compound(c)) => uuid_of(c).map(super::LeashRef::Entity),
         Some(Tag::IntArray(v)) if v.len() == 3 => Some(super::LeashRef::Knot(
-            vanillite_base::BlockPos::new(v[0], v[1], v[2]),
+            soulshale_base::BlockPos::new(v[0], v[1], v[2]),
         )),
         _ => None,
     }
@@ -1108,7 +1108,7 @@ mod tests {
         tag.insert("id", "minecraft:arrow");
         tag.insert(
             "Pos",
-            Tag::List(vanillite_nbt::List(vec![
+            Tag::List(soulshale_nbt::List(vec![
                 Tag::Double(0.5),
                 Tag::Double(64.0),
                 Tag::Double(0.5),

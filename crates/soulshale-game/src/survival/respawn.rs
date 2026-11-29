@@ -2,19 +2,19 @@
 //! at a forced respawn position, or scattered around the world spawn (`PlayerSpawnFinder`), and
 //! where a new world's spawn is (`PlayerSpawnFinder.getSpawnPosInChunk`).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, ChunkPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_world::entity::Dimensions;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_world::entity::Dimensions;
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::block::bed;
 use crate::level::Level;
 use crate::survival::player::RespawnConfig;
 
 fn player_dims() -> Dimensions {
-    Dimensions::of(vanillite_data::entity::ids::PLAYER)
+    Dimensions::of(soulshale_data::entity::ids::PLAYER)
 }
 
 /// `RespawnPosAngle.calculateLookAtYaw`: the yaw from `position` towards the block.
@@ -26,7 +26,7 @@ fn look_at_yaw(position: Vec3, block: BlockPos) -> f32 {
     )
     .normalize();
     #[allow(clippy::cast_possible_truncation)]
-    vanillite_base::math::wrap_degrees_f((crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32)
+    soulshale_base::math::wrap_degrees_f((crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32)
 }
 
 /// Loads the chunks within `radius` blocks of `pos` (Vanilla reads them, which loads them).
@@ -82,7 +82,7 @@ pub fn find_respawn_and_use_spawn_block(
     // `Block.isPossibleToRespawnInThis`: not solid and no liquid; banners, signs and
     // pressure plates always (they override it).
     let free = |s: BlockState| {
-        use vanillite_data::block::BlockKind as K;
+        use soulshale_data::block::BlockKind as K;
         matches!(
             s.block().info().kind,
             K::BannerBlock
@@ -130,7 +130,7 @@ fn no_collision_no_liquid(level: &Level, pos: BlockPos) -> bool {
     if !crate::mob::physics::no_collision(&level.view(), &aabb, &mut scratch) {
         return false;
     }
-    let floor = |v: f64| vanillite_base::math::floor(v);
+    let floor = |v: f64| soulshale_base::math::floor(v);
     for by in floor(aabb.min_y)..=floor(aabb.max_y - 1.0e-7) {
         for bz in floor(aabb.min_z)..=floor(aabb.max_z - 1.0e-7) {
             for bx in floor(aabb.min_x)..=floor(aabb.max_x - 1.0e-7) {
@@ -145,7 +145,7 @@ fn no_collision_no_liquid(level: &Level, pos: BlockPos) -> bool {
 
 /// `Block.isFaceFull(collisionShape, UP)`.
 fn top_face_full(state: BlockState) -> bool {
-    if state.has(vanillite_data::block::flags::COLLISION_FULL_BLOCK) {
+    if state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK) {
         return true;
     }
     state
@@ -240,7 +240,7 @@ pub fn find_spawn(
     }
     let mut radius = respawn_radius.max(0);
     #[allow(clippy::cast_possible_truncation)]
-    let to_border = vanillite_base::math::floor(
+    let to_border = soulshale_base::math::floor(
         level
             .border
             .distance_to_border(f64::from(suggestion.x), f64::from(suggestion.z)),

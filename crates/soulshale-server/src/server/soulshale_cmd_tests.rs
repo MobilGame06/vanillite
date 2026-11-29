@@ -1,11 +1,11 @@
-//! `/vanillite` on a running server (#250): every subcommand answers, also those that ask
+//! `/soulshale` on a running server (#250): every subcommand answers, also those that ask
 //! every world between the ticks, the profiler writes its report, and the commands only
 //! exist where they should. No Vanilla data: the texts are the English fallbacks.
 
 use super::*;
 
 fn start(name: &str, toml: &str) -> (PathBuf, Server) {
-    let dir = std::env::temp_dir().join(format!("vanillite-cmd-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-cmd-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
@@ -14,7 +14,7 @@ fn start(name: &str, toml: &str) -> (PathBuf, Server) {
         "view-distance=2\nsimulation-distance=2\n",
     )
     .unwrap();
-    fs::write(dir.join(VANILLITE_FILE), toml).unwrap();
+    fs::write(dir.join(SOULSHALE_FILE), toml).unwrap();
     let mut builder = ServerBuilder::new(&dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     builder.harness = true;
@@ -45,43 +45,43 @@ fn run(server: &mut Server, line: &str, until: &str) -> String {
 }
 
 #[test]
-fn vanillite_commands_answer() {
+fn soulshale_commands_answer() {
     let (dir, mut server) = start("answer", "profile = \"vanilla\"\n");
     for _ in 0..5 {
         step(&mut server);
     }
-    let help = run(&mut server, "vanillite", "debug");
-    assert!(help.contains("Vanillite commands:"), "{help}");
-    assert!(help.contains("/vanillite profile [<seconds>]"), "{help}");
+    let help = run(&mut server, "soulshale", "debug");
+    assert!(help.contains("Soulshale commands:"), "{help}");
+    assert!(help.contains("/soulshale profile [<seconds>]"), "{help}");
 
     let version = run(&mut server, "vl version", "Apache");
     assert!(
-        version.contains("Hannes Thöne · https://vanillite.org · Apache-2.0"),
+        version.contains("Hannes Thöne · https://soulshale.org · Apache-2.0"),
         "{version}"
     );
 
-    let tps = run(&mut server, "vanillite:tps", "TPS");
+    let tps = run(&mut server, "soulshale:tps", "TPS");
     assert!(tps.starts_with("TPS from last 5s, 1m, 5m: "), "{tps}");
-    let mspt = run(&mut server, "vl mspt", "◴");
+    let mspt = run(&mut server, "ss mspt", "◴");
     assert!(mspt.contains("Server tick times (avg/min/max)"), "{mspt}");
     // Plain `/tps` only with the Paper commands.
     let plain = run(&mut server, "tps", "");
     assert!(!plain.starts_with("TPS"), "{plain}");
 
-    let status = run(&mut server, "vl status", "Total");
-    assert!(status.contains("Vanillite status"), "{status}");
+    let status = run(&mut server, "ss status", "Total");
+    assert!(status.contains("Soulshale status"), "{status}");
     assert!(status.contains("minecraft:overworld: "), "{status}");
     assert!(status.contains("Memory: "), "{status}");
     assert!(status.contains("Total: "), "{status}");
 
-    let memory = run(&mut server, "vl memory", "Other");
+    let memory = run(&mut server, "ss memory", "Other");
     assert!(
         memory.contains("Chunks (blocks, light, heightmaps): "),
         "{memory}"
     );
     assert!(memory.contains("Other (code, caches"), "{memory}");
 
-    let chunks = run(&mut server, "vl chunks minecraft:overworld", "Top");
+    let chunks = run(&mut server, "ss chunks minecraft:overworld", "Top");
     assert!(
         chunks.contains("Top chunks in minecraft:overworld"),
         "{chunks}"
@@ -101,21 +101,21 @@ fn vanillite_commands_answer() {
     );
 
     fs::write(
-        dir.join(VANILLITE_FILE),
+        dir.join(SOULSHALE_FILE),
         "profile = \"vanilla\"\n[performance.threads]\ncompute = 3\n[performance.survival]\ntime-sync-interval = 40\n",
     )
     .unwrap();
-    let reload = run(&mut server, "vl reload config", "Reloaded");
+    let reload = run(&mut server, "ss reload config", "Reloaded");
     assert!(
-        reload.contains("Reloaded vanillite.toml: 1 changes apply now, 1 need a restart"),
+        reload.contains("Reloaded soulshale.toml: 1 changes apply now, 1 need a restart"),
         "{reload}"
     );
     assert!(reload.contains("performance.threads.compute"), "{reload}");
 
-    let debug = run(&mut server, "vl debug nobody", "");
+    let debug = run(&mut server, "ss debug nobody", "");
     assert!(!debug.contains("Debug of"), "{debug}");
 
-    let profile = run(&mut server, "vl profile 1", "Report");
+    let profile = run(&mut server, "ss profile 1", "Report");
     assert!(profile.contains("Profiling for 1 seconds..."), "{profile}");
     assert!(profile.contains("Profile of "), "{profile}");
     assert!(profile.contains("overworld: "), "{profile}");

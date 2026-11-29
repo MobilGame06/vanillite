@@ -2,11 +2,11 @@
 //! `useItemOn`, `Player.attack`): the cooldown check, the item's `use` and the `use_cooldown`
 //! of instantly used items afterwards. The server and the parity scenarios both call these.
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::entity::ids;
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityId, NetworkIds};
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::entity::ids;
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityId, NetworkIds};
 
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
@@ -253,7 +253,7 @@ pub fn use_item(
         crate::elytra::swap_with_equipment(ents, env, player, &mut stack, slot)
     } else {
         // A brush only starts from `useOn` (`BrushItem` keeps `Item.use`: `PASS`).
-        let brush = item::item_id(&stack) == vanillite_data::item::ids::BRUSH;
+        let brush = item::item_id(&stack) == soulshale_data::item::ids::BRUSH;
         put_back(ents, player, hand, stack);
         if !brush {
             crate::player::using::start(ents, env, network_ids, player, hand);
@@ -291,8 +291,8 @@ fn swing_after_use(
     env.out.push(crate::survival::Effect::Tracking {
         entity: player,
         with_self,
-        packet: vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::SwingAnimation {
+        packet: soulshale_protocol::SharedPacket::of(
+            &soulshale_protocol::packets::play::clientbound::SwingAnimation {
                 entity_id: network_id,
                 hand,
                 kind,

@@ -6,7 +6,7 @@
 //! the world is saved and the overworld's chunk, entity and POI files are copied; then every
 //! tick the serverbound play packets each player's connection handled are written, in the
 //! format of the parity scenarios' `packet` action. `cargo xtask parity replay` turns a session
-//! into a scenario on the copied world and compares Vanilla and Vanillite tick by tick.
+//! into a scenario on the copied world and compares Vanilla and Soulshale tick by tick.
 //!
 //! `<dir>/<start time>/`:
 //! - `world/`: `region/`, `entities/` and `poi/` of the overworld at the start (Anvil); of a
@@ -14,7 +14,7 @@
 //!   in the background (verified like `vl world-format`), then the folder is renamed to `world/`;
 //! - `meta.json`: `format`, `seed`, `day_time`, `game_time`, `weather`, `difficulty`; written
 //!   again every minute, on a mark and at the end with `ticks` (so far), `ended`, `marked`,
-//!   `marks` (`[{"tick":t,"note":"..."}]`, `/vanillite session mark [<note>]`; the note is
+//!   `marks` (`[{"tick":t,"note":"..."}]`, `/soulshale session mark [<note>]`; the note is
 //!   not in the packets), `activity` (counts of what the Java players did, and its `score`, to pick
 //!   busy sessions first; idle ticks and Bedrock players add nothing) and
 //!   `bedrock_players` (their anonymous ids);
@@ -58,14 +58,14 @@ use std::io::{BufWriter, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use vanillite_chunk::slots::WorldInfo;
-use vanillite_game::entities::Entities;
-use vanillite_game::player::PlayerData;
-use vanillite_protocol::sets::ServerboundPlay;
-use vanillite_storage::Compression;
-use vanillite_storage::format::ConvertSettings;
-use vanillite_storage::upgrade::Upgrades;
-use vanillite_world::entity::EntityId;
+use soulshale_chunk::slots::WorldInfo;
+use soulshale_game::entities::Entities;
+use soulshale_game::player::PlayerData;
+use soulshale_protocol::sets::ServerboundPlay;
+use soulshale_storage::Compression;
+use soulshale_storage::format::ConvertSettings;
+use soulshale_storage::upgrade::Upgrades;
+use soulshale_world::entity::EntityId;
 
 /// What a session snapshot records of the world besides its chunks.
 pub(crate) struct SessionStart {
@@ -177,7 +177,7 @@ impl Activity {
     }
 }
 
-/// The state of the session recording for `/vanillite session`.
+/// The state of the session recording for `/soulshale session`.
 pub(crate) struct RecordingState {
     /// Whether recording is on.
     pub(crate) on: bool,
@@ -379,7 +379,7 @@ impl SessionRecording {
         &mut self,
         info: &WorldInfo,
         start: &SessionStart,
-        chunks: Vec<vanillite_world::chunks::CheckpointChunk>,
+        chunks: Vec<soulshale_world::chunks::CheckpointChunk>,
         entities: &Entities,
         capture: std::time::Duration,
     ) {
@@ -414,7 +414,7 @@ impl SessionRecording {
             start.day_time, start.game_time, start.weather, start.difficulty
         );
         let root = session.dir.join("checkpoints");
-        let codec = vanillite_storage::AnvilCodec::new(info, Compression::Deflate);
+        let codec = soulshale_storage::AnvilCodec::new(info, Compression::Deflate);
         let thread = std::thread::Builder::new()
             .name("session-checkpoint".to_owned())
             .spawn(move || {
@@ -560,7 +560,7 @@ impl SessionRecording {
                 continue;
             }
             let bytes = packet.encode_body();
-            let mut r = vanillite_protocol::codec::Reader::new(&bytes);
+            let mut r = soulshale_protocol::codec::Reader::new(&bytes);
             if r.varint().is_err() {
                 continue;
             }
@@ -578,7 +578,7 @@ impl SessionRecording {
             }
             let mut target = None;
             if ENTITY_TARGET.contains(&name) {
-                let mut r = vanillite_protocol::codec::Reader::new(&body);
+                let mut r = soulshale_protocol::codec::Reader::new(&body);
                 let Ok(network_id) = r.varint() else {
                     continue;
                 };
@@ -608,7 +608,7 @@ impl SessionRecording {
         }
     }
 
-    /// `/vanillite session`: whether recording is on and the running session.
+    /// `/soulshale session`: whether recording is on and the running session.
     pub(crate) fn state(&self) -> RecordingState {
         RecordingState {
             on: self.dir.is_some(),
@@ -622,7 +622,7 @@ impl SessionRecording {
         }
     }
 
-    /// `/vanillite session mark [<note>]`: marks the running session for checking at its
+    /// `/soulshale session mark [<note>]`: marks the running session for checking at its
     /// current tick; the tick, or `None` without a session.
     pub(crate) fn mark(&mut self, note: &str) -> Option<u64> {
         let session = self.session.as_mut()?;
@@ -685,7 +685,7 @@ impl Session {
         let converting = if own_format {
             let upgrades = match world_dir
                 .ancestors()
-                .find(|d| vanillite_storage::format::marker_path(d).is_file())
+                .find(|d| soulshale_storage::format::marker_path(d).is_file())
             {
                 Some(level) => Upgrades::load(level).map_err(|e| e.to_string())?,
                 None => Upgrades::none(),
@@ -886,16 +886,16 @@ impl Session {
 /// The state of a player as a join entry and a checkpoint keep it: `"pos"`, `"rot"`,
 /// `"game_mode"`, `"food"`, `"inventory"` and `"edition"` (`java` or `bedrock`).
 fn player_fields(
-    pos: vanillite_base::Vec3,
-    rot: vanillite_world::entity::Rotation,
+    pos: soulshale_base::Vec3,
+    rot: soulshale_world::entity::Rotation,
     player: &PlayerData,
     bedrock: bool,
 ) -> String {
     let mut inventory = String::new();
-    for slot in 0..=vanillite_game::inventory::OFFHAND {
+    for slot in 0..=soulshale_game::inventory::OFFHAND {
         let stack = player.inventory.get(slot);
         if !stack.is_empty() {
-            let item = vanillite_data::item::ItemId(stack.item).name();
+            let item = soulshale_data::item::ItemId(stack.item).name();
             let _ = write!(
                 inventory,
                 "{}[{slot},\"{item}\",{}]",
@@ -921,13 +921,13 @@ fn player_fields(
 /// Encodes the checkpoint's chunks as Anvil into `world` (`region/`, `entities/`, `poi/`);
 /// the number of chunks and the bytes written.
 fn write_checkpoint(
-    codec: &vanillite_storage::AnvilCodec,
-    chunks: Vec<vanillite_world::chunks::CheckpointChunk>,
+    codec: &soulshale_storage::AnvilCodec,
+    chunks: Vec<soulshale_world::chunks::CheckpointChunk>,
     world: &Path,
 ) -> std::io::Result<(usize, u64)> {
+    use soulshale_chunk::store::ChunkCodec as _;
+    use soulshale_storage::region::RegionFile;
     use std::collections::btree_map::{BTreeMap, Entry};
-    use vanillite_chunk::store::ChunkCodec as _;
-    use vanillite_storage::region::RegionFile;
     let folders = ["region", "entities", "poi"];
     for folder in folders {
         std::fs::create_dir_all(world.join(folder))?;
@@ -1015,7 +1015,7 @@ fn to_anvil(info: &WorldInfo, own: &Path, target: &Path, upgrades: &Arc<Upgrades
         level: 3,
         backup: None,
     };
-    match vanillite_storage::format::copy_to_anvil(info, own, upgrades, &settings)
+    match soulshale_storage::format::copy_to_anvil(info, own, upgrades, &settings)
         .and_then(|stats| std::fs::rename(own, target).map(|()| stats))
     {
         Ok(stats) => log::info!(

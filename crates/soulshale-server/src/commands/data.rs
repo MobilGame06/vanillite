@@ -1,15 +1,15 @@
 //! What `data`, `execute store`/`if data` and `function ... with` read and write
 //! (`DataAccessor`: `EntityDataAccessor`, `BlockDataAccessor`, `StorageDataAccessor`).
 
-use vanillite_base::BlockPos;
-use vanillite_command::coords::Coordinates;
-use vanillite_command::error::CommandError;
-use vanillite_command::nbt_path::NbtPath;
-use vanillite_command::{Arg as ErrArg, ArgValue, Args};
-use vanillite_data::entity::ids;
-use vanillite_game::entities::Entities;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::BlockPos;
+use soulshale_command::coords::Coordinates;
+use soulshale_command::error::CommandError;
+use soulshale_command::nbt_path::NbtPath;
+use soulshale_command::{Arg as ErrArg, ArgValue, Args};
+use soulshale_data::entity::ids;
+use soulshale_game::entities::Entities;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::source::CommandSource;
 use super::{Env, nbt_ops, select};
@@ -203,7 +203,7 @@ pub(crate) fn write(
         DataTarget::Block(pos) => {
             if env.level.load_block_entity_nbt(*pos, &data) {
                 // `BlockDataAccessor.setData`: `setChanged`, so comparators read the new data.
-                vanillite_game::block::container::set_changed(env.level, *pos);
+                soulshale_game::block::container::set_changed(env.level, *pos);
                 Ok(())
             } else {
                 Err(CommandError::new("commands.data.block.invalid", vec![]))
@@ -215,7 +215,7 @@ pub(crate) fn write(
 /// `Entity.load`'s `Team`: the entity joins the scoreboard team, if there is one.
 pub(super) fn join_team(global: &Global, uuid: u128, data: &Compound) {
     if let Some(team) = data.get("Team").and_then(Tag::as_str) {
-        let holder = vanillite_protocol::types::Uuid(uuid).to_string();
+        let holder = soulshale_protocol::types::Uuid(uuid).to_string();
         let joined = global.systems.scoreboard().join_team(&holder, team);
         if joined {
             crate::scoreboard::flush(global);
@@ -238,11 +238,11 @@ pub(crate) fn read_source(
 /// `Entity.saveWithoutId` for the data the server keeps for every entity, with the kind's own
 /// data for players and items.
 pub(crate) fn entity_nbt(entities: &Entities, id: EntityId) -> Option<Compound> {
-    vanillite_game::mob::entity_nbt::save_full(entities, id)
+    soulshale_game::mob::entity_nbt::save_full(entities, id)
 }
 
 /// `Entity.load` of a whole entity compound: position, motion, rotation, tags, the common
-/// keys ([`vanillite_game::mob::entity_nbt::load_base`]) and the kind's data. Players
+/// keys ([`soulshale_game::mob::entity_nbt::load_base`]) and the kind's data. Players
 /// cannot be changed (`commands.data.entity.invalid`).
 pub(crate) fn apply_entity_nbt(
     entities: &mut Entities,
@@ -263,40 +263,40 @@ pub(crate) fn apply_entity_nbt(
         _ => Vec::new(),
     };
     entities.set_tags(id, tags);
-    if vanillite_game::decoration::apply_nbt(entities, id, data) {
+    if soulshale_game::decoration::apply_nbt(entities, id, data) {
         return Ok(());
     }
     // `readAdditionalSaveData` of mobs and minecarts.
     let (game_time, day_time) = (entities.game_time, entities.day_time);
     if let Some(m) = entities.mob_mut(id) {
-        let before = vanillite_game::mob::kinds::mob_dimensions(m);
-        vanillite_game::mob::nbt::apply_mob(m, data, game_time, day_time);
+        let before = soulshale_game::mob::kinds::mob_dimensions(m);
+        soulshale_game::mob::nbt::apply_mob(m, data, game_time, day_time);
         // `refreshDimensions` of a new size or age (`Slime.setSize`, `setBaby`).
-        let after = vanillite_game::mob::kinds::mob_dimensions(m);
+        let after = soulshale_game::mob::kinds::mob_dimensions(m);
         if after != before
             && let Some(mut e) = entities.store.get_mut(id)
         {
             e.set_dims(after);
         }
     } else if let Some(m) = entities.minecart_mut(id) {
-        vanillite_game::mob::nbt::apply_minecart(m, data);
+        soulshale_game::mob::nbt::apply_minecart(m, data);
     }
     if data.get("angry_at").is_some() {
-        vanillite_game::mob::common::target_anger_on_load(entities, id);
+        soulshale_game::mob::common::target_anger_on_load(entities, id);
     }
-    vanillite_game::mob::entity_nbt::load_base(entities, id, data, true);
+    soulshale_game::mob::entity_nbt::load_base(entities, id, data, true);
     // `Entity.load`: head and body face the yaw.
-    let rotation = vanillite_game::mob::entity_nbt::rotation(data.get("Rotation"));
+    let rotation = soulshale_game::mob::entity_nbt::rotation(data.get("Rotation"));
     if let Some((yaw, _)) = rotation
         && let Some(m) = entities.mob_mut(id)
     {
         m.y_body_rot = yaw;
     }
     if let Some(mut e) = entities.store.get_mut(id) {
-        if let Some(pos) = vanillite_game::mob::entity_nbt::vec3(data.get("Pos")) {
+        if let Some(pos) = soulshale_game::mob::entity_nbt::vec3(data.get("Pos")) {
             e.set_pos(pos);
         }
-        if let Some(motion) = vanillite_game::mob::entity_nbt::motion(data.get("Motion")) {
+        if let Some(motion) = soulshale_game::mob::entity_nbt::motion(data.get("Motion")) {
             e.set_velocity(motion);
         }
         if let Some((y, x)) = rotation {
@@ -307,8 +307,8 @@ pub(crate) fn apply_entity_nbt(
             rot.y_head_rot = y;
             e.set_rot(rot);
         }
-        if let Some(on_ground) = vanillite_game::mob::entity_nbt::get_bool(data, "OnGround") {
-            e.set_flags(vanillite_world::entity::EntityFlags::ON_GROUND, on_ground);
+        if let Some(on_ground) = soulshale_game::mob::entity_nbt::get_bool(data, "OnGround") {
+            e.set_flags(soulshale_world::entity::EntityFlags::ON_GROUND, on_ground);
         }
         e.mark_data_dirty();
     }
@@ -318,7 +318,7 @@ pub(crate) fn apply_entity_nbt(
         // `getShortOr`: `NumericTag.shortValue()`, the low 16 bits.
         #[allow(clippy::cast_possible_truncation)]
         let short =
-            |key: &str| vanillite_game::mob::entity_nbt::get_int(data, key).map(|v| v as i16);
+            |key: &str| soulshale_game::mob::entity_nbt::get_int(data, key).map(|v| v as i16);
         if let Some(age) = short("Age") {
             item.age = age;
         }
@@ -326,7 +326,7 @@ pub(crate) fn apply_entity_nbt(
             item.pickup_delay = delay;
         }
         if let Some(Tag::Compound(c)) = data.get("Item") {
-            item.stack = vanillite_game::inventory::stack_from_nbt(c);
+            item.stack = soulshale_game::inventory::stack_from_nbt(c);
         }
     }
     Ok(())

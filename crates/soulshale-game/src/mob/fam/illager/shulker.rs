@@ -1,8 +1,8 @@
 //! Shulkers: attached to a block face, peeking, shooting bullets, teleporting.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::super::super::common::{self, CommonGoal};
 use super::super::super::goals::{self, Goal as MobGoal};
@@ -91,7 +91,7 @@ pub fn target_search_area(t: &Tick<'_, '_>, follow: f64) -> Aabb {
 
 /// `getPhysicalPeek`.
 fn physical_peek(amount: f32) -> f32 {
-    0.5 - vanillite_base::math::sin(f64::from((0.5 + amount) * std::f32::consts::PI)) * 0.5
+    0.5 - soulshale_base::math::sin(f64::from((0.5 + amount) * std::f32::consts::PI)) * 0.5
 }
 
 /// `getProgressAabb(1, face.opposite, progress, bottom center of pos)`: the box of a shulker
@@ -260,7 +260,7 @@ fn on_peek_change(t: &mut Tick<'_, '_>) {
             || t.ents.item(id).is_some_and(|d| d.no_physics)
             || t.ents
                 .player(id)
-                .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator)
+                .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator)
             || crate::mob::root_vehicle(t.ents, id) == root
         {
             continue;
@@ -270,7 +270,7 @@ fn on_peek_change(t: &mut Tick<'_, '_>) {
             .ents
             .store
             .get(id)
-            .map_or(vanillite_data::entity::ids::PLAYER, |e| e.kind());
+            .map_or(soulshale_data::entity::ids::PLAYER, |e| e.kind());
         if crate::decoration::ticks(kind) {
             // `BlockAttachedEntity.move`: item frames and paintings break.
             t.cx.actions
@@ -550,7 +550,7 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
     let arrow = |d| {
         h.ents.store.get(d).is_some_and(|e| {
             crate::mob::projectile::is_arrow_kind(e.kind())
-                || e.kind() == vanillite_data::entity::ids::TRIDENT
+                || e.kind() == soulshale_data::entity::ids::TRIDENT
         })
     };
     if closed && h.source.direct.is_some_and(arrow) {
@@ -627,5 +627,5 @@ fn hit_by_bullet(h: &mut Hurt<'_, '_>) {
     );
     let parent = h.ents.store.get(h.target).map_or(0, |e| e.uuid());
     h.ents
-        .spawned(id, vanillite_abi::spawn_reason::BREEDING, parent);
+        .spawned(id, soulshale_abi::spawn_reason::BREEDING, parent);
 }

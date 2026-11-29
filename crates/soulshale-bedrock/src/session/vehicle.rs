@@ -2,8 +2,8 @@
 //! steers (boats, horses and the like move where the client predicts them, like on Java) and
 //! leaving a vehicle.
 
-use vanillite_protocol::packets::play::clientbound as pcb;
-use vanillite_protocol::packets::play::serverbound as psb;
+use soulshale_protocol::packets::play::clientbound as pcb;
+use soulshale_protocol::packets::play::serverbound as psb;
 
 use super::{Session, rid, uid};
 use crate::num::f32_of;

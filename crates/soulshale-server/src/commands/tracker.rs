@@ -1,8 +1,8 @@
 //! Vanilla's `CommandResponseTracker`: the feedback of commands that act on several elements
 //! (one message naming the single element, or one counting them).
 
-use vanillite_command::error::CommandError;
-use vanillite_protocol::text::Component;
+use soulshale_command::error::CommandError;
+use soulshale_protocol::text::Component;
 
 use super::Env;
 use super::source::CommandSource;

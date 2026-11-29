@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::time::Duration;
 
-use vanillite_server::{ServerBuilder, VanillaPack};
+use soulshale_server::{ServerBuilder, VanillaPack};
 
 fn free_tcp_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
@@ -45,7 +45,7 @@ fn receive(stream: &mut TcpStream) -> (i32, i32, String) {
 
 #[test]
 fn rcon_and_query_answer_like_vanilla() {
-    let dir = std::env::temp_dir().join(format!("vanillite-admin-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-admin-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (rcon_port, query_port) = (free_tcp_port(), free_udp_port());
@@ -59,7 +59,7 @@ fn rcon_and_query_answer_like_vanilla() {
     )
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     let server = builder.start().expect("server starts");
@@ -131,13 +131,13 @@ fn rcon_and_query_answer_like_vanilla() {
 
 #[test]
 fn configuration_sends_links_code_of_conduct_and_required_pack() {
-    use vanillite_protocol::client::TestClient;
-    use vanillite_protocol::packets::common::ResourcePackAction;
-    use vanillite_protocol::packets::configuration::serverbound as csb;
-    use vanillite_protocol::packets::handshake::Intent;
-    use vanillite_protocol::sets::ClientboundConfiguration;
+    use soulshale_protocol::client::TestClient;
+    use soulshale_protocol::packets::common::ResourcePackAction;
+    use soulshale_protocol::packets::configuration::serverbound as csb;
+    use soulshale_protocol::packets::handshake::Intent;
+    use soulshale_protocol::sets::ClientboundConfiguration;
 
-    let dir = std::env::temp_dir().join(format!("vanillite-admin-cfg-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-admin-cfg-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("codeofconduct")).unwrap();
     std::fs::write(dir.join("codeofconduct/en_us.txt"), "Be nice.").unwrap();
@@ -149,7 +149,7 @@ fn configuration_sends_links_code_of_conduct_and_required_pack() {
     )
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     let server = builder.start().expect("server starts");
@@ -227,10 +227,10 @@ fn configuration_sends_links_code_of_conduct_and_required_pack() {
 /// Vanilla's reason before `LoginFinished`, not a kick after configuration (#212).
 #[test]
 fn refusal_is_a_login_disconnect() {
-    use vanillite_protocol::client::{ClientError, TestClient};
-    use vanillite_protocol::packets::handshake::Intent;
+    use soulshale_protocol::client::{ClientError, TestClient};
+    use soulshale_protocol::packets::handshake::Intent;
 
-    let dir = std::env::temp_dir().join(format!("vanillite-admin-wl-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-admin-wl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -239,7 +239,7 @@ fn refusal_is_a_login_disconnect() {
     )
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     let server = builder.start().expect("server starts");

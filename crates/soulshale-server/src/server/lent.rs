@@ -5,8 +5,8 @@
 use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
 
-use vanillite_abi::{Status, status};
-use vanillite_plugin_host::{GlobalWorlds, WorldAccess, WorldCreator};
+use soulshale_abi::{Status, status};
+use soulshale_plugin_host::{GlobalWorlds, WorldAccess, WorldCreator};
 
 use super::{Server, ServerMsg, WorldMsg, Worlds};
 use crate::global::Global;

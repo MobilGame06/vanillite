@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use vanillite_protocol::text::{Color, Component, NamedColor};
+use soulshale_protocol::text::{Color, Component, NamedColor};
 
 use crate::{Control, Shared};
 
@@ -54,9 +54,9 @@ pub(crate) fn run(shared: &Shared, sender: &Sender<'_>, line: &str) -> Option<Co
                 Err(e) => red(format!("The configuration was not reloaded: {e}")),
             },
             Some("info") => yellow(format!(
-                "Vanillite proxy {} for Minecraft {}: {} players, servers: {}.",
+                "Soulshale proxy {} for Minecraft {}: {} players, servers: {}.",
                 env!("CARGO_PKG_VERSION"),
-                vanillite_protocol::VERSION_ID,
+                soulshale_protocol::VERSION_ID,
                 shared.players.lock().map_or(0, |p| p.len()),
                 config
                     .servers

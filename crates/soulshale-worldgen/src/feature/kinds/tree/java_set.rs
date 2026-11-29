@@ -20,7 +20,7 @@
 //! bin, Java breaks the tie with `System.identityHashCode`, which is not deterministic even in
 //! Vanilla. This set orders them by `(y, z, x)` instead.
 
-use vanillite_base::BlockPos;
+use soulshale_base::BlockPos;
 
 /// No node.
 const NONE: u32 = u32::MAX;

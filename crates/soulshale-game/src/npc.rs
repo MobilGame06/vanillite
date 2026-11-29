@@ -4,14 +4,14 @@
 //!
 //! An NPC is never saved with its chunk (the plugin spawns it again) and never despawns. Its
 //! Vanilla goals, target selection and kind-specific AI run only with [`Npc::ai`]; its
-//! navigation, move, look and jump controls always run, so the plugin moves it with Vanillite's
+//! navigation, move, look and jump controls always run, so the plugin moves it with Soulshale's
 //! pathfinding and physics. Worlds without NPCs keep an empty map and pay nothing.
 
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_protocol::packets::play::clientbound::{
     PlayerInfoEntry, PlayerInfoUpdate, info_action,
 };
-use vanillite_protocol::types::{GameProfile as WireProfile, Property, Uuid};
-use vanillite_world::entity::EntityId;
+use soulshale_protocol::types::{GameProfile as WireProfile, Property, Uuid};
+use soulshale_world::entity::EntityId;
 
 use crate::entities::Entities;
 use crate::player::GameProfile;

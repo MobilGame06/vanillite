@@ -1,9 +1,9 @@
-Vanillite @VERSION@ for Minecraft Java Edition @MC@
+Soulshale @VERSION@ for Minecraft Java Edition @MC@
 =====================================================
 
 A Minecraft Java Edition server written in Rust that behaves like Vanilla in game.
 This is a beta: back up your worlds and report problems at
-https://github.com/hthoene/vanillite/issues
+https://github.com/hthoene/soulshale/issues
 
 Start
 -----
@@ -19,7 +19,7 @@ The server keeps its files (configuration, worlds, cache) in the current folder;
    EULA (https://aka.ms/MinecraftEULA): type yes and press Enter, and it saves
    eula=true and starts. Without a console to answer in, it stops instead: set
    eula=true in eula.txt and start again (or set the environment variable
-   VANILLITE_EULA=true).
+   SOULSHALE_EULA=true).
 2. The first real start downloads Mojang's server jar (for the Vanilla data) into
    cache/, so it needs internet access once, and generates the spawn area.
 3. When the log shows "Done", connect with Minecraft Java Edition @MC@ to
@@ -31,20 +31,20 @@ Paper and Spigot plugins: put the plugin jars into plugins/ and start the server
 It installs what they need (the Bukkit layer and, if missing, a Java 25 runtime)
 into plugins/bukkit/ and says every step in the log.
 
-Settings: server.properties as in Vanilla, plus vanillite.toml. Every key can also
-be set as an environment variable VANILLITE_<KEY>, e.g. VANILLITE_SERVER_PORT=25566.
+Settings: server.properties as in Vanilla, plus soulshale.toml. Every key can also
+be set as an environment variable SOULSHALE_<KEY>, e.g. SOULSHALE_SERVER_PORT=25566.
 The default profile is paper (behaves like a default Paper server); set
-profile = "vanilla" in vanillite.toml for the most exact Vanilla behaviour.
+profile = "vanilla" in soulshale.toml for the most exact Vanilla behaviour.
 
 Windows:
-A double click on vanillite.exe starts it in its own folder. Official Windows builds
+A double click on soulshale.exe starts it in its own folder. Official Windows builds
 are code-signed by Open Source Developer Hannes Thöne; check Properties > Digital
 Signatures.
 
 macOS:
 The program is not signed. The first time, open it with a right click (Control-click)
-on vanillite > Open, and confirm. Or allow it in Terminal once:
-    xattr -d com.apple.quarantine vanillite
+on soulshale > Open, and confirm. Or allow it in Terminal once:
+    xattr -d com.apple.quarantine soulshale
 Then start it from Terminal in its folder as shown above.
 
 Licensed under the Apache License 2.0 (LICENSE, NOTICE; `@START@ --license`

@@ -5,8 +5,8 @@
 //! extruded over the whole block along the face's axis, so every test reduces to rectangles in
 //! the plane of the face.
 
-use vanillite_base::Direction;
-use vanillite_data::block::Shape;
+use soulshale_base::Direction;
+use soulshale_data::block::Shape;
 
 use super::SupportType;
 use super::props::{Axis, axis};

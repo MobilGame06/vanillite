@@ -3,13 +3,13 @@
 
 use std::sync::Arc;
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args};
-use vanillite_game::advancements::{Advancements, Grant};
-use vanillite_game::commands::AdvancementMode;
-use vanillite_game::level::Level;
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_world::entity::EntityId;
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args};
+use soulshale_game::advancements::{Advancements, Grant};
+use soulshale_game::commands::AdvancementMode;
+use soulshale_game::level::Level;
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_world::entity::EntityId;
 
 use super::Env;
 use super::select;
@@ -60,7 +60,7 @@ pub(crate) fn perform_on(
     };
     let sink = Arc::clone(&player.connection.sink);
     let advancements = &mut player.advancements;
-    let flush = |advancements: &mut vanillite_game::advancements::PlayerAdvancements, show| {
+    let flush = |advancements: &mut soulshale_game::advancements::PlayerAdvancements, show| {
         if let Some(packet) = advancements.flush(show) {
             sink.send(&packet);
         }

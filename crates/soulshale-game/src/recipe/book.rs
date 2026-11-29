@@ -4,14 +4,14 @@
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
-use vanillite_data::item::ids as items;
-use vanillite_data::registry::RECIPE_BOOK_CATEGORY;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::components::ids as components;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_data::item::ids as items;
+use soulshale_data::registry::RECIPE_BOOK_CATEGORY;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::components::ids as components;
+use soulshale_protocol::packets::play::clientbound::{
     RecipeBookAdd, RecipeBookRemove, RecipeBookSettings,
 };
-use vanillite_protocol::recipe_display::{RecipeDisplay, RecipeDisplayEntry, SlotDisplay};
+use soulshale_protocol::recipe_display::{RecipeDisplay, RecipeDisplayEntry, SlotDisplay};
 
 use super::{CookingKind, Crafting, Ingredient, Recipes, Smithing};
 use crate::item::ItemStack;
@@ -605,7 +605,7 @@ impl PlayerRecipeBook {
             }
         }
         let list = |ids: &mut dyn Iterator<Item = &str>| {
-            Tag::List(vanillite_nbt::List(
+            Tag::List(soulshale_nbt::List(
                 ids.map(|s| Tag::String(s.into())).collect(),
             ))
         };

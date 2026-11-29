@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,8 +22,8 @@ import net.minecraft.world.level.storage.ValueInput;
 /**
  * The seeds {@link ParityAgent} puts into Vanilla.
  *
- * <p>Entity seeds (the contract Vanillite's scenario world follows, see
- * {@code crates/vanillite-test/src/scenario.rs}):
+ * <p>Entity seeds (the contract Soulshale's scenario world follows, see
+ * {@code crates/soulshale-test/src/scenario.rs}):
  *
  * <ul>
  *   <li>a scenario entity is created with its own {@code seed};
@@ -79,7 +79,7 @@ public final class ParityHooks {
 
   /**
    * Replaces {@code RandomSource.create()} in the {@code Raid} constructors: once the entity seed
-   * stream runs, a raid's random is seeded with its next value (Vanillite's {@code Raid::new}
+   * stream runs, a raid's random is seeded with its next value (Soulshale's {@code Raid::new}
    * takes the next entity seed). The unique seed is still taken, so the seeds of all other
    * randoms stay the same.
    */
@@ -91,7 +91,7 @@ public final class ParityHooks {
   /**
    * Replaces {@code Collections.shuffle(list)}, which draws from an unseeded JVM wide random:
    * while a scenario runs, every such shuffle uses a new {@code java.util.Random} seeded with
-   * {@link #SHUFFLE_SEED}, as Vanillite's scenario world does.
+   * {@link #SHUFFLE_SEED}, as Soulshale's scenario world does.
    */
   public static synchronized void shuffle(java.util.List<?> list) {
     if (scenario) {

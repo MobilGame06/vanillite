@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 
-use vanillite_abi::event;
+use soulshale_abi::event;
 
 /// What a viewer did that the viewer acts on.
 #[derive(Clone, Debug)]
@@ -120,7 +120,7 @@ impl Guard {
 
     /// A right click of a viewer with `item` in the main hand.
     fn used(&self, player: u128, hand: u32, item: &str) {
-        if hand != vanillite_abi::hand::MAIN || !crate::server::is_control_item(item) {
+        if hand != soulshale_abi::hand::MAIN || !crate::server::is_control_item(item) {
             return;
         }
         let sneaking = lock(&self.sneaking).contains(&player);
@@ -133,7 +133,7 @@ impl Guard {
 
     /// An event of the kinds since ABI 1.6: `true` when it was a viewer's (then it is
     /// cancelled where it can be and the plugins do not see it).
-    pub(crate) fn event(&self, e: &mut vanillite_game::hooks::Event) -> bool {
+    pub(crate) fn event(&self, e: &mut soulshale_game::hooks::Event) -> bool {
         let player = match e.kind {
             event::ENTITY_PICKUP_ITEM | event::VEHICLE_ENTER
                 if e.entity_type != "minecraft:player" =>
@@ -161,16 +161,16 @@ impl Guard {
             }
             event::INVENTORY_OPEN => {
                 // Only the viewer's own menus open.
-                e.cancelled = e.flags & vanillite_abi::menu_flag::PLUGIN == 0;
+                e.cancelled = e.flags & soulshale_abi::menu_flag::PLUGIN == 0;
                 return true;
             }
             event::INVENTORY_CLICK => {
-                if e.flags & vanillite_abi::menu_flag::PLUGIN != 0
+                if e.flags & soulshale_abi::menu_flag::PLUGIN != 0
                     && let Ok(slot) = usize::try_from(e.value)
                     && let Some(screen) = lock(&self.menus).get(&player).cloned()
                     && matches!(
                         e.cause,
-                        vanillite_abi::click::PICKUP | vanillite_abi::click::QUICK_MOVE
+                        soulshale_abi::click::PICKUP | soulshale_abi::click::QUICK_MOVE
                     )
                 {
                     lock(&self.actions).push(Action::Menu {
@@ -195,7 +195,7 @@ impl Guard {
         }
         if matches!(
             action,
-            vanillite_abi::interact::USE_ITEM | vanillite_abi::interact::USE_ON_BLOCK
+            soulshale_abi::interact::USE_ITEM | soulshale_abi::interact::USE_ON_BLOCK
         ) {
             self.used(player, hand, item);
         }

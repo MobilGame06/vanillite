@@ -36,42 +36,42 @@ pub mod world;
 
 /// Why `profile` cannot run parity, if it cannot: parity runs on the `vanilla` profile only
 /// (#319; the default is `paper`).
-pub fn check_vanilla_profile(profile: vanillite_config::Profile) -> Result<(), String> {
-    if profile == vanillite_config::Profile::Vanilla {
+pub fn check_vanilla_profile(profile: soulshale_config::Profile) -> Result<(), String> {
+    if profile == soulshale_config::Profile::Vanilla {
         return Ok(());
     }
     Err(format!(
         "the parity harness runs profile \"{profile}\", but parity needs \"vanilla\": write \
-         profile = \"vanilla\" into the server's vanillite.toml and unset VANILLITE_PROFILE"
+         profile = \"vanilla\" into the server's soulshale.toml and unset SOULSHALE_PROFILE"
     ))
 }
 
 /// The guard of every server the harness starts: panics unless its configuration runs the
 /// `vanilla` profile ([`check_vanilla_profile`]).
-pub fn assert_vanilla_profile(profile: vanillite_config::Profile) {
+pub fn assert_vanilla_profile(profile: soulshale_config::Profile) {
     if let Err(e) = check_vanilla_profile(profile) {
         panic!("{e}");
     }
 }
 
-/// The guard of every scenario world: panics when `VANILLITE_PROFILE` selects another profile
+/// The guard of every scenario world: panics when `SOULSHALE_PROFILE` selects another profile
 /// than `vanilla` (an empty variable is ignored, like the server does).
 pub fn assert_vanilla_environment() {
-    let Ok(name) = std::env::var("VANILLITE_PROFILE") else {
+    let Ok(name) = std::env::var("SOULSHALE_PROFILE") else {
         return;
     };
     if name.is_empty() {
         return;
     }
-    match vanillite_config::Profile::parse(&name) {
+    match soulshale_config::Profile::parse(&name) {
         Some(profile) => assert_vanilla_profile(profile),
-        None => panic!("VANILLITE_PROFILE={name:?} is no profile; parity needs \"vanilla\""),
+        None => panic!("SOULSHALE_PROFILE={name:?} is no profile; parity needs \"vanilla\""),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use vanillite_config::Profile;
+    use soulshale_config::Profile;
 
     #[test]
     fn only_vanilla_runs_parity() {

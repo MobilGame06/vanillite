@@ -4,15 +4,15 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_config::{TrackingRules, WorldRules};
-use vanillite_game::entities::Entities;
-use vanillite_game::level::Level;
-use vanillite_game::level::tiles::{Phases, TileRun};
-use vanillite_world::chunks::{Chunks, FULL_LEVEL, MAX_FOCUS, MAX_TICKET_LEVEL, TicketId};
-use vanillite_world::entity::EntityId;
-use vanillite_world::tracking::{EntityTracker, TrackerInput, TrackerOutput, Viewer};
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_config::{TrackingRules, WorldRules};
+use soulshale_game::entities::Entities;
+use soulshale_game::level::Level;
+use soulshale_game::level::tiles::{Phases, TileRun};
+use soulshale_world::chunks::{Chunks, FULL_LEVEL, MAX_FOCUS, MAX_TICKET_LEVEL, TicketId};
+use soulshale_world::entity::EntityId;
+use soulshale_world::tracking::{EntityTracker, TrackerInput, TrackerOutput, Viewer};
 
 use crate::blocks::LevelEffects;
 use crate::compute::Compute;
@@ -40,7 +40,7 @@ struct PreparedSpawn {
     ticket: TicketId,
     chunk: ChunkPos,
     /// Alive while the connection is.
-    connection: std::sync::Weak<vanillite_net::ClientDetails>,
+    connection: std::sync::Weak<soulshale_net::ClientDetails>,
     /// The tick the connection was first seen closed.
     closed_at: Option<u64>,
 }
@@ -60,24 +60,24 @@ pub struct WorldId(pub u16);
 /// `Level.getWorldBorderAdjustedRespawnData`: a world spawn outside the world border moves to
 /// the top of the border's centre column (`MOTION_BLOCKING`).
 pub(crate) fn effective_spawn(
-    level: &vanillite_game::level::Level,
-    spawn: (vanillite_base::Vec3, f32),
-) -> (vanillite_base::Vec3, f32) {
+    level: &soulshale_game::level::Level,
+    spawn: (soulshale_base::Vec3, f32),
+) -> (soulshale_base::Vec3, f32) {
     let (pos, yaw) = spawn;
-    let block = vanillite_base::BlockPos::containing(pos.x, pos.y, pos.z);
+    let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
     if level.border.is_block_within_bounds(block) {
         return spawn;
     }
     let center =
-        vanillite_base::BlockPos::containing(level.border.center_x(), 0.0, level.border.center_z());
-    let y = vanillite_game::portal::height_at(
+        soulshale_base::BlockPos::containing(level.border.center_x(), 0.0, level.border.center_z());
+    let y = soulshale_game::portal::height_at(
         level,
-        vanillite_chunk::HeightmapKind::MotionBlocking,
+        soulshale_chunk::HeightmapKind::MotionBlocking,
         center.x,
         center.z,
     );
     (
-        vanillite_base::Vec3::new(
+        soulshale_base::Vec3::new(
             f64::from(center.x) + 0.5,
             f64::from(y),
             f64::from(center.z) + 0.5,
@@ -161,22 +161,22 @@ pub struct ServerWorld {
     focus: Vec<ChunkPos>,
     scratch: Vec<ChunkPos>,
     /// `performance.region-threading`: the busy tiles' measured costs (empty while it is off).
-    tile_costs: vanillite_game::level::tiles::TileCosts,
+    tile_costs: soulshale_game::level::tiles::TileCosts,
     /// Weather, lightning and the players' survival.
     pub(crate) survival: crate::survival::WorldSurvival,
     /// Mobs: their tick, the players' attacks and spawning.
     pub(crate) mobs: crate::mobs::WorldMobs,
     /// Loading and saving the entities of chunks.
     /// Player ids of the tick (block effects).
-    player_scratch: Vec<vanillite_world::entity::EntityId>,
+    player_scratch: Vec<soulshale_world::entity::EntityId>,
     /// The players' walks for [`ServerWorld::players_inside_blocks`] worked out ahead on the
     /// tick phase threads (by position in `player_scratch`; empty with one thread).
-    plates_ahead: Vec<vanillite_game::block::plate::PlatesAhead>,
+    plates_ahead: Vec<soulshale_game::block::plate::PlatesAhead>,
     /// The dimension's saved data (`<dimension>/data/`: world border, chunk tickets, raids,
     /// ...); systems register here when they come.
-    pub(crate) data: vanillite_storage::saved_data::SavedDataStore,
-    /// The saved chunk tickets of types Vanillite does not know, written back unchanged.
-    kept_tickets: Vec<vanillite_nbt::Tag>,
+    pub(crate) data: soulshale_storage::saved_data::SavedDataStore,
+    /// The saved chunk tickets of types Soulshale does not know, written back unchanged.
+    kept_tickets: Vec<soulshale_nbt::Tag>,
     /// The portal tickets changed since the last save.
     tickets_dirty: bool,
     /// [`ServerWorld::release_memory`] ran and no player has been here since.
@@ -196,7 +196,7 @@ pub struct ServerWorld {
     portal_requests: crate::survival::PortalRequests,
     /// The chunk tickets plugins hold (not saved).
     pub(crate) plugin_tickets: crate::plugins::PluginTickets,
-    /// A `/vanillite profile` runs this tick.
+    /// A `/soulshale profile` runs this tick.
     profiling: bool,
     /// What this world measured for the running or last profile, until the server takes it.
     profile: Option<Box<crate::profiler::WorldProfile>>,
@@ -243,14 +243,14 @@ impl ServerWorld {
         for action in actions {
             match action {
                 // A sculk catalyst at a player's death.
-                vanillite_game::mob::WorldAction::Level(action) => action.apply(&mut self.level),
+                soulshale_game::mob::WorldAction::Level(action) => action.apply(&mut self.level),
                 other => {
                     other.apply_to_level(&mut self.level);
                 }
             }
         }
         for (id, event, pos, affected) in pending {
-            let context = vanillite_game::level::game_event::GameEventContext {
+            let context = soulshale_game::level::game_event::GameEventContext {
                 source: Some(id),
                 affected,
                 owner: None,
@@ -272,7 +272,7 @@ impl ServerWorld {
         mut level: Level,
         survival: crate::survival::WorldSurvival,
         mut mobs: crate::mobs::WorldMobs,
-        data: vanillite_storage::saved_data::SavedDataStore,
+        data: soulshale_storage::saved_data::SavedDataStore,
         dragon_fight: bool,
     ) -> ServerWorld {
         // `dimensionType().hasEnderDragonFight()`.
@@ -420,7 +420,7 @@ impl ServerWorld {
                 .players
                 .iter()
                 .filter_map(|(_, player)| player.connection.chunks.focus())
-                .take(vanillite_world::chunks::MAX_FOCUS),
+                .take(soulshale_world::chunks::MAX_FOCUS),
         );
         chunks.set_focus(focus);
         let entities = &self.level.entities;
@@ -446,12 +446,12 @@ impl ServerWorld {
         let Some(player) = self.level.entities.player_mut(id) else {
             return;
         };
-        let view = vanillite_game::player::ChunkView {
+        let view = soulshale_game::player::ChunkView {
             center: ChunkPos::new(
-                vanillite_base::math::floor(pos.x) >> 4,
-                vanillite_base::math::floor(pos.z) >> 4,
+                soulshale_base::math::floor(pos.x) >> 4,
+                soulshale_base::math::floor(pos.z) >> 4,
             ),
-            view_distance: vanillite_game::player::effective_view_distance(
+            view_distance: soulshale_game::player::effective_view_distance(
                 &player.client,
                 view_distance,
             ),
@@ -467,7 +467,7 @@ impl ServerWorld {
         let spectators_generate_chunks = global
             .level
             .rules()
-            .bool(vanillite_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS);
+            .bool(soulshale_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS);
         let Some(player) = self.level.entities.player(id) else {
             return;
         };
@@ -485,8 +485,8 @@ impl ServerWorld {
     /// The players `entity` was shown to at the last tracker update (`ServerEntity.seenBy`).
     pub(crate) fn seen_by(
         &self,
-        entity: vanillite_world::entity::EntityId,
-    ) -> &[vanillite_world::entity::EntityId] {
+        entity: soulshale_world::entity::EntityId,
+    ) -> &[soulshale_world::entity::EntityId] {
         self.tracker.seen_by(entity)
     }
 
@@ -538,11 +538,11 @@ impl ServerWorld {
     /// The chunk a joining player appears in: its saved position, else the world spawn.
     fn spawn_chunk(&self, saved: Option<[f64; 3]>) -> ChunkPos {
         let pos = saved.map_or(self.players.level.spawn.0, |p| {
-            vanillite_base::Vec3::new(p[0], p[1], p[2])
+            soulshale_base::Vec3::new(p[0], p[1], p[2])
         });
         ChunkPos::new(
-            vanillite_base::math::floor(pos.x) >> 4,
-            vanillite_base::math::floor(pos.z) >> 4,
+            soulshale_base::math::floor(pos.x) >> 4,
+            soulshale_base::math::floor(pos.z) >> 4,
         )
     }
 
@@ -553,7 +553,7 @@ impl ServerWorld {
         &mut self,
         uuid: u128,
         saved: Option<[f64; 3]>,
-        connection: std::sync::Weak<vanillite_net::ClientDetails>,
+        connection: std::sync::Weak<soulshale_net::ClientDetails>,
     ) {
         let chunk = self.spawn_chunk(saved);
         let ticket = self
@@ -686,7 +686,7 @@ impl ServerWorld {
             .saved
             .as_ref()
             .and_then(|saved| saved.other.get("RootVehicle"))
-            .and_then(vanillite_nbt::Tag::as_compound)
+            .and_then(soulshale_nbt::Tag::as_compound)
             .cloned();
         let saved_pearls = arrival
             .saved
@@ -701,13 +701,13 @@ impl ServerWorld {
             let radius = global
                 .level
                 .rules()
-                .get(vanillite_game::survival::rules::Rule::RESPAWN_RADIUS);
-            vanillite_game::survival::respawn::find_spawn(
+                .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
+            soulshale_game::survival::respawn::find_spawn(
                 &mut self.level,
-                vanillite_base::BlockPos::containing(spawn.x, spawn.y, spawn.z),
+                soulshale_base::BlockPos::containing(spawn.x, spawn.y, spawn.z),
                 radius,
                 crate::players::game_mode_by_id(global.level.default_game_type())
-                    == Some(vanillite_config::GameMode::Adventure),
+                    == Some(soulshale_config::GameMode::Adventure),
             )
         });
         self.players.join(
@@ -728,8 +728,8 @@ impl ServerWorld {
         let pearls = self.players.take_saved_pearls(uuid, saved_pearls.as_ref());
         self.load_pearls(global, pearls);
         let plugins = global.plugins.clone();
-        if plugins.wants(vanillite_abi::event::PLAYER_JOIN) {
-            let message = vanillite_game::player::join::joined_message(
+        if plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
+            let message = soulshale_game::player::join::joined_message(
                 crate::scoreboard::display_name(global, &name, uuid),
             );
             let message = crate::plugins::player_message(global, message, |json| {
@@ -778,12 +778,12 @@ impl ServerWorld {
 
     /// Lets finished chunk jobs wake this world between ticks: `wake` must queue a
     /// [`ServerWorld::pump_chunks`] task for the world's owner.
-    pub(crate) fn set_chunk_waker(&mut self, wake: vanillite_world::chunks::Waker) {
+    pub(crate) fn set_chunk_waker(&mut self, wake: soulshale_world::chunks::Waker) {
         self.level.chunks.set_waker(wake);
     }
 
     /// Applies finished chunk jobs and starts the next generation steps between ticks
-    /// ([`vanillite_world::chunks::Chunks::pump`]). Chunks a player waits for that are ready
+    /// ([`soulshale_world::chunks::Chunks::pump`]). Chunks a player waits for that are ready
     /// to go live then go live and are sent at once instead of with the next tick, while the
     /// time before the next tick allows.
     pub(crate) fn pump_chunks(&mut self) {
@@ -883,7 +883,7 @@ impl ServerWorld {
         }
         let plugins = ctx.global.plugins.clone();
         let positions = plugins
-            .wants(vanillite_abi::event::PLAYERS_MOVED)
+            .wants(soulshale_abi::event::PLAYERS_MOVED)
             .then(|| self.player_positions());
         self.profiling = ctx.global.diagnostics.profiler.is_active();
         self.mobs.profiling = self.profiling;
@@ -967,12 +967,12 @@ impl ServerWorld {
         }
         // The rules block behaviour reads (sculk shriekers).
         self.level.settings.peaceful =
-            ctx.global.level.difficulty() == vanillite_game::survival::rules::Difficulty::Peaceful;
+            ctx.global.level.difficulty() == soulshale_game::survival::rules::Difficulty::Peaceful;
         self.level.settings.spawn_wardens = ctx
             .global
             .level
             .rules()
-            .bool(vanillite_game::survival::rules::Rule::SPAWN_WARDENS);
+            .bool(soulshale_game::survival::rules::Rule::SPAWN_WARDENS);
         self.level.set_handling_tick(true);
         if ctx.runs_normally {
             // `advanceWeatherCycle`, then `tickTime`: the overworld advances the shared game
@@ -1023,7 +1023,7 @@ impl ServerWorld {
             .global
             .level
             .rules()
-            .bool(vanillite_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS);
+            .bool(soulshale_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS);
         self.update_player_tickets(spectators_generate_chunks);
         let level = &mut self.level;
         // `/save-off` (`ServerLevel.noSave`): chunks without tickets stay loaded.
@@ -1044,7 +1044,7 @@ impl ServerWorld {
         if ctx.runs_normally {
             let (spawn, _) = effective_spawn(level, self.players.level.spawn);
             let spawn_point = (self.dimension == "minecraft:overworld")
-                .then(|| vanillite_base::BlockPos::containing(spawn.x, spawn.y, spawn.z));
+                .then(|| soulshale_base::BlockPos::containing(spawn.x, spawn.y, spawn.z));
             // `performance.region-threading`: spawning and random ticks run per tile on the
             // compute pool; off, both keep Vanilla's serial order.
             let compute = ctx.compute;
@@ -1052,7 +1052,7 @@ impl ServerWorld {
             let region = &self.rules.region_threading;
             let tiles = region.enabled.then(|| TileRun {
                 size: i32::from(region.tile_size),
-                min_chunks: vanillite_game::level::tiles::MIN_CHUNKS,
+                min_chunks: soulshale_game::level::tiles::MIN_CHUNKS,
                 fork: &fork,
                 threads: compute.phase_threads(),
                 costs: Some(&self.tile_costs),
@@ -1096,7 +1096,7 @@ impl ServerWorld {
                 for uuid in self.level.entities.take_npcs_gone() {
                     crate::border::broadcast_world(
                         self.level.entities.players.iter(),
-                        &vanillite_game::player::join::player_info_remove(uuid),
+                        &soulshale_game::player::join::player_info_remove(uuid),
                     );
                 }
             }
@@ -1142,7 +1142,7 @@ impl ServerWorld {
             &mut self.fan_out,
             ctx.global.plugins.packet_tap(),
         );
-        vanillite_game::minecart::steps_sent(
+        soulshale_game::minecart::steps_sent(
             &mut self.level.entities,
             self.entity_updates.steps_sent(),
         );
@@ -1162,13 +1162,13 @@ impl ServerWorld {
         // The omen effects see the village and raids at the players (they tick without the
         // level); raid omens that ran out start their raids right after the players' ticks.
         self.level.flush_poi_changes();
-        vanillite_game::raid::update_omen_views(&mut self.level.entities);
+        soulshale_game::raid::update_omen_views(&mut self.level.entities);
         {
             // `Player.tick`'s sleep part; the sleeping player list follows joins, leaves and
             // game mode changes.
             let hooks = crate::plugins::Hooks::of(ctx.global, &self.dimension);
-            vanillite_game::survival::sleep::update_sleeping_player_list(&mut self.level);
-            vanillite_game::survival::sleep::tick_players(&mut self.level, &hooks);
+            soulshale_game::survival::sleep::update_sleeping_player_list(&mut self.level);
+            soulshale_game::survival::sleep::tick_players(&mut self.level, &hooks);
         }
         // `applyEffectsFromBlocks` in the players' `aiStep`: Vanilla ticks the players in the
         // connection tick after the level tick, on the new game time.
@@ -1181,7 +1181,7 @@ impl ServerWorld {
             &mut portals,
         );
         // `BrushItem.onUseTick` in the players' `updateUsingItem`, after this tick's use tick.
-        vanillite_game::player::using::tick_brushes(&mut self.level);
+        soulshale_game::player::using::tick_brushes(&mut self.level);
         self.mobs.after_player_ticks(
             &mut self.level,
             &mut self.survival,
@@ -1189,25 +1189,25 @@ impl ServerWorld {
             &self.dimension,
         );
         // Where the players are, for the projectiles of the other worlds' next tick.
-        vanillite_game::presence::publish(&self.level.entities, ctx.tick);
+        soulshale_game::presence::publish(&self.level.entities, ctx.tick);
         self.mobs.tick_player_items(
             &mut self.level,
             &mut self.survival,
             ctx.global,
             &self.dimension,
         );
-        vanillite_game::raid::start_pending_raids(
+        soulshale_game::raid::start_pending_raids(
             &mut self.level.entities,
             ctx.global
                 .level
                 .rules()
-                .bool(vanillite_game::survival::rules::Rule::RAIDS),
+                .bool(soulshale_game::survival::rules::Rule::RAIDS),
             crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid,
             ctx.global.level.difficulty(),
         );
         for pos in portals.gateways.drain(..) {
             let state = self.level.block(pos);
-            vanillite_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);
+            soulshale_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);
         }
         for (id, kind, entry) in portals.travels.drain(..) {
             self.enter_portal(ctx, id, kind, entry);
@@ -1271,7 +1271,7 @@ impl ServerWorld {
             .map(|rest| Instant::now() + rest);
     }
 
-    /// Takes what this world measured for the last profile (`/vanillite profile`), with its
+    /// Takes what this world measured for the last profile (`/soulshale profile`), with its
     /// dimension name.
     pub(crate) fn take_profile(&mut self) -> Option<(String, crate::profiler::WorldProfile)> {
         let mut profile = *self.profile.take()?;
@@ -1293,12 +1293,12 @@ impl ServerWorld {
     pub(crate) fn search_initial_spawn(
         &mut self,
         flat_height: Option<i32>,
-    ) -> vanillite_base::BlockPos {
+    ) -> soulshale_base::BlockPos {
         let level = &mut self.level;
         let origin = level
             .generation
             .as_ref()
-            .map_or(vanillite_base::ChunkPos::new(0, 0), |g| {
+            .map_or(soulshale_base::ChunkPos::new(0, 0), |g| {
                 g.terrain().origin()
             });
         let min_y = level.min_y();
@@ -1307,20 +1307,20 @@ impl ServerWorld {
         let (x, z) = (origin.min_block_x() + 8, origin.min_block_z() + 8);
         if height < min_y {
             level.load_chunk(origin);
-            height = vanillite_game::portal::height_at(
+            height = soulshale_game::portal::height_at(
                 level,
-                vanillite_chunk::HeightmapKind::WorldSurface,
+                soulshale_chunk::HeightmapKind::WorldSurface,
                 x,
                 z,
             );
         }
-        let mut spawn = vanillite_base::BlockPos::new(x, height, z);
+        let mut spawn = soulshale_base::BlockPos::new(x, height, z);
         let (mut dx, mut dz, mut step_x, mut step_z) = (0, 0, 0, -1);
         for _ in 0..121 {
             if (-5..=5).contains(&dx) && (-5..=5).contains(&dz) {
-                let chunk = vanillite_base::ChunkPos::new(origin.x + dx, origin.z + dz);
+                let chunk = soulshale_base::ChunkPos::new(origin.x + dx, origin.z + dz);
                 if let Some(pos) =
-                    vanillite_game::survival::respawn::spawn_pos_in_chunk(level, chunk, height)
+                    soulshale_game::survival::respawn::spawn_pos_in_chunk(level, chunk, height)
                 {
                     spawn = pos;
                     break;
@@ -1341,9 +1341,9 @@ impl ServerWorld {
     /// the dimension's clock moves to its `wake_up_from_sleep` marker (with `advance_time`)
     /// and rain stops (with `advance_weather`).
     fn skip_night(&mut self, global: &Global) {
-        use vanillite_game::survival::rules::Rule;
+        use soulshale_game::survival::rules::Rule;
         let hooks = crate::plugins::Hooks::of(global, &self.dimension);
-        if !vanillite_game::survival::sleep::skip_night(&mut self.level, &hooks) {
+        if !soulshale_game::survival::sleep::skip_night(&mut self.level, &hooks) {
             return;
         }
         let (advance_time, advance_weather) = {
@@ -1357,8 +1357,8 @@ impl ServerWorld {
         if advance_time && let Some(clock) = clock {
             // `modifyClock` sends the clock whatever the marker did; a skip a plugin
             // cancelled changes nothing.
-            let moved = if global.plugins.wants(vanillite_abi::event::TIME_SKIP) {
-                self.time_skip(global, clock) == vanillite_game::survival::clock::MoveResult::Moved
+            let moved = if global.plugins.wants(soulshale_abi::event::TIME_SKIP) {
+                self.time_skip(global, clock) == soulshale_game::survival::clock::MoveResult::Moved
             } else {
                 global
                     .level
@@ -1390,8 +1390,8 @@ impl ServerWorld {
         &mut self,
         global: &Global,
         clock: usize,
-    ) -> vanillite_game::survival::clock::MoveResult {
-        use vanillite_game::survival::clock::MoveResult;
+    ) -> soulshale_game::survival::clock::MoveResult {
+        use soulshale_game::survival::clock::MoveResult;
         /// The most ticks a plugin may skip at once (a thousand days).
         const MAX_SKIP: i64 = 24_000_000;
         let skip = {
@@ -1407,9 +1407,9 @@ impl ServerWorld {
             }
             marker.resolve_time_to_move_to(c.total_ticks) - c.total_ticks
         };
-        let mut ev = vanillite_game::hooks::Event {
+        let mut ev = soulshale_game::hooks::Event {
             value: skip,
-            ..vanillite_game::hooks::Event::new(vanillite_abi::event::TIME_SKIP)
+            ..soulshale_game::hooks::Event::new(soulshale_abi::event::TIME_SKIP)
         };
         crate::plugins::Hooks::of(global, &self.dimension).event_in(
             Some(&mut crate::plugins::PluginWorld(self, global)),
@@ -1433,7 +1433,7 @@ impl ServerWorld {
     /// first; each player takes its walk only while the blocks are unchanged and walks anew
     /// otherwise, so the outcome is the same as with one thread.
     fn players_inside_blocks(&mut self, compute: &Compute) {
-        use vanillite_game::block::plate;
+        use soulshale_game::block::plate;
         self.player_scratch.clear();
         self.player_scratch
             .extend(self.level.entities.players.iter().map(|(id, _)| id));
@@ -1505,7 +1505,7 @@ impl ServerWorld {
     }
 
     /// Whether this world is prepared on its own thread while the others tick
-    /// ([`vanillite_world::chunks::Chunks::set_off_tick`]).
+    /// ([`soulshale_world::chunks::Chunks::set_off_tick`]).
     pub(crate) fn set_off_tick(&mut self, off_tick: bool) {
         self.level.chunks.set_off_tick(off_tick);
     }
@@ -1567,13 +1567,13 @@ impl ServerWorld {
                 .simulation_distance
                 .unwrap_or(self.rule_simulation_distance),
         );
-        let mut ev = vanillite_game::hooks::Event {
+        let mut ev = soulshale_game::hooks::Event {
             key: self.dimension.clone(),
             value: i64::try_from(change.to).unwrap_or(i64::MAX),
             extra: i64::try_from(change.from).unwrap_or(i64::MAX),
             amount: change.millis,
             text: what,
-            ..vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_OVERLOAD)
+            ..soulshale_game::hooks::Event::new(soulshale_abi::event::WORLD_OVERLOAD)
         };
         crate::plugins::Hooks::of_world(global, self.id).event(&mut ev);
     }
@@ -1613,7 +1613,7 @@ impl ServerWorld {
             entry.1 = ticket;
         }
         self.players.set_view_distance(i32::from(distance));
-        let packet = vanillite_protocol::packets::play::clientbound::SetChunkCacheRadius {
+        let packet = soulshale_protocol::packets::play::clientbound::SetChunkCacheRadius {
             radius: i32::from(distance),
         };
         for (_, player) in self.level.entities.players.iter() {
@@ -1637,7 +1637,7 @@ impl ServerWorld {
             entry.2 = ticket;
         }
         self.players.level.simulation_distance = i32::from(distance);
-        let packet = vanillite_protocol::packets::play::clientbound::SetSimulationDistance {
+        let packet = soulshale_protocol::packets::play::clientbound::SetSimulationDistance {
             distance: i32::from(distance),
         };
         for (_, player) in self.level.entities.players.iter() {
@@ -1704,7 +1704,7 @@ impl ServerWorld {
     }
 
     /// Runs `then` once the running save round of this world is committed.
-    pub(crate) fn when_saved(&mut self, then: vanillite_world::chunks::SavedCallback) {
+    pub(crate) fn when_saved(&mut self, then: soulshale_world::chunks::SavedCallback) {
         self.level.chunks.when_saved(then);
     }
 
@@ -1784,10 +1784,10 @@ impl ServerWorld {
                 "clear"
             },
             difficulty: match global.level.difficulty() {
-                vanillite_game::survival::rules::Difficulty::Peaceful => "peaceful",
-                vanillite_game::survival::rules::Difficulty::Easy => "easy",
-                vanillite_game::survival::rules::Difficulty::Normal => "normal",
-                vanillite_game::survival::rules::Difficulty::Hard => "hard",
+                soulshale_game::survival::rules::Difficulty::Peaceful => "peaceful",
+                soulshale_game::survival::rules::Difficulty::Easy => "easy",
+                soulshale_game::survival::rules::Difficulty::Normal => "normal",
+                soulshale_game::survival::rules::Difficulty::Hard => "hard",
             },
         }
     }
@@ -1800,10 +1800,10 @@ impl ServerWorld {
         log::debug!("Saving {} (flush: {flush})", self.dimension);
         self.players.save_all(&self.level);
         if !skip_chunks {
-            if let Some(hooks) = self.level.hooks_for(vanillite_abi::event::WORLD_SAVE) {
+            if let Some(hooks) = self.level.hooks_for(soulshale_abi::event::WORLD_SAVE) {
                 hooks.event(
-                    vanillite_game::hooks::HookWorld::NONE,
-                    &mut vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_SAVE),
+                    soulshale_game::hooks::HookWorld::NONE,
+                    &mut soulshale_game::hooks::Event::new(soulshale_abi::event::WORLD_SAVE),
                 );
             }
             if let Some(border) = self.level.border.take_dirty() {
@@ -1811,7 +1811,7 @@ impl ServerWorld {
             }
             if self.level.structure_refs().take_dirty() {
                 self.data.write(
-                    vanillite_game::level::structure_refs::SAVED_DATA,
+                    soulshale_game::level::structure_refs::SAVED_DATA,
                     self.level.structure_refs().to_nbt(),
                 );
             }
@@ -2016,14 +2016,14 @@ fn place_player_tickets(
     centers: &mut FxHashMap<ChunkPos, (u32, TicketId, TicketId)>,
     player_tickets: &mut FxHashMap<EntityId, ChunkPos>,
     id: EntityId,
-    player: &vanillite_game::player::PlayerData,
+    player: &soulshale_game::player::PlayerData,
     spectators_generate_chunks: bool,
     moved: bool,
 ) {
     // `ChunkMap.removeEntity` → `updatePlayerStatus(false)`: a dead player removed at the end
     // of `tickDeath` holds no tickets until it respawns.
     if player.survival.removed
-        || !spectators_generate_chunks && player.game_mode == vanillite_config::GameMode::Spectator
+        || !spectators_generate_chunks && player.game_mode == soulshale_config::GameMode::Spectator
     {
         if let Some(old) = player_tickets.remove(&id) {
             chunks.remove_spawn_player(old);
@@ -2091,6 +2091,6 @@ fn release_center(
 struct RuleCounters {
     /// The world tick of the counters.
     at: u64,
-    sync_loads: vanillite_world::chunks::SyncLoads,
+    sync_loads: soulshale_world::chunks::SyncLoads,
     deferred_actions: u64,
 }

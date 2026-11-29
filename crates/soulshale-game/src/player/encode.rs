@@ -1,28 +1,28 @@
 //! Encoding of the entity tracker's updates into play packets: each update is encoded once and
 //! the same packets go to all its viewers ([`TrackerOutput::fan_out`]).
 //!
-//! [`TrackerOutput::fan_out`]: vanillite_world::tracking::TrackerOutput::fan_out
+//! [`TrackerOutput::fan_out`]: soulshale_world::tracking::TrackerOutput::fan_out
 
 use std::sync::Arc;
 
-use vanillite_base::Vec3;
-use vanillite_base::math::pack_degrees;
-use vanillite_data::entity::ids;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::codec::write_varint;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::Vec3;
+use soulshale_base::math::pack_degrees;
+use soulshale_data::entity::ids;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::codec::write_varint;
+use soulshale_protocol::packets::play::clientbound::{
     AddEntity, BundleDelimiter, EntityPositionSync, MinecartStep, MoveEntityPos, MoveEntityPosRot,
     MoveEntityRot, MoveMinecartAlongTrack, PositionPath, ProjectilePower, RemoveEntities,
     RotateHead, SetEntityData, SetEntityMotion, SetEquipment, VecDelta,
 };
-use vanillite_protocol::types::{self, LpVec3, RawBytes, Uuid, VarIntList};
-use vanillite_world::entity::{EntityId, EntityRef, Pose};
-use vanillite_world::tracking::{EntityUpdate, Message};
+use soulshale_protocol::types::{self, LpVec3, RawBytes, Uuid, VarIntList};
+use soulshale_world::entity::{EntityId, EntityRef, Pose};
+use soulshale_world::tracking::{EntityUpdate, Message};
 
 use super::MainHand;
 use crate::entities::Entities;
 use crate::item::{EquipmentSlot, ItemStack};
-use vanillite_protocol::codec::Encode;
+use soulshale_protocol::codec::Encode;
 
 /// The packets of one update, shared by all its viewers.
 pub type Encoded = Vec<Arc<SharedPacket>>;
@@ -174,8 +174,8 @@ fn minecart_data(out: &mut Vec<u8>, m: &crate::minecart::MinecartData, all: bool
                     Some(c) => o.extend_from_slice(c),
                     // `CommonComponents.EMPTY`: an empty literal.
                     None => {
-                        let empty = vanillite_nbt::Tag::String(String::new());
-                        let _ = vanillite_nbt::write::write_network(&empty, o);
+                        let empty = soulshale_nbt::Tag::String(String::new());
+                        let _ = soulshale_nbt::write::write_network(&empty, o);
                     }
                 });
             }
@@ -201,7 +201,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
     // `setSharedFlagOnFire`: clients also see the fire of `HasVisualFire`.
     let visual_fire = entity
         .flags()
-        .contains(vanillite_world::entity::EntityFlags::VISUAL_FIRE);
+        .contains(soulshale_world::entity::EntityFlags::VISUAL_FIRE);
     let flags = entity.flags().shared_byte() | u8::from(visual_fire);
     if all || flags != 0 {
         item(&mut out, data_id::SHARED_FLAGS, serializer::BYTE, |o| {
@@ -256,7 +256,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
     let name_visible = crate::decoration::name_visible(entities, entity.id())
         || entity
             .flags()
-            .contains(vanillite_world::entity::EntityFlags::NAME_VISIBLE);
+            .contains(soulshale_world::entity::EntityFlags::NAME_VISIBLE);
     if all || name_visible {
         item(&mut out, 3, serializer::BOOLEAN, |o| {
             o.push(u8::from(name_visible));
@@ -274,7 +274,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
     }
     let no_gravity = entity
         .flags()
-        .contains(vanillite_world::entity::EntityFlags::NO_GRAVITY);
+        .contains(soulshale_world::entity::EntityFlags::NO_GRAVITY);
     if all || no_gravity {
         item(&mut out, 5, serializer::BOOLEAN, |o| {
             o.push(u8::from(no_gravity));
@@ -462,7 +462,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
             });
         }
         let particle_id = |name: &str| {
-            vanillite_data::registry::PARTICLE_TYPE
+            soulshale_data::registry::PARTICLE_TYPE
                 .id(name)
                 .map_or(0, i32::from)
         };
@@ -489,7 +489,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
                 write_varint(o, tnt.fuse);
             });
         }
-        let default = vanillite_data::block::ids::TNT.default_state();
+        let default = soulshale_data::block::ids::TNT.default_state();
         if all || tnt.state != default {
             item(
                 &mut out,
@@ -525,7 +525,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
 /// (ending with the `0xFF` terminator); `None` for an unknown entity.
 pub fn all_entity_data(
     entities: &Entities,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
 ) -> Option<Vec<u8>> {
     entity_data(&entities.store.get(id)?, entities, true)
 }
@@ -617,7 +617,7 @@ impl<'a> DataWriter<'a> {
     }
 
     /// An `OPTIONAL_BLOCK_POS` item.
-    pub fn optional_block_pos(&mut self, id: u8, v: Option<vanillite_base::BlockPos>) {
+    pub fn optional_block_pos(&mut self, id: u8, v: Option<soulshale_base::BlockPos>) {
         self.raw(id, serializer::OPTIONAL_BLOCK_POS, v.is_none(), |o| {
             o.push(u8::from(v.is_some()));
             if let Some(p) = v {
@@ -816,7 +816,7 @@ fn equipment(entity: &EntityRef<'_>, entities: &Entities) -> Option<SetEquipment
     if let Some(mob) = entities.mob(entity.id()) {
         let mut slots = crate::mob::equipment::visible(mob);
         if mob.saddled {
-            let saddle = vanillite_data::registry::ITEM.id("minecraft:saddle")?;
+            let saddle = soulshale_data::registry::ITEM.id("minecraft:saddle")?;
             slots.push((EquipmentSlot::Saddle.ordinal(), ItemStack::new(saddle, 1)));
         }
         return (!slots.is_empty()).then(|| SetEquipment {
@@ -1117,7 +1117,7 @@ pub(crate) mod layout_tests {
     fn mob_data_matches_vanilla_layout() {
         let json = std::fs::read_to_string(format!(
             "{}/entity_data.json",
-            vanillite_data::VANILLA_DATA_DIR
+            soulshale_data::VANILLA_DATA_DIR
         ))
         .expect("entity_data.json");
         let layout: Value = serde_json::from_str(&json).expect("entity_data.json");

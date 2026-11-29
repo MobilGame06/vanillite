@@ -6,13 +6,13 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use serde_json::Value;
-use vanillite_data::block::{BLOCKS, BlockId, BlockState};
-use vanillite_data::item::{ITEMS, ItemId, Rarity};
-use vanillite_data::packets;
-use vanillite_data::registry::{ALL, Registry};
-use vanillite_datapack::LoadedPacks;
-use vanillite_test::golden::{data, lines_hash, workspace_root};
-use vanillite_test::world::state_name;
+use soulshale_data::block::{BLOCKS, BlockId, BlockState};
+use soulshale_data::item::{ITEMS, ItemId, Rarity};
+use soulshale_data::packets;
+use soulshale_data::registry::{ALL, Registry};
+use soulshale_datapack::LoadedPacks;
+use soulshale_test::golden::{data, lines_hash, workspace_root};
+use soulshale_test::world::state_name;
 
 fn golden(name: &str) -> serde_json::Map<String, Value> {
     match data(name) {
@@ -31,7 +31,7 @@ fn assert_none(errors: &[String]) {
     );
 }
 
-/// Compares the key sets of a golden and of Vanillite.
+/// Compares the key sets of a golden and of Soulshale.
 fn same_keys<'a>(
     what: &str,
     golden: impl Iterator<Item = &'a String>,
@@ -41,7 +41,7 @@ fn same_keys<'a>(
     let g: BTreeSet<&str> = golden.map(String::as_str).collect();
     let o: BTreeSet<&str> = ours.collect();
     for missing in g.difference(&o) {
-        errors.push(format!("{what} {missing}: missing in Vanillite"));
+        errors.push(format!("{what} {missing}: missing in Soulshale"));
     }
     for extra in o.difference(&g) {
         errors.push(format!("{what} {extra}: not in Vanilla"));
@@ -198,7 +198,7 @@ fn packet_ids() {
         .sum();
     if golden_count != ours.len() {
         errors.push(format!(
-            "Vanilla has {golden_count} state/direction pairs, Vanillite {}",
+            "Vanilla has {golden_count} state/direction pairs, Soulshale {}",
             ours.len()
         ));
     }
@@ -221,19 +221,19 @@ fn packet_ids() {
     assert_none(&errors);
 }
 
-/// The Vanilla data pack, extracted from the pinned jar into `$VANILLITE_CACHE` (default
-/// `<workspace>/target/vanilla-cache`); `$VANILLITE_SERVER_JAR` points at a local jar.
+/// The Vanilla data pack, extracted from the pinned jar into `$SOULSHALE_CACHE` (default
+/// `<workspace>/target/vanilla-cache`); `$SOULSHALE_SERVER_JAR` points at a local jar.
 fn packs() -> &'static LoadedPacks {
     static PACKS: OnceLock<LoadedPacks> = OnceLock::new();
     PACKS.get_or_init(|| {
-        let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || workspace_root().join("target/vanilla-cache"),
             PathBuf::from,
         );
-        let jar = std::env::var_os("VANILLITE_SERVER_JAR").map(PathBuf::from);
-        let pack = vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-            .expect("Vanilla data pack (set VANILLITE_SERVER_JAR for an offline copy)");
-        vanillite_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack")
+        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
+        let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
+            .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
+        soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack")
     })
 }
 

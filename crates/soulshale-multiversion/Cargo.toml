@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-multiversion"
+name = "soulshale-multiversion"
 description = "Multi-version layer: translates the packets of clients of older Minecraft versions to the server's version and back (architecture 14.3)."
 version.workspace = true
 edition.workspace = true
@@ -11,17 +11,17 @@ homepage.workspace = true
 publish = false
 
 [build-dependencies]
-vanillite-datagen.workspace = true
+soulshale-datagen.workspace = true
 
 [dependencies]
-vanillite-data.workspace = true
-vanillite-nbt.workspace = true
-vanillite-protocol.workspace = true
+soulshale-data.workspace = true
+soulshale-nbt.workspace = true
+soulshale-protocol.workspace = true
 log.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-vanillite-server.workspace = true
+soulshale-server.workspace = true
 tokio.workspace = true
 
 # SEC-07: input-handling crate. Cargo cannot extend `[lints] workspace = true`,

@@ -1,7 +1,7 @@
 //! `SimplexNoise`: 2D and 3D simplex noise in `double`, rounded to `float` at the end.
 
-use vanillite_base::math::floor;
-use vanillite_base::random::RandomSource;
+use soulshale_base::math::floor;
+use soulshale_base::random::RandomSource;
 
 use super::gradient::{GRADIENT, GradientNoise};
 use super::stack::Octave;

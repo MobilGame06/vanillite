@@ -36,10 +36,10 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_data::block::BlockState;
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_data::block::BlockState;
 
 use super::Level;
 use crate::block;
@@ -527,8 +527,8 @@ mod tests {
     use super::*;
     use crate::level::tests::flat_level;
     use crate::level::update;
-    use vanillite_data::block::ids;
-    use vanillite_worldgen::behaviour::StateExt;
+    use soulshale_data::block::ids;
+    use soulshale_worldgen::behaviour::StateExt;
 
     /// A fork on real threads: every job on its own thread.
     pub(crate) fn threaded_fork(n: usize, job: &(dyn Fn(usize) + Sync)) {

@@ -25,9 +25,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use serde_json::Value;
-use vanillite_data::registry::{ITEM, MOB_EFFECT, POTION};
-use vanillite_protocol::codec::write_varint;
-use vanillite_protocol::components::ids as components;
+use soulshale_data::registry::{ITEM, MOB_EFFECT, POTION};
+use soulshale_protocol::codec::write_varint;
+use soulshale_protocol::components::ids as components;
 
 use crate::item::{self, ItemStack};
 
@@ -289,7 +289,7 @@ impl PotionMatch {
 /// The potion of a stack's `potion_contents` (`PotionContents.potion`).
 pub fn potion_of(stack: &ItemStack) -> Option<u16> {
     let data = stack.component(components::POTION_CONTENTS)?;
-    let mut r = vanillite_protocol::codec::Reader::new(data);
+    let mut r = soulshale_protocol::codec::Reader::new(data);
     if r.take(1).ok()?.first().copied()? == 0 {
         return None;
     }
@@ -420,7 +420,7 @@ pub struct Recipes {
 /// A `ResolvableInt` / `ResolvableFloat` from the wire (`either(INT or FLOAT, ResourceKey)`)
 /// as the provider JSON it stands for: the number or the provider id.
 pub fn read_resolvable(
-    r: &mut vanillite_protocol::codec::Reader<'_>,
+    r: &mut soulshale_protocol::codec::Reader<'_>,
     float: bool,
 ) -> Option<Value> {
     if r.u8().ok()? != 0 {
@@ -436,8 +436,8 @@ pub fn read_resolvable(
 
 /// Items whose crafting leaves something behind (`Item.Properties.craftRemainder`).
 pub fn crafting_remainder(item: u16) -> Option<u16> {
-    use vanillite_data::item::ids;
-    let i = vanillite_data::item::ItemId(item);
+    use soulshale_data::item::ids;
+    let i = soulshale_data::item::ItemId(item);
     if i == ids::WATER_BUCKET || i == ids::LAVA_BUCKET || i == ids::MILK_BUCKET {
         Some(ids::BUCKET.0)
     } else if i == ids::DRAGON_BREATH || i == ids::HONEY_BOTTLE {
@@ -470,7 +470,7 @@ impl Recipes {
         let mut float_files = BTreeMap::new();
         for root in roots {
             // `pack.mcmeta`'s filter hides what the packs below have.
-            if let Some(filter) = vanillite_datapack::filter::PackFilter::of(root) {
+            if let Some(filter) = soulshale_datapack::filter::PackFilter::of(root) {
                 filter.retain(&mut recipe_files, "recipe", ".json");
                 filter.retain(&mut int_files, "context_int_provider", ".json");
                 filter.retain(&mut float_files, "context_float_provider", ".json");
@@ -969,7 +969,7 @@ impl Recipes {
                     if !slot.is_empty() {
                         continue;
                     }
-                    if item::item_id(stack) == vanillite_data::item::ids::WRITTEN_BOOK {
+                    if item::item_id(stack) == soulshale_data::item::ids::WRITTEN_BOOK {
                         *slot = stack.with_count(1);
                     }
                 }
@@ -1013,10 +1013,10 @@ impl Recipes {
             return None;
         }
         // `FuelValues.burnDuration`: the stack's own `cooking_fuel` (patched or removed).
-        use vanillite_protocol::components::ids::COOKING_FUEL;
+        use soulshale_protocol::components::ids::COOKING_FUEL;
         if let Some(p) = stack.patch() {
             if let Some(v) = p.get(COOKING_FUEL) {
-                let mut r = vanillite_protocol::codec::Reader::new(v);
+                let mut r = soulshale_protocol::codec::Reader::new(v);
                 let burn = read_resolvable(&mut r, false)?;
                 let speed = read_resolvable(&mut r, true)?;
                 let ctx = ProviderContext {
@@ -1056,7 +1056,7 @@ impl Recipes {
     /// `stack.has(DataComponents.COOKING_FUEL)`: the stack's own or its item's fuel component,
     /// whatever burn time it gives.
     pub fn has_cooking_fuel(&self, stack: &ItemStack) -> bool {
-        use vanillite_protocol::components::ids::COOKING_FUEL;
+        use soulshale_protocol::components::ids::COOKING_FUEL;
         if stack.is_empty() {
             return false;
         }
@@ -1100,8 +1100,8 @@ impl Recipes {
     }
 
     /// `ClientboundUpdateRecipesPacket`: the property sets and the stonecutter recipes.
-    pub fn update_packet(&self) -> vanillite_protocol::packets::play::clientbound::UpdateRecipes {
-        use vanillite_protocol::packets::play::clientbound::{StonecutterEntry, UpdateRecipes};
+    pub fn update_packet(&self) -> soulshale_protocol::packets::play::clientbound::UpdateRecipes {
+        use soulshale_protocol::packets::play::clientbound::{StonecutterEntry, UpdateRecipes};
         let set = |items: &mut Vec<i32>, ingredient: &Ingredient| {
             items.extend(ingredient.items().iter().map(|&i| i32::from(i)));
         };
@@ -1603,7 +1603,7 @@ impl Crafting {
                 let mut copies = 0;
                 let mut source = None;
                 for stack in input.non_empty() {
-                    if item::item_id(stack) == vanillite_data::item::ids::WRITTEN_BOOK {
+                    if item::item_id(stack) == soulshale_data::item::ids::WRITTEN_BOOK {
                         source = Some(stack);
                     } else {
                         copies += 1;
@@ -1657,7 +1657,7 @@ impl Crafting {
                 };
                 let current = found
                     .component(components::DYED_COLOR)
-                    .and_then(|v| vanillite_protocol::codec::Reader::new(v).i32().ok());
+                    .and_then(|v| soulshale_protocol::codec::Reader::new(v).i32().ok());
                 let rgb = apply_dyes(current, &dyes);
                 let mut out = transmute(result, found, 0);
                 out.set_component(components::DYED_COLOR, Box::new(rgb.to_be_bytes()));
@@ -1813,7 +1813,7 @@ pub(crate) fn celebration_rocket(dye: i32, flight: i32) -> ItemStack {
     write_varint(&mut bytes, flight);
     write_varint(&mut bytes, 1);
     write_explosion(&mut bytes, 4, &[firework_color(dye)], &[], false, false);
-    let mut out = ItemStack::new(vanillite_data::item::ids::FIREWORK_ROCKET.0, 1);
+    let mut out = ItemStack::new(soulshale_data::item::ids::FIREWORK_ROCKET.0, 1);
     out.set_component(components::FIREWORKS, bytes.into_boxed_slice());
     out
 }
@@ -1858,7 +1858,7 @@ pub(crate) fn apply_dyes(current: Option<i32>, dyes: &[i32]) -> i32 {
 /// The colour of a banner item (`BannerItem.getColor`), `None` for other items.
 fn banner_color(stack: &ItemStack) -> Option<i32> {
     let block = item::item_id(stack).block()?;
-    if block.info().kind != vanillite_data::block::BlockKind::BannerBlock {
+    if block.info().kind != soulshale_data::block::BlockKind::BannerBlock {
         return None;
     }
     let name = block
@@ -1866,7 +1866,7 @@ fn banner_color(stack: &ItemStack) -> Option<i32> {
         .strip_prefix("minecraft:")?
         .strip_suffix("_banner")?;
     let color = ItemStack::new(
-        vanillite_data::registry::ITEM
+        soulshale_data::registry::ITEM
             .id(&format!("minecraft:{name}_dye"))
             .unwrap_or(0),
         1,
@@ -1878,7 +1878,7 @@ fn banner_color(stack: &ItemStack) -> Option<i32> {
 fn banner_layers(stack: &ItemStack) -> usize {
     stack
         .component(components::BANNER_PATTERNS)
-        .and_then(|v| vanillite_protocol::codec::Reader::new(v).varint().ok())
+        .and_then(|v| soulshale_protocol::codec::Reader::new(v).varint().ok())
         .and_then(|n| usize::try_from(n).ok())
         .unwrap_or(0)
 }
@@ -1914,7 +1914,7 @@ fn write_explosion(
 /// Reads a `FireworkExplosion` value.
 #[allow(clippy::type_complexity)]
 fn read_explosion(value: &[u8]) -> Option<(i32, Vec<i32>, Vec<i32>, bool, bool)> {
-    let mut r = vanillite_protocol::codec::Reader::new(value);
+    let mut r = soulshale_protocol::codec::Reader::new(value);
     let shape = r.varint().ok()?;
     let mut lists = [Vec::new(), Vec::new()];
     for list in &mut lists {
@@ -1954,7 +1954,7 @@ fn transmute_result(json: &Value) -> Result<TransmuteResult, String> {
 /// "copy of copy". Layout: title (filterable string), author, generation varint, pages,
 /// resolved flag.
 fn book_copy(content: &[u8]) -> Option<Vec<u8>> {
-    let mut r = vanillite_protocol::codec::Reader::new(content);
+    let mut r = soulshale_protocol::codec::Reader::new(content);
     r.string(32).ok()?;
     if r.take(1).ok()?.first().copied()? != 0 {
         r.string(32).ok()?;
@@ -2132,7 +2132,7 @@ fn result_component(stack: &mut ItemStack, key: &str, value: &Value) -> Result<(
 
 /// A `DataComponentPatch` entry: the type and its wire value, `None` for a removal.
 fn patch_entry(key: &str, value: &Value) -> Result<PatchEntry, String> {
-    use vanillite_protocol::components_nbt as conv;
+    use soulshale_protocol::components_nbt as conv;
     let unknown = || format!("unknown component {key}");
     if let Some(name) = key.strip_prefix('!') {
         return Ok((conv::type_by_name(name).ok_or_else(unknown)?, None));
@@ -2302,7 +2302,7 @@ mod fuel_component_tests {
     /// value (number or provider id) replaces the item's, a removed one makes it no fuel.
     #[test]
     fn patched_and_removed_cooking_fuel() {
-        use vanillite_protocol::components::ids::COOKING_FUEL;
+        use soulshale_protocol::components::ids::COOKING_FUEL;
         let mut recipes = Recipes::default();
         recipes
             .providers
@@ -2320,7 +2320,7 @@ mod fuel_component_tests {
         assert_eq!(recipes.fuel(&plain, false).unwrap().burn_time, 1600);
         // Burn time: the provider `minecraft:test/burn`; speed: the number 2.0.
         let mut wire = vec![0u8];
-        vanillite_protocol::codec::write_str(&mut wire, "minecraft:test/burn");
+        soulshale_protocol::codec::write_str(&mut wire, "minecraft:test/burn");
         wire.push(1);
         wire.extend_from_slice(&2.0f32.to_be_bytes());
         let mut patched = plain.clone();

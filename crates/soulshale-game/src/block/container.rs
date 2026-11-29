@@ -9,13 +9,13 @@
 //! ([`start_open`], [`stop_open`]): lid block events, sounds, the barrel's `open` state and the
 //! trapped chest's signal follow the viewer count like Vanilla's `ContainerOpenersCounter`.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockKind, BlockState};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockKind, BlockState};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::item::ItemStack;
@@ -40,7 +40,7 @@ pub struct Container {
     /// Players that have it open (`ContainerOpenersCounter.openCount`).
     pub openers: i32,
     /// `lock` (`LockCode`).
-    pub lock: Option<vanillite_nbt::Tag>,
+    pub lock: Option<soulshale_nbt::Tag>,
     /// The lid of a shulker box (`ShulkerBoxBlockEntity`); `None` for every other container.
     pub lid: Option<ShulkerLid>,
 }
@@ -293,8 +293,8 @@ pub fn has_pending_loot(level: &Level, pos: BlockPos) -> bool {
         return false;
     }
     let side = match state.value("type") {
-        Some("left") => vanillite_worldgen::behaviour::clockwise,
-        Some("right") => vanillite_worldgen::behaviour::counter_clockwise,
+        Some("left") => soulshale_worldgen::behaviour::clockwise,
+        Some("right") => soulshale_worldgen::behaviour::counter_clockwise,
         _ => return false,
     };
     let facing = state.direction("facing").unwrap_or(Direction::North);
@@ -442,7 +442,7 @@ pub fn shulker_box_shape(state: BlockState, lid: &ShulkerLid) -> [f64; 6] {
 /// those that ignore pushes (`PushReaction.IGNORE_ENTITY`). Players move themselves: their
 /// client opens the lid too.
 fn move_collided_entities(level: &mut Level, pos: BlockPos, state: BlockState, old: f32, now: f32) {
-    use vanillite_data::entity::ids as entity_ids;
+    use soulshale_data::entity::ids as entity_ids;
     let facing = state.direction("facing").unwrap_or(Direction::Up);
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
@@ -749,7 +749,7 @@ pub(crate) fn chest_blocked_with(
 /// `isCatSittingOnChest`: a cat in its sitting pose in the block above.
 fn cat_sitting_on(ents: &crate::entities::Entities, pos: BlockPos) -> bool {
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
-    let above = vanillite_base::Aabb::new(x, y + 1.0, z, x + 1.0, y + 2.0, z + 1.0);
+    let above = soulshale_base::Aabb::new(x, y + 1.0, z, x + 1.0, y + 2.0, z + 1.0);
     let mut sitting = false;
     ents.store.for_each_in(&above, false, |id| {
         sitting |= ents
@@ -946,7 +946,7 @@ pub enum ContainerRef {
     /// Both halves of a double chest.
     Double(BlockPos, BlockPos),
     /// A container entity (chest and hopper minecarts, chest boats).
-    Entity(vanillite_world::entity::EntityId),
+    Entity(soulshale_world::entity::EntityId),
     /// `ComposterBlock.getContainer`: the composter at the position with the state its
     /// container was made for (input below level 7, bone meal output at level 8, none at 7).
     Composter(BlockPos, BlockState),
@@ -976,7 +976,7 @@ impl ContainerRef {
     /// or [`ContainerRef::at`].
     pub fn at_block(level: &Level, pos: BlockPos) -> Option<ContainerRef> {
         let state = level.block(pos);
-        if state.block() == vanillite_data::block::ids::COMPOSTER {
+        if state.block() == soulshale_data::block::ids::COMPOSTER {
             return Some(ContainerRef::Composter(pos, state));
         }
         ContainerRef::at(level, pos)
@@ -989,7 +989,7 @@ impl ContainerRef {
         if let Some(c) = ContainerRef::at_block(level, pos) {
             return Some(c);
         }
-        let area = vanillite_base::Aabb::new(
+        let area = soulshale_base::Aabb::new(
             point.x - 0.5,
             point.y - 0.5,
             point.z - 0.5,
@@ -1055,7 +1055,7 @@ impl ContainerRef {
         if let ContainerRef::Composter(pos, state) = self {
             // The output holds its bone meal until it empties the composter.
             return if slot == 0 && composter_level(state) == 8 && level.block(pos) == state {
-                ItemStack::new(vanillite_data::item::ids::BONE_MEAL.0, 1)
+                ItemStack::new(soulshale_data::item::ids::BONE_MEAL.0, 1)
             } else {
                 ItemStack::EMPTY
             };
@@ -1323,7 +1323,7 @@ impl ContainerRef {
         if let ContainerRef::Composter(_, state) = self {
             return composter_level(state) == 8
                 && face == Direction::Down
-                && crate::item::item_id(stack) == vanillite_data::item::ids::BONE_MEAL;
+                && crate::item::item_id(stack) == soulshale_data::item::ids::BONE_MEAL;
         }
         let Some((p, i)) = self.locate(level, slot) else {
             return false;
@@ -1333,11 +1333,11 @@ impl ContainerRef {
                 let id = crate::item::item_id(stack);
                 face != Direction::Down
                     || i != 1
-                    || id == vanillite_data::item::ids::WATER_BUCKET
-                    || id == vanillite_data::item::ids::BUCKET
+                    || id == soulshale_data::item::ids::WATER_BUCKET
+                    || id == soulshale_data::item::ids::BUCKET
             }
             Some(BlockEntity::BrewingStand(_)) => {
-                i != 3 || crate::item::item_id(stack) == vanillite_data::item::ids::GLASS_BOTTLE
+                i != 3 || crate::item::item_id(stack) == soulshale_data::item::ids::GLASS_BOTTLE
             }
             _ => true,
         }
@@ -1432,7 +1432,7 @@ fn recheck_open(level: &mut Level, state: BlockState, pos: BlockPos) {
     };
     let mut count = 0;
     for (id, p) in level.entities.players.iter() {
-        if p.game_mode == vanillite_config::GameMode::Spectator || !near(level, id) {
+        if p.game_mode == soulshale_config::GameMode::Spectator || !near(level, id) {
             continue;
         }
         let viewing = p.inventory.container.as_ref().is_some_and(|m| {
@@ -1649,8 +1649,8 @@ fn chest_sound(level: &mut Level, state: BlockState, pos: BlockPos, open: bool) 
 /// `BlockEntity.collectComponents` of containers: the component `id` the block entity puts on
 /// its item (`custom_name`, `container`), as a wire value.
 pub fn component(entity: &BlockEntity, id: u16) -> Option<Box<[u8]>> {
-    use vanillite_protocol::codec::Encode;
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::codec::Encode;
+    use soulshale_protocol::components::ids;
     let (name, items): (&Option<Component>, &[ItemStack]) = match entity {
         BlockEntity::Container(c) => (&c.custom_name, &c.items),
         BlockEntity::Hopper(h) => (&h.custom_name, &h.items),
@@ -1677,7 +1677,7 @@ pub fn component(entity: &BlockEntity, id: u16) -> Option<Box<[u8]>> {
     if id == ids::CONTAINER {
         // `ItemContainerContents.fromItems`: up to the last non-empty slot; nothing if empty
         // (the item's default).
-        return vanillite_protocol::item::encode_container_contents(items);
+        return soulshale_protocol::item::encode_container_contents(items);
     }
     None
 }
@@ -1685,15 +1685,15 @@ pub fn component(entity: &BlockEntity, id: u16) -> Option<Box<[u8]>> {
 /// `BlockEntity.applyComponentsFromItemStack` of containers (a placed block item): its
 /// `custom_name` and `container`.
 pub fn apply_item_components(level: &mut Level, pos: BlockPos, stack: &ItemStack) {
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::components::ids;
     let name = stack.component(ids::CUSTOM_NAME).and_then(|bytes| {
-        let mut r = vanillite_protocol::codec::Reader::new(bytes);
-        <Component as vanillite_protocol::codec::DecodeLimited>::decode_limited(&mut r, 2_097_152)
+        let mut r = soulshale_protocol::codec::Reader::new(bytes);
+        <Component as soulshale_protocol::codec::DecodeLimited>::decode_limited(&mut r, 2_097_152)
             .ok()
     });
     let contents: Option<Vec<ItemStack>> = stack
         .component(ids::CONTAINER)
-        .and_then(|bytes| vanillite_protocol::item::decode_container_contents(bytes).ok());
+        .and_then(|bytes| soulshale_protocol::item::decode_container_contents(bytes).ok());
     let loot = stack
         .component(ids::CONTAINER_LOOT)
         .and_then(super::chest_loot::read_component);
@@ -1732,7 +1732,7 @@ pub fn creative_shulker_drop(
     state: BlockState,
     entity: &BlockEntity,
 ) {
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::components::ids;
     let BlockEntity::Container(c) = entity else {
         return;
     };

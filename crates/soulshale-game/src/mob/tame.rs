@@ -3,13 +3,13 @@
 //! `OwnerHurtByTargetGoal`, `OwnerHurtTargetGoal`) and `Leashable` (leads held by players,
 //! mobs or fence knots). The tameable kinds plug in through [`tame`] and the goals.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{SetEntityLink, SoundSource};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{SetEntityLink, SoundSource};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity};
 
 use super::animal::Interaction;
 use super::kinds::Kind;
@@ -28,11 +28,11 @@ pub fn tame(m: &mut MobData, owner: u128) {
     m.persistent = true;
 }
 
-/// The plugins' tame event (`vanillite_abi::event::ENTITY_TAME`) of `animal` by the player
+/// The plugins' tame event (`soulshale_abi::event::ENTITY_TAME`) of `animal` by the player
 /// `owner` (its UUID): whether it may (`false`: the attempt fails). Without listeners one
 /// branch.
 pub fn tame_event(ents: &Entities, animal: EntityId, owner: u128) -> bool {
-    let Some(hooks) = ents.hooks_for(vanillite_abi::event::ENTITY_TAME) else {
+    let Some(hooks) = ents.hooks_for(soulshale_abi::event::ENTITY_TAME) else {
         return true;
     };
     let Some(e) = ents.store.get(animal) else {
@@ -43,7 +43,7 @@ pub fn tame_event(ents: &Entities, animal: EntityId, owner: u128) -> bool {
         entity_type: e.kind().name().to_owned(),
         other: owner,
         player: owner,
-        ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_TAME)
+        ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_TAME)
     };
     hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
     !ev.cancelled
@@ -393,7 +393,7 @@ pub fn set_leashed_to(ents: &mut Entities, env: &mut Env<'_>, mob: EntityId, hol
     if let Some(row) = ents
         .store
         .get(holder)
-        .filter(|e| e.kind() == vanillite_data::entity::ids::LEASH_KNOT)
+        .filter(|e| e.kind() == soulshale_data::entity::ids::LEASH_KNOT)
         .map(|e| e.kind_row())
         && let Some(k) = ents.knots.get_mut(row)
     {
@@ -508,7 +508,7 @@ pub fn drop_leash(ents: &mut Entities, env: &mut Env<'_>, mob: EntityId, drop_it
 /// `spawnAtLocation(level, Items.LEAD)`.
 fn spawn_lead(ents: &Entities, env: &mut Env<'_>, mob: EntityId) {
     if let Some(pos) = ents.store.get(mob).map(|e| e.pos())
-        && let Some(lead) = vanillite_data::registry::ITEM.id("minecraft:lead")
+        && let Some(lead) = soulshale_data::registry::ITEM.id("minecraft:lead")
     {
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         env.out.push(Effect::DropItem {
@@ -744,7 +744,7 @@ pub fn leash_interact(
 }
 
 /// Whether a block holds leash knots (`#minecraft:fences`).
-pub fn is_knot_block(state: vanillite_data::block::BlockState) -> bool {
+pub fn is_knot_block(state: soulshale_data::block::BlockState) -> bool {
     crate::block::place::tags::FENCES.has(state)
 }
 
@@ -761,7 +761,7 @@ pub fn knot_at(
         if ents
             .store
             .get(id)
-            .is_some_and(|e| e.kind() == vanillite_data::entity::ids::LEASH_KNOT)
+            .is_some_and(|e| e.kind() == soulshale_data::entity::ids::LEASH_KNOT)
         {
             found = Some(id);
         }
@@ -786,7 +786,7 @@ pub fn new_knot(
         f64::from(pos.z) + 0.5,
     );
     let new = NewEntity::new(
-        vanillite_data::entity::ids::LEASH_KNOT,
+        soulshale_data::entity::ids::LEASH_KNOT,
         network_ids.next(),
         uuid,
         center,
@@ -851,8 +851,8 @@ fn mobs_to_bind(ents: &Entities, player: EntityId, pos: BlockPos) -> Vec<EntityI
         let Some(e) = ents.store.get(m) else {
             return false;
         };
-        let snap = if e.kind() == vanillite_data::entity::ids::GHAST
-            || e.kind() == vanillite_data::entity::ids::HAPPY_GHAST
+        let snap = if e.kind() == soulshale_data::entity::ids::GHAST
+            || e.kind() == soulshale_data::entity::ids::HAPPY_GHAST
         {
             16.0
         } else {
@@ -900,7 +900,7 @@ pub fn bind_player_mobs(
     let uuid = crate::mob::new_entity_uuid();
     let knots = ents.knots.len();
     let knot = knot_at(ents, network_ids, pos, uuid);
-    if ents.knots.len() > knots && !ents.spawned(knot, vanillite_abi::spawn_reason::DEFAULT, 0) {
+    if ents.knots.len() > knots && !ents.spawned(knot, soulshale_abi::spawn_reason::DEFAULT, 0) {
         return false;
     }
     for m in mine {
@@ -964,8 +964,8 @@ fn leashed_to_attachable_around(
         }
         let snap = match ents.store.get(m).map(|e| e.kind()) {
             Some(k)
-                if k == vanillite_data::entity::ids::GHAST
-                    || k == vanillite_data::entity::ids::HAPPY_GHAST =>
+                if k == soulshale_data::entity::ids::GHAST
+                    || k == soulshale_data::entity::ids::HAPPY_GHAST =>
             {
                 16.0
             }
@@ -991,7 +991,7 @@ pub fn knot_interact(
     sneaking: bool,
 ) -> Interaction {
     let stack = super::animal::held(ents, player, hand);
-    if vanillite_data::registry::ITEM.name(stack.item) == Some("minecraft:shears")
+    if soulshale_data::registry::ITEM.name(stack.item) == Some("minecraft:shears")
         && shear_off_all_leash_connections(ents, env, knot, Some(player))
     {
         super::animal::hurt_held(ents, env, player, hand, 1);
@@ -1201,8 +1201,8 @@ fn attachment(point: Vec3, width: f64, height: f64, y_rot: f32) -> Vec3 {
     let rad = -(y_rot * (std::f32::consts::PI / 180.0));
     let v = Vec3::new(point.x * width, point.y * height, point.z * width);
     let (c, s) = (
-        f64::from(vanillite_base::math::cos(f64::from(rad))),
-        f64::from(vanillite_base::math::sin(f64::from(rad))),
+        f64::from(soulshale_base::math::cos(f64::from(rad))),
+        f64::from(soulshale_base::math::sin(f64::from(rad))),
     );
     Vec3::new(v.x * c + v.z * s, v.y, v.z * c - v.x * s)
 }

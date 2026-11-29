@@ -1,11 +1,11 @@
 //! `ChunkGenerator.findNearestMapStructure` on a world's terrain generator (`/locate
 //! structure`, eyes of ender).
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_worldgen::generator::TerrainGenerator;
-use vanillite_worldgen::structure::placement::StructurePlacement;
-use vanillite_worldgen::structure::state::StructureState;
-use vanillite_worldgen::structure::{LevelHeight, StructureId, StructureSetId};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_worldgen::generator::TerrainGenerator;
+use soulshale_worldgen::structure::placement::StructurePlacement;
+use soulshale_worldgen::structure::state::StructureState;
+use soulshale_worldgen::structure::{LevelHeight, StructureId, StructureSetId};
 
 /// `LocateCommand.MAX_STRUCTURE_SEARCH_RADIUS` (the radius eyes of ender search too).
 pub const MAX_STRUCTURE_SEARCH_RADIUS: i32 = 100;

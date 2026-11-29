@@ -1,9 +1,9 @@
 //! Brain tests: memories, activities, schedules, gates and behaviour durations, plus a test
 //! harness that runs a mob tick on a flat world.
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::EntityId;
 
 use super::behavior::{Behavior, Spec, manhattan_ordered};
 use super::memory::MemoryStatus as S;
@@ -17,7 +17,7 @@ use crate::survival::rules::{Difficulty, GameRules};
 struct LevelBlocks<'a>(&'a crate::level::Level);
 
 impl BlockAccess for LevelBlocks<'_> {
-    fn block_state(&self, pos: BlockPos) -> Option<vanillite_data::block::BlockState> {
+    fn block_state(&self, pos: BlockPos) -> Option<soulshale_data::block::BlockState> {
         Some(self.0.block(pos))
     }
 }
@@ -37,7 +37,7 @@ pub(crate) fn with_tick<R>(
     let mut out = Vec::new();
     let raining = |_| false;
     let hooks = crate::hooks::NoHooks;
-    let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+    let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
     let r = {
         let blocks = LevelBlocks(level);
         let mut env = crate::survival::player::Env {

@@ -2,11 +2,11 @@
 //! shriekers, wardens): `VibrationSystem.Data` with its `VibrationSelector`, the validity and
 //! occlusion checks of `VibrationSystem.Listener`, and the `listener` NBT.
 
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::{EntityFlags, EntityId};
-use vanillite_worldgen::behaviour::tags;
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::{EntityFlags, EntityId};
+use soulshale_worldgen::behaviour::tags;
 
 use crate::level::Level;
 use crate::level::game_event::{GameEventContext, frequency};
@@ -225,7 +225,7 @@ fn ints_uuid(v: &[i32]) -> Option<u128> {
 
 fn save_info(v: &Vibration, uuids: [Option<u128>; 2]) -> Compound {
     let mut c = Compound::new();
-    if let Some(name) = vanillite_data::registry::GAME_EVENT.name(v.event) {
+    if let Some(name) = soulshale_data::registry::GAME_EVENT.name(v.event) {
         c.insert("game_event", Tag::String(name.to_owned()));
     }
     c.insert("distance", Tag::Float(v.distance));
@@ -250,7 +250,7 @@ fn load_info(c: &Compound, entity: &impl Fn(u128) -> Option<EntityId>) -> Option
     let Some(Tag::String(name)) = c.get("game_event") else {
         return None;
     };
-    let event = vanillite_data::registry::GAME_EVENT.id(name)?;
+    let event = soulshale_data::registry::GAME_EVENT.id(name)?;
     let distance = match c.get("distance") {
         Some(Tag::Float(d)) if *d >= 0.0 => *d,
         _ => return None,
@@ -451,7 +451,7 @@ pub fn is_valid_vibration(
                 .entities
                 .store
                 .get(entity)
-                .is_some_and(|e| e.kind() == vanillite_data::entity::ids::PLAYER);
+                .is_some_and(|e| e.kind() == soulshale_data::entity::ids::PLAYER);
             if listenable != Listenable::Shrieker && is_player {
                 level.trigger(
                     entity,
@@ -467,7 +467,7 @@ pub fn is_valid_vibration(
             .entities
             .store
             .get(entity)
-            .is_some_and(|e| e.kind() == vanillite_data::entity::ids::WARDEN)
+            .is_some_and(|e| e.kind() == soulshale_data::entity::ids::WARDEN)
             || level.entities.item(entity).is_some_and(|i| {
                 !i.stack.is_empty()
                     && crate::player::play::game_data().is_some_and(|d| {

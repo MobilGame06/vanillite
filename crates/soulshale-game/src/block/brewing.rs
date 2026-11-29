@@ -2,11 +2,11 @@
 //! A brew takes 400 ticks and one use of fuel (blaze powder gives 20 uses); the recipes are the
 //! data driven `brewing` recipes of 26.3.
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::text::Component;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::BlockPos;
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::text::Component;
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level};
@@ -38,7 +38,7 @@ pub struct BrewingStand {
     /// `CustomName`.
     pub custom_name: Option<Component>,
     /// `lock` (`LockCode`).
-    pub lock: Option<vanillite_nbt::Tag>,
+    pub lock: Option<soulshale_nbt::Tag>,
 }
 
 impl Default for BrewingStand {
@@ -70,16 +70,16 @@ pub fn is_potion_input(stack: &ItemStack) -> bool {
 /// `BrewingStandMenu.FuelSlot.mayPlaceItem`: the `brewing_fuel` component (patched, removed or
 /// the item's default: blaze powder).
 pub fn is_fuel(stack: &ItemStack) -> bool {
-    use vanillite_protocol::components::ids::BREWING_FUEL;
+    use soulshale_protocol::components::ids::BREWING_FUEL;
     crate::item_nbt::effective_component(stack, BREWING_FUEL).is_some()
         || default_fuel_unknown(stack)
 }
 
 /// Blaze powder where the item defaults cannot be converted (no registries: unit tests).
 fn default_fuel_unknown(stack: &ItemStack) -> bool {
-    use vanillite_protocol::components::ids::BREWING_FUEL;
-    !vanillite_protocol::item::registries_installed()
-        && crate::item::item_id(stack) == vanillite_data::item::ids::BLAZE_POWDER
+    use soulshale_protocol::components::ids::BREWING_FUEL;
+    !soulshale_protocol::item::registries_installed()
+        && crate::item::item_id(stack) == soulshale_data::item::ids::BLAZE_POWDER
         && !stack.patch().is_some_and(|p| p.is_removed(BREWING_FUEL))
 }
 
@@ -87,7 +87,7 @@ fn default_fuel_unknown(stack: &ItemStack) -> bool {
 /// default): numbers, or `context_int_provider` and `context_float_provider` ids
 /// (`brewing/uses_default`: 20, `brewing/speed_default`: 1).
 fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32) {
-    use vanillite_protocol::components::ids::BREWING_FUEL;
+    use soulshale_protocol::components::ids::BREWING_FUEL;
     let Some(v) = crate::item_nbt::effective_component(stack, BREWING_FUEL) else {
         return if default_fuel_unknown(stack) {
             (FUEL_USES, 1.0)
@@ -96,7 +96,7 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
         };
     };
     let v: &[u8] = &v;
-    let mut r = vanillite_protocol::codec::Reader::new(v);
+    let mut r = soulshale_protocol::codec::Reader::new(v);
     let uses = crate::recipe::read_resolvable(&mut r, false);
     let speed = crate::recipe::read_resolvable(&mut r, true);
     let uses = match uses {
@@ -198,7 +198,7 @@ fn brew_event(
     reagent: &ItemStack,
     recipes: &crate::recipe::Recipes,
 ) -> Option<Option<[ItemStack; 3]>> {
-    use vanillite_nbt::{List, Tag};
+    use soulshale_nbt::{List, Tag};
     let results: [ItemStack; 3] = std::array::from_fn(|slot| {
         let bottle = items.get(slot).cloned().unwrap_or_default();
         recipes
@@ -209,7 +209,7 @@ fn brew_event(
         .iter()
         .map(|s| {
             Tag::Compound(if s.is_empty() {
-                vanillite_nbt::Compound::new()
+                soulshale_nbt::Compound::new()
             } else {
                 crate::item_nbt::stack_to_nbt(s)
             })
@@ -218,14 +218,14 @@ fn brew_event(
     let mut ev = crate::hooks::Event {
         pos,
         state: Some(state),
-        item: vanillite_nbt::snbt::to_string(&Tag::List(List(list))),
-        ..crate::hooks::Event::new(vanillite_abi::event::BREW)
+        item: soulshale_nbt::snbt::to_string(&Tag::List(List(list))),
+        ..crate::hooks::Event::new(soulshale_abi::event::BREW)
     };
     hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
     if ev.cancelled {
         return None;
     }
-    let Some(Ok(Tag::List(list))) = ev.item_out.as_deref().map(vanillite_nbt::snbt::parse) else {
+    let Some(Ok(Tag::List(list))) = ev.item_out.as_deref().map(soulshale_nbt::snbt::parse) else {
         return Some(None);
     };
     // A bottle slot holds one item.
@@ -248,7 +248,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         return;
     };
     let recipes = &data.recipes;
-    let hooks = level.hooks_for(vanillite_abi::event::BREW);
+    let hooks = level.hooks_for(soulshale_abi::event::BREW);
     let Some(BlockEntity::BrewingStand(stand)) = level.block_entity_mut(pos) else {
         return;
     };

@@ -4,13 +4,13 @@
 
 use std::sync::OnceLock;
 
-use vanillite_abi::event::{BLOCK_FADE, BLOCK_FORM};
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BLOCK_COUNT, BlockId, BlockState, ids};
-use vanillite_worldgen::behaviour::{PosExt, StateExt, with_properties_of};
-use vanillite_worldgen::biome::{BiomeManager, BiomeRegistry};
+use soulshale_abi::event::{BLOCK_FADE, BLOCK_FORM};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, ids};
+use soulshale_worldgen::behaviour::{PosExt, StateExt, with_properties_of};
+use soulshale_worldgen::biome::{BiomeManager, BiomeRegistry};
 
 use super::hook_events as he;
 use super::{drops, fluid, is_liquid};
@@ -319,12 +319,12 @@ pub(super) fn snow_random_tick(level: &mut Level, state: BlockState, pos: BlockP
 /// `RedStoneOreBlock.interact` (`attack`, `stepOn`, `useItemOn`): the particles draw from the
 /// level random for every side that is not a solid render block, then the ore lights up.
 pub fn redstone_ore_interact(level: &mut Level, state: BlockState, pos: BlockPos) {
-    use vanillite_base::Direction;
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::Direction;
+    use soulshale_base::random::RandomSource;
     for d in Direction::ALL {
         if !level
             .block(pos.relative(d))
-            .has(vanillite_data::block::flags::SOLID_RENDER)
+            .has(soulshale_data::block::flags::SOLID_RENDER)
         {
             // Two of `dx`, `dy`, `dz` are random (the axis of the side is fixed).
             level.random().next_float();
@@ -341,7 +341,7 @@ pub(super) fn redstone_ore_attack(
     level: &mut Level,
     state: BlockState,
     pos: BlockPos,
-    _: vanillite_world::entity::EntityId,
+    _: soulshale_world::entity::EntityId,
 ) {
     redstone_ore_interact(level, state, pos);
 }
@@ -489,7 +489,7 @@ pub(super) fn copper_random_tick(level: &mut Level, state: BlockState, pos: Bloc
     }
     // `WeatheringCopperChestBlock.randomTick`: not the right half of a double chest, and only
     // while nobody has the chest open.
-    if state.block().info().kind == vanillite_data::block::BlockKind::WeatheringCopperChestBlock
+    if state.block().info().kind == soulshale_data::block::BlockKind::WeatheringCopperChestBlock
         && (state.value("type") == Some("right")
             || !matches!(
                 level.block_entity(pos),

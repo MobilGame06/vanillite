@@ -6,9 +6,9 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BLOCK_COUNT, BlockId, BlockState, PROPERTIES};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, PROPERTIES};
 
 use crate::Error;
 

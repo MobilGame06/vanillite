@@ -44,16 +44,16 @@ pub(crate) mod tests;
 
 use std::sync::Arc;
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Direction, SectionPos};
-use vanillite_chunk::ProtoChunk;
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::fluid::FluidState;
-use vanillite_world::chunks::Chunks;
-use vanillite_world::entity::{EntityId, NetworkIds};
-use vanillite_world::ticks::TickPriority;
-use vanillite_worldgen::behaviour::{self as shared, BlockLevel, StateExt};
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Direction, SectionPos};
+use soulshale_chunk::ProtoChunk;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::fluid::FluidState;
+use soulshale_world::chunks::Chunks;
+use soulshale_world::entity::{EntityId, NetworkIds};
+use soulshale_world::ticks::TickPriority;
+use soulshale_worldgen::behaviour::{self as shared, BlockLevel, StateExt};
 
 use crate::block::weather::Climate;
 use crate::block::{self, Behaviours};
@@ -444,9 +444,9 @@ pub struct LevelOutput {
     /// The damage of the living entities falling blocks land on, for the mob system.
     pub falling_hurts: Vec<crate::block::falling::FallingHurt>,
     /// Magic damage block entities deal (conduits): target and amount.
-    pub magic_hurts: Vec<(vanillite_world::entity::EntityId, f32)>,
+    pub magic_hurts: Vec<(soulshale_world::entity::EntityId, f32)>,
     /// Experience to award at a position (`ExperienceOrb.award`; orbs are not simulated yet).
-    pub experience: Vec<(vanillite_base::Vec3, i32)>,
+    pub experience: Vec<(soulshale_base::Vec3, i32)>,
     /// Block entities whose client data changed (`sendBlockUpdated` of a block entity).
     pub block_entity_updates: Vec<BlockPos>,
     /// Global level events (`globalLevelEvent`: event, position, data), heard by every player
@@ -457,7 +457,7 @@ pub struct LevelOutput {
     pub summon_checks: Vec<BlockPos>,
     /// `PiglinAi.angerNearbyPiglins` calls of the players' block uses and breaks (player,
     /// `onlyIfTheySeeThePlayer`), run before the entities tick.
-    pub piglin_anger: Vec<(vanillite_world::entity::EntityId, bool)>,
+    pub piglin_anger: Vec<(soulshale_world::entity::EntityId, bool)>,
     /// An end crystal was placed: the End fight tries to respawn the dragon (`tryRespawn`).
     pub try_dragon_respawn: bool,
     /// What the dragon and the crystals reported outside the entity tick (commands), handed
@@ -466,9 +466,9 @@ pub struct LevelOutput {
     /// Entity packets for the players near a position (position, range): equipment a
     /// dispenser put on an armor stand.
     pub nearby_packets: Vec<(
-        vanillite_base::Vec3,
+        soulshale_base::Vec3,
         f64,
-        Arc<vanillite_protocol::SharedPacket>,
+        Arc<soulshale_protocol::SharedPacket>,
     )>,
 }
 
@@ -476,7 +476,7 @@ pub struct LevelOutput {
 #[derive(Clone)]
 pub struct Generation {
     /// Released while the server is empty; [`Generation::terrain`] builds it again.
-    pub shared: vanillite_worldgen::SharedTerrain,
+    pub shared: soulshale_worldgen::SharedTerrain,
     /// The dimension it generates.
     pub dimension: String,
     /// `WorldOptions.generateStructures`.
@@ -485,7 +485,7 @@ pub struct Generation {
 
 impl Generation {
     /// The generator.
-    pub fn terrain(&self) -> Arc<vanillite_worldgen::generator::TerrainGenerator> {
+    pub fn terrain(&self) -> Arc<soulshale_worldgen::generator::TerrainGenerator> {
         self.shared.get()
     }
 }
@@ -516,7 +516,7 @@ pub struct Level {
     pub block_entities: BlockEntities,
     /// Players `pushEntitiesUp` moved while their data was out of the level (during packet
     /// handling) and how far up; [`crate::block::contact::push_up_deferred`] teleports them.
-    pub pushed_up_players: Vec<(vanillite_world::entity::EntityId, f64)>,
+    pub pushed_up_players: Vec<(soulshale_world::entity::EntityId, f64)>,
     /// The world border (`getWorldBorder`).
     pub border: border::WorldBorder,
     /// Force-loaded chunks (`getForceLoadedChunks`).
@@ -539,13 +539,13 @@ pub struct Level {
     /// Scratch list of [`Level::tick_chunk_runtime`].
     chunk_scratch: Vec<ChunkPos>,
     /// Scratch list of the visibility changes.
-    visibility_scratch: Vec<vanillite_world::chunks::VisibilityChange>,
+    visibility_scratch: Vec<soulshale_world::chunks::VisibilityChange>,
     /// Chunks that became visible and load their entities in [`Level::tick_entity_manager`]
     /// (`PersistentEntitySectionManager.loadingInbox`).
     pending_entity_loads: Vec<ChunkPos>,
     /// The stored data live entities were loaded from: written back with their modelled
     /// fields replaced, so stored fields the game does not model are kept.
-    entity_nbt: FxHashMap<EntityId, vanillite_nbt::Compound>,
+    entity_nbt: FxHashMap<EntityId, soulshale_nbt::Compound>,
     /// Stored entities of kinds the game does not model, per live chunk; written back
     /// unchanged.
     parked_entities: FxHashMap<ChunkPos, Vec<Arc<[u8]>>>,
@@ -601,9 +601,9 @@ pub struct Level {
     /// The references exploration maps added to structure starts.
     structure_refs: Arc<structure_refs::StructureReferences>,
     /// The server's structure templates (`getStructureTemplateManager`, shared by all worlds).
-    templates: Option<Arc<vanillite_worldgen::template::manager::StructureTemplateManager>>,
+    templates: Option<Arc<soulshale_worldgen::template::manager::StructureTemplateManager>>,
     /// The data packs loaded at start (template pools of jigsaw blocks).
-    packs: Option<Arc<vanillite_datapack::LoadedPacks>>,
+    packs: Option<Arc<soulshale_datapack::LoadedPacks>>,
     min_y: i32,
     max_y: i32,
     /// The seed the level was created with (`getSeed`).
@@ -649,7 +649,7 @@ impl Level {
         self.hooks = Some(hooks);
     }
 
-    /// The plugin hooks when a plugin listens to `kind` (`vanillite_abi::event`): without
+    /// The plugin hooks when a plugin listens to `kind` (`soulshale_abi::event`): without
     /// plugins one branch, with plugins one bit of the subscription mask. Build the
     /// [`crate::hooks::Event`] only when this returns hooks.
     #[inline]
@@ -756,25 +756,25 @@ impl Level {
     /// Sets the server's structure templates.
     pub fn set_structure_templates(
         &mut self,
-        templates: Arc<vanillite_worldgen::template::manager::StructureTemplateManager>,
+        templates: Arc<soulshale_worldgen::template::manager::StructureTemplateManager>,
     ) {
         self.templates = Some(templates);
     }
 
     /// Sets the data packs loaded at start.
-    pub fn set_data_packs(&mut self, packs: Arc<vanillite_datapack::LoadedPacks>) {
+    pub fn set_data_packs(&mut self, packs: Arc<soulshale_datapack::LoadedPacks>) {
         self.packs = Some(packs);
     }
 
     /// The data packs loaded at start (`registryAccess`), if the server has them.
-    pub fn data_packs(&self) -> Option<&Arc<vanillite_datapack::LoadedPacks>> {
+    pub fn data_packs(&self) -> Option<&Arc<soulshale_datapack::LoadedPacks>> {
         self.packs.as_ref()
     }
 
     /// `getStructureTemplateManager`: the server's structure templates, if it has any.
     pub fn structure_templates(
         &self,
-    ) -> Option<&Arc<vanillite_worldgen::template::manager::StructureTemplateManager>> {
+    ) -> Option<&Arc<soulshale_worldgen::template::manager::StructureTemplateManager>> {
         self.templates.as_ref()
     }
 
@@ -1092,7 +1092,7 @@ impl Level {
         if !self.is_raining() || self.light(pos).0 < 15 {
             return Precipitation::None;
         }
-        if self.heightmap_y(vanillite_chunk::HeightmapKind::MotionBlocking, pos) > pos.y {
+        if self.heightmap_y(soulshale_chunk::HeightmapKind::MotionBlocking, pos) > pos.y {
             return Precipitation::None;
         }
         crate::block::weather::biome_precipitation(self, pos, pos)
@@ -1105,7 +1105,7 @@ impl Level {
 
     /// `getHeightmapPos(kind, pos).getY()`: the first free y of the column; the world's bottom
     /// outside live chunks.
-    pub fn heightmap_y(&self, kind: vanillite_chunk::HeightmapKind, pos: BlockPos) -> i32 {
+    pub fn heightmap_y(&self, kind: soulshale_chunk::HeightmapKind, pos: BlockPos) -> i32 {
         self.chunks
             .chunk(pos.chunk())
             .and_then(|c| {
@@ -1120,7 +1120,7 @@ impl Level {
     pub fn with_random_sequence<R>(
         &self,
         key: &str,
-        f: impl FnOnce(&mut vanillite_base::random::XoroshiroRandom) -> R,
+        f: impl FnOnce(&mut soulshale_base::random::XoroshiroRandom) -> R,
     ) -> R {
         let mut sequences = self
             .random_sequences
@@ -1274,7 +1274,7 @@ impl Level {
             // highest data, as the client does.
             light.sky()[index..]
                 .iter()
-                .find(|l| !matches!(l, vanillite_chunk::LightNibbles::Absent))
+                .find(|l| !matches!(l, soulshale_chunk::LightNibbles::Absent))
                 .map_or(15, |l| {
                     if std::ptr::eq(l, &light.sky()[index]) {
                         i32::from(l.get(x, y, z))
@@ -1401,7 +1401,7 @@ impl Level {
         &mut self,
         entity: EntityId,
         sound: &str,
-        source: vanillite_protocol::packets::play::clientbound::SoundSource,
+        source: soulshale_protocol::packets::play::clientbound::SoundSource,
         volume: f32,
         pitch: f32,
     ) {
@@ -1413,8 +1413,8 @@ impl Level {
         else {
             return;
         };
-        let packet = vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::SoundEntity {
+        let packet = soulshale_protocol::SharedPacket::of(
+            &soulshale_protocol::packets::play::clientbound::SoundEntity {
                 sound: crate::survival::sound_event(sound),
                 source,
                 entity_id,
@@ -1474,7 +1474,7 @@ impl Level {
             return false;
         };
         let after = self.chunks.view().read_key();
-        let wire = vanillite_data::block::ids::REDSTONE_WIRE;
+        let wire = soulshale_data::block::ids::REDSTONE_WIRE;
         if old.is(wire) && state.is(wire) {
             self.redstone_memo.wire_changed(before, after, pos, state.0);
         } else {
@@ -1615,7 +1615,7 @@ impl Level {
         }
         // `spawnDestroyParticles`: `LevelEvent.PARTICLES_DESTROY_BLOCK` (none for fire; the
         // straw bed sends its particles without the break sound).
-        if state.is(vanillite_data::block::ids::STRAW_BED) {
+        if state.is(soulshale_data::block::ids::STRAW_BED) {
             self.level_event(None, 2014, pos, i32::from(state.0));
         } else if !block::is_fire(state) {
             self.level_event(None, 2001, pos, i32::from(state.0));
@@ -1709,7 +1709,7 @@ impl Level {
         flags: u32,
         limit: i32,
     ) {
-        if !state.is(vanillite_data::block::ids::REDSTONE_WIRE) {
+        if !state.is(soulshale_data::block::ids::REDSTONE_WIRE) {
             return;
         }
         let wire = shared::wire_properties();
@@ -1772,7 +1772,7 @@ impl Level {
         let new = shared::update_shape(self, state, pos, direction, neighbour_pos, neighbour_state);
         // `PotentSulfurBlock.validBlockState`: a block that becomes a periodic geyser starts a
         // new countdown.
-        if state.block() == vanillite_data::block::ids::POTENT_SULFUR
+        if state.block() == soulshale_data::block::ids::POTENT_SULFUR
             && !matches!(
                 state.value("potent_sulfur_state"),
                 Some("erupting" | "dormant")

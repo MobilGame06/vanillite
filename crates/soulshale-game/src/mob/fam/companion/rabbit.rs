@@ -1,9 +1,9 @@
 //! `Rabbit`: hopping movement (`RabbitMoveControl`, `RabbitJumpControl`), biome variants,
 //! carrot raids and the killer bunny.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::EntityId;
 
 use super::{G, Goal as FamGoal, MeleeKind, SpawnContext, TemptItems, common, fam, st, st_mut};
 use crate::level::Level;
@@ -60,7 +60,7 @@ fn wolf(t: &Tick<'_, '_>, id: EntityId) -> bool {
 fn player(t: &Tick<'_, '_>, id: EntityId) -> bool {
     t.ents
         .player(id)
-        .is_some_and(|p| p.game_mode != vanillite_config::GameMode::Spectator)
+        .is_some_and(|p| p.game_mode != soulshale_config::GameMode::Spectator)
 }
 
 /// `registerGoals` of the rabbit.
@@ -124,8 +124,8 @@ pub fn apply_evil(m: &mut MobData) {
         .add(2, common(CommonGoal::nearest(10, true, wolves)));
     if m.custom_name.is_none() {
         let mut v = Vec::new();
-        let tag = vanillite_nbt::Tag::Compound({
-            let mut c = vanillite_nbt::Compound::new();
+        let tag = soulshale_nbt::Tag::Compound({
+            let mut c = soulshale_nbt::Compound::new();
             c.insert("translate", "entity.minecraft.killer_bunny");
             c
         });
@@ -470,7 +470,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                         // particles.
                         t.cx.actions.push(crate::mob::WorldAction::SetBlock(
                             target,
-                            vanillite_data::block::BlockState::AIR,
+                            soulshale_data::block::BlockState::AIR,
                             2,
                         ));
                     } else if let Some(s) = crop.with("age", &(age - 1).to_string()) {

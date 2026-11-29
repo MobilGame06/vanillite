@@ -11,8 +11,8 @@
 //! displays of the book smithing transform recipes, and one smithing trim recipe over the
 //! Bedrock trim tags lets the client preview trims.
 
-use vanillite_protocol::item::ItemStack;
-use vanillite_protocol::recipe_display::{RecipeDisplay, RecipeDisplayEntry, SlotDisplay};
+use soulshale_protocol::item::ItemStack;
+use soulshale_protocol::recipe_display::{RecipeDisplay, RecipeDisplayEntry, SlotDisplay};
 
 use crate::io;
 use crate::items::Items;
@@ -77,8 +77,8 @@ pub struct Recipes {
 const MAX_STONECUTTER: usize = 4096;
 
 /// Reads the stonecutter recipes of an `update_recipes` body (after the packet id).
-pub fn read_stonecutter(r: &mut vanillite_protocol::codec::Reader<'_>) -> Option<Vec<Stonecut>> {
-    use vanillite_protocol::codec::Decode;
+pub fn read_stonecutter(r: &mut soulshale_protocol::codec::Reader<'_>) -> Option<Vec<Stonecut>> {
+    use soulshale_protocol::codec::Decode;
     let sets = r.len_prefix("property sets", 256, 2).ok()?;
     for _ in 0..sets {
         r.string(32767).ok()?;
@@ -92,7 +92,7 @@ pub fn read_stonecutter(r: &mut vanillite_protocol::codec::Reader<'_>) -> Option
         .ok()?;
     let mut out = Vec::with_capacity(n);
     for _ in 0..n {
-        let input = vanillite_protocol::recipe_display::decode_holder_set(r).ok()?;
+        let input = soulshale_protocol::recipe_display::decode_holder_set(r).ok()?;
         let display = SlotDisplay::decode(r).ok()?;
         out.push(Stonecut {
             input,
@@ -236,7 +236,7 @@ impl Recipes {
                 }
                 self.java.push(Entry::Stonecutter(index, result.clone()));
                 let net_id = u32::try_from(self.java.len()).unwrap_or(0);
-                io::write_str(out, &format!("vanillite:s{index}_{input}"));
+                io::write_str(out, &format!("soulshale:s{index}_{input}"));
                 io::write_len(out, 1);
                 write_descriptor(out, Some(name));
                 write_tail(out, items, result, "stonecutter", false, net_id);
@@ -288,7 +288,7 @@ impl Recipes {
                     }
                     self.java.push(Entry::Book(java, result.clone()));
                     let net_id = u32::try_from(self.java.len()).unwrap_or(0);
-                    io::write_str(out, &format!("vanillite:j{java}_{n}"));
+                    io::write_str(out, &format!("soulshale:j{java}_{n}"));
                     for i in [t, b, a] {
                         write_descriptor(out, items.name(i));
                     }
@@ -406,7 +406,7 @@ impl Recipes {
                 }
                 self.java.push(Entry::Book(entry.id, result.clone()));
                 let net_id = u32::try_from(self.java.len()).unwrap_or(0);
-                io::write_str(out, &format!("vanillite:j{}_{k}", entry.id));
+                io::write_str(out, &format!("soulshale:j{}_{k}", entry.id));
                 if let Some((w, h)) = width {
                     io::write_vari32(out, w);
                     io::write_vari32(out, h);
@@ -503,11 +503,11 @@ impl Recipes {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use vanillite_protocol::codec::{Decode, Encode, Reader};
-    use vanillite_protocol::packets::play::clientbound::RecipeBookAdd;
+    use soulshale_protocol::codec::{Decode, Encode, Reader};
+    use soulshale_protocol::packets::play::clientbound::RecipeBookAdd;
 
     fn item(name: &str) -> u16 {
-        vanillite_data::registry::ITEM.id(name).unwrap()
+        soulshale_data::registry::ITEM.id(name).unwrap()
     }
 
     #[test]

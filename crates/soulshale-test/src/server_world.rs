@@ -3,7 +3,7 @@
 //! profile).
 //!
 //! The server runs without network, its compute jobs inline, its chunks in memory and its
-//! chunk tickets blocking ([`vanillite_server::ServerBuilder::harness`]); every dimension is
+//! chunk tickets blocking ([`soulshale_server::ServerBuilder::harness`]); every dimension is
 //! flat like the recorder's (`ParityServer` with `flatOthers`). A step is one iteration of the
 //! server's tick loop without its clock; players join through the server's join code on a
 //! connection nobody reads, and a `use_item` action is their `use_item` packet. Everything
@@ -14,20 +14,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::json;
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_chunk::slots::{
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_chunk::slots::{
     ChunkGenerator, ChunkGeneratorProvider, ChunkStore, ChunkStoreProvider, FlatGenerator,
     MemoryStore, WorldInfo,
 };
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::entity::ids;
-use vanillite_game::level::{Level, update};
-use vanillite_game::mob::Environment;
-use vanillite_game::survival::rules::Difficulty;
-use vanillite_server::{Server, ServerBuilder, WorldId};
-use vanillite_world::chunks::Visibility;
-use vanillite_world::entity::EntityId;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::entity::ids;
+use soulshale_game::level::{Level, update};
+use soulshale_game::mob::Environment;
+use soulshale_game::survival::rules::Difficulty;
+use soulshale_server::{Server, ServerBuilder, WorldId};
+use soulshale_world::chunks::Visibility;
+use soulshale_world::entity::EntityId;
 
 use crate::game_world::{
     FLAT_SEA_LEVEL, PARITY_SHUFFLE_SEED, entity_detail, inside, install, observe_ticks, spawn_mob,
@@ -69,11 +69,11 @@ impl Capture {
     }
 }
 
-impl vanillite_game::player::sink::PacketSink for Capture {
+impl soulshale_game::player::sink::PacketSink for Capture {
     fn send_body(&self, body: Vec<u8>) -> bool {
         self.push(body)
     }
-    fn send_shared(&self, packet: &Arc<vanillite_protocol::SharedPacket>) -> bool {
+    fn send_shared(&self, packet: &Arc<soulshale_protocol::SharedPacket>) -> bool {
         self.push(packet.body().to_vec())
     }
     fn close(&self) {}
@@ -209,14 +209,14 @@ fn install_datapack(world_dir: &Path, name: &str) -> Result<PackDimensions, Stri
 /// chunks (`world.snapshot`, with its entities for `world.entities`).
 #[derive(Debug)]
 struct MemoryStores {
-    snapshot: Option<(PathBuf, Vec<vanillite_base::ChunkPos>, bool)>,
+    snapshot: Option<(PathBuf, Vec<soulshale_base::ChunkPos>, bool)>,
 }
 
 impl ChunkStoreProvider for MemoryStores {
     fn create(
         &self,
         world: &WorldInfo,
-        dimension: vanillite_chunk::store::DimensionId,
+        dimension: soulshale_chunk::store::DimensionId,
     ) -> std::io::Result<Arc<dyn ChunkStore>> {
         let store = MemoryStore::default();
         if let Some((dir, forced, entities)) = &self.snapshot
@@ -295,7 +295,7 @@ pub struct ServerWorld {
     /// Scenario names by UUID: an entity that changes worlds is a new entity there.
     names: Vec<(u128, String)>,
     /// The packet queues of the scenario players.
-    players: Vec<(String, vanillite_protocol::InboundSender)>,
+    players: Vec<(String, soulshale_protocol::InboundSender)>,
     /// The world of the player [`ServerWorld::player`] found last.
     selected_player: WorldId,
     /// What the scenario players' clients receive (`"client_view"`), by name.
@@ -304,7 +304,7 @@ pub struct ServerWorld {
     /// The block clicks of this tick by player: the recorder calls `gameMode.useItemOn`
     /// directly, so the two `block_update`s `handleUseItemOn` answers the packet with (the
     /// clicked block and its neighbour on the face) are not in its client view.
-    use_echoes: Vec<(String, [vanillite_base::BlockPos; 2])>,
+    use_echoes: Vec<(String, [soulshale_base::BlockPos; 2])>,
     /// The packet-level players (`"client": true`) by name, and whether their client
     /// reported the world loaded.
     client_players: Vec<(String, bool)>,
@@ -313,11 +313,11 @@ pub struct ServerWorld {
 /// A sink for packets nobody reads.
 struct Discard;
 
-impl vanillite_game::player::sink::PacketSink for Discard {
+impl soulshale_game::player::sink::PacketSink for Discard {
     fn send_body(&self, _: Vec<u8>) -> bool {
         true
     }
-    fn send_shared(&self, _: &Arc<vanillite_protocol::SharedPacket>) -> bool {
+    fn send_shared(&self, _: &Arc<soulshale_protocol::SharedPacket>) -> bool {
         true
     }
     fn close(&self) {}
@@ -356,18 +356,18 @@ fn world_id(server: &Server, dimension: &str) -> Result<WorldId, String> {
 impl ServerWorld {
     /// The server of `spec`, with the chunks of the region and the views ticking.
     pub fn new(spec: &WorldSpec) -> Result<Self, String> {
-        Self::with_scheduler(spec, Box::new(vanillite_server::InlineScheduler))
+        Self::with_scheduler(spec, Box::new(soulshale_server::InlineScheduler))
     }
 
     /// [`ServerWorld::new`] with the server's jobs on `scheduler` instead of inline (the
     /// stream-identity check runs the tick phases on threads).
     pub(crate) fn with_scheduler(
         spec: &WorldSpec,
-        scheduler: Box<dyn vanillite_server::Scheduler>,
+        scheduler: Box<dyn soulshale_server::Scheduler>,
     ) -> Result<Self, String> {
         crate::assert_vanilla_environment();
         install();
-        vanillite_game::mob::set_parity_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
+        soulshale_game::mob::set_parity_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
         if spec.observe_light {
             return Err("scenarios across dimensions observe no light".to_owned());
         }
@@ -376,7 +376,7 @@ impl ServerWorld {
         }
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "vanillite-dimensions-{}-{}",
+            "soulshale-dimensions-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -394,7 +394,7 @@ impl ServerWorld {
         if spec.profile != "vanilla" {
             toml.push_str("\n[performance.tick]\nparallel-dimensions = false\n");
         }
-        std::fs::write(dir.join("vanillite.toml"), toml).map_err(io)?;
+        std::fs::write(dir.join("soulshale.toml"), toml).map_err(io)?;
         std::fs::write(
             dir.join("server.properties"),
             format!(
@@ -406,7 +406,7 @@ impl ServerWorld {
             ),
         )
         .map_err(io)?;
-        let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
             PathBuf::from,
         );
@@ -422,7 +422,7 @@ impl ServerWorld {
         }
         let mut builder = ServerBuilder::new(&dir);
         builder
-            .vanilla_pack(vanillite_server::VanillaPack::Download)
+            .vanilla_pack(soulshale_server::VanillaPack::Download)
             .network(false)
             .harness();
         builder
@@ -610,7 +610,7 @@ impl ServerWorld {
 
     /// The settle of `ScenarioRecorder` before every tick (#253, #302): the chunk system and
     /// the entity manager run without a game tick until every world is idle, so chunks that
-    /// became visible since the last tick have their entities before the next one (Vanillite
+    /// became visible since the last tick have their entities before the next one (Soulshale
     /// would load them at the end of that tick).
     fn settle_chunks(&mut self) {
         let worlds: Vec<WorldId> = self.server.global().dimensions.worlds().collect();
@@ -690,7 +690,7 @@ impl ServerWorld {
         let pos = Vec3::new(spec.pos[0], spec.pos[1], spec.pos[2]);
         // `snapTo` with head and body facing the yaw; the server moves the player (it has no
         // client).
-        vanillite_game::player::movement::teleport_within_world(
+        soulshale_game::player::movement::teleport_within_world(
             &mut overworld.entities,
             id,
             pos,
@@ -699,14 +699,14 @@ impl ServerWorld {
             0,
         );
         if let Some(mut e) = overworld.entities.store.get_mut(id) {
-            e.set_rot(vanillite_world::entity::Rotation {
+            e.set_rot(soulshale_world::entity::Rotation {
                 y_rot: spec.rot[0],
                 x_rot: spec.rot[1],
                 y_head_rot: spec.rot[0],
             });
             e.set_old_pos();
             // A new player is not on the ground before its first move.
-            e.set_flags(vanillite_world::entity::EntityFlags::ON_GROUND, false);
+            e.set_flags(soulshale_world::entity::EntityFlags::ON_GROUND, false);
         }
         // The join of a client: the server teleports the player where it stands
         // (`placeNewPlayer`); the client accepts at the start of its first tick.
@@ -715,7 +715,7 @@ impl ServerWorld {
                 .entities
                 .store
                 .get(id)
-                .map(|e| vanillite_game::player::movement::Body {
+                .map(|e| soulshale_game::player::movement::Body {
                     pos: e.pos(),
                     velocity: e.velocity(),
                     y_rot: e.rot().y_rot,
@@ -729,10 +729,10 @@ impl ServerWorld {
             // A client player moves by its packets.
             p.survival.simulate_movement = !spec.client;
             for (slot, item, count) in &spec.inventory {
-                let item = vanillite_data::item::ItemId::by_name(item)
+                let item = soulshale_data::item::ItemId::by_name(item)
                     .ok_or_else(|| format!("unknown item {item}"))?;
                 if let Some(s) = p.inventory.get_mut(*slot) {
-                    *s = vanillite_game::item::ItemStack::new(item.0, *count);
+                    *s = soulshale_game::item::ItemStack::new(item.0, *count);
                 }
             }
             if let Some(food) = spec.food {
@@ -747,8 +747,8 @@ impl ServerWorld {
             p.survival.y_body_rot = spec.rot[0];
             // The recorder seeds the player's own random with its `seed` at the end of the
             // `Entity` constructor; the `LivingEntity` constructor then draws the yaw.
-            p.survival.random = vanillite_base::random::LegacyRandom::new(spec.seed);
-            vanillite_base::random::RandomSource::next_float(&mut p.survival.random);
+            p.survival.random = soulshale_base::random::LegacyRandom::new(spec.seed);
+            soulshale_base::random::RandomSource::next_float(&mut p.survival.random);
             // The same random for the throws (`own_random`), as `GameWorld` seeds it.
             p.survival.own_random = p.survival.random.state();
         }
@@ -805,7 +805,7 @@ impl ServerWorld {
     fn push(
         &self,
         name: &str,
-        packet: vanillite_protocol::sets::ServerboundPlay,
+        packet: soulshale_protocol::sets::ServerboundPlay,
     ) -> Result<(), String> {
         let tx = self
             .players
@@ -813,7 +813,7 @@ impl ServerWorld {
             .find(|(n, _)| n == name)
             .map(|(_, tx)| tx)
             .ok_or("no packet queue")?;
-        if tx.try_send(vanillite_protocol::Inbound { seq: 0, packet }) {
+        if tx.try_send(soulshale_protocol::Inbound { seq: 0, packet }) {
             Ok(())
         } else {
             Err(format!("the packet of `{name}` was dropped"))
@@ -826,7 +826,7 @@ impl ServerWorld {
     fn send(
         &mut self,
         name: &str,
-        packet: vanillite_protocol::sets::ServerboundPlay,
+        packet: soulshale_protocol::sets::ServerboundPlay,
     ) -> Result<(), String> {
         let id = self.player(name)?;
         if let Some(p) = self
@@ -844,7 +844,7 @@ impl ServerWorld {
             .find(|(n, _)| n == name)
             .map(|(_, tx)| tx)
             .ok_or("no packet queue")?;
-        if tx.try_send(vanillite_protocol::Inbound { seq: 0, packet }) {
+        if tx.try_send(soulshale_protocol::Inbound { seq: 0, packet }) {
             Ok(())
         } else {
             Err(format!("the packet of `{name}` was dropped"))
@@ -876,7 +876,7 @@ impl ServerWorld {
     pub(crate) fn send_packet(
         &mut self,
         name: &str,
-        packet: vanillite_protocol::sets::ServerboundPlay,
+        packet: soulshale_protocol::sets::ServerboundPlay,
     ) -> Result<(), String> {
         self.send(name, packet)
     }
@@ -938,7 +938,7 @@ impl ScenarioWorld for ServerWorld {
         }
         for (id, contents) in storage {
             let mut s = format!("storage {id} ");
-            crate::trace::canonical_nbt(&mut s, &vanillite_nbt::Tag::Compound(contents));
+            crate::trace::canonical_nbt(&mut s, &soulshale_nbt::Tag::Compound(contents));
             out.push(s);
         }
     }
@@ -953,7 +953,7 @@ impl ScenarioWorld for ServerWorld {
     fn fluid_ticks(&self, min: BlockPos, max: BlockPos, out: &mut Vec<TickObs>) {
         let level = self.level();
         observe_ticks(level, level.chunks.fluid_ticks(), min, max, out, |kind| {
-            vanillite_data::registry::FLUID
+            soulshale_data::registry::FLUID
                 .name(kind)
                 .unwrap_or("?")
                 .to_owned()
@@ -1068,8 +1068,8 @@ impl ScenarioWorld for ServerWorld {
     /// Every client player accepts the teleport the server waits for, and reports the world
     /// loaded in its first tick (`ScenarioEntities.clientBegin`).
     fn client_begin(&mut self) -> Result<(), String> {
-        use vanillite_protocol::packets::play::serverbound::{AcceptTeleportation, PlayerLoaded};
-        use vanillite_protocol::sets::ServerboundPlay;
+        use soulshale_protocol::packets::play::serverbound::{AcceptTeleportation, PlayerLoaded};
+        use soulshale_protocol::sets::ServerboundPlay;
         let names: Vec<String> = self.client_players.iter().map(|(n, _)| n.clone()).collect();
         for name in &names {
             let id = self.player(name)?;
@@ -1104,8 +1104,8 @@ impl ScenarioWorld for ServerWorld {
 
     /// `client_tick_end` of every client player.
     fn client_end(&mut self) -> Result<(), String> {
-        use vanillite_protocol::packets::play::serverbound::ClientTickEnd;
-        use vanillite_protocol::sets::ServerboundPlay;
+        use soulshale_protocol::packets::play::serverbound::ClientTickEnd;
+        use soulshale_protocol::sets::ServerboundPlay;
         if self.spec.client_tick_end {
             for (name, _) in &self.client_players {
                 self.push(name, ServerboundPlay::ClientTickEnd(ClientTickEnd))?;
@@ -1117,10 +1117,10 @@ impl ScenarioWorld for ServerWorld {
     /// The client of every player also acknowledges each chunk batch it got
     /// (`chunk_batch_received`, like `ScenarioEntities.packets`), so chunks keep coming.
     fn client_view(&mut self) -> Result<Vec<String>, String> {
-        use vanillite_protocol::Packet;
-        use vanillite_protocol::packets::play::clientbound::{BlockUpdate, ChunkBatchFinished};
-        use vanillite_protocol::packets::play::serverbound::ChunkBatchReceived;
-        use vanillite_protocol::sets::ServerboundPlay;
+        use soulshale_protocol::Packet;
+        use soulshale_protocol::packets::play::clientbound::{BlockUpdate, ChunkBatchFinished};
+        use soulshale_protocol::packets::play::serverbound::ChunkBatchReceived;
+        use soulshale_protocol::sets::ServerboundPlay;
         let mut packets: Vec<(String, Vec<Vec<u8>>)> = self
             .captures
             .iter()
@@ -1132,9 +1132,9 @@ impl ScenarioWorld for ServerWorld {
             };
             for pos in echo {
                 let found = bodies.iter().position(|b| {
-                    let mut r = vanillite_protocol::codec::Reader::new(b);
+                    let mut r = soulshale_protocol::codec::Reader::new(b);
                     r.varint().is_ok_and(|id| id == BlockUpdate::ID)
-                        && vanillite_protocol::codec::Decode::decode(&mut r).is_ok_and(
+                        && soulshale_protocol::codec::Decode::decode(&mut r).is_ok_and(
                             |p: BlockUpdate| (p.pos.x, p.pos.y, p.pos.z) == (pos.x, pos.y, pos.z),
                         )
                 });
@@ -1145,7 +1145,7 @@ impl ScenarioWorld for ServerWorld {
         }
         for (name, bodies) in &packets {
             let finished = bodies.iter().any(|b| {
-                vanillite_protocol::codec::Reader::new(b)
+                soulshale_protocol::codec::Reader::new(b)
                     .varint()
                     .is_ok_and(|id| id == ChunkBatchFinished::ID)
             });
@@ -1167,7 +1167,7 @@ impl ScenarioWorld for ServerWorld {
 
     /// As the server at the origin of the overworld, before the tick.
     fn command(&mut self, line: &str) -> Result<Vec<String>, String> {
-        Ok(self.server.command_at(line, vanillite_base::Vec3::ZERO))
+        Ok(self.server.command_at(line, soulshale_base::Vec3::ZERO))
     }
 
     /// The packet a client sends for the action: `use_item` (or `interact` on `target`,
@@ -1175,10 +1175,10 @@ impl ScenarioWorld for ServerWorld {
     /// inventory, the food and the fall distance are set.
     fn use_item(&mut self, op: &crate::scenario::UseItemOp) -> Result<(), String> {
         use crate::scenario::UseMode;
-        use vanillite_protocol::packets::play::serverbound::{
+        use soulshale_protocol::packets::play::serverbound::{
             DigAction, Hand, PlayerActionPacket, UseItem,
         };
-        use vanillite_protocol::sets::ServerboundPlay;
+        use soulshale_protocol::sets::ServerboundPlay;
         let id = self.player(&op.entity)?;
         let stack = op
             .item
@@ -1223,7 +1223,7 @@ impl ScenarioWorld for ServerWorld {
         let action = |action| {
             ServerboundPlay::PlayerAction(PlayerActionPacket {
                 action,
-                pos: vanillite_protocol::types::BlockPos { x: 0, y: 0, z: 0 },
+                pos: soulshale_protocol::types::BlockPos { x: 0, y: 0, z: 0 },
                 direction: 0,
                 sequence: 0,
             })
@@ -1233,10 +1233,10 @@ impl ScenarioWorld for ServerWorld {
                 (UseMode::Release, _) => action(DigAction::ReleaseUseItem),
                 (UseMode::Stab, _) => action(DigAction::Stab),
                 (UseMode::Attack(_), Some(entity_id)) => ServerboundPlay::Attack(
-                    vanillite_protocol::packets::play::serverbound::Attack { entity_id },
+                    soulshale_protocol::packets::play::serverbound::Attack { entity_id },
                 ),
                 (UseMode::Use, Some(entity_id)) => ServerboundPlay::Interact(
-                    vanillite_protocol::packets::play::serverbound::Interact {
+                    soulshale_protocol::packets::play::serverbound::Interact {
                         entity_id,
                         hand: Hand::MainHand,
                         location: Default::default(),
@@ -1255,10 +1255,10 @@ impl ScenarioWorld for ServerWorld {
 
     /// The `use_item_on` packet of a block click (`attack`: `START_DESTROY_BLOCK`).
     fn player_use(&mut self, click: &crate::scenario::PlayerUse) -> Result<(), String> {
-        use vanillite_protocol::packets::play::serverbound::{
+        use soulshale_protocol::packets::play::serverbound::{
             DigAction, Hand, PlayerActionPacket, UseItemOn,
         };
-        use vanillite_protocol::sets::ServerboundPlay;
+        use soulshale_protocol::sets::ServerboundPlay;
         let id = self.player(&click.entity)?;
         let face: u8 = match click.face.as_str() {
             "down" => 0,
@@ -1293,7 +1293,7 @@ impl ScenarioWorld for ServerWorld {
         let packet = if click.attack {
             ServerboundPlay::PlayerAction(PlayerActionPacket {
                 action: DigAction::StartDestroyBlock,
-                pos: vanillite_protocol::types::BlockPos {
+                pos: soulshale_protocol::types::BlockPos {
                     x: click.pos.x,
                     y: click.pos.y,
                     z: click.pos.z,
@@ -1318,7 +1318,7 @@ impl ScenarioWorld for ServerWorld {
                 } else {
                     Hand::MainHand
                 },
-                pos: vanillite_protocol::types::BlockPos {
+                pos: soulshale_protocol::types::BlockPos {
                     x: click.pos.x,
                     y: click.pos.y,
                     z: click.pos.z,
@@ -1342,7 +1342,7 @@ impl ScenarioWorld for ServerWorld {
                 _ => (1, 0, 0),
             };
             let p = click.pos;
-            let next = vanillite_base::BlockPos::new(p.x + off.0, p.y + off.1, p.z + off.2);
+            let next = soulshale_base::BlockPos::new(p.x + off.0, p.y + off.1, p.z + off.2);
             self.use_echoes.push((click.entity.clone(), [p, next]));
         }
         self.send(&click.entity, packet)
@@ -1355,17 +1355,17 @@ impl ScenarioWorld for ServerWorld {
             .as_deref()
             .map(|t| self.packet_target(t))
             .transpose()?;
-        let packet_id = vanillite_protocol::ids::play::serverbound::NAMES
+        let packet_id = soulshale_protocol::ids::play::serverbound::NAMES
             .iter()
             .position(|n| n.strip_prefix("minecraft:").unwrap_or(n) == op.packet)
             .ok_or_else(|| format!("unknown serverbound play packet `{}`", op.packet))?;
         let mut bytes = Vec::new();
-        vanillite_protocol::codec::write_varint(
+        soulshale_protocol::codec::write_varint(
             &mut bytes,
             i32::try_from(packet_id).map_err(|e| e.to_string())?,
         );
         bytes.extend(op.body(target)?);
-        let packet = vanillite_protocol::sets::ServerboundPlay::decode(&bytes)
+        let packet = soulshale_protocol::sets::ServerboundPlay::decode(&bytes)
             .map_err(|e| format!("`{}` does not decode: {e}", op.packet))?;
         self.send(&op.entity, packet)
     }
@@ -1386,7 +1386,7 @@ fn traced_stat(name: &str) -> bool {
 /// `adv` (the completed criteria as `advancement#criterion`, sorted) and `stats` (the non-zero
 /// statistics by name) of a player (`"progress_state": true`).
 fn progress_detail(
-    p: &vanillite_game::player::PlayerData,
+    p: &soulshale_game::player::PlayerData,
     d: &mut serde_json::Map<String, serde_json::Value>,
 ) {
     let progress = &p.advancements;
@@ -1415,18 +1415,18 @@ fn scenario_stack(
     item: &str,
     count: i32,
     components: Option<&str>,
-) -> Result<vanillite_game::item::ItemStack, String> {
+) -> Result<soulshale_game::item::ItemStack, String> {
     if item == "minecraft:air" {
-        return Ok(vanillite_game::item::ItemStack::EMPTY);
+        return Ok(soulshale_game::item::ItemStack::EMPTY);
     }
-    let mut c = vanillite_nbt::Compound::new();
-    c.insert("id", vanillite_nbt::Tag::String(item.to_owned()));
-    c.insert("count", vanillite_nbt::Tag::Int(count));
+    let mut c = soulshale_nbt::Compound::new();
+    c.insert("id", soulshale_nbt::Tag::String(item.to_owned()));
+    c.insert("count", soulshale_nbt::Tag::Int(count));
     if let Some(snbt) = components {
-        let components = vanillite_nbt::snbt::parse_compound(snbt).map_err(|e| e.to_string())?;
-        c.insert("components", vanillite_nbt::Tag::Compound(components));
+        let components = soulshale_nbt::snbt::parse_compound(snbt).map_err(|e| e.to_string())?;
+        c.insert("components", soulshale_nbt::Tag::Compound(components));
     }
-    Ok(vanillite_game::item_nbt::stack_from_nbt(&c))
+    Ok(soulshale_game::item_nbt::stack_from_nbt(&c))
 }
 
 /// The scenario world of a scenario: across dimensions on the server, else the headless

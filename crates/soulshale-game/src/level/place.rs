@@ -4,12 +4,12 @@
 //! entity data, the entities and the scheduled ticks the generation left. Chunks of the area
 //! that are not loaded take part as empty chunks and keep nothing.
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_data::block::BlockState;
-use vanillite_nbt::Tag;
-use vanillite_worldgen::feature::WorldGenRegion;
-use vanillite_worldgen::generator::TerrainGenerator;
-use vanillite_worldgen::proto::ProtoChunk;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_data::block::BlockState;
+use soulshale_nbt::Tag;
+use soulshale_worldgen::feature::WorldGenRegion;
+use soulshale_worldgen::generator::TerrainGenerator;
+use soulshale_worldgen::proto::ProtoChunk;
 
 use super::{Level, update};
 
@@ -103,7 +103,7 @@ impl PlaceArea {
     /// placement), recording its writes.
     pub fn run_plain<R>(&mut self, seed: i64, f: impl FnOnce(&mut WorldGenRegion<'_>) -> R) -> R {
         let random_state =
-            vanillite_worldgen::random_state::RandomState::without_noises(seed, false);
+            soulshale_worldgen::random_state::RandomState::without_noises(seed, false);
         let mut region = WorldGenRegion::new(
             self.chunks.iter_mut().collect(),
             self.radius,
@@ -119,7 +119,7 @@ impl PlaceArea {
 
     /// Replays what generation did on the level; returns whether anything was written.
     pub fn apply(self, level: &mut Level) -> bool {
-        let live: vanillite_base::hash::FxHashSet<ChunkPos> = self
+        let live: soulshale_base::hash::FxHashSet<ChunkPos> = self
             .chunks
             .iter()
             .zip(&self.live)
@@ -141,7 +141,7 @@ impl PlaceArea {
                 }
             }
             for entity in chunk.entities() {
-                level.load_new_entity(entity.clone(), vanillite_abi::spawn_reason::STRUCTURE);
+                level.load_new_entity(entity.clone(), soulshale_abi::spawn_reason::STRUCTURE);
             }
             for tick in chunk.block_ticks().ticks() {
                 level.schedule_block_tick(tick.pos, tick.kind, 0);

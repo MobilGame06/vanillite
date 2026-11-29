@@ -1,4 +1,4 @@
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.mojang.serialization.Dynamic;
 import java.nio.file.Files;

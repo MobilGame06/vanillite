@@ -6,11 +6,11 @@
 //! player (the [`Level`] with the entities in it). Both generate the offers on first use
 //! (`getOffers`) from the trade sets with the set's random sequence.
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::packets::play::clientbound::{MerchantOffers as OffersPacket, SoundSource};
-use vanillite_world::entity::{EntityId, Pose};
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::packets::play::clientbound::{MerchantOffers as OffersPacket, SoundSource};
+use soulshale_world::entity::{EntityId, Pose};
 
 use super::{Merchant, state, state_mut};
 use crate::entities::Entities;
@@ -136,7 +136,7 @@ fn trade_sets(m: &MobData) -> Vec<String> {
         ],
         _ => {
             let v = &state(m).villager;
-            let profession = vanillite_data::registry::VILLAGER_PROFESSION
+            let profession = soulshale_data::registry::VILLAGER_PROFESSION
                 .name(v.profession)
                 .unwrap_or("minecraft:none");
             let path = profession.strip_prefix("minecraft:").unwrap_or(profession);
@@ -514,7 +514,7 @@ fn sound_in_level(level: &mut Level, id: EntityId, sound: &str) {
     } else {
         (a - b) * 0.2 + 1.0
     };
-    let sound = vanillite_data::registry::SOUND_EVENT.id(sound).unwrap_or(0);
+    let sound = soulshale_data::registry::SOUND_EVENT.id(sound).unwrap_or(0);
     level.play_sound(
         None,
         pos.x,
@@ -636,16 +636,16 @@ fn pop_orb(level: &mut Level, pos: Vec3, value: i32) {
 
 /// The title of the trading screen (`getDisplayName`): the custom name, else the profession
 /// (`getTypeName`) or the type.
-fn title(m: &MobData) -> vanillite_protocol::text::Component {
+fn title(m: &MobData) -> soulshale_protocol::text::Component {
     if let Some(name) = m
         .custom_name
         .as_deref()
         .and_then(crate::mob::nbt::component_tag)
     {
-        return vanillite_protocol::text::Component::from_nbt(&name);
+        return soulshale_protocol::text::Component::from_nbt(&name);
     }
     let key = if m.kind == Kind::Villager {
-        let profession = vanillite_data::registry::VILLAGER_PROFESSION
+        let profession = soulshale_data::registry::VILLAGER_PROFESSION
             .name(state(m).villager.profession)
             .unwrap_or("minecraft:none");
         let path = profession.strip_prefix("minecraft:").unwrap_or(profession);
@@ -653,7 +653,7 @@ fn title(m: &MobData) -> vanillite_protocol::text::Component {
     } else {
         m.kind.translation_key().to_owned()
     };
-    vanillite_protocol::text::Component::translatable(key, Vec::new())
+    soulshale_protocol::text::Component::translatable(key, Vec::new())
 }
 
 /// `setUnhappy`: the head shakes for two seconds with a no.
@@ -672,7 +672,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         return Interaction::Pass;
     };
     let kind = m.kind;
-    let spawn_egg = ix.stack.item == vanillite_data::item::ids::VILLAGER_SPAWN_EGG.0;
+    let spawn_egg = ix.stack.item == soulshale_data::item::ids::VILLAGER_SPAWN_EGG.0;
     let sleeping = ix
         .ents
         .store
@@ -697,7 +697,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             .as_ref()
             .is_none_or(|o| o.0.is_empty())
     });
-    if ix.hand == vanillite_protocol::packets::play::serverbound::Hand::MainHand {
+    if ix.hand == soulshale_protocol::packets::play::serverbound::Hand::MainHand {
         if no_offers && kind == Kind::Villager {
             set_unhappy(ix);
         }
@@ -734,8 +734,8 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         menu: crate::menu::container::MenuKind::Merchant,
         storage: crate::menu::container::Storage::Merchant(target),
         title,
-        pos: vanillite_base::BlockPos::containing(pos.x, pos.y, pos.z),
-        block: vanillite_data::block::BlockId(0),
+        pos: soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z),
+        block: soulshale_data::block::BlockId(0),
     });
     Interaction::Success
 }
@@ -772,7 +772,7 @@ pub fn save_offers(offers: &crate::trading::MerchantOffers, out: &mut Compound) 
 /// Reads the `Offers` tag (`None` without one).
 pub fn load_offers(tag: &Compound) -> Option<crate::trading::MerchantOffers> {
     match tag.get("Offers") {
-        Some(vanillite_nbt::Tag::Compound(c)) => Some(crate::trading::nbt::offers_from_nbt(c)),
+        Some(soulshale_nbt::Tag::Compound(c)) => Some(crate::trading::nbt::offers_from_nbt(c)),
         _ => None,
     }
 }

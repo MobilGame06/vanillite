@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use vanillite_base::ChunkPos;
-use vanillite_nbt::{Budget, Compound, Tag};
+use soulshale_base::ChunkPos;
+use soulshale_nbt::{Budget, Compound, Tag};
 
 use super::*;
 use crate::region::RegionFile;
@@ -34,7 +34,7 @@ fn records(dir: &Path) -> Vec<(ChunkPos, Compound)> {
             if let Ok(Some((compression, data))) = region.read(pos)
                 && let Ok(bytes) = compression.decompress(&data)
                 && let Ok(root) =
-                    vanillite_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
+                    soulshale_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
             {
                 out.push((pos, root));
             }
@@ -70,7 +70,7 @@ fn diff(path: &str, a: &Tag, b: &Tag, out: &mut Vec<String>) {
 }
 
 fn short(tag: &Tag) -> String {
-    let s = vanillite_nbt::snbt::to_string(tag);
+    let s = soulshale_nbt::snbt::to_string(tag);
     if s.len() > 300 {
         format!("{}…", &s[..s.floor_char_boundary(300)])
     } else {
@@ -78,16 +78,16 @@ fn short(tag: &Tag) -> String {
     }
 }
 
-/// Our upgrade of a world against Vanilla's `--forceUpgrade` of it: `VANILLITE_DATAFIX_REFERENCE`
+/// Our upgrade of a world against Vanilla's `--forceUpgrade` of it: `SOULSHALE_DATAFIX_REFERENCE`
 /// names a folder with the old world in `original/` and Vanilla's upgrade of a copy in
 /// `run/world/` (the current server jar run once with `--forceUpgrade`, without the world's chunk
 /// tickets in `data/chunks.dat`, so no chunk is saved again at runtime). Records Vanilla left at
 /// their old version are skipped. Writes the differences to `diff.txt` there.
 #[test]
-#[ignore = "needs VANILLITE_DATAFIX_REFERENCE"]
+#[ignore = "needs SOULSHALE_DATAFIX_REFERENCE"]
 fn matches_vanilla_force_upgrade() {
     let reference =
-        std::env::var("VANILLITE_DATAFIX_REFERENCE").expect("VANILLITE_DATAFIX_REFERENCE");
+        std::env::var("SOULSHALE_DATAFIX_REFERENCE").expect("SOULSHALE_DATAFIX_REFERENCE");
     let reference = Path::new(&reference);
     let mut lines = Vec::new();
     let mut compared = 0;
@@ -143,7 +143,7 @@ fn matches_vanilla_force_upgrade() {
 }
 
 fn snbt(s: &str) -> Compound {
-    vanillite_nbt::snbt::parse_compound(s).unwrap()
+    soulshale_nbt::snbt::parse_compound(s).unwrap()
 }
 
 #[track_caller]
@@ -470,13 +470,13 @@ fn escape_room_entities_upgrade() {
         return;
     };
     let zip = Path::new(&home)
-        .join(".cache/vanillite/parity-worlds/escape_room/download/escape_room.zip");
+        .join(".cache/soulshale/parity-worlds/escape_room/download/escape_room.zip");
     let Ok(file) = std::fs::File::open(&zip) else {
         eprintln!("skipped: {} is not there", zip.display());
         return;
     };
     let mut archive = zip::ZipArchive::new(file).unwrap();
-    let dir = std::env::temp_dir().join(format!("vanillite-datafix-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-datafix-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();

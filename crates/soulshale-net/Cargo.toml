@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-net"
+name = "soulshale-net"
 description = "Built-in network pipeline: listener, I/O threads, connection state machine, authentication and rate limits."
 version.workspace = true
 edition.workspace = true
@@ -11,12 +11,12 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-protocol.workspace = true
-vanillite-config.workspace = true
-vanillite-data.workspace = true
-vanillite-datapack.workspace = true
-vanillite-multiversion.workspace = true
-vanillite-nbt.workspace = true
+soulshale-protocol.workspace = true
+soulshale-config.workspace = true
+soulshale-data.workspace = true
+soulshale-datapack.workspace = true
+soulshale-multiversion.workspace = true
+soulshale-nbt.workspace = true
 getrandom.workspace = true
 log.workspace = true
 rsa.workspace = true

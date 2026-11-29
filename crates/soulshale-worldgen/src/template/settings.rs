@@ -1,8 +1,8 @@
 //! `StructurePlaceSettings` and the random sources template placement reads.
 
-use vanillite_base::BlockPos;
-use vanillite_base::math::get_seed;
-use vanillite_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::BlockPos;
+use soulshale_base::math::get_seed;
+use soulshale_base::random::{LegacyRandom, RandomSource};
 
 use super::bounding_box::BoundingBox;
 use super::processor::StructureProcessor;

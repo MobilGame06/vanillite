@@ -3,9 +3,9 @@ id = "packet-bench"
 name = "Packet bench"
 version = "0.1.0"
 authors = ["Hannes Thöne"]
-website = "https://vanillite.org"
+website = "https://soulshale.org"
 # Packet listeners came with 1.7; the plugin uses nothing newer, so it also loads into servers
 # from before later ABI versions (before/after comparisons).
 api = "1.7"
-library = "vanillite_packet_bench"
+library = "soulshale_packet_bench"
 threading = "concurrent"

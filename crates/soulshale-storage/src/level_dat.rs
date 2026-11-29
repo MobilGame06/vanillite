@@ -8,20 +8,23 @@
 use std::io;
 use std::path::Path;
 
-use vanillite_data::version::{DATA_VERSION, VERSION_ID};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_data::version::{DATA_VERSION, VERSION_ID};
+use soulshale_nbt::{Compound, List, Tag};
 
 use crate::files;
 
 /// `version`: the NBT format of `level.dat` (Anvil).
 const ANVIL_VERSION: i32 = 19133;
 
-/// `Data.vanillite`: Vanillite's own fields (Vanilla ignores them).
-const VANILLITE: &str = "vanillite";
-/// `Data.vanillite.generators`: the generator choice of each dimension, by dimension key.
+/// `Data.soulshale`: Soulshale's own fields (Vanilla ignores them).
+const SOULSHALE: &str = "soulshale";
+/// `Data.vanillite`: the same fields under the name before the rename (#480), moved to
+/// `Data.soulshale` when read.
+const LEGACY: &str = "vanillite";
+/// `Data.soulshale.generators`: the generator choice of each dimension, by dimension key.
 const GENERATORS: &str = "generators";
 
-/// The generator a dimension was created with (`Data.vanillite.generators.<dimension>`): it
+/// The generator a dimension was created with (`Data.soulshale.generators.<dimension>`): it
 /// wins over the configuration on later starts.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct GeneratorRecord {
@@ -165,9 +168,9 @@ impl LevelData {
     }
 
     /// The generator choice stored for `dimension`; `None` for a world created before it was
-    /// stored (by Vanilla, another server or an older Vanillite).
+    /// stored (by Vanilla, another server or an older Soulshale).
     pub fn generator(&self, dimension: &str) -> Option<GeneratorRecord> {
-        let Some(Tag::Compound(own)) = self.other.get(VANILLITE) else {
+        let Some(Tag::Compound(own)) = self.other.get(SOULSHALE) else {
             return None;
         };
         let Some(Tag::Compound(generators)) = own.get(GENERATORS) else {
@@ -184,9 +187,9 @@ impl LevelData {
     }
 
     /// Stores the generator choice of `dimension`, keeping every other field of
-    /// `Data.vanillite`.
+    /// `Data.soulshale`.
     pub fn set_generator(&mut self, dimension: &str, record: &GeneratorRecord) {
-        let mut own = match self.other.remove(VANILLITE) {
+        let mut own = match self.other.remove(SOULSHALE) {
             Some(Tag::Compound(own)) => own,
             _ => Compound::new(),
         };
@@ -202,7 +205,7 @@ impl LevelData {
         entry.insert("engine", record.engine.as_str());
         generators.insert(dimension, entry);
         own.insert(GENERATORS, generators);
-        self.other.insert(VANILLITE, own);
+        self.other.insert(SOULSHALE, own);
     }
 
     /// Records that `brand` saved the world (`setModdedInfo`).
@@ -310,6 +313,11 @@ impl LevelData {
                 out.difficulty_locked = flag(legacy_locked, false);
                 out.hardcore = flag(legacy_hardcore, false);
             }
+        }
+        if data.get(SOULSHALE).is_none()
+            && let Some(own) = data.remove(LEGACY)
+        {
+            data.insert(SOULSHALE, own);
         }
         out.other = data;
         out
@@ -457,7 +465,7 @@ mod tests {
         level.game_time = 123_456;
         level.difficulty = "hard".to_owned();
         level.difficulty_locked = true;
-        level.add_brand("vanillite", true);
+        level.add_brand("soulshale", true);
         level
             .other
             .insert("paperSpawnDimension", "minecraft:overworld");
@@ -480,7 +488,7 @@ mod tests {
         let mut level = LevelData::new("world");
         assert_eq!(level.generator("minecraft:overworld"), None);
         level.other.insert(
-            VANILLITE,
+            SOULSHALE,
             Compound::new().with("future", 7).with(
                 GENERATORS,
                 Compound::new().with(
@@ -500,14 +508,14 @@ mod tests {
             again.generator("minecraft:the_nether"),
             Some(GeneratorRecord::default())
         );
-        let Some(Tag::Compound(own)) = again.other.get(VANILLITE) else {
-            panic!("no vanillite compound");
+        let Some(Tag::Compound(own)) = again.other.get(SOULSHALE) else {
+            panic!("no soulshale compound");
         };
         assert_eq!(own.get("future"), Some(&Tag::Int(7)));
         let mut changed = again.clone();
         changed.set_generator("minecraft:the_nether", &GeneratorRecord::default());
-        let Some(Tag::Compound(own)) = changed.other.get(VANILLITE) else {
-            panic!("no vanillite compound");
+        let Some(Tag::Compound(own)) = changed.other.get(SOULSHALE) else {
+            panic!("no soulshale compound");
         };
         let Some(Tag::Compound(generators)) = own.get(GENERATORS) else {
             panic!("no generators");
@@ -537,12 +545,12 @@ mod tests {
         assert!(level.to_nbt().get("SpawnX").is_none());
     }
 
-    /// `level.dat` of a real 26.x world (`VANILLITE_TEST_WORLD`, a copy that is only read)
+    /// `level.dat` of a real 26.x world (`SOULSHALE_TEST_WORLD`, a copy that is only read)
     /// survives reading and writing: every field comes back the same except the ones 26.3
     /// writes anew.
     #[test]
     fn real_world_round_trip() {
-        let Some(world) = std::env::var_os("VANILLITE_TEST_WORLD").map(PathBuf::from) else {
+        let Some(world) = std::env::var_os("SOULSHALE_TEST_WORLD").map(PathBuf::from) else {
             return;
         };
         let root = files::read_gzip_nbt(&world.join("level.dat"))
@@ -553,7 +561,7 @@ mod tests {
         };
         let level = LevelData::from_nbt(data.clone());
         assert!(level.spawn.is_some());
-        let out = std::env::temp_dir().join(format!("vanillite-leveldat-{}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("soulshale-leveldat-{}", std::process::id()));
         level.write(&out).unwrap();
         let again = LevelData::read(&out).unwrap().expect("written");
         assert_eq!(again.spawn, level.spawn);

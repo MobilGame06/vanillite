@@ -1,6 +1,6 @@
 //! Entities and player data.
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use super::item::{self, item_field, items};
 use super::{
@@ -556,7 +556,7 @@ pub fn upgrade_player(root: &mut Compound) {
     for pearl in list_mut(root, "ender_pearls").into_iter().flatten() {
         entity_tree(pearl, cx);
     }
-    root.insert("DataVersion", vanillite_data::version::DATA_VERSION);
+    root.insert("DataVersion", soulshale_data::version::DATA_VERSION);
 }
 
 /// `MobEffectIdFix.ID_MAP`: the effect of a legacy numeric id.
@@ -903,7 +903,7 @@ fn particle(tag: &mut Tag) {
                     None => stack.insert("id", args),
                     Some(start) => {
                         stack.insert("id", &args[..start]);
-                        if let Ok(Tag::Compound(tag)) = vanillite_nbt::snbt::parse(&args[start..]) {
+                        if let Ok(Tag::Compound(tag)) = soulshale_nbt::snbt::parse(&args[start..]) {
                             stack.insert("tag", tag);
                         }
                     }

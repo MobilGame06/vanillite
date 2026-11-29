@@ -2,11 +2,11 @@
 //! `AbstractHurtingProjectile`'s flight) and the dragon's breath clouds (`AreaEffectCloud`
 //! with [`crate::effect::cloud`]).
 
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::ids;
-use vanillite_data::entity::{EntityTypeId, ids as entity_ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{EntityId, NewEntity, Rotation};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::ids;
+use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{EntityId, NewEntity, Rotation};
 
 use super::super::data;
 use super::super::special::{SpecialData, SpecialTick};
@@ -122,7 +122,7 @@ pub fn spawn_crystal(
         y_head_rot: y_rot,
     };
     let id = ents.spawn_special(new, SpecialData::EndCrystal(Box::new(crystal)));
-    ents.spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0);
+    ents.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);
     id
 }
 
@@ -218,7 +218,7 @@ pub fn hurt_crystal(
     let creative_cause = source
         .cause
         .and_then(|c| ents.player(c))
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
     let fire_immune = e.kind().info().fire_immune;
     let Some(c) = crystal_mut(ents, id) else {
         return false;

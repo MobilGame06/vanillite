@@ -6,12 +6,12 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_nbt::{Compound, List, Tag};
 
 /// The saved data id.
-pub const SAVED_DATA: &str = "vanillite_structure_references";
+pub const SAVED_DATA: &str = "soulshale_structure_references";
 
 /// The references added to structure starts, by start chunk and structure.
 #[derive(Debug, Default)]

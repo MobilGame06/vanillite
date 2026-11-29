@@ -6,8 +6,8 @@
 //! players and mobs share the logic. What the entity's own client must hear is queued as
 //! [`EffectEvent`]s; attribute changes go to [`Modifiers`] and are marked dirty.
 
-use vanillite_nbt::Tag;
-use vanillite_world::entity::EntityId;
+use soulshale_nbt::Tag;
+use soulshale_world::entity::EntityId;
 
 use super::attribute::{Attribute, Modifiers};
 use super::instance::{self, EffectInstance};
@@ -23,8 +23,8 @@ pub enum HurtKind {
     /// `damageSources().indirectMagic(source, owner)` (splash and lingering potions,
     /// tipped arrows): the network ids of the direct entity and its owner.
     IndirectMagic {
-        direct: Option<vanillite_world::entity::EntityId>,
-        owner: Option<vanillite_world::entity::EntityId>,
+        direct: Option<soulshale_world::entity::EntityId>,
+        owner: Option<soulshale_world::entity::EntityId>,
     },
 }
 
@@ -349,7 +349,7 @@ impl ActiveEffects {
     /// `DATA_EFFECT_PARTICLES`: the encoded particle options of the visible effects, in the
     /// entity data `PARTICLES` format (count, then per particle type id and options).
     pub fn encode_particles(&self, out: &mut Vec<u8>) {
-        use vanillite_protocol::codec::write_varint;
+        use soulshale_protocol::codec::write_varint;
         let visible = self.list.iter().filter(|e| e.visible);
         write_varint(out, i32::try_from(visible.clone().count()).unwrap_or(0));
         for e in visible {
@@ -436,7 +436,7 @@ impl ActiveEffects {
 
 /// `ParticleTypes` registry id.
 fn particle_id(name: &str) -> i32 {
-    vanillite_data::registry::PARTICLE_TYPE
+    soulshale_data::registry::PARTICLE_TYPE
         .id(name)
         .map_or(0, i32::from)
 }

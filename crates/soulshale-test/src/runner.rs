@@ -4,10 +4,10 @@
 //! parallel (verify mode): both traces must be identical. Then the trace must equal the golden
 //! exactly: the blessed golden if the scenario has one, else the Vanilla recording.
 //!
-//! `VANILLITE_BLESS=<scenario>,...` (or `all`; set by `cargo xtask golden bless`) writes the
+//! `SOULSHALE_BLESS=<scenario>,...` (or `all`; set by `cargo xtask golden bless`) writes the
 //! traces of those scenarios as their blessed goldens instead of comparing them.
-//! `VANILLITE_SCENARIO=<scenario>,...` runs only those scenarios.
-//! `VANILLITE_SCENARIO_SHARD=<k>/<n>` runs only part k of n (CI jobs side by side): the
+//! `SOULSHALE_SCENARIO=<scenario>,...` runs only those scenarios.
+//! `SOULSHALE_SCENARIO_SHARD=<k>/<n>` runs only part k of n (CI jobs side by side): the
 //! scenarios in name order, every n-th from the k-th on, so the parts together run all of them.
 //!
 //! [`check_quick`] is the quick tier (`cargo xtask parity quick`, part of the quick check): the
@@ -174,7 +174,7 @@ fn apply(
     for z in a.z.min(b.z)..=a.z.max(b.z) {
         for y in a.y.min(b.y)..=a.y.max(b.y) {
             for x in a.x.min(b.x)..=a.x.max(b.x) {
-                let pos = vanillite_base::BlockPos::new(x, y, z);
+                let pos = soulshale_base::BlockPos::new(x, y, z);
                 if updates {
                     world.place_block(pos, state);
                 } else {
@@ -272,7 +272,7 @@ pub fn blessed_path(scenario: &Scenario) -> PathBuf {
 }
 
 fn bless_requested(name: &str) -> bool {
-    std::env::var("VANILLITE_BLESS")
+    std::env::var("SOULSHALE_BLESS")
         .is_ok_and(|v| v.split(',').any(|n| n.trim() == name || n.trim() == "all"))
 }
 
@@ -409,7 +409,7 @@ pub fn check(scenario: &Scenario, factory: WorldFactory) -> Result<(), String> {
     }
 }
 
-/// Parses a `VANILLITE_SCENARIO_SHARD` value `<k>/<n>` into (k, n).
+/// Parses a `SOULSHALE_SCENARIO_SHARD` value `<k>/<n>` into (k, n).
 fn shard(v: &str) -> Option<(usize, usize)> {
     let (k, n) = v.trim().split_once('/')?;
     let (k, n) = (k.trim().parse().ok()?, n.trim().parse().ok()?);
@@ -454,13 +454,13 @@ fn check_where(tier: Tier, factory: WorldFactory, skip: &[&str]) -> Vec<String> 
         Ok(s) => s,
         Err(e) => return vec![e],
     };
-    let only = std::env::var("VANILLITE_SCENARIO").ok();
-    let (part, parts) = match std::env::var("VANILLITE_SCENARIO_SHARD") {
+    let only = std::env::var("SOULSHALE_SCENARIO").ok();
+    let (part, parts) = match std::env::var("SOULSHALE_SCENARIO_SHARD") {
         Ok(v) => match shard(&v) {
             Some(s) => s,
             None => {
                 return vec![format!(
-                    "VANILLITE_SCENARIO_SHARD={v}: expected <k>/<n>, 1 <= k <= n"
+                    "SOULSHALE_SCENARIO_SHARD={v}: expected <k>/<n>, 1 <= k <= n"
                 )];
             }
         },
@@ -483,12 +483,12 @@ fn check_where(tier: Tier, factory: WorldFactory, skip: &[&str]) -> Vec<String> 
     let (mut alone, mut todo): (Vec<&Scenario>, Vec<&Scenario>) =
         todo.into_iter().partition(|s| s.world.datapack.is_some());
     // `cargo xtask parity quick` runs the two groups in two processes side by side.
-    match std::env::var("VANILLITE_SCENARIO_ALONE").as_deref() {
+    match std::env::var("SOULSHALE_SCENARIO_ALONE").as_deref() {
         Ok("skip") => alone.clear(),
         Ok("only") => todo.clear(),
         Ok(v) => {
             return vec![format!(
-                "VANILLITE_SCENARIO_ALONE={v}: expected skip or only"
+                "SOULSHALE_SCENARIO_ALONE={v}: expected skip or only"
             )];
         }
         Err(_) => {}

@@ -1,9 +1,9 @@
 //! Argument types: how each parses, what it suggests and how it goes on the wire
 //! (Brigadier's and Vanilla's `ArgumentType`s with `ArgumentTypeInfos`).
 
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::commands::{Parser, ParserProps, StringKind};
-use vanillite_protocol::types::Identifier;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::commands::{Parser, ParserProps, StringKind};
+use soulshale_protocol::types::Identifier;
 
 use crate::bounds::{self, DoubleRange, IntRange};
 use crate::coords::{self, Coordinates};

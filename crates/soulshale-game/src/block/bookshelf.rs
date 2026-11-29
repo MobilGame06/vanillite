@@ -1,11 +1,11 @@
 //! Chiseled bookshelves (`ChiseledBookShelfBlock`, `ChiseledBookShelfBlockEntity`): six book
 //! slots picked by where the front face is hit; the block state shows the filled slots.
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::item::ids as items;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::item::ids as items;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};

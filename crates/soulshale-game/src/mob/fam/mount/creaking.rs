@@ -2,9 +2,9 @@
 //! and when bound to a creaking heart they cannot be hurt and die with it. Their brain
 //! (`CreakingAi`) is in [`super::ai`].
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::State;
 use crate::mob::fam::Hurt;
@@ -228,17 +228,17 @@ fn tear_down(t: &mut Tick<'_, '_>) {
         (b.max_y - b.min_y) * 0.3,
         (b.max_z - b.min_z) * 0.3,
     );
-    let heart = vanillite_data::block::ids::CREAKING_HEART.default_state();
+    let heart = soulshale_data::block::ids::CREAKING_HEART.default_state();
     let heart = heart.with("creaking_heart_state", "awake").unwrap_or(heart);
     for (state, count) in [
         (
-            vanillite_data::block::ids::PALE_OAK_WOOD.default_state(),
+            soulshale_data::block::ids::PALE_OAK_WOOD.default_state(),
             100,
         ),
         (heart, 10),
     ] {
         let mut particle = crate::level::particles::simple("minecraft:block_crumble");
-        vanillite_protocol::codec::write_varint(&mut particle.options, i32::from(state.0));
+        soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(state.0));
         t.cx.send_particles(particle, centre, count, spread, 0.0);
     }
     let sound = crate::mob::kinds::death_sound(t.mob_ref());

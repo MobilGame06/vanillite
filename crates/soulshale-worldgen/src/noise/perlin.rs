@@ -3,8 +3,8 @@
 //! `get` and the batched `add_to_volume` round differently (`addToVolume` sums the XZ part of each
 //! corner's dot product first), exactly as in Vanilla, so both are ported separately.
 
-use vanillite_base::math::floor;
-use vanillite_base::random::RandomSource;
+use soulshale_base::math::floor;
+use soulshale_base::random::RandomSource;
 
 #[cfg(target_arch = "x86_64")]
 use super::gradient::GRADIENT;
@@ -821,7 +821,7 @@ impl SmearedPerlinNoise {
 
 #[cfg(all(test, target_arch = "x86_64"))]
 mod tests {
-    use vanillite_base::random::LegacyRandom;
+    use soulshale_base::random::LegacyRandom;
 
     use super::*;
 

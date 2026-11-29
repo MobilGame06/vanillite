@@ -3,11 +3,11 @@
 //! big dripleaves). `Projectile.onHitBlock` queues the hit as a world action; it runs after the
 //! entities' tick.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::{EntityFlags, EntityId};
-use vanillite_worldgen::behaviour::{Class, StateExt, class_of_block};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::{EntityFlags, EntityId};
+use soulshale_worldgen::behaviour::{Class, StateExt, class_of_block};
 
 use super::{BlockBehaviour, block_tags, sound_id};
 use crate::level::{Level, SOUND_BLOCKS, update};
@@ -190,7 +190,7 @@ fn can_break_in_adventure_mode(level: &Level, projectile: EntityId, pos: BlockPo
     if level
         .entities
         .player(owner)
-        .is_some_and(|p| p.game_mode != vanillite_config::GameMode::Adventure)
+        .is_some_and(|p| p.game_mode != soulshale_config::GameMode::Adventure)
     {
         return true;
     }
@@ -200,7 +200,7 @@ fn can_break_in_adventure_mode(level: &Level, projectile: EntityId, pos: BlockPo
         .map(|a| &a.item)
         .or_else(|| level.entities.missile(projectile).map(|m| &m.item));
     let Some(component) =
-        item.and_then(|i| i.component(vanillite_protocol::components::ids::CAN_BREAK))
+        item.and_then(|i| i.component(soulshale_protocol::components::ids::CAN_BREAK))
     else {
         return false;
     };
@@ -216,7 +216,7 @@ fn target(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) 
     };
     // `projectile instanceof AbstractArrow`: arrows, spectral arrows and tridents.
     let arrow =
-        crate::mob::projectile::is_arrow_kind(kind) || kind == vanillite_data::entity::ids::TRIDENT;
+        crate::mob::projectile::is_arrow_kind(kind) || kind == soulshale_data::entity::ids::TRIDENT;
     let owner = owner(level, hit.projectile);
     super::sensor::target_projectile_hit(
         level,
@@ -254,7 +254,7 @@ fn tnt(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) {
         level
             .entities
             .player(o)
-            .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Adventure)
+            .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Adventure)
     });
     if adventure && level.settings.tnt_explodes {
         let arrow = level
@@ -266,7 +266,7 @@ fn tnt(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) {
             crate::player::play::adventure_allows(
                 &data,
                 Some(level),
-                arrow.component(vanillite_protocol::components::ids::CAN_BREAK),
+                arrow.component(soulshale_protocol::components::ids::CAN_BREAK),
                 pos,
             )
         });
@@ -337,7 +337,7 @@ fn speleothem(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileH
         .entities
         .store
         .get(hit.projectile)
-        .is_some_and(|e| e.kind() == vanillite_data::entity::ids::TRIDENT);
+        .is_some_and(|e| e.kind() == soulshale_data::entity::ids::TRIDENT);
     if may_interact(level, hit.projectile, pos)
         && may_break(level, hit.projectile, pos)
         && trident

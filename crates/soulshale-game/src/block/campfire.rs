@@ -1,10 +1,10 @@
 //! Campfires (`CampfireBlock`, `CampfireBlockEntity`): four slots of food that cook while the
 //! fire is lit and cool down while it is not; shovels douse the fire.
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext};
 use crate::item::ItemStack;
@@ -188,7 +188,7 @@ fn use_item_on(
 pub fn place_food(
     level: &mut Level,
     pos: BlockPos,
-    source: Option<vanillite_world::entity::EntityId>,
+    source: Option<soulshale_world::entity::EntityId>,
     stack: &mut ItemStack,
 ) -> bool {
     let Some(time) = recipes().and_then(|r| {

@@ -2,9 +2,9 @@
 //! their brain (`BreezeAi` with `Shoot`, `LongJump`, `Slide`, `ShootWhenStuck`) is in
 //! [`super::ai`], their wind charges in [`super::wind`].
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_world::entity::Pose;
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_world::entity::Pose;
 
 use super::State;
 use crate::mob::fam::Hurt;
@@ -27,7 +27,7 @@ pub struct Breeze {
 /// target counts for the next 100 checks after it was last seen.
 pub fn was_attackable_last_100(
     t: &mut Tick<'_, '_>,
-    target: vanillite_world::entity::EntityId,
+    target: soulshale_world::entity::EntityId,
 ) -> bool {
     let attackable = crate::mob::brain::sensing::is_attackable(t, target);
     let b = breeze_mut(t.mob());
@@ -123,7 +123,7 @@ pub fn within_inner_circle(t: &Tick<'_, '_>, target: Vec3) -> bool {
 }
 
 /// `Breeze.canAttack`: players and iron golems only.
-pub fn can_attack_kind(t: &Tick<'_, '_>, id: vanillite_world::entity::EntityId) -> bool {
+pub fn can_attack_kind(t: &Tick<'_, '_>, id: soulshale_world::entity::EntityId) -> bool {
     t.ents.player(id).is_some() || t.ents.mob(id).is_some_and(|m| m.kind == Kind::IronGolem)
 }
 

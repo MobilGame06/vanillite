@@ -2,10 +2,10 @@
 //! entity ticking (`ChunkMap.FORCED_TICKET_LEVEL`), and the codec of the dimension's saved
 //! chunk tickets (`TicketStorage.CODEC`, saved data `minecraft:chunk_tickets`).
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::chunks::{Chunks, TicketId};
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::chunks::{Chunks, TicketId};
 
 /// `ChunkLevel.byStatus(FullChunkStatus.ENTITY_TICKING)`.
 pub const FORCED_TICKET_LEVEL: u8 = 31;
@@ -96,7 +96,7 @@ pub struct PortalTicket {
 pub struct SavedTickets {
     /// The `portal` tickets.
     pub portal: Vec<PortalTicket>,
-    /// Tickets of types Vanillite does not know, written back unchanged.
+    /// Tickets of types Soulshale does not know, written back unchanged.
     pub kept: Vec<Tag>,
 }
 

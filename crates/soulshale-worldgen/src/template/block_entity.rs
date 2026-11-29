@@ -1,12 +1,12 @@
 //! What a block entity's saved NBT looks like after a template loaded data into it
-//! (`BlockEntity.loadWithComponents` then `saveWithoutMetadata`): Vanillite keeps block
+//! (`BlockEntity.loadWithComponents` then `saveWithoutMetadata`): Soulshale keeps block
 //! entities as NBT, so the fields Vanilla fills with defaults on load and writes back on save,
 //! and the forms its codecs write (plain text components as strings), are applied here.
 //!
 //! Covered are the block entity types of the templates of the ported structures; other types
 //! keep the template's data as it is.
 
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 /// Normalises `nbt` (a block entity of type `kind` after the template's data was loaded into
 /// it) to what `saveWithoutMetadata` would write.

@@ -1,6 +1,6 @@
 [package]
-name = "vanillite-plugin"
-description = "Plugin SDK: a safe Rust API over the Vanillite plugin C ABI."
+name = "soulshale-plugin"
+description = "Plugin SDK: a safe Rust API over the Soulshale plugin C ABI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,13 +12,13 @@ homepage.workspace = true
 # By default no dependencies besides the ABI: plugins build fast and do not share crates with
 # the server.
 [dependencies]
-vanillite-abi.workspace = true
-vanillite-protocol = { workspace = true, optional = true }
+soulshale-abi.workspace = true
+soulshale-protocol = { workspace = true, optional = true }
 
 [features]
-# Typed packets for packet listeners: the packet types and codecs of `vanillite-protocol`,
+# Typed packets for packet listeners: the packet types and codecs of `soulshale-protocol`,
 # built into the plugin (and tied to that Minecraft version).
-packets = ["dep:vanillite-protocol"]
+packets = ["dep:soulshale-protocol"]
 
 [lints]
 workspace = true

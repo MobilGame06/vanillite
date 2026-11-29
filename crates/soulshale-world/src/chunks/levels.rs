@@ -9,10 +9,10 @@
 //! generated terrain keeps no pyramid in memory. Each chunk keeps a histogram of the levels its tickets give it, so adding or
 //! removing a ticket costs one update per chunk in its reach and never rescans other tickets.
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_chunk::ChunkStatus;
-use vanillite_chunk::slots::RADIUS_AROUND_FULL;
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_chunk::ChunkStatus;
+use soulshale_chunk::slots::RADIUS_AROUND_FULL;
 
 /// Level of a full chunk (`ChunkLevel.FULL_CHUNK_LEVEL`).
 pub const FULL_LEVEL: u8 = 33;

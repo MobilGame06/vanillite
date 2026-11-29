@@ -9,36 +9,36 @@ edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
 authors = ["Hannes Thöne"]
-repository = "https://github.com/hthoene/vanillite"
-homepage = "https://vanillite.org"
+repository = "https://github.com/hthoene/soulshale"
+homepage = "https://soulshale.org"
 
 [workspace.dependencies]
 # Internal crates.
 microbench = { path = "tools/microbench" }
-vanillite-abi = { path = "crates/vanillite-abi", version = "0.1.0-beta.6" }
-vanillite-base = { path = "crates/vanillite-base", version = "0.1.0-beta.6" }
-vanillite-bedrock = { path = "crates/vanillite-bedrock", version = "0.1.0-beta.6" }
-vanillite-chunk = { path = "crates/vanillite-chunk", version = "0.1.0-beta.6" }
-vanillite-command = { path = "crates/vanillite-command", version = "0.1.0-beta.6" }
-vanillite-config = { path = "crates/vanillite-config", version = "0.1.0-beta.6" }
-vanillite-data = { path = "crates/vanillite-data", version = "0.1.0-beta.6" }
-vanillite-datagen = { path = "crates/vanillite-datagen", version = "0.1.0-beta.6" }
-vanillite-datapack = { path = "crates/vanillite-datapack", version = "0.1.0-beta.6" }
-vanillite-game = { path = "crates/vanillite-game", version = "0.1.0-beta.6" }
-vanillite-light = { path = "crates/vanillite-light", version = "0.1.0-beta.6" }
-vanillite-macros = { path = "crates/vanillite-macros", version = "0.1.0-beta.6" }
-vanillite-multiversion = { path = "crates/vanillite-multiversion", version = "0.1.0-beta.6" }
-vanillite-nbt = { path = "crates/vanillite-nbt", version = "0.1.0-beta.6" }
-vanillite-net = { path = "crates/vanillite-net", version = "0.1.0-beta.6" }
-vanillite-plugin = { path = "crates/vanillite-plugin", version = "0.1.0-beta.6" }
-vanillite-plugin-host = { path = "crates/vanillite-plugin-host", version = "0.1.0-beta.6" }
-vanillite-protocol = { path = "crates/vanillite-protocol", version = "0.1.0-beta.6" }
-vanillite-proxy = { path = "crates/vanillite-proxy", version = "0.1.0-beta.6" }
-vanillite-server = { path = "crates/vanillite-server", version = "0.1.0-beta.6" }
-vanillite-storage = { path = "crates/vanillite-storage", version = "0.1.0-beta.6" }
-vanillite-test = { path = "crates/vanillite-test", version = "0.1.0-beta.6" }
-vanillite-world = { path = "crates/vanillite-world", version = "0.1.0-beta.6" }
-vanillite-worldgen = { path = "crates/vanillite-worldgen", version = "0.1.0-beta.6" }
+soulshale-abi = { path = "crates/soulshale-abi", version = "0.1.0-beta.6" }
+soulshale-base = { path = "crates/soulshale-base", version = "0.1.0-beta.6" }
+soulshale-bedrock = { path = "crates/soulshale-bedrock", version = "0.1.0-beta.6" }
+soulshale-chunk = { path = "crates/soulshale-chunk", version = "0.1.0-beta.6" }
+soulshale-command = { path = "crates/soulshale-command", version = "0.1.0-beta.6" }
+soulshale-config = { path = "crates/soulshale-config", version = "0.1.0-beta.6" }
+soulshale-data = { path = "crates/soulshale-data", version = "0.1.0-beta.6" }
+soulshale-datagen = { path = "crates/soulshale-datagen", version = "0.1.0-beta.6" }
+soulshale-datapack = { path = "crates/soulshale-datapack", version = "0.1.0-beta.6" }
+soulshale-game = { path = "crates/soulshale-game", version = "0.1.0-beta.6" }
+soulshale-light = { path = "crates/soulshale-light", version = "0.1.0-beta.6" }
+soulshale-macros = { path = "crates/soulshale-macros", version = "0.1.0-beta.6" }
+soulshale-multiversion = { path = "crates/soulshale-multiversion", version = "0.1.0-beta.6" }
+soulshale-nbt = { path = "crates/soulshale-nbt", version = "0.1.0-beta.6" }
+soulshale-net = { path = "crates/soulshale-net", version = "0.1.0-beta.6" }
+soulshale-plugin = { path = "crates/soulshale-plugin", version = "0.1.0-beta.6" }
+soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.0-beta.6" }
+soulshale-protocol = { path = "crates/soulshale-protocol", version = "0.1.0-beta.6" }
+soulshale-proxy = { path = "crates/soulshale-proxy", version = "0.1.0-beta.6" }
+soulshale-server = { path = "crates/soulshale-server", version = "0.1.0-beta.6" }
+soulshale-storage = { path = "crates/soulshale-storage", version = "0.1.0-beta.6" }
+soulshale-test = { path = "crates/soulshale-test", version = "0.1.0-beta.6" }
+soulshale-world = { path = "crates/soulshale-world", version = "0.1.0-beta.6" }
+soulshale-worldgen = { path = "crates/soulshale-worldgen", version = "0.1.0-beta.6" }
 
 # External crates.
 bumpalo = { version = "3.20", features = ["collections"] }
@@ -54,7 +54,7 @@ regex = "1"
 sha2 = { version = "0.11", features = ["oid"] }
 toml = "1"
 
-# External crates: storage (vanillite-storage).
+# External crates: storage (soulshale-storage).
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 lz4_flex = { version = "0.11", default-features = false, features = ["safe-encode", "safe-decode"] }
 tar = { version = "0.4", default-features = false }
@@ -63,7 +63,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 twox-hash = { version = "2", default-features = false, features = ["xxhash3_64"] }
 zstd = { version = "0.13", default-features = false }
 
-# External crates: network (vanillite-nbt, vanillite-protocol, vanillite-macros, vanillite-net).
+# External crates: network (soulshale-nbt, soulshale-protocol, soulshale-macros, soulshale-net).
 aes = "0.8"
 libdeflater = "1.26"
 proc-macro2 = "1"
@@ -97,28 +97,28 @@ opt-level = 3
 debug = false
 
 # World generation is bit-exact floating point work; its parity tests run optimised (section 10.3).
-[profile.dev.package.vanillite-worldgen]
+[profile.dev.package.soulshale-worldgen]
 opt-level = 3
 
 # The light engine recomputes whole chunk areas; its parity tests and scenarios run optimised.
-[profile.dev.package.vanillite-light]
+[profile.dev.package.soulshale-light]
 opt-level = 3
 
 # Block data, data pack loading, chunk storage and NBT sit in the inner loops of the world
 # generation and structure goldens; unoptimised they make those tests about three times slower.
-[profile.dev.package.vanillite-data]
+[profile.dev.package.soulshale-data]
 opt-level = 3
 
-[profile.dev.package.vanillite-datapack]
+[profile.dev.package.soulshale-datapack]
 opt-level = 3
 
-[profile.dev.package.vanillite-chunk]
+[profile.dev.package.soulshale-chunk]
 opt-level = 3
 
-[profile.dev.package.vanillite-base]
+[profile.dev.package.soulshale-base]
 opt-level = 3
 
-[profile.dev.package.vanillite-nbt]
+[profile.dev.package.soulshale-nbt]
 opt-level = 3
 
 [profile.release]

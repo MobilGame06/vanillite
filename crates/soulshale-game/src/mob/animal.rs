@@ -3,13 +3,13 @@
 //! babies growing up, shearing, milking, saddles and riding pigs, spawn eggs, name tags and
 //! leads.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityId, NetworkIds, Rotation};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityId, NetworkIds, Rotation};
 
 use super::fam::classic;
 use super::{Kind, MobContext, MobData, combat, kinds};
@@ -222,17 +222,17 @@ pub fn breed(
                 m.random = random;
             }
         } else {
-            let mut random = vanillite_base::random::LegacyRandom::new(env.random.next_long());
+            let mut random = soulshale_base::random::LegacyRandom::new(env.random.next_long());
             super::fam::breed_offspring(a, b, &mut child, &mut random);
         }
     }
     child.age = -24000;
     child.baby = true;
     let uuid = crate::mob::new_uuid();
-    // The breed event (`vanillite_abi::event::ENTITY_BREED`): the experience is drawn from
+    // The breed event (`soulshale_abi::event::ENTITY_BREED`): the experience is drawn from
     // the parent's random first, which nothing else draws from in between.
     let mut experience = None;
-    if let Some(hooks) = ents.hooks_for(vanillite_abi::event::ENTITY_BREED) {
+    if let Some(hooks) = ents.hooks_for(soulshale_abi::event::ENTITY_BREED) {
         let xp = if env.rules.bool(Rule::MOB_DROPS) {
             ents.mob_mut(parent)
                 .map_or(1, |m| m.random.next_int_bounded(7) + 1)
@@ -266,7 +266,7 @@ pub fn breed(
     };
     let child = super::spawn(ents, level.network_ids(), uuid, pos, rot, child);
     let parent_uuid = ents.store.get(parent).map_or(0, |e| e.uuid());
-    ents.spawned(child, vanillite_abi::spawn_reason::BREEDING, parent_uuid);
+    ents.spawned(child, soulshale_abi::spawn_reason::BREEDING, parent_uuid);
     award_breeding(ents, parent, partner, Some(child));
     for id in [parent, partner] {
         if let Some(m) = ents.mob_mut(id) {
@@ -290,7 +290,7 @@ pub fn breed(
     }
 }
 
-/// The plugins' breed event (`vanillite_abi::event::ENTITY_BREED`) of `parent` and `partner`
+/// The plugins' breed event (`soulshale_abi::event::ENTITY_BREED`) of `parent` and `partner`
 /// about to make the child `child` (its UUID and kind, not added yet) for the player
 /// `breeder` (its UUID or 0): `None` when a plugin cancelled it, else the experience
 /// (`experience` or a handler's).
@@ -311,7 +311,7 @@ pub fn breed_event(
         source: uuid_of(partner),
         player: breeder,
         value: i64::from(experience),
-        ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_BREED)
+        ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_BREED)
     };
     hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
     (!ev.cancelled).then(|| crate::hooks::experience_value(ev.value))
@@ -423,7 +423,7 @@ pub fn award_summoned(ents: &mut Entities, players: &[EntityId], entity: EntityI
 }
 
 /// The players whose box intersects `aabb` (`getEntitiesOfClass(ServerPlayer.class, aabb)`).
-pub fn players_in(ents: &Entities, aabb: &vanillite_base::Aabb) -> Vec<EntityId> {
+pub fn players_in(ents: &Entities, aabb: &soulshale_base::Aabb) -> Vec<EntityId> {
     ents.players
         .iter()
         .map(|(id, _)| id)
@@ -810,7 +810,7 @@ fn own_interact(
                     seed,
                 );
             }
-            if let Some(milk) = vanillite_data::registry::ITEM.id("minecraft:milk_bucket") {
+            if let Some(milk) = soulshale_data::registry::ITEM.id("minecraft:milk_bucket") {
                 fill_held(ents, env, player, hand, ItemStack::new(milk, 1));
             }
             return Interaction::Success;
@@ -864,7 +864,7 @@ fn own_interact(
 /// `Animal.mobInteract`: food makes adults fall in love and babies grow faster.
 /// `ItemUtils.createFilledResult` for the family kinds: the held item becomes `item`.
 pub fn fill_held_pub(ix: &mut super::fam::Interact<'_, '_>, item: &str) {
-    if let Some(id) = vanillite_data::registry::ITEM.id(item) {
+    if let Some(id) = soulshale_data::registry::ITEM.id(item) {
         fill_held(ix.ents, ix.env, ix.player, ix.hand, ItemStack::new(id, 1));
     }
 }
@@ -896,9 +896,9 @@ fn use_player_item(
 ) {
     let axolotl = ents.mob(target).is_some_and(|m| m.kind == Kind::Axolotl);
     if axolotl
-        && Some(stack.item) == vanillite_data::registry::ITEM.id("minecraft:tropical_fish_bucket")
+        && Some(stack.item) == soulshale_data::registry::ITEM.id("minecraft:tropical_fish_bucket")
     {
-        if let Some(id) = vanillite_data::registry::ITEM.id("minecraft:water_bucket") {
+        if let Some(id) = soulshale_data::registry::ITEM.id("minecraft:water_bucket") {
             fill_held(ents, env, player, hand, ItemStack::new(id, 1));
         }
     } else {
@@ -1168,7 +1168,7 @@ fn unequip_saddle(ents: &mut Entities, env: &mut Env<'_>, target: EntityId) {
     let Some(pos) = ents.store.get(target).map(|e| e.pos()) else {
         return;
     };
-    if let Some(saddle) = vanillite_data::registry::ITEM.id("minecraft:saddle") {
+    if let Some(saddle) = soulshale_data::registry::ITEM.id("minecraft:saddle") {
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         env.out.push(Effect::DropItem {
             random: item_random,
@@ -1188,7 +1188,7 @@ fn send_saddle(ents: &Entities, env: &mut Env<'_>, target: EntityId) {
         return;
     };
     let stack = if ents.mob(target).is_some_and(|m| m.saddled) {
-        vanillite_data::registry::ITEM
+        soulshale_data::registry::ITEM
             .id("minecraft:saddle")
             .map_or_else(ItemStack::default, |i| ItemStack::new(i, 1))
     } else {
@@ -1198,7 +1198,7 @@ fn send_saddle(ents: &Entities, env: &mut Env<'_>, target: EntityId) {
         entity: target,
         with_self: false,
         packet: SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::SetEquipment {
+            &soulshale_protocol::packets::play::clientbound::SetEquipment {
                 entity_id: e.network_id().0,
                 slots: vec![(item::EquipmentSlot::Saddle.ordinal(), stack)],
             },
@@ -1215,7 +1215,7 @@ fn name_tag(
     hand: Hand,
     stack: &ItemStack,
 ) -> Interaction {
-    let Some(name) = stack.component(vanillite_protocol::components::ids::CUSTOM_NAME) else {
+    let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) else {
         return Interaction::Pass;
     };
     let name: Box<[u8]> = name.into();
@@ -1236,23 +1236,23 @@ pub fn spawn_egg_kind(stack: &ItemStack) -> Option<Kind> {
     let base = name.strip_suffix("_spawn_egg")?;
     // `SpawnEggItem.getType`: the type of the stack's `entity_data` (a patched one may name
     // another mob), else the egg's own.
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::components::ids;
     if let Some(wire) = stack.component(ids::ENTITY_DATA)
-        && let Ok(vanillite_nbt::Tag::Compound(data)) = vanillite_protocol::components_nbt::to_nbt(
+        && let Ok(soulshale_nbt::Tag::Compound(data)) = soulshale_protocol::components_nbt::to_nbt(
             ids::ENTITY_DATA,
             wire,
-            &vanillite_protocol::item::InstalledRegistries,
+            &soulshale_protocol::item::InstalledRegistries,
         )
-        && let Some(id) = data.get("id").and_then(vanillite_nbt::Tag::as_str)
+        && let Some(id) = data.get("id").and_then(soulshale_nbt::Tag::as_str)
     {
         let qualified = if id.contains(':') {
             id.to_owned()
         } else {
             format!("minecraft:{id}")
         };
-        return vanillite_data::entity::EntityTypeId::by_name(&qualified).and_then(Kind::of);
+        return soulshale_data::entity::EntityTypeId::by_name(&qualified).and_then(Kind::of);
     }
-    let ty = vanillite_data::entity::EntityTypeId::by_name(base)?;
+    let ty = soulshale_data::entity::EntityTypeId::by_name(base)?;
     Kind::of(ty)
 }
 
@@ -1341,7 +1341,7 @@ fn spawn_offspring(
         super::fam::companion::fox::add_trusted(&mut child, uuid);
     }
     let stack = held(ents, player, hand);
-    if let Some(name) = stack.component(vanillite_protocol::components::ids::CUSTOM_NAME) {
+    if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
         child.custom_name = Some(name.into());
     }
     let uuid = crate::mob::new_uuid();
@@ -1354,7 +1354,7 @@ fn spawn_offspring(
     // `offspring.applyComponentsFromItemStack(spawnEggStack)`.
     super::item_components::apply_components(ents, id, &stack);
     let parent = ents.store.get(target).map_or(0, |e| e.uuid());
-    if !ents.spawned(id, vanillite_abi::spawn_reason::SPAWN_ITEM_USE, parent) {
+    if !ents.spawned(id, soulshale_abi::spawn_reason::SPAWN_ITEM_USE, parent) {
         return true;
     }
     use_item(ents, player, hand);
@@ -1537,8 +1537,8 @@ pub fn use_spawn_egg_on(
     env: &mut Env<'_>,
     network_ids: &NetworkIds,
     kind: Kind,
-    pos: vanillite_base::BlockPos,
-    face: vanillite_base::Direction,
+    pos: soulshale_base::BlockPos,
+    face: soulshale_base::Direction,
     stack: &mut ItemStack,
     infinite: bool,
     player: EntityId,
@@ -1555,7 +1555,7 @@ pub fn use_spawn_egg_on(
     } else {
         pos.relative(face)
     };
-    let below_face = spawn_pos != pos && face == vanillite_base::Direction::Up;
+    let below_face = spawn_pos != pos && face == soulshale_base::Direction::Up;
     let seed = crate::mob::new_entity_seed();
     let mut m = MobData::new(kind, seed);
     // `EntityType.spawn(..., shouldOffsetY, shouldOffsetYMore)`: above the block's shape,
@@ -1566,11 +1566,11 @@ pub fn use_spawn_egg_on(
         f64::from(spawn_pos.y) + y_off,
         f64::from(spawn_pos.z) + 0.5,
     );
-    let yaw = vanillite_base::math::wrap_degrees_f(env.random.next_float() * 360.0);
+    let yaw = soulshale_base::math::wrap_degrees_f(env.random.next_float() * 360.0);
     let mut ctx =
         super::fam::SpawnContext::at(level, spawn_pos, super::fam::SpawnReason::SpawnItemUse);
     kinds::finalize_spawn(&mut m, &mut ctx, env.random);
-    if let Some(name) = stack.component(vanillite_protocol::components::ids::CUSTOM_NAME) {
+    if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
         // `applyImplicitComponent(CUSTOM_NAME)` only names it (no `setPersistenceRequired`).
         m.custom_name = Some(name.into());
     }
@@ -1583,7 +1583,7 @@ pub fn use_spawn_egg_on(
     m.y_body_rot = yaw;
     let id = super::spawn(ents, network_ids, uuid, p, rot, m);
     super::item_components::apply_spawn_item(ents, id, stack);
-    if !ents.spawned(id, vanillite_abi::spawn_reason::SPAWN_ITEM_USE, 0) {
+    if !ents.spawned(id, soulshale_abi::spawn_reason::SPAWN_ITEM_USE, 0) {
         return true;
     }
     play_ambient_sound(ents, env, id);
@@ -1613,7 +1613,7 @@ pub fn spawn_from_item(
     level: &mut Level,
     kind: Kind,
     stack: &ItemStack,
-    pos: vanillite_base::BlockPos,
+    pos: soulshale_base::BlockPos,
     reason: super::fam::SpawnReason,
     try_move_down: bool,
     moved_up: bool,
@@ -1630,13 +1630,13 @@ pub fn spawn_from_item(
         f64::from(pos.y) + y_off,
         f64::from(pos.z) + 0.5,
     );
-    let yaw = vanillite_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
+    let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let mut random = level.random().clone();
     let mut ctx = super::fam::SpawnContext::at(level, pos, reason);
     kinds::finalize_spawn(&mut m, &mut ctx, &mut random);
     *level.random() = random;
     // `createDefaultStackConfig`: the custom name (the other components after the spawn).
-    if let Some(name) = stack.component(vanillite_protocol::components::ids::CUSTOM_NAME) {
+    if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
         // `applyImplicitComponent(CUSTOM_NAME)` only names it (no `setPersistenceRequired`).
         m.custom_name = Some(name.into());
     }
@@ -1672,7 +1672,7 @@ pub fn spawn_from_item(
     if !m.silent {
         #[allow(clippy::as_conversions)]
         let source = m.sound_source() as u8;
-        let sound = vanillite_data::registry::SOUND_EVENT.id(sound).unwrap_or(0);
+        let sound = soulshale_data::registry::SOUND_EVENT.id(sound).unwrap_or(0);
         level.play_sound(None, p.x, p.y, p.z, sound, source, volume, pitch);
     }
     Some(id)
@@ -1713,11 +1713,11 @@ fn play_ambient_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
 /// `EntityType.getYOffset`: how far up from the block the new mob stands.
 pub(crate) fn spawn_y_offset(
     level: &Level,
-    spawn_pos: vanillite_base::BlockPos,
+    spawn_pos: soulshale_base::BlockPos,
     moved_up: bool,
     kind: Kind,
 ) -> f64 {
-    use vanillite_base::Aabb;
+    use soulshale_base::Aabb;
     let mut area = Aabb::of_block(spawn_pos);
     if moved_up {
         area = area.expand_towards(0.0, -1.0, 0.0);

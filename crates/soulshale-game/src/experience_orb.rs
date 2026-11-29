@@ -3,18 +3,18 @@
 
 use std::cell::RefCell;
 
-use vanillite_base::math::floor;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
+use soulshale_base::math::floor;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
 use crate::enchant::Enchanting;
 use crate::entities::Entities;
 use crate::inventory::PlayerInventory;
 use crate::item::{self, EquipmentSlot, ItemStack};
 use crate::level::Level;
-use vanillite_config::GameMode;
+use soulshale_config::GameMode;
 
 /// `LIFETIME`: ticks until an orb despawns.
 pub const LIFETIME: i32 = 6000;
@@ -237,7 +237,7 @@ pub(crate) fn spawn(
     data.random_state = random_state;
     data.fresh = true;
     let id = entities.spawn_experience_orb(new, data);
-    entities.spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0);
+    entities.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);
     id
 }
 
@@ -540,7 +540,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         floor(new_pos.z),
     );
     let on_block = level.block(on).block();
-    if on_ground && on_block == vanillite_data::block::ids::SLIME_BLOCK {
+    if on_ground && on_block == soulshale_data::block::ids::SLIME_BLOCK {
         v = crate::block::contact::slime_step_on(v);
     }
     // `applyEffectsFromBlocks`: the blocks on the way (one walk; bubble columns act at once,
@@ -576,7 +576,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
                 }
             }
             if cell.in_block {
-                use vanillite_data::block::ids;
+                use soulshale_data::block::ids;
                 if block == ids::LAVA_CAULDRON {
                     lava = true;
                 } else if block == ids::WATER_CAULDRON
@@ -592,9 +592,9 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
                 }
             }
             if cell.in_block {
-                if cell.state.block() == vanillite_data::block::ids::CACTUS {
+                if cell.state.block() == soulshale_data::block::ids::CACTUS {
                     cacti += 1;
-                } else if cell.state.block() == vanillite_data::block::ids::BUBBLE_COLUMN {
+                } else if cell.state.block() == soulshale_data::block::ids::BUBBLE_COLUMN {
                     if cell.precise
                         && let Some(slot) = bubbles.get_mut(count)
                     {
@@ -807,7 +807,7 @@ fn burn_effects(
 
 /// `isInWater()` (`wasTouchingWater`): water reaches into the box shrunk by 0.001.
 pub(crate) fn touching_water(level: &Level, b: &Aabb) -> bool {
-    use vanillite_base::math::ceil;
+    use soulshale_base::math::ceil;
     let min_y = b.min_y + 0.001;
     for x in floor(b.min_x + 0.001)..ceil(b.max_x - 0.001) {
         for y in floor(min_y)..ceil(b.max_y - 0.001) {
@@ -1100,7 +1100,7 @@ mod tests {
 
     #[test]
     fn mending_repairs_and_returns_the_rest() {
-        use vanillite_data::item::ids as items;
+        use soulshale_data::item::ids as items;
         let mending: serde_json::Value = serde_json::from_str(
             r#"{"effects": {"minecraft:repair_with_xp": [{"effect":
                 {"type": "minecraft:multiply", "factor": 2.0}}]},
@@ -1114,7 +1114,7 @@ mod tests {
         );
         let mut pick = ItemStack::new(items::DIAMOND_PICKAXE.0, 1);
         pick.set_component(
-            vanillite_protocol::components::ids::ENCHANTMENTS,
+            soulshale_protocol::components::ids::ENCHANTMENTS,
             crate::enchant::write(&[(0, 1)]),
         );
         item::set_damage(&mut pick, 10);

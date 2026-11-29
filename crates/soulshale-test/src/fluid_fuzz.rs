@@ -1,7 +1,7 @@
 //! Fluid fuzzing (#372): a seed picks a piece of terrain and turns random air blocks into water
 //! and lava (sources, flowing and falling levels) and random waterloggable blocks into
 //! waterlogged ones, some at once and some over the first ticks; `cargo xtask parity fluids`
-//! records the scenario in Vanilla, runs it in Vanillite (in the `vanilla`, `paper` and
+//! records the scenario in Vanilla, runs it in Soulshale (in the `vanilla`, `paper` and
 //! `performance` profiles) and shrinks a divergence like `parity fuzz` does.
 //!
 //! The terrain ([`Site`]):
@@ -23,8 +23,8 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use vanillite_base::ChunkPos;
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::ChunkPos;
+use soulshale_nbt::{Compound, Tag};
 
 use crate::fuzz::Rng;
 
@@ -154,7 +154,7 @@ fn read_snapshot(dir: &Path, min: [i32; 3], max: [i32; 3]) -> Result<Option<Bloc
             let pos = ChunkPos::new(cx, cz);
             let (rx, rz) = pos.region();
             let path = dir.join("region").join(format!("r.{rx}.{rz}.mca"));
-            let Some(mut file) = vanillite_storage::region::RegionFile::open(&path, false)
+            let Some(mut file) = soulshale_storage::region::RegionFile::open(&path, false)
                 .map_err(|e| format!("{}: {e}", path.display()))?
             else {
                 return Ok(None);
@@ -168,9 +168,9 @@ fn read_snapshot(dir: &Path, min: [i32; 3], max: [i32; 3]) -> Result<Option<Bloc
             let nbt = compression
                 .decompress(&data)
                 .map_err(|e| format!("chunk {cx} {cz}: {e}"))?;
-            let root = vanillite_nbt::read::read_named(
+            let root = soulshale_nbt::read::read_named(
                 &mut nbt.as_slice(),
-                &mut vanillite_nbt::read::Budget::file(),
+                &mut soulshale_nbt::read::Budget::file(),
             )
             .map_err(|e| format!("chunk {cx} {cz}: {e:?}"))?;
             if root.get("Status").and_then(Tag::as_str) != Some("minecraft:full") {

@@ -4,11 +4,11 @@
 //! towards villagers that want a golem and occupied POIs), offer flowers and defend the
 //! villagers against players with a bad reputation (`DefendVillageTargetGoal`).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::ids;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::ids;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{Goal, st, st_mut};
 use crate::mob::animal::{Interaction, hurt_held, sound_at, use_item};
@@ -127,9 +127,9 @@ pub(super) fn snow_ai_step(t: &mut Tick<'_, '_>) {
     let snow = ids::SNOW.default_state();
     let p = t.pos();
     for i in 0..4 {
-        let x = vanillite_base::math::floor(p.x + f64::from((i % 2 * 2 - 1) as f32 * 0.25));
-        let y = vanillite_base::math::floor(p.y);
-        let z = vanillite_base::math::floor(p.z + f64::from((i / 2 % 2 * 2 - 1) as f32 * 0.25));
+        let x = soulshale_base::math::floor(p.x + f64::from((i % 2 * 2 - 1) as f32 * 0.25));
+        let y = soulshale_base::math::floor(p.y);
+        let z = soulshale_base::math::floor(p.z + f64::from((i / 2 % 2 * 2 - 1) as f32 * 0.25));
         let pos = BlockPos::new(x, y, z);
         // The four positions can be the same block: a later one sees the snow placed before.
         if t.block(pos).is_air() && t.level.can_survive(snow, pos) {
@@ -442,7 +442,7 @@ pub(super) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             crate::mob::goals::set_target_why(
                 t,
                 *candidate,
-                vanillite_abi::target_reason::DEFEND_VILLAGE,
+                soulshale_abi::target_reason::DEFEND_VILLAGE,
             );
             state.target_mob = *candidate;
             state.unseen_ticks = 0;
@@ -548,11 +548,11 @@ fn back_to_village_pos(t: &mut Tick<'_, '_>) -> Option<Vec3> {
 /// `BehaviorUtils.findSectionClosestToVillage(level, center, radius)`.
 pub fn find_section_closest_to_village(
     poi: &crate::poi::PoiManager,
-    center: vanillite_base::SectionPos,
+    center: soulshale_base::SectionPos,
     radius: i32,
-) -> vanillite_base::SectionPos {
+) -> soulshale_base::SectionPos {
     let here = poi.sections_to_village(center);
-    let mut best: Option<(i32, vanillite_base::SectionPos)> = None;
+    let mut best: Option<(i32, soulshale_base::SectionPos)> = None;
     crate::raid::for_each_section_in_cube(center, radius, |s| {
         let d = poi.sections_to_village(s);
         if d < here && best.is_none_or(|(b, _)| d < b) {
@@ -767,7 +767,7 @@ fn defend_can_use(t: &mut Tick<'_, '_>, candidate: &mut Option<EntityId>) -> boo
     !t.ents.player(c).is_some_and(|p| {
         matches!(
             p.game_mode,
-            vanillite_config::GameMode::Spectator | vanillite_config::GameMode::Creative
+            soulshale_config::GameMode::Spectator | soulshale_config::GameMode::Creative
         )
     })
 }

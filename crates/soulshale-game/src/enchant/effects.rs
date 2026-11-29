@@ -14,7 +14,7 @@
 //! `match_tool` (by item only, for the item effects); other ones never hold.
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
+use soulshale_base::random::RandomSource;
 
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::predicate::{
@@ -870,7 +870,7 @@ impl EntityEffect {
                 }),
             "attribute" => {
                 let attribute = o.get("attribute").and_then(Value::as_str).and_then(|name| {
-                    vanillite_data::entity::ATTRIBUTES
+                    soulshale_data::entity::ATTRIBUTES
                         .iter()
                         .find(|a| a.name == super::world::qualify(name))
                         .map(|a| a.name)
@@ -1134,7 +1134,7 @@ impl Enchantment {
             .flatten()
             .filter_map(|e| {
                 let name = e.get("attribute")?.as_str()?;
-                let attribute = vanillite_data::entity::ATTRIBUTES
+                let attribute = soulshale_data::entity::ATTRIBUTES
                     .iter()
                     .find(|a| a.name == name)?
                     .name;
@@ -1224,11 +1224,11 @@ pub struct EnchantContext<'a> {
     pub raining: bool,
     pub thundering: bool,
     /// `location_check`: the block at the origin and whether it sees the sky.
-    pub location: Option<(vanillite_data::block::BlockState, bool)>,
+    pub location: Option<(soulshale_data::block::BlockState, bool)>,
     /// `enchantment_active` of the location based effects.
     pub enchantment_active: Option<bool>,
     /// `block_state`: the hit block of `hit_block`.
-    pub block_state: Option<vanillite_data::block::BlockState>,
+    pub block_state: Option<soulshale_data::block::BlockState>,
 }
 
 impl std::fmt::Debug for EnchantContext<'_> {
@@ -1818,7 +1818,7 @@ mod tests {
 
     struct NoTags;
     impl EntityTags for NoTags {
-        fn entity_in_tag(&self, _: vanillite_data::entity::EntityTypeId, t: &str) -> bool {
+        fn entity_in_tag(&self, _: soulshale_data::entity::EntityTypeId, t: &str) -> bool {
             t == "minecraft:sensitive_to_smite"
         }
     }
@@ -1849,7 +1849,7 @@ mod tests {
             types: &types,
             tags: &NoTags,
             this: Some(EntityFacts {
-                kind: Some(vanillite_data::entity::ids::ZOMBIE),
+                kind: Some(soulshale_data::entity::ids::ZOMBIE),
                 ..EntityFacts::default()
             }),
             attacker: None,
@@ -1862,7 +1862,7 @@ mod tests {
             enchantment_active: None,
             block_state: None,
         };
-        let mut r = vanillite_base::random::LegacyRandom::new(1);
+        let mut r = soulshale_base::random::LegacyRandom::new(1);
         let c = &e.damage[0];
         assert!(
             c.requirements
@@ -1882,7 +1882,7 @@ mod value_tests {
     fn world_effects_parse() {
         let dir = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../vanillite-test/datapacks/enchant_effects/data/vanillite_test/enchantment/"
+            "/../soulshale-test/datapacks/enchant_effects/data/soulshale_test/enchantment/"
         );
         for name in ["blast", "stomp", "pulse", "shatter"] {
             let text = std::fs::read_to_string(format!("{dir}{name}.json")).unwrap_or_default();
@@ -1915,7 +1915,7 @@ mod value_tests {
     fn exponential_value_effect() {
         let e = serde_json::json!({"type": "minecraft:exponential", "base": 2.0, "exponent": 3.0});
         let parsed = ValueEffect::parse(&e).expect("exponential");
-        let mut r = vanillite_base::random::LegacyRandom::new(0);
+        let mut r = soulshale_base::random::LegacyRandom::new(0);
         assert!((parsed.process(1, &mut r, 10.0) - 80.0).abs() < 1e-6);
     }
 }

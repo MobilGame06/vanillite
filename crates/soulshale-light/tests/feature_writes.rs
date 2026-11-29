@@ -8,14 +8,14 @@ mod common;
 
 use std::sync::Arc;
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::slots::{
+use soulshale_base::ChunkPos;
+use soulshale_chunk::slots::{
     ChunkGenerator, ChunkStatus, FlatGenerator, LightEngine, Neighbours, NullCodec, NullStore,
     ProtoChunk,
 };
-use vanillite_data::block::ids;
-use vanillite_light::BfsLightEngine;
-use vanillite_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor};
+use soulshale_data::block::ids;
+use soulshale_light::BfsLightEngine;
+use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor};
 
 /// The chunk the tree grows in.
 const TREE: ChunkPos = ChunkPos::new(0, 0);

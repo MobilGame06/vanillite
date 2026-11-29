@@ -192,7 +192,7 @@ impl TickRateManager {
 }
 
 /// `MinecraftServer.tickTimesNanos`: the durations of the last 100 ticks, plus the last
-/// [`HISTORY`] ticks' durations and start intervals for Vanillite's `tps`, `mspt` and `status`
+/// [`HISTORY`] ticks' durations and start intervals for Soulshale's `tps`, `mspt` and `status`
 /// (5 s, 1 min and 5 min windows; two stores per tick into a buffer allocated once).
 #[derive(Debug)]
 pub struct TickTimes {

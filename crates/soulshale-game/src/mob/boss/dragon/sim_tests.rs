@@ -1,8 +1,8 @@
 //! Simulation tests of the dragon and the fight on a flat world.
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::crystal::{Crystal, spawn_crystal};
 use super::fight::{DragonFight, RespawnStage};
@@ -18,7 +18,7 @@ use crate::survival::rules::{Difficulty, GameRules};
 struct NoBlocks;
 
 impl BlockAccess for NoBlocks {
-    fn block_state(&self, _: BlockPos) -> Option<vanillite_data::block::BlockState> {
+    fn block_state(&self, _: BlockPos) -> Option<soulshale_data::block::BlockState> {
         None
     }
 }
@@ -72,7 +72,7 @@ impl World {
     ) -> R {
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+        let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         let mut env = Env {
             hooks: &crate::hooks::NoHooks,
             hook_world: crate::hooks::HookWorld::NONE,
@@ -272,7 +272,7 @@ fn respawn_stages_take_604_ticks() {
         } = &mut w;
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+        let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         let mut env = Env {
             hooks: &crate::hooks::NoHooks,
             hook_world: crate::hooks::HookWorld::NONE,
@@ -334,7 +334,7 @@ impl World {
         } = self;
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+        let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         let mut env = Env {
             hooks: &crate::hooks::NoHooks,
             hook_world: crate::hooks::HookWorld::NONE,
@@ -368,7 +368,7 @@ fn a_player_in_a_new_end_starts_the_fight_and_leaves_its_bar() {
     let player = crate::block::spawner_tests::add_player(
         &mut w.level,
         Vec3::new(8.5, -60.0, 8.5),
-        vanillite_config::GameMode::Survival,
+        soulshale_config::GameMode::Survival,
     );
     let dragons = |level: &Level| {
         level
@@ -412,7 +412,7 @@ fn kill_removes_the_fight_dragon_at_once_and_ends_the_fight() {
     crate::block::spawner_tests::add_player(
         &mut w.level,
         Vec3::new(8.5, -60.0, 8.5),
-        vanillite_config::GameMode::Survival,
+        soulshale_config::GameMode::Survival,
     );
     let dragon = |level: &Level| {
         level
@@ -461,7 +461,7 @@ fn kill_removes_the_fight_dragon_at_once_and_ends_the_fight() {
     } = &mut w;
     let raining = |_| false;
     let mut no_gateway = |_| false;
-    let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+    let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
     let mut env = Env {
         hooks: &crate::hooks::NoHooks,
         hook_world: crate::hooks::HookWorld::NONE,

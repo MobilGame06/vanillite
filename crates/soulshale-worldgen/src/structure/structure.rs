@@ -4,8 +4,8 @@
 use std::fmt;
 
 use serde_json::Value;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::{BiomeId, HeightmapKind};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::{BiomeId, HeightmapKind};
 
 use super::kinds;
 use super::piece::{PieceContext, StructurePiece};

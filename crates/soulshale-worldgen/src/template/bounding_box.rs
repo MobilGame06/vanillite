@@ -1,6 +1,6 @@
 //! `net.minecraft.world.level.levelgen.structure.BoundingBox`.
 
-use vanillite_base::{BlockPos, ChunkPos, Direction};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
 
 /// An axis aligned box of blocks, both corners inclusive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

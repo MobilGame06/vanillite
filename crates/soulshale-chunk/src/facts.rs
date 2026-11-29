@@ -73,7 +73,7 @@ pub fn install(tables: Tables) -> bool {
 fn installed() -> &'static Installed {
     INSTALLED
         .get()
-        .expect("vanillite_chunk::facts::install must be called at startup")
+        .expect("soulshale_chunk::facts::install must be called at startup")
 }
 
 /// Flag byte of a block state; unknown ids have no flags.
@@ -111,7 +111,7 @@ pub fn biome_global_bits() -> u8 {
     installed().biome_bits
 }
 
-/// Installs the Vanilla tables: the per-state facts from `vanillite-data` plus the two heightmap
+/// Installs the Vanilla tables: the per-state facts from `soulshale-data` plus the two heightmap
 /// block tags (`#minecraft:blocks_motion_in_heightmap` and `…_no_leaves`, as block registry ids)
 /// that come from the data packs. Returns `false` if tables were installed before.
 pub fn install_vanilla(
@@ -119,8 +119,8 @@ pub fn install_vanilla(
     motion_blocking_no_leaves: &[u32],
     biome_count: u32,
 ) -> bool {
-    use vanillite_data::block::BlockState;
-    use vanillite_data::block::{BLOCKS, STATE_COUNT, flags};
+    use soulshale_data::block::BlockState;
+    use soulshale_data::block::{BLOCKS, STATE_COUNT, flags};
 
     let mut in_tag = vec![0u8; BLOCKS.len()];
     for (ids, flag) in [

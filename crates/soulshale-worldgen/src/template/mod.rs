@@ -25,8 +25,8 @@ pub mod voxel;
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_datapack::LoadedPacks;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_datapack::LoadedPacks;
 
 pub use bounding_box::BoundingBox;
 pub use manager::{StructureTemplateManager, TemplateRef};

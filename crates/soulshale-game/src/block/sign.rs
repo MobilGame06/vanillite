@@ -4,16 +4,16 @@
 //! Click commands run only on signs with `allow_op_features` (set by the data fixers or data
 //! commands), whose lines are also resolved when the data is loaded into the world.
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockKind, BlockState};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::text::Component;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockKind, BlockState};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::text::Component;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level};
-use vanillite_world::entity::EntityId;
+use soulshale_world::entity::EntityId;
 
 /// `SoundSource.BLOCKS`.
 const BLOCKS: u8 = 4;
@@ -66,7 +66,7 @@ impl SignText {
     pub fn has_editable_text(&self) -> bool {
         self.messages
             .iter()
-            .all(|m| matches!(m.content, vanillite_protocol::text::Content::Text(_)))
+            .all(|m| matches!(m.content, soulshale_protocol::text::Content::Text(_)))
     }
 
     /// The `sign_text_front`/`sign_text_back` component value of `stack` (`SignText.EMPTY`
@@ -316,7 +316,7 @@ fn other_editing(sign: &Sign, uuid: Option<u128>) -> bool {
 /// (as the player, permission level 2, at the sign's centre, without feedback); others tell
 /// the player that click actions are disabled. Whether there was any.
 fn execute_click_commands(level: &mut Level, pos: BlockPos, player: EntityId, front: bool) -> bool {
-    use vanillite_protocol::text::ClickEvent;
+    use soulshale_protocol::text::ClickEvent;
     let Some(BlockEntity::Sign(sign)) = level.block_entity_mut(pos) else {
         return false;
     };
@@ -361,10 +361,10 @@ fn execute_click_commands(level: &mut Level, pos: BlockPos, player: EntityId, fr
         }
     } else if any && let Some(p) = level.entities.player(player) {
         p.connection.sink.send(
-            &vanillite_protocol::packets::play::clientbound::SystemChat {
+            &soulshale_protocol::packets::play::clientbound::SystemChat {
                 content: Component::translatable("sign.click_actions_disabled", vec![]).color(
-                    vanillite_protocol::text::Color::Named(
-                        vanillite_protocol::text::NamedColor::Red,
+                    soulshale_protocol::text::Color::Named(
+                        soulshale_protocol::text::NamedColor::Red,
                     ),
                 ),
                 overlay: true,
@@ -407,7 +407,7 @@ fn use_without_item(
         .text_mut(front)
         .messages
         .iter()
-        .all(|m| matches!(m.content, vanillite_protocol::text::Content::Text(_)));
+        .all(|m| matches!(m.content, soulshale_protocol::text::Content::Text(_)));
     if !other_editing(sign, uuid) && context.may_build && editable {
         sign.editor = uuid;
         level.request_sign_editor(context.player, pos, front);
@@ -430,7 +430,7 @@ fn use_item_on(
     context: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    use vanillite_data::item::ids as items;
+    use soulshale_data::item::ids as items;
     let id = crate::item::item_id(stack);
     // `shouldTryToChainAnotherHangingSign`: a hanging sign item used on the underside of a
     // ceiling hanging sign or on a plank end of a wall hanging sign places the next sign.
@@ -534,14 +534,14 @@ pub fn update_text(
     }
     // `ChatFormatting.stripFormatting`.
     let mut plain: [String; 4] = std::array::from_fn(|i| strip_formatting(&lines[i]));
-    if let Some(hooks) = level.hooks_for(vanillite_abi::event::SIGN_CHANGE) {
+    if let Some(hooks) = level.hooks_for(soulshale_abi::event::SIGN_CHANGE) {
         let mut ev = crate::hooks::Event {
             player,
             pos,
             state: Some(level.block(pos)),
             flags: u32::from(front),
             text: serde_json::to_string(&plain).unwrap_or_default(),
-            ..crate::hooks::Event::new(vanillite_abi::event::SIGN_CHANGE)
+            ..crate::hooks::Event::new(soulshale_abi::event::SIGN_CHANGE)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {
@@ -563,7 +563,7 @@ pub fn update_text(
     for (slot, plain) in text.messages.iter_mut().zip(plain) {
         // Keeping the line's style.
         *slot = Component {
-            content: vanillite_protocol::text::Content::Text(plain),
+            content: soulshale_protocol::text::Content::Text(plain),
             style: slot.style.clone(),
             extra: Vec::new(),
         };
@@ -650,7 +650,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::components::ids;
 
     /// `sign_text_front`/`sign_text_back` round trip (`SignText.DIRECT_CODEC`) and
     /// `SignText.hasEditableText` (#272, I6-32).
@@ -663,7 +663,7 @@ mod tests {
         };
         text.messages[1] = Component::text("hi");
         let mut stack = ItemStack::new(
-            vanillite_data::registry::ITEM
+            soulshale_data::registry::ITEM
                 .id("minecraft:oak_sign")
                 .unwrap(),
             1,

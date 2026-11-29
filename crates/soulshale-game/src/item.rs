@@ -1,12 +1,12 @@
 //! Item stacks as gameplay sees them: effective component values (patch over the item's
 //! defaults), tools and enchantments.
 
-pub use vanillite_protocol::item::{ComponentPatch, ItemStack};
+pub use soulshale_protocol::item::{ComponentPatch, ItemStack};
 
-use vanillite_data::block::{BLOCK_COUNT, BlockState};
-use vanillite_data::item::{BlockSet, ItemId, TOOLS, ToolInfo};
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::components::ids;
+use soulshale_data::block::{BLOCK_COUNT, BlockState};
+use soulshale_data::item::{BlockSet, ItemId, TOOLS, ToolInfo};
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::components::ids;
 
 /// `EquipmentSlot` in Vanilla order (its ordinal is the wire id of `set_equipment`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -173,7 +173,7 @@ pub fn is_stackable(stack: &ItemStack) -> bool {
 /// Sets the `damage` component.
 pub fn set_damage(stack: &mut ItemStack, value: i32) {
     let mut bytes = Vec::with_capacity(5);
-    vanillite_protocol::codec::write_varint(&mut bytes, value.max(0));
+    soulshale_protocol::codec::write_varint(&mut bytes, value.max(0));
     stack.set_component(ids::DAMAGE, bytes.into());
 }
 
@@ -310,14 +310,14 @@ pub fn equippable_slot(stack: &ItemStack) -> Option<EquipmentSlot> {
 }
 
 /// The stack's `weapon` component (`Weapon`).
-pub fn weapon(stack: &ItemStack) -> Option<vanillite_data::item::WeaponInfo> {
+pub fn weapon(stack: &ItemStack) -> Option<soulshale_data::item::WeaponInfo> {
     if stack.is_empty() {
         return None;
     }
     match patched(stack, ids::WEAPON) {
         Patched::Value(v) => {
             let mut r = Reader::new(v);
-            Some(vanillite_data::item::WeaponInfo {
+            Some(soulshale_data::item::WeaponInfo {
                 item_damage_per_attack: u32::try_from(r.varint().ok()?).ok()?,
                 disable_blocking_for_seconds: r.f32().ok()?,
             })
@@ -335,7 +335,7 @@ pub fn damage_type(stack: &ItemStack) -> Option<&'static str> {
     match patched(stack, ids::DAMAGE_TYPE) {
         Patched::Value(v) => {
             let id = usize::try_from(Reader::new(v).varint().ok()?).ok()?;
-            vanillite_protocol::item::registry_entry_name("minecraft:damage_type", id)
+            soulshale_protocol::item::registry_entry_name("minecraft:damage_type", id)
         }
         Patched::Removed => None,
         Patched::Default => Some(item_id(stack).info().damage_type).filter(|t| !t.is_empty()),
@@ -670,7 +670,7 @@ pub fn matches(a: &ItemStack, b: &ItemStack) -> bool {
 
 /// The attribute id of `name` (index into `ATTRIBUTES`).
 pub fn attribute_id(name: &str) -> Option<u16> {
-    vanillite_data::entity::ATTRIBUTES
+    soulshale_data::entity::ATTRIBUTES
         .iter()
         .position(|a| a.name == name)
         .and_then(|i| u16::try_from(i).ok())
@@ -701,8 +701,8 @@ pub fn read_attribute_modifiers(data: &[u8]) -> Option<Vec<PatchedModifier>> {
         if r.varint().ok()? == 2 {
             let mut rest = r.rest();
             let before = rest.len();
-            let mut budget = vanillite_nbt::read::Budget::new(2 * 1024 * 1024, 512);
-            vanillite_nbt::read::read_network(&mut rest, &mut budget).ok()?;
+            let mut budget = soulshale_nbt::read::Budget::new(2 * 1024 * 1024, 512);
+            soulshale_nbt::read::read_network(&mut rest, &mut budget).ok()?;
             r.take(before.checked_sub(rest.len())?).ok()?;
         }
         out.push(PatchedModifier {
@@ -781,7 +781,7 @@ mod tests {
 
     #[test]
     fn sword_attack_damage_and_speed() {
-        let sword = ItemStack::new(vanillite_data::item::ids::DIAMOND_SWORD.0, 1);
+        let sword = ItemStack::new(soulshale_data::item::ids::DIAMOND_SWORD.0, 1);
         let mut damage = Vec::new();
         attribute_modifiers(
             &sword,
@@ -811,7 +811,7 @@ mod tests {
 
     #[test]
     fn equippable_defaults_and_patches() {
-        use vanillite_data::item::ids as items;
+        use soulshale_data::item::ids as items;
         let helmet = ItemStack::new(items::DIAMOND_HELMET.0, 1);
         let e = equippable(&helmet).expect("helmet equippable");
         assert_eq!(e.slot, EquipmentSlot::Head);
@@ -823,9 +823,9 @@ mod tests {
         assert_eq!(c.slot, EquipmentSlot::Body);
         assert!(c.can_be_sheared && !c.equip_on_interact);
         assert_eq!(c.shearing_sound, "minecraft:item.llama_carpet.unequip");
-        let llama = vanillite_data::entity::ids::LLAMA.0;
+        let llama = soulshale_data::entity::ids::LLAMA.0;
         assert!(c.can_be_equipped_by(llama));
-        assert!(!c.can_be_equipped_by(vanillite_data::entity::ids::HORSE.0));
+        assert!(!c.can_be_equipped_by(soulshale_data::entity::ids::HORSE.0));
         // A patched equippable puts a stick on the head; a removed one keeps a helmet in hand.
         let mut stick = ItemStack::new(items::STICK.0, 1);
         let mut wire = vec![4u8]; // slot: head
@@ -835,8 +835,8 @@ mod tests {
         wire.extend_from_slice(name.as_bytes());
         wire.extend([0, 0, 0, 0]); // no range, asset, overlay, allowed entities
         wire.extend([1, 1, 1, 0, 0]); // dispensable, swappable, damage on hurt, interact, shear
-        let sound = vanillite_data::registry::SOUND_EVENT.id(name).unwrap();
-        vanillite_protocol::codec::write_varint(&mut wire, i32::from(sound) + 1);
+        let sound = soulshale_data::registry::SOUND_EVENT.id(name).unwrap();
+        soulshale_protocol::codec::write_varint(&mut wire, i32::from(sound) + 1);
         stick.set_component(ids::EQUIPPABLE, wire.into_boxed_slice());
         assert_eq!(equipment_slot(&stick), EquipmentSlot::Head);
         let mut bare = helmet.clone();
@@ -847,7 +847,7 @@ mod tests {
 
     #[test]
     fn patched_modifiers_weapon_and_damage() {
-        use vanillite_data::item::ids as items;
+        use soulshale_data::item::ids as items;
         let mut stick = ItemStack::new(items::STICK.0, 1);
         let attack = attribute_id("minecraft:attack_damage").unwrap();
         // One modifier: attribute, id, amount, add_value, mainhand, default display.

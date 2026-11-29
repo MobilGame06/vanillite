@@ -303,7 +303,7 @@ mod tests {
             assert_eq!(p.blocks().len(), 35_723, "{}", p.name);
             assert_eq!(
                 p.items().len(),
-                vanillite_data::item::ITEMS.len(),
+                soulshale_data::item::ITEMS.len(),
                 "{}",
                 p.name
             );
@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn creative_content_parses() {
         use crate::io::Reader;
-        let shield_java = vanillite_data::registry::ITEM
+        let shield_java = soulshale_data::registry::ITEM
             .id("minecraft:shield")
             .unwrap();
         for p in [&V26_40, &V26_50, &V26_60] {

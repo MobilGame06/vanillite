@@ -3,12 +3,12 @@
 //! effects of enchantments (damage, knockback, post attack effects like Fire Aspect), and the
 //! weapon's durability.
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{Animate, SetEntityMotion, SoundSource};
-use vanillite_protocol::types::LpVec3;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{Animate, SetEntityMotion, SoundSource};
+use soulshale_protocol::types::LpVec3;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::MobContext;
 use super::combat::{self, entity_source};
@@ -33,8 +33,8 @@ pub fn combat_data() -> std::sync::Arc<crate::player::play::GameData> {
 }
 
 /// The wire id of a game mode (`GameType.getId`).
-pub(crate) fn game_mode_id(mode: vanillite_config::GameMode) -> i32 {
-    use vanillite_config::GameMode;
+pub(crate) fn game_mode_id(mode: soulshale_config::GameMode) -> i32 {
+    use soulshale_config::GameMode;
     match mode {
         GameMode::Survival => 0,
         GameMode::Creative => 1,
@@ -111,7 +111,7 @@ pub fn facts(ents: &Entities, id: EntityId) -> Option<EntityFacts> {
             // `Raider.hasRaid`: its raid or a raid at its block position.
             let at = ents.store.get(id).map(|e| {
                 let p = e.pos();
-                vanillite_base::BlockPos::containing(p.x, p.y, p.z)
+                soulshale_base::BlockPos::containing(p.x, p.y, p.z)
             });
             let has_raid = crate::raid::current_raid(ents, m).is_some()
                 || at.is_some_and(|b| ents.raids.raid_at(b).is_some());
@@ -272,7 +272,7 @@ pub(crate) fn is_living_target(ents: &Entities, id: EntityId) -> bool {
 /// `isAttackable`: not items, experience orbs, arrows and tridents, falling blocks, eyes of
 /// ender or firework rockets.
 pub(crate) fn is_attackable(ents: &Entities, id: EntityId) -> bool {
-    use vanillite_data::entity::ids;
+    use soulshale_data::entity::ids;
     ents.store.get(id).is_some_and(|e| {
         ![
             ids::ITEM,
@@ -297,7 +297,7 @@ pub fn team_of(
 ) -> Option<crate::scoreboard::TeamFacts> {
     let holder = match ents.player(id) {
         Some(p) => p.profile.name.clone(),
-        None => vanillite_protocol::types::Uuid(ents.store.get(id)?.uuid()).to_string(),
+        None => soulshale_protocol::types::Uuid(ents.store.get(id)?.uuid()).to_string(),
     };
     (env.entity_team)(&holder)
 }
@@ -518,7 +518,7 @@ pub fn player_attack(
     let fall_distance = p.survival.fall_distance;
     let in_water = p.survival.fluids.in_water();
     // `onClimbable` and `isMobilityRestricted` (blindness) of `canCriticalAttack`.
-    let climbing = p.game_mode != vanillite_config::GameMode::Spectator
+    let climbing = p.game_mode != soulshale_config::GameMode::Spectator
         && env
             .blocks
             .block_state(player::block_pos(ppos))
@@ -590,7 +590,7 @@ pub fn with_attack_pose<R>(
     pose: &AttackPose,
     attack: impl FnOnce(&mut Entities) -> R,
 ) -> R {
-    use vanillite_world::entity::Rotation;
+    use soulshale_world::entity::Rotation;
     let Some(e) = ents.store.get(player) else {
         return attack(ents);
     };
@@ -1020,7 +1020,7 @@ fn mace_hurt_enemy(
             player: attacker,
             packet: SharedPacket::of(&SetEntityMotion {
                 entity_id: network_id,
-                movement: LpVec3(vanillite_protocol::types::Vec3 {
+                movement: LpVec3(soulshale_protocol::types::Vec3 {
                     x: v.x,
                     y: v.y,
                     z: v.z,
@@ -1051,10 +1051,10 @@ fn mace_hurt_enemy(
     };
     player_sound(env, apos, sound);
     // `knockback`: the dust (level event 2013) and the push.
-    let on_pos = vanillite_base::BlockPos::new(
-        vanillite_base::math::floor(tpos.x),
-        vanillite_base::math::floor(tpos.y - 0.2),
-        vanillite_base::math::floor(tpos.z),
+    let on_pos = soulshale_base::BlockPos::new(
+        soulshale_base::math::floor(tpos.x),
+        soulshale_base::math::floor(tpos.y - 0.2),
+        soulshale_base::math::floor(tpos.z),
     );
     cx.actions
         .push(super::WorldAction::LevelEvent(2013, on_pos, 750));
@@ -1071,8 +1071,8 @@ fn mace_hurt_enemy(
         }
         let living = ents.mob(nearby).is_some()
             || ents.player(nearby).is_some_and(|p| {
-                p.game_mode != vanillite_config::GameMode::Spectator
-                    && !(p.game_mode == vanillite_config::GameMode::Creative && p.survival.flying)
+                p.game_mode != soulshale_config::GameMode::Spectator
+                    && !(p.game_mode == soulshale_config::GameMode::Creative && p.survival.flying)
             });
         if !living || is_allied(ents, env, attacker, nearby) {
             continue;
@@ -1111,8 +1111,8 @@ fn mace_hurt_enemy(
     }
 }
 
-fn ents_is_player(e: &vanillite_world::entity::EntityMut<'_>) -> bool {
-    e.as_ref().kind() == vanillite_data::entity::ids::PLAYER
+fn ents_is_player(e: &soulshale_world::entity::EntityMut<'_>) -> bool {
+    e.as_ref().kind() == soulshale_data::entity::ids::PLAYER
 }
 
 /// The `knockback_resistance` attribute of a living entity.
@@ -1158,16 +1158,16 @@ pub(crate) fn extra_knockback(
     if amount > 0.0 {
         let rad = f64::from(y_rot * super::DEG_TO_RAD);
         let (sin, cos) = (
-            f64::from(vanillite_base::math::sin(rad)),
-            f64::from(vanillite_base::math::cos(rad)),
+            f64::from(soulshale_base::math::sin(rad)),
+            f64::from(soulshale_base::math::cos(rad)),
         );
         if is_living_target(ents, target) {
             combat::knock_living(ents, env, target, f64::from(amount), sin, -cos, by);
         } else if ents.mob(target).is_none() {
             // Other entities are pushed (`Entity.push`); the dragon's parts take only the hit.
             let (s, c) = (
-                vanillite_base::math::sin(rad),
-                vanillite_base::math::cos(rad),
+                soulshale_base::math::sin(rad),
+                soulshale_base::math::cos(rad),
             );
             let push = Vec3::new(f64::from(-s * amount), 0.1, f64::from(c * amount));
             push_entity(ents, target, push);
@@ -1193,7 +1193,7 @@ pub(crate) fn extra_knockback(
             player: target,
             packet: SharedPacket::of(&SetEntityMotion {
                 entity_id: id,
-                movement: LpVec3(vanillite_protocol::types::Vec3 {
+                movement: LpVec3(soulshale_protocol::types::Vec3 {
                     x: v.x,
                     y: v.y,
                     z: v.z,
@@ -1275,16 +1275,16 @@ fn sweep_attack(
                 env,
                 id,
                 f64::from(0.4_f32),
-                f64::from(vanillite_base::math::sin(rad)),
-                -f64::from(vanillite_base::math::cos(rad)),
+                f64::from(soulshale_base::math::sin(rad)),
+                -f64::from(soulshale_base::math::cos(rad)),
                 Some((attacker, damage, false)),
             );
             post_attack(level, ents, env, cx, id, source, Some(&weapon));
         }
     }
     let rad = f64::from(y_rot * super::DEG_TO_RAD);
-    let dx = -f64::from(vanillite_base::math::sin(rad));
-    let dz = f64::from(vanillite_base::math::cos(rad));
+    let dx = -f64::from(soulshale_base::math::sin(rad));
+    let dz = f64::from(soulshale_base::math::cos(rad));
     let height = ents
         .store
         .get(attacker)
@@ -1407,8 +1407,8 @@ pub fn hit_block_effects(
     projectile: EntityId,
     owner: Option<EntityId>,
     slot: Option<EquipmentSlot>,
-    block: vanillite_base::BlockPos,
-    state: vanillite_data::block::BlockState,
+    block: soulshale_base::BlockPos,
+    state: soulshale_data::block::BlockState,
     at: Vec3,
 ) {
     if weapon.is_empty() {
@@ -1675,7 +1675,7 @@ fn apply_impulse(
             player: target,
             packet: SharedPacket::of(&SetEntityMotion {
                 entity_id: network_id,
-                movement: LpVec3(vanillite_protocol::types::Vec3 {
+                movement: LpVec3(soulshale_protocol::types::Vec3 {
                     x: v.x,
                     y: v.y,
                     z: v.z,
@@ -1773,7 +1773,7 @@ pub fn with_world(
     let sky = |id: Option<EntityId>| {
         id.and_then(|i| ents.store.get(i)).is_some_and(|e| {
             let p = e.pos();
-            super::can_see_sky(level, vanillite_base::BlockPos::containing(p.x, p.y, p.z))
+            super::can_see_sky(level, soulshale_base::BlockPos::containing(p.x, p.y, p.z))
         })
     };
     if let Some(f) = ecx.this.as_mut() {
@@ -1871,7 +1871,7 @@ pub(crate) fn hurt_inventory_item(
     let Some(p) = ents.player(owner) else {
         return;
     };
-    let creative = p.game_mode == vanillite_config::GameMode::Creative;
+    let creative = p.game_mode == soulshale_config::GameMode::Creative;
     let slot = inventory_slot(p.inventory.selected, index);
     let stack = p.inventory.get(index).clone();
     let damage = crate::durability::change(&stack, amount, creative, env.random);

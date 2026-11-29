@@ -11,16 +11,16 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use serde_json::{Value, json};
-use vanillite_base::ChunkPos;
-use vanillite_base::math::java_string_hash;
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::Tag;
-use vanillite_worldgen::proto::ProtoTick;
-use vanillite_worldgen::structure::StructurePiece;
-use vanillite_worldgen::structure::pool::{PoolElementStructurePiece, Projection};
-use vanillite_worldgen::structure::structure::StructureKind;
-use vanillite_worldgen::template::{BoundingBox, Rotation};
-use vanillite_worldgen::{
+use soulshale_base::ChunkPos;
+use soulshale_base::math::java_string_hash;
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::Tag;
+use soulshale_worldgen::proto::ProtoTick;
+use soulshale_worldgen::structure::StructurePiece;
+use soulshale_worldgen::structure::pool::{PoolElementStructurePiece, Projection};
+use soulshale_worldgen::structure::structure::StructureKind;
+use soulshale_worldgen::template::{BoundingBox, Rotation};
+use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, NeighbourStarts, ProtoChunk, ReferencedStarts,
     TerrainGenerator, TerrainJob,
 };
@@ -450,7 +450,7 @@ impl Snapshot {
             block_entities,
             block_ticks: tick_hash(chunk.block_ticks().ticks(), |b| b.name()),
             fluid_ticks: tick_hash(chunk.fluid_ticks().ticks(), |f| {
-                vanillite_data::registry::FLUID.name(f).unwrap_or("")
+                soulshale_data::registry::FLUID.name(f).unwrap_or("")
             }),
         }
     }
@@ -587,7 +587,7 @@ fn tick_hash<T: Copy>(ticks: &[ProtoTick<T>], name: impl Fn(T) -> &'static str) 
 
 /// The decoration areas of `structure_decoration.json` centred on jigsaw structures: steps 1–4
 /// for the 5×5 chunks (starts within 10), then the features stage with structures for the 3×3
-/// chunks in row-major order. Set `VANILLITE_STRUCTURE` (e.g. `village_plains`) to run one.
+/// chunks in row-major order. Set `SOULSHALE_STRUCTURE` (e.g. `village_plains`) to run one.
 ///
 /// Structures that are not ported yet (mineshafts, strongholds, ...) also reach some areas, so
 /// only differences in a section within a block of a jigsaw piece fail the test; the others are
@@ -596,7 +596,7 @@ fn tick_hash<T: Copy>(ticks: &[ProtoTick<T>], name: impl Fn(T) -> &'static str) 
 #[test]
 fn jigsaw_decoration_matches_vanilla() {
     let golden = common::golden("structure_decoration");
-    let filter = std::env::var("VANILLITE_STRUCTURE").ok().map(|f| {
+    let filter = std::env::var("SOULSHALE_STRUCTURE").ok().map(|f| {
         if f.contains(':') {
             f
         } else {

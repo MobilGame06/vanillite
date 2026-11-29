@@ -2,9 +2,9 @@
 //! no despawning, no loot pickup). Their logic is in [`crate::decoration::stand`]; the mob
 //! tick skips the `Mob` parts for this family (see `Family::Decor` in `living.rs`).
 
-use vanillite_nbt::Compound;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::Dimensions;
+use soulshale_nbt::Compound;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::Dimensions;
 
 use super::{FamilyHooks, Hurt};
 use crate::decoration::stand;

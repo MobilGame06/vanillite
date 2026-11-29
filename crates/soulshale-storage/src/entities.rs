@@ -4,10 +4,10 @@
 use std::io;
 use std::path::PathBuf;
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_data::version::DATA_VERSION;
-use vanillite_nbt::{Budget, Compound, List, Tag};
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_data::version::DATA_VERSION;
+use soulshale_nbt::{Budget, Compound, List, Tag};
 
 use crate::compression::Compression;
 use crate::region::RegionFile;
@@ -63,7 +63,7 @@ impl EntityStorage {
             return Ok(Vec::new());
         };
         let bytes = compression.decompress(&data)?;
-        let mut root = vanillite_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
+        let mut root = soulshale_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
             .map_err(|e| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -97,7 +97,7 @@ impl EntityStorage {
             List(entities.into_iter().map(Tag::Compound).collect()),
         );
         let mut bytes = Vec::with_capacity(1024);
-        vanillite_nbt::write::write_named("", &root, &mut bytes)
+        soulshale_nbt::write::write_named("", &root, &mut bytes)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{e:?}")))?;
         let compression = self.compression;
         let data = compression.compress(&bytes)?;

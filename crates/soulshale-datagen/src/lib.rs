@@ -5,7 +5,7 @@
 //! `data/multiversion/<id>/version.toml`: id, jar URL and SHA-1); this crate downloads each
 //! pinned jar from Mojang, verifies its SHA-1, runs Mojang's data generator and our extractor
 //! (`tools/extractor`), normalises the output into a per-machine cache ([`cache`]) and generates
-//! the Rust tables of `vanillite-data` and `vanillite-multiversion` from it ([`build`], called
+//! the Rust tables of `soulshale-data` and `soulshale-multiversion` from it ([`build`], called
 //! by their build scripts). A cache entry is made once per machine and pipeline version, so warm
 //! builds never touch the network or Java.
 

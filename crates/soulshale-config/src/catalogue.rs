@@ -1,7 +1,7 @@
-//! The rule catalogue: every deviation from Vanilla and every Vanillite setting, declared once.
+//! The rule catalogue: every deviation from Vanilla and every Soulshale setting, declared once.
 //!
 //! [`ServerRules`] apply to the whole server, [`WorldRules`] can be overridden per world in
-//! `[worlds."<dimension>"]`. Both read their keys from the top level of `vanillite.toml`, so a
+//! `[worlds."<dimension>"]`. Both read their keys from the top level of `soulshale.toml`, so a
 //! group key must be unique across both sets. Performance knobs live under `performance.*`.
 
 use crate::rule::{
@@ -89,12 +89,12 @@ rules! {
             /// other layout is moved into this one once at startup.
             layout: StorageLayout = "layout", Setting, restart = true,
                 vanilla = StorageLayout::Vanilla, spigot = StorageLayout::Spigot;
-            /// Format of the chunk, entity and POI files of new worlds: `"vanillite"`, the own
+            /// Format of the chunk, entity and POI files of new worlds: `"soulshale"`, the own
             /// format (about 1.75 × smaller than Anvil, loads and saves several times faster,
-            /// `vanillite export` writes a Vanilla copy), or `"anvil"`, Vanilla's region files.
+            /// `soulshale export` writes a Vanilla copy), or `"anvil"`, Vanilla's region files.
             /// An existing world keeps its format unless `convert-world` is set.
             world_format: WorldFormat = "world-format", Setting, restart = true,
-                vanilla = WorldFormat::Vanillite;
+                vanilla = WorldFormat::Soulshale;
             /// Converts an existing world into `world-format` at startup, before it loads.
             /// The new files are read back and compared before the old ones are removed; if
             /// that fails, the world stays as it is and the server starts with it.
@@ -197,7 +197,7 @@ rules! {
         /// (`enable-query`, `query.port`) of `server.properties`, with the limits of SEC-24.
         admin: AdminRules = "admin" {
             /// Address RCON listens on. Vanilla listens on `server-ip` (all interfaces when
-            /// empty); Vanillite listens on the loopback interface unless this is changed.
+            /// empty); Soulshale listens on the loopback interface unless this is changed.
             /// Empty = `server-ip` like Vanilla.
             rcon_bind: String = "rcon-bind", Security, restart = true,
                 vanilla = String::from("127.0.0.1");
@@ -212,7 +212,7 @@ rules! {
             /// RCON connections open at the same time (Vanilla: no limit).
             rcon_max_connections: u32 = "rcon-max-connections", Security, range = [1, 1024],
                 restart = true, vanilla = 16;
-            /// Address Query listens on. Vanilla listens on `server-ip`; Vanillite listens on
+            /// Address Query listens on. Vanilla listens on `server-ip`; Soulshale listens on
             /// the loopback interface unless this is changed (set `0.0.0.0` for public server
             /// lists). Empty = `server-ip` like Vanilla.
             query_bind: String = "query-bind", Security, restart = true,
@@ -293,12 +293,12 @@ rules! {
             /// so keep this at 0 outside test servers.
             test_bots: u8 = "test-bots", Setting, range = [0, 16], restart = true, vanilla = 0;
             /// Records the players' sessions in the overworld for `cargo xtask parity replay`,
-            /// which plays them again in Vanilla and Vanillite and compares both tick by tick.
+            /// which plays them again in Vanilla and Soulshale and compares both tick by tick.
             /// When the first player joins, the world is saved and the overworld's chunks are
             /// copied (the overworld tick waits for the copy); then every tick the players'
             /// serverbound play packets are written, until the last player has left. Chat,
             /// commands, signs, books and plugin messages are left out, and players get
-            /// anonymous ids instead of their names, addresses and UUIDs. `/vanillite session
+            /// anonymous ids instead of their names, addresses and UUIDs. `/soulshale session
             /// mark [<note>]` marks the running session for checking; `meta.json` also counts
             /// what the players did (activity score), so busy sessions can be picked first. The
             /// replay viewer (`replay-library`) plays recordings in game.
@@ -314,12 +314,12 @@ rules! {
             /// start a segment from each checkpoint. 0 turns them off.
             session_checkpoint_minutes: u32 = "session-checkpoint-minutes", Setting, range = [0, 1440],
                 restart = true, vanilla = 10;
-            /// The replay viewer (`/vanillite replay`): folder of the recording library,
+            /// The replay viewer (`/soulshale replay`): folder of the recording library,
             /// relative to the server folder (one session recording per folder, as
             /// `session-recording` writes them). A recording loads into the world `replay` and
             /// plays tick by tick with its players as in-process players. All players of the
             /// server watch in creative mode and cannot change any world; players with the
-            /// permission `vanillite.command.replay` (default: operator level 3) control it
+            /// permission `soulshale.command.replay` (default: operator level 3) control it
             /// with hotbar items and menus (recordings by source server, play, speed, seek,
             /// follow a player), the others may follow a player and read the info. Empty turns
             /// it off.
@@ -327,7 +327,7 @@ rules! {
                 vanilla = String::new();
         }
         /// Player info forwarding from a proxy in front of the server (Velocity "modern"
-        /// forwarding, also used by `vanillite-proxy`).
+        /// forwarding, also used by `soulshale-proxy`).
         proxy: ProxyRules = "proxy" {
             /// Shared secret of modern forwarding (the proxy's `forwarding.secret`). Empty turns
             /// forwarding off. With a secret, players' identities and addresses come from the
@@ -339,7 +339,7 @@ rules! {
             allow_direct_connections: bool = "allow-direct-connections", Setting, restart = true,
                 vanilla = false;
         }
-        /// Clients of older Minecraft versions (`vanillite-multiversion`): their packets are
+        /// Clients of older Minecraft versions (`soulshale-multiversion`): their packets are
         /// translated to the server's version and back, like with ViaVersion.
         multiversion: MultiversionRules = "multiversion" {
             /// Older versions whose clients may join: `"all"` (every version this build
@@ -360,7 +360,7 @@ rules! {
             /// is removed, so a supervisor (Docker, systemd) brings the server back.
             safe_mode_after_crash: bool = "safe-mode-after-crash", Setting, restart = true,
                 vanilla = true;
-            /// Development: the console command `vanillite plugin reload <id>` loads a new
+            /// Development: the console command `soulshale plugin reload <id>` loads a new
             /// build of a plugin at runtime and moves its state. Old builds stay in memory.
             /// Not for production servers.
             development: bool = "development", Setting, restart = true, vanilla = false;
@@ -368,8 +368,8 @@ rules! {
             /// library has another hash is refused.
             pins: String = "pins", Security, restart = true, vanilla = String::new();
             /// Which build loads the plugins. The Linux release archives and the Docker image
-            /// run a static build, which cannot load libraries, and ship `vanillite-gnu` (built
-            /// from the same commit against glibc) next to it: `"auto"` starts `vanillite-gnu`
+            /// run a static build, which cannot load libraries, and ship `soulshale-gnu` (built
+            /// from the same commit against glibc) next to it: `"auto"` starts `soulshale-gnu`
             /// in its place when `plugins/` holds plugins (packages or Paper/Spigot jars),
             /// `"gnu"` always, `"static"` never (plugins are then not loaded). Other builds load
             /// plugins themselves and ignore this.
@@ -377,17 +377,17 @@ rules! {
                 vanilla = PluginRuntime::Auto;
         }
         /// Paper and Spigot plugins (`plugins/*.jar` with a `plugin.yml` or
-        /// `paper-plugin.yml`). They run on the Bukkit layer (vanillite-bukkit), a native plugin
+        /// `paper-plugin.yml`). They run on the Bukkit layer (soulshale-bukkit), a native plugin
         /// that hosts a Java virtual machine; without such jars nothing of it exists.
         bukkit: BukkitRules = "plugins.bukkit" {
             /// When `plugins/` holds Paper or Spigot plugins and the layer is not installed,
-            /// download the layer release made for this Vanillite version into
+            /// download the layer release made for this Soulshale version into
             /// `plugins/bukkit/` and, without a Java 25 runtime, Eclipse Temurin into
             /// `plugins/bukkit/runtime/` (both checked by SHA-256). Off (offline servers): the
             /// log says what to download and where to put it.
             auto_setup: bool = "auto-setup", Setting, restart = true, vanilla = true;
         }
-        /// Bedrock Edition players (`vanillite-bedrock`): a RakNet listener on UDP that
+        /// Bedrock Edition players (`soulshale-bedrock`): a RakNet listener on UDP that
         /// translates Bedrock clients into virtual connections. The address is `server-ip`.
         bedrock: BedrockRules = "bedrock" {
             /// Accept Bedrock players.

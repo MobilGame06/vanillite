@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use vanillite_data::block::{BlockState, CollisionGrid};
+use soulshale_data::block::{BlockState, CollisionGrid};
 
 /// `Shapes.EPSILON` and the merge tolerance of `IndirectMerger`.
 const EPSILON: f64 = 1.0e-7;

@@ -31,11 +31,11 @@ pub use simple::{FillLayerFeature, OverlayFeature, ReplaceBlockFeature};
 pub use speleothem::{LargeDripstoneFeature, SpeleothemClusterFeature, SpeleothemFeature};
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, Shape, ids};
-use vanillite_data::fluid::{FLUID_STATES, FluidState};
-use vanillite_data::registry::Registry;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, Shape, ids};
+use soulshale_data::fluid::{FLUID_STATES, FluidState};
+use soulshale_data::registry::Registry;
 
 use crate::Error;
 use crate::biome::BiomeData;

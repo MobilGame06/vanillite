@@ -4,8 +4,8 @@
 //! A brain only has slots for the memories it registered (from its sensors, behaviours and
 //! explicit list); setting an unregistered memory does nothing, like in Vanilla.
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::EntityId;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::EntityId;
 
 use crate::survival::damage::DamageKind;
 

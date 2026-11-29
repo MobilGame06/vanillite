@@ -3,7 +3,7 @@
 
 use crate::codec::{Decode, DecodeLimited, Encode, Error, Reader, Result, write_len, write_varint};
 use crate::types::Identifier;
-use vanillite_data::registry::COMMAND_ARGUMENT_TYPE;
+use soulshale_data::registry::COMMAND_ARGUMENT_TYPE;
 
 /// Node flags of the commands packet.
 mod flag {

@@ -14,21 +14,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use vanillite_chunk::slots::{
+use soulshale_chunk::slots::{
     ChunkGeneratorProvider, ChunkStoreProvider, DimensionId, LightEngineProvider,
 };
-use vanillite_config::Config;
-use vanillite_datapack::LoadedPacks;
-use vanillite_game::level::Level;
-use vanillite_storage::saved_data::SavedDataStore;
-use vanillite_storage::upgrade::Upgrades;
-use vanillite_storage::writer::FileWriter;
-use vanillite_storage::{
+use soulshale_config::Config;
+use soulshale_datapack::LoadedPacks;
+use soulshale_game::level::Level;
+use soulshale_storage::saved_data::SavedDataStore;
+use soulshale_storage::upgrade::Upgrades;
+use soulshale_storage::writer::FileWriter;
+use soulshale_storage::{
     AnvilCodec, Compression, IoPool, KeepUnreadable, OwnCodec, RegionStoreProvider, StoreSettings,
     WorldFormat,
 };
-use vanillite_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, SaveSettings};
-use vanillite_world::tracking::{CrowdSettings, EntityTrackerProvider, TrackerSettings};
+use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, SaveSettings};
+use soulshale_world::tracking::{CrowdSettings, EntityTrackerProvider, TrackerSettings};
 
 use crate::dimensions::Environment;
 use crate::global::Global;
@@ -75,13 +75,13 @@ pub(crate) struct WorldSpec {
 impl WorldSpec {
     /// A world a plugin creates (`world_create`, `world_open`).
     pub(crate) fn from_creator(
-        world: &vanillite_plugin_host::WorldCreator<'_>,
-    ) -> Result<Self, vanillite_abi::Status> {
+        world: &soulshale_plugin_host::WorldCreator<'_>,
+    ) -> Result<Self, soulshale_abi::Status> {
         let environment = match world.environment {
-            vanillite_abi::environment::NORMAL => Environment::Normal,
-            vanillite_abi::environment::NETHER => Environment::Nether,
-            vanillite_abi::environment::THE_END => Environment::TheEnd,
-            _ => return Err(vanillite_abi::status::INVALID_ARGUMENT),
+            soulshale_abi::environment::NORMAL => Environment::Normal,
+            soulshale_abi::environment::NETHER => Environment::Nether,
+            soulshale_abi::environment::THE_END => Environment::TheEnd,
+            _ => return Err(soulshale_abi::status::INVALID_ARGUMENT),
         };
         let generator = if world.generator.is_empty() {
             "normal"
@@ -98,7 +98,7 @@ impl WorldSpec {
     }
 
     /// A world of `[extra-worlds.<name>]`.
-    pub(crate) fn from_config(world: &vanillite_config::ExtraWorld) -> Result<Self, String> {
+    pub(crate) fn from_config(world: &soulshale_config::ExtraWorld) -> Result<Self, String> {
         Ok(WorldSpec {
             name: world.name.clone(),
             environment: Environment::parse(&world.environment)
@@ -128,7 +128,7 @@ impl WorldSpec {
             // A plugin generator: `world_gen_settings.dat` keeps Vanilla's terrain, so Vanilla
             // and other servers open the world (Bukkit keeps its plugin generator in bukkit.yml).
             "normal" | "" => preset("minecraft:normal"),
-            g if vanillite_config::plugin_generator(g).is_some() => preset("minecraft:normal"),
+            g if soulshale_config::plugin_generator(g).is_some() => preset("minecraft:normal"),
             "amplified" => preset("minecraft:amplified"),
             "large_biomes" => preset("minecraft:large_biomes"),
             "flat" => {
@@ -182,7 +182,7 @@ pub(crate) struct WorldPlace<'a> {
     /// The world's name (`level-name`, an extra world's folder), for plugin generators.
     pub(crate) name: &'a str,
     /// The generator it is generated with ([`crate::generator_choice`]).
-    pub(crate) generator: vanillite_storage::level_dat::GeneratorRecord,
+    pub(crate) generator: soulshale_storage::level_dat::GeneratorRecord,
 }
 
 /// The slots and shared parts every world is built from, kept for worlds that load later.
@@ -203,15 +203,15 @@ pub(crate) struct WorldFactory {
     /// The memory limit in bytes ([`crate::budget::Limits::memory`]).
     pub(crate) memory_limit: Option<u64>,
     pub(crate) harness: bool,
-    pub(crate) behaviours: Arc<vanillite_game::block::Behaviours>,
+    pub(crate) behaviours: Arc<soulshale_game::block::Behaviours>,
     pub(crate) terrains: crate::world_setup::GeneratorsByDimension,
     pub(crate) extra_gens: crate::world_setup::ExtraWorldGens,
     pub(crate) writer: FileWriter,
     pub(crate) random_sequences:
-        Arc<std::sync::Mutex<vanillite_game::random_sequences::RandomSequences>>,
-    pub(crate) spawn_table: Option<Arc<vanillite_game::mob::spawn::SpawnTable>>,
+        Arc<std::sync::Mutex<soulshale_game::random_sequences::RandomSequences>>,
+    pub(crate) spawn_table: Option<Arc<soulshale_game::mob::spawn::SpawnTable>>,
     /// The tree features of the default world's seed.
-    pub(crate) trees: Option<Arc<vanillite_game::block::tree::TreeFeatures>>,
+    pub(crate) trees: Option<Arc<soulshale_game::block::tree::TreeFeatures>>,
     pub(crate) seed: i64,
     /// The format of the default world.
     pub(crate) format: WorldFormat,
@@ -242,7 +242,7 @@ impl WorldFactory {
         )
         .with_crowd(CrowdSettings::new(&rules.crowd));
         let tracker = self.tracker.create(&tracker_settings);
-        let player_range = tracker_settings.range(vanillite_data::entity::ids::PLAYER);
+        let player_range = tracker_settings.range(soulshale_data::entity::ids::PLAYER);
         let info = crate::world_setup::world_info(packs, place.dir.clone(), dimension, kind, seed)?;
         let index = id.0;
         let store = match &self.built_in_storage {
@@ -263,7 +263,7 @@ impl WorldFactory {
                     AnvilCodec::new(&info, self.compression),
                     info.dir.join("unreadable"),
                 )),
-                WorldFormat::Vanillite => Arc::new(KeepUnreadable::new(
+                WorldFormat::Soulshale => Arc::new(KeepUnreadable::new(
                     OwnCodec::new(&info, self.own_level).with_upgrades(Arc::clone(&place.upgrades)),
                     info.dir.join("unreadable"),
                 )),
@@ -305,9 +305,9 @@ impl WorldFactory {
             blocking_tickets: self.harness,
             vanilla_feature_order: rules.chunks.vanilla_feature_order,
             cold_chunks: match rules.chunks.cold_packing {
-                vanillite_config::ColdChunks::Off => None,
-                vanillite_config::ColdChunks::Lz4 => Some(vanillite_chunk::ColdCodec::Lz4),
-                vanillite_config::ColdChunks::Zstd => Some(vanillite_chunk::ColdCodec::Zstd),
+                soulshale_config::ColdChunks::Off => None,
+                soulshale_config::ColdChunks::Lz4 => Some(soulshale_chunk::ColdCodec::Lz4),
+                soulshale_config::ColdChunks::Zstd => Some(soulshale_chunk::ColdCodec::Zstd),
             },
             cold_after: u64::from(rules.chunks.cold_after) * 20,
         };
@@ -350,7 +350,7 @@ impl WorldFactory {
             .iter()
             .any(|f| f == "minecraft:minecart_improvements");
         level.set_maps(Arc::clone(&global.level.maps));
-        level.entities.elsewhere = vanillite_game::presence::Elsewhere(Some(Arc::new(
+        level.entities.elsewhere = soulshale_game::presence::Elsewhere(Some(Arc::new(
             crate::player_list::WorldElsewhere::new(global, id),
         )));
         let block_commands = crate::commands::BlockCommands::new(global, id);
@@ -376,14 +376,14 @@ impl WorldFactory {
             climate,
         );
         let saved_tickets = crate::chunk_tickets::load(&data, &mut level);
-        match data.read(vanillite_game::level::structure_refs::SAVED_DATA) {
+        match data.read(soulshale_game::level::structure_refs::SAVED_DATA) {
             Ok(Some(tag)) => level.set_structure_refs(
-                vanillite_game::level::structure_refs::StructureReferences::load(&tag),
+                soulshale_game::level::structure_refs::StructureReferences::load(&tag),
             ),
             Ok(None) => {}
             Err(e) => log::error!(
                 "Cannot read {}: {e}",
-                vanillite_game::level::structure_refs::SAVED_DATA
+                soulshale_game::level::structure_refs::SAVED_DATA
             ),
         }
         let mut mobs = crate::mobs::WorldMobs::new(self.spawn_table.clone(), seed, &rules);
@@ -438,7 +438,7 @@ impl WorldFolder {
         if self.in_default {
             self.path.clone()
         } else {
-            vanillite_storage::dimension_dir(&self.path, files)
+            soulshale_storage::dimension_dir(&self.path, files)
         }
     }
 
@@ -452,7 +452,7 @@ impl WorldFolder {
     }
 }
 
-/// The folder of the extra world `name`: its own `<name>/` (Vanillite, Spigot, CraftBukkit),
+/// The folder of the extra world `name`: its own `<name>/` (Soulshale, Spigot, CraftBukkit),
 /// unless that holds no world and the default world `level_name` has a dimension folder of the
 /// world's key with saved world settings, which is where Paper 26 keeps the worlds it creates
 /// (Multiverse's too).
@@ -464,10 +464,10 @@ pub(crate) fn world_folder(
 ) -> WorldFolder {
     let own = server_dir.join(name);
     let settings = |dir: &Path| {
-        vanillite_storage::saved_data_path(dir, crate::world_setup::WORLD_GEN_SETTINGS).is_file()
+        soulshale_storage::saved_data_path(dir, crate::world_setup::WORLD_GEN_SETTINGS).is_file()
     };
     if !own.join("level.dat").is_file() && !settings(&own) {
-        let paper = vanillite_storage::dimension_dir(&server_dir.join(level_name), key);
+        let paper = soulshale_storage::dimension_dir(&server_dir.join(level_name), key);
         if settings(&paper) {
             return WorldFolder {
                 path: paper,

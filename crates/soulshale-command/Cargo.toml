@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-command"
+name = "soulshale-command"
 description = "Brigadier-compatible command tree, argument parsers and suggestions."
 version.workspace = true
 edition.workspace = true
@@ -11,9 +11,9 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-data.workspace = true
-vanillite-nbt.workspace = true
-vanillite-protocol.workspace = true
+soulshale-data.workspace = true
+soulshale-nbt.workspace = true
+soulshale-protocol.workspace = true
 
 # SEC-07: input-handling crate. Cargo cannot extend `[lints] workspace = true`,
 # so this repeats the workspace lints and adds the SEC-07 set.

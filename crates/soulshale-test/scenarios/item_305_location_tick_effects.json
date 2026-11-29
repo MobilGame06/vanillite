@@ -40,12 +40,12 @@
     {
       "tick": 1,
       "op": "command",
-      "command": "item replace entity steve armor.feet with minecraft:diamond_boots[minecraft:enchantments={\"vanillite_test:stomp\":2}]"
+      "command": "item replace entity steve armor.feet with minecraft:diamond_boots[minecraft:enchantments={\"soulshale_test:stomp\":2}]"
     },
     {
       "tick": 1,
       "op": "command",
-      "command": "item replace entity steve armor.head with minecraft:diamond_helmet[minecraft:enchantments={\"vanillite_test:pulse\":1}]"
+      "command": "item replace entity steve armor.head with minecraft:diamond_helmet[minecraft:enchantments={\"soulshale_test:pulse\":1}]"
     },
     {
       "tick": 1,
@@ -55,7 +55,7 @@
     {
       "tick": 1,
       "op": "command",
-      "command": "item replace entity @e[type=minecraft:zombie,limit=1] armor.feet with minecraft:iron_boots[minecraft:enchantments={\"vanillite_test:stomp\":1}]"
+      "command": "item replace entity @e[type=minecraft:zombie,limit=1] armor.feet with minecraft:iron_boots[minecraft:enchantments={\"soulshale_test:stomp\":1}]"
     },
     {
       "tick": 6,
@@ -85,7 +85,7 @@
     {
       "tick": 25,
       "op": "command",
-      "command": "item replace entity steve armor.feet with minecraft:diamond_boots[minecraft:enchantments={\"vanillite_test:stomp\":1},minecraft:damage=5]"
+      "command": "item replace entity steve armor.feet with minecraft:diamond_boots[minecraft:enchantments={\"soulshale_test:stomp\":1},minecraft:damage=5]"
     },
     {
       "tick": 30,

@@ -1,9 +1,9 @@
 //! Sensors (`Sensor`, `SensorType`): they fill memories every `scanRate` ticks. The shared
 //! sensors are here; family sensors plug in as [`SensorKind::Fam`].
 
-use vanillite_base::Aabb;
-use vanillite_config::GameMode;
-use vanillite_world::entity::EntityId;
+use soulshale_base::Aabb;
+use soulshale_config::GameMode;
+use soulshale_world::entity::EntityId;
 
 use super::{MemValue, MemoryType, Tick, Visible, brain, brain_ref, sensing};
 use crate::item::EquipmentSlot;
@@ -308,9 +308,9 @@ fn item_in_sight(t: &Tick<'_, '_>, item: EntityId) -> bool {
         return false;
     };
     let p = t.pos();
-    let from = vanillite_base::Vec3::new(p.x, t.eye_y(), p.z);
+    let from = soulshale_base::Vec3::new(p.x, t.eye_y(), p.z);
     let ip = e.pos();
-    let to = vanillite_base::Vec3::new(ip.x, ip.y + f64::from(e.dims().height) * 0.85, ip.z);
+    let to = soulshale_base::Vec3::new(ip.x, ip.y + f64::from(e.dims().height) * 0.85, ip.z);
     to.distance_to_sqr(from) <= 128.0 * 128.0
         && crate::mob::physics::clip_as(t.level as &dyn crate::mob::physics::Blocks, from, to, p.y)
             .is_none()

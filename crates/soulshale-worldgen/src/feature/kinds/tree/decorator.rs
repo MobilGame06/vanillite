@@ -3,11 +3,11 @@
 
 use rustc_hash::FxHashSet;
 use serde_json::Value;
-use vanillite_base::random::{DecorationRandom, RandomSource};
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::random::{DecorationRandom, RandomSource};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, List, Tag};
 
 use super::{
     HORIZONTAL, JavaHashSet, TREE_UPDATE_FLAGS, TreeBlocks, clockwise, direction_name,

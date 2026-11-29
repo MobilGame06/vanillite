@@ -1,8 +1,8 @@
 //! Pillagers: crossbows (`CrossbowAttackMob`, `RangedCrossbowAttackGoal`).
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_world::entity::EntityId;
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_world::entity::EntityId;
 
 use super::super::super::common;
 use super::super::super::goals::{self, Goal as MobGoal};

@@ -3,20 +3,20 @@
 //!
 //! A command node of a plugin carries a key from [`PluginHost::register_commands`]'s mapping of
 //! `(tree << 16) | command number`; suggestion providers are named
-//! `vanillite-plugin:<tree>:<provider>`. A development reload keeps the trees and replaces the
+//! `soulshale-plugin:<tree>:<provider>`. A development reload keeps the trees and replaces the
 //! callbacks.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError, RwLock};
 
-use vanillite_abi::{self as abi, Status, status};
-use vanillite_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
+use soulshale_abi::{self as abi, Status, status};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
 
 use crate::api::{CallCtx, str_checked};
 use crate::{Inner, Plugin, PluginHost, SendPtr, WorldAccess};
 
 /// Prefix of the suggestion provider names of plugin arguments.
-pub const SUGGEST_PREFIX: &str = "vanillite-plugin:";
+pub const SUGGEST_PREFIX: &str = "soulshale-plugin:";
 
 /// Who runs a plugin command.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -651,7 +651,7 @@ mod tests {
 
     struct Op;
 
-    impl vanillite_command::Source for Op {
+    impl soulshale_command::Source for Op {
         fn permission_level(&self) -> u8 {
             4
         }

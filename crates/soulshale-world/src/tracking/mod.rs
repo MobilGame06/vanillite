@@ -12,9 +12,9 @@ mod chunk;
 
 use std::fmt;
 
-use vanillite_base::{ChunkPos, Vec3};
-use vanillite_config::{CrowdRules, TrackingRules, VanillaOr};
-use vanillite_data::entity::{ENTITY_TYPES, EntityTypeId, ids};
+use soulshale_base::{ChunkPos, Vec3};
+use soulshale_config::{CrowdRules, TrackingRules, VanillaOr};
+use soulshale_data::entity::{ENTITY_TYPES, EntityTypeId, ids};
 
 use crate::entity::{EntityId, EntityStore, NetworkId};
 

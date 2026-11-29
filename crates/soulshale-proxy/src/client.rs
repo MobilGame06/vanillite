@@ -5,15 +5,15 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use soulshale_net::{AuthResult, ConnectionGuard, is_valid_player_name, server_hash};
+use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::{login, status};
+use soulshale_protocol::sets::{ServerboundHandshake, ServerboundLogin, ServerboundStatus};
+use soulshale_protocol::text::{Component, JsonComponent};
+use soulshale_protocol::types::{GameProfile, RawBytes, Uuid};
+use soulshale_protocol::{Error, State};
 use tokio::net::TcpStream;
 use tokio::time::Instant;
-use vanillite_net::{AuthResult, ConnectionGuard, is_valid_player_name, server_hash};
-use vanillite_protocol::packets::handshake::Intent;
-use vanillite_protocol::packets::{login, status};
-use vanillite_protocol::sets::{ServerboundHandshake, ServerboundLogin, ServerboundStatus};
-use vanillite_protocol::text::{Component, JsonComponent};
-use vanillite_protocol::types::{GameProfile, RawBytes, Uuid};
-use vanillite_protocol::{Error, State};
 
 use crate::link::{self, Rx, Tx};
 use crate::{CONTROL_QUEUE, Control, Online, Shared};
@@ -62,7 +62,7 @@ pub(crate) fn reason(end: End) -> Option<Component> {
 async fn recv<T>(
     rx: &mut Rx,
     deadline: Instant,
-    decode: fn(&[u8]) -> vanillite_protocol::Result<T>,
+    decode: fn(&[u8]) -> soulshale_protocol::Result<T>,
 ) -> Result<T, End> {
     loop {
         if let Some(frame) = rx.next_frame()? {
@@ -197,10 +197,10 @@ async fn pre_play(
         };
         let json = shared.status.get();
         // Clients of an accepted older version see the proxy as compatible.
-        let json = if hs.protocol_version != vanillite_protocol::PROTOCOL_VERSION
+        let json = if hs.protocol_version != soulshale_protocol::PROTOCOL_VERSION
             && config.multiversion.version(hs.protocol_version).is_some()
         {
-            vanillite_multiversion::status_json(&json, hs.protocol_version)
+            soulshale_multiversion::status_json(&json, hs.protocol_version)
         } else {
             json.to_string()
         };
@@ -216,7 +216,7 @@ async fn pre_play(
     }
     *state = State::Login;
     rx.set_state(State::Login);
-    if hs.protocol_version != vanillite_protocol::PROTOCOL_VERSION
+    if hs.protocol_version != soulshale_protocol::PROTOCOL_VERSION
         && let Some(adapter) = config
             .multiversion
             .adapter(hs.protocol_version, State::Login)
@@ -226,15 +226,15 @@ async fn pre_play(
         let (serverbound, clientbound) = adapter.split();
         rx.adapter = Some(serverbound);
         tx.adapter = Some(clientbound);
-    } else if hs.protocol_version != vanillite_protocol::PROTOCOL_VERSION {
-        let key = if hs.protocol_version < vanillite_protocol::PROTOCOL_VERSION {
+    } else if hs.protocol_version != soulshale_protocol::PROTOCOL_VERSION {
+        let key = if hs.protocol_version < soulshale_protocol::PROTOCOL_VERSION {
             "multiplayer.disconnect.outdated_client"
         } else {
             "multiplayer.disconnect.incompatible"
         };
         return Err(End::Kick(Box::new(Component::translatable(
             key,
-            vec![Component::text(vanillite_protocol::VERSION_ID)],
+            vec![Component::text(soulshale_protocol::VERSION_ID)],
         ))));
     }
     if hs.intent == Intent::Transfer && !config.accepts_transfers {
@@ -267,7 +267,7 @@ async fn pre_play(
     } else if !is_valid_player_name(&hello.name) {
         return Err(kick_key("multiplayer.disconnect.invalid_player_data"));
     } else if let Some(keys) = shared.keys.as_ref() {
-        let challenge: [u8; 4] = vanillite_net::rand_bytes();
+        let challenge: [u8; 4] = soulshale_net::rand_bytes();
         tx.send(&login::EncryptionRequest {
             server_id: String::new(),
             public_key: RawBytes(keys.public_der().to_vec()),

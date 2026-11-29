@@ -1,9 +1,9 @@
 //! Settings of the built-in network pipeline. Every knob has a documented default; the server
 //! maps them from its configuration files.
 
+use soulshale_protocol::Bucket;
 use std::net::SocketAddr;
 use std::time::Duration;
-use vanillite_protocol::Bucket;
 
 /// Token bucket of one rate-limit class: `rate` packet costs per second, bursts up to `burst`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,13 +42,13 @@ impl RateLimit {
 /// `server.properties`, Vanilla's `ServerResourcePackInfo`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResourcePackInfo {
-    pub id: vanillite_protocol::types::Uuid,
+    pub id: soulshale_protocol::types::Uuid,
     pub url: String,
     /// SHA-1 in hex; empty without one.
     pub hash: String,
     /// Players who decline it are kicked.
     pub required: bool,
-    pub prompt: Option<vanillite_protocol::text::Component>,
+    pub prompt: Option<soulshale_protocol::text::Component>,
 }
 
 /// Network settings.
@@ -97,7 +97,7 @@ pub struct NetConfig {
     pub max_pending_joins: usize,
     /// Rate limit per bucket, indexed by [`Bucket::index`] (SEC-16).
     pub rate_limits: [RateLimit; Bucket::COUNT],
-    /// Server brand sent in configuration. Default "vanillite".
+    /// Server brand sent in configuration. Default "soulshale".
     pub brand: String,
     /// Secret of Velocity modern forwarding; with it, identities come from the proxy. Default
     /// none (off).
@@ -106,7 +106,7 @@ pub struct NetConfig {
     /// Default false: direct connections are refused (SEC-14).
     pub allow_direct_connections: bool,
     /// Older client versions accepted through the multi-version layer. Default none.
-    pub multiversion: vanillite_multiversion::Accepted,
+    pub multiversion: soulshale_multiversion::Accepted,
     /// Answer server list pings (`enable-status`). Default true.
     pub enable_status: bool,
     /// Average packets per second after which a connection is kicked (`rate-limit`); 0 turns
@@ -117,11 +117,11 @@ pub struct NetConfig {
     /// The resource pack sent in configuration. Default none.
     pub resource_pack: Option<ResourcePackInfo>,
     /// Links sent in configuration (`bug-report-link`). Default none.
-    pub server_links: Vec<vanillite_protocol::packets::common::ServerLink>,
+    pub server_links: Vec<soulshale_protocol::packets::common::ServerLink>,
     /// Codes of conduct by lower-case language (`enable-code-of-conduct`). Default none.
     pub code_of_conduct: std::collections::BTreeMap<String, String>,
     /// The packet tap: where plugins listen on packets. Default: no listeners.
-    pub tap: std::sync::Arc<vanillite_protocol::tap::PacketTap>,
+    pub tap: std::sync::Arc<soulshale_protocol::tap::PacketTap>,
     /// Runs on an I/O thread each time it runs out of work (the server hands back what the
     /// thread's allocator heap keeps). Default none.
     pub on_idle: Option<IdleHook>,
@@ -160,10 +160,10 @@ impl Default for NetConfig {
             max_inbound_packets: 4096,
             max_pending_joins: 256,
             rate_limits: RateLimit::buckets(500.0, 7.0),
-            brand: "vanillite".into(),
+            brand: "soulshale".into(),
             forwarding_secret: None,
             allow_direct_connections: false,
-            multiversion: vanillite_multiversion::Accepted::default(),
+            multiversion: soulshale_multiversion::Accepted::default(),
             enable_status: true,
             rate_limit: 0,
             log_ips: true,

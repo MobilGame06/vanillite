@@ -57,42 +57,42 @@
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p a1 int 1 run execute if function vanillite_test:cond_true run scoreboard players add hits c 1"
+      "command": "execute store result storage t:p a1 int 1 run execute if function soulshale_test:cond_true run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p a2 int 1 run execute if function vanillite_test:cond_zero run scoreboard players add hits c 1"
+      "command": "execute store success storage t:p a2 int 1 run execute if function soulshale_test:cond_zero run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p a3 int 1 run execute unless function vanillite_test:cond_zero run scoreboard players add hits c 1"
+      "command": "execute store result storage t:p a3 int 1 run execute unless function soulshale_test:cond_zero run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p a4 int 1 run execute if function vanillite_test:no_return run scoreboard players add hits c 1"
+      "command": "execute store success storage t:p a4 int 1 run execute if function soulshale_test:no_return run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p a5 int 1 run execute unless function vanillite_test:no_return run scoreboard players add hits c 1"
+      "command": "execute store result storage t:p a5 int 1 run execute unless function soulshale_test:no_return run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p a6 int 1 run execute if function vanillite_test:cond_fail run scoreboard players add hits c 1"
+      "command": "execute store success storage t:p a6 int 1 run execute if function soulshale_test:cond_fail run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p a7 int 1 run execute unless function vanillite_test:cond_fail run scoreboard players add hits c 1"
+      "command": "execute store result storage t:p a7 int 1 run execute unless function soulshale_test:cond_fail run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p a8 int 1 run execute if function #vanillite_test:first_returns run scoreboard players add hits c 1"
+      "command": "execute store success storage t:p a8 int 1 run execute if function #soulshale_test:first_returns run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
@@ -102,7 +102,7 @@
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p aa int 1 run execute if function #vanillite_test:last_returns run scoreboard players add hits c 1"
+      "command": "execute store result storage t:p aa int 1 run execute if function #soulshale_test:last_returns run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
@@ -112,7 +112,7 @@
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p ac int 1 run execute unless function #vanillite_test:none_return run scoreboard players add hits c 1"
+      "command": "execute store result storage t:p ac int 1 run execute unless function #soulshale_test:none_return run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
@@ -122,22 +122,22 @@
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p ae int 1 run execute as @e[tag=t] if function vanillite_test:is_player run scoreboard players add sel c 1"
+      "command": "execute store result storage t:p ae int 1 run execute as @e[tag=t] if function soulshale_test:is_player run scoreboard players add sel c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p af int 1 run execute as @e[tag=t] unless function vanillite_test:is_player run scoreboard players add sel c 10"
+      "command": "execute store result storage t:p af int 1 run execute as @e[tag=t] unless function soulshale_test:is_player run scoreboard players add sel c 10"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p ag int 1 run execute if function #vanillite_test:with_macro run scoreboard players add hits c 1"
+      "command": "execute store success storage t:p ag int 1 run execute if function #soulshale_test:with_macro run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p ah int 1 run execute unless function #vanillite_test:with_macro run scoreboard players add hits c 1"
+      "command": "execute store result storage t:p ah int 1 run execute unless function #soulshale_test:with_macro run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
@@ -147,32 +147,32 @@
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p aj int 1 run execute if function vanillite_test:macro_ret run scoreboard players add hits c 1"
+      "command": "execute store success storage t:p aj int 1 run execute if function soulshale_test:macro_ret run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p ak int 1 run execute if function #vanillite_test:empty run scoreboard players add hits c 1"
+      "command": "execute store success storage t:p ak int 1 run execute if function #soulshale_test:empty run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p al int 1 run execute if function vanillite_test:cond_true if function vanillite_test:cond_true run scoreboard players add hits c 1"
+      "command": "execute store result storage t:p al int 1 run execute if function soulshale_test:cond_true if function soulshale_test:cond_true run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p am int 1 run execute if function vanillite_test:missing run scoreboard players add hits c 1"
+      "command": "execute store success storage t:p am int 1 run execute if function soulshale_test:missing run scoreboard players add hits c 1"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store success storage t:p an int 1 run execute if function vanillite_test:cond_true"
+      "command": "execute store success storage t:p an int 1 run execute if function soulshale_test:cond_true"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p ao int 1 run execute if function vanillite_test:cond_true run function vanillite_test:counted"
+      "command": "execute store result storage t:p ao int 1 run execute if function soulshale_test:cond_true run function soulshale_test:counted"
     },
     {
       "tick": 2,

@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use vanillite_data::block::{BlockId, BlockState};
+use soulshale_data::block::{BlockId, BlockState};
 
 /// A block tag: its slot in [`PlaceTags`], its id and the built-in sorted block ids.
 #[derive(Debug)]
@@ -68,7 +68,7 @@ impl PlaceTags {
         if tags.is_empty() {
             return PlaceTags::default();
         }
-        let words = vanillite_data::registry::BLOCK.len().div_ceil(64);
+        let words = soulshale_data::registry::BLOCK.len().div_ceil(64);
         PlaceTags(
             ALL.iter()
                 .map(|t| {
@@ -859,7 +859,7 @@ static ALL: [&Tag; 110] = [
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
 
     #[test]
     fn data_pack_tags_replace_the_built_in_ones() {

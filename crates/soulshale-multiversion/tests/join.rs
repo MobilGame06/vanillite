@@ -18,15 +18,15 @@ use std::io::{self, Read, Write};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use vanillite_protocol::client::TestClient;
-use vanillite_protocol::codec::{Reader, write_str, write_varint};
-use vanillite_protocol::packets::handshake::Intent;
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_protocol::client::TestClient;
+use soulshale_protocol::codec::{Reader, write_str, write_varint};
+use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, ChunkBatchReceived, ClientTickEnd, MoveFlags, MovePlayerPos, PlayerLoaded,
 };
-use vanillite_protocol::sets::ClientboundPlay;
-use vanillite_protocol::types::{GameProfile, Uuid};
-use vanillite_server::{ServerBuilder, VanillaPack, VirtualConnection, VirtualOpener};
+use soulshale_protocol::sets::ClientboundPlay;
+use soulshale_protocol::types::{GameProfile, Uuid};
+use soulshale_server::{ServerBuilder, VanillaPack, VirtualConnection, VirtualOpener};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -126,7 +126,7 @@ impl OldVersion {
     fn load(dir: &str, name: &'static str) -> Self {
         let dir = format!(
             "{}/",
-            vanillite_multiversion::data_paths::file(&format!("data/multiversion/{dir}"))
+            soulshale_multiversion::data_paths::file(&format!("data/multiversion/{dir}"))
         );
         let json = |f: &str| -> Value {
             serde_json::from_str(&std::fs::read_to_string(format!("{dir}{f}")).unwrap()).unwrap()
@@ -307,11 +307,11 @@ impl OldClient {
 
 /// Skips one network NBT tag (heightmaps before 1.21.5).
 fn skip_nbt(r: &mut Reader<'_>) {
-    let mut budget = vanillite_nbt::Budget::new(
-        vanillite_nbt::read::NETWORK_QUOTA,
-        vanillite_nbt::read::MAX_DEPTH,
+    let mut budget = soulshale_nbt::Budget::new(
+        soulshale_nbt::read::NETWORK_QUOTA,
+        soulshale_nbt::read::MAX_DEPTH,
     );
-    let n = vanillite_nbt::read::skip_network(r.rest(), &mut budget).unwrap();
+    let n = soulshale_nbt::read::skip_network(r.rest(), &mut budget).unwrap();
     r.take(n).unwrap();
 }
 
@@ -406,7 +406,7 @@ impl Player {
                     .unwrap(),
                 ClientboundPlay::KeepAlive(k) => self
                     .client
-                    .send(&vanillite_protocol::packets::play::serverbound::KeepAlive { id: k.id })
+                    .send(&soulshale_protocol::packets::play::serverbound::KeepAlive { id: k.id })
                     .unwrap(),
                 ClientboundPlay::Disconnect(d) => panic!("kicked: {}", d.reason.plain()),
                 _ => {}
@@ -455,14 +455,14 @@ fn join_walk_see(dir: &str, release: &'static str) {
     let v = OldVersion::load(dir, release);
     let proto = v.protocol;
     let dir = std::env::temp_dir().join(format!(
-        "vanillite-multiversion-{}-{release}",
+        "soulshale-multiversion-{}-{release}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     let server = builder.start().expect("server starts");

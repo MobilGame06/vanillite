@@ -1,8 +1,8 @@
 //! `NoiseGeneratorSettings` and `NoiseRouter` from `worldgen/noise_settings`.
 
 use serde_json::Value;
-use vanillite_data::block::BlockState;
-use vanillite_datapack::LoadedPacks;
+use soulshale_data::block::BlockState;
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 use crate::biome::climate::{Parameter, parameter_bounds};

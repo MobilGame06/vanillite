@@ -38,11 +38,11 @@ pub mod tame;
 pub mod teleport;
 pub mod variants;
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_data::entity::{ATTRIBUTES, EntityTypeId};
-use vanillite_world::entity::{
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_data::entity::{ATTRIBUTES, EntityTypeId};
+use soulshale_world::entity::{
     EntityFlags, EntityId, EntityMut, EntityRef, NetworkIds, NewEntity, Rotation,
 };
 
@@ -54,7 +54,7 @@ use crate::survival::player::Env;
 
 pub use fam::Family;
 pub use kinds::Kind;
-pub use vanillite_world::entity::Dimensions;
+pub use soulshale_world::entity::Dimensions;
 
 /// The attribute values a mob uses (`AttributeMap` with the base values and the spawn
 /// modifiers folded in).
@@ -127,7 +127,7 @@ pub fn type_attribute(kind: EntityTypeId, name: &str) -> f64 {
 pub fn tempt_range(kind: EntityTypeId) -> f64 {
     static RANGES: std::sync::OnceLock<Box<[f64]>> = std::sync::OnceLock::new();
     let ranges = RANGES.get_or_init(|| {
-        (0..vanillite_data::entity::ENTITY_TYPES.len())
+        (0..soulshale_data::entity::ENTITY_TYPES.len())
             .map(|i| {
                 let id = EntityTypeId(u16::try_from(i).unwrap_or(u16::MAX));
                 type_attribute(id, "minecraft:tempt_range")
@@ -539,9 +539,9 @@ impl MobData {
     }
 
     /// `getSoundSource`: the kind's, but `HOSTILE` for the killer bunny (`Rabbit`).
-    pub fn sound_source(&self) -> vanillite_protocol::packets::play::clientbound::SoundSource {
+    pub fn sound_source(&self) -> soulshale_protocol::packets::play::clientbound::SoundSource {
         if self.kind == Kind::Rabbit && self.variant == fam::companion::rabbit::EVIL {
-            return vanillite_protocol::packets::play::clientbound::SoundSource::Hostile;
+            return soulshale_protocol::packets::play::clientbound::SoundSource::Hostile;
         }
         self.kind.sound_source()
     }
@@ -992,7 +992,7 @@ pub enum WorldAction {
     EnterHive {
         hive: BlockPos,
         bee: EntityId,
-        data: Box<vanillite_nbt::Compound>,
+        data: Box<soulshale_nbt::Compound>,
         flower: Option<BlockPos>,
     },
     /// `CreakingHeartBlockEntity.creakingHurt` of the heart at the position.
@@ -1036,7 +1036,7 @@ impl WorldAction {
             }
             WorldAction::PlaceShaped(pos, state) => {
                 let state =
-                    vanillite_worldgen::behaviour::update_from_neighbour_shapes(level, state, pos);
+                    soulshale_worldgen::behaviour::update_from_neighbour_shapes(level, state, pos);
                 level.set_block(pos, state, 3);
             }
             WorldAction::StatueName(pos, ref name) => {
@@ -1099,7 +1099,7 @@ impl WorldAction {
                 crate::minecart::destroy_with_loot(level, (**drop).clone());
             }
             WorldAction::OutputSignal(pos) => {
-                level.update_neighbour_for_output_signal(pos, vanillite_data::block::ids::AIR);
+                level.update_neighbour_for_output_signal(pos, soulshale_data::block::ids::AIR);
             }
             WorldAction::MinecartCommand(id) => {
                 crate::block::technical::command_block::perform_command(
@@ -1146,7 +1146,7 @@ impl WorldAction {
             }
             WorldAction::BoneMeal(pos) => {
                 let mut meal =
-                    crate::item::ItemStack::new(vanillite_data::item::ids::BONE_MEAL.0, 1);
+                    crate::item::ItemStack::new(soulshale_data::item::ids::BONE_MEAL.0, 1);
                 crate::block::bonemeal::grow_crop(level, pos, &mut meal);
             }
             WorldAction::TrampleTurtleEgg {
@@ -1215,7 +1215,7 @@ pub struct MobContext {
     pub discarded: Vec<EntityId>,
     /// The boss bars of entities (the wither's), by entity; see
     /// [`boss::wither::sweep_boss_bars`].
-    pub boss_bars: vanillite_base::hash::FxHashMap<EntityId, crate::boss_bar::BossBar>,
+    pub boss_bars: soulshale_base::hash::FxHashMap<EntityId, crate::boss_bar::BossBar>,
     /// The End fight as the dragon and the crystals see it; `None` outside the End.
     pub dragon_fight: Option<boss::dragon::FightView>,
     /// What the dragon and the crystals report to the fight, handled after each tick.
@@ -1273,7 +1273,7 @@ pub const DEG_TO_RAD: f32 = 0.017_453_292;
 
 /// `Entity.calculateViewVector(xRot, yRot)` with Vanilla's table sine.
 pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
-    use vanillite_base::math::{cos, sin};
+    use soulshale_base::math::{cos, sin};
     let f = x_rot * DEG_TO_RAD;
     let f1 = -y_rot * DEG_TO_RAD;
     let (f2, f3) = (cos(f64::from(f1)), sin(f64::from(f1)));
@@ -1285,18 +1285,18 @@ pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
 /// compute it, a float product.
 pub fn direction_yaw(x: f64, z: f64) -> f32 {
     #[allow(clippy::cast_possible_truncation)]
-    let a = vanillite_base::math::atan2(x, z) as f32;
+    let a = soulshale_base::math::atan2(x, z) as f32;
     -a * (180.0 / std::f32::consts::PI)
 }
 
 /// `Mth.atan2(y, x) * Mth.RAD_TO_DEG` (the float `57.295776F` widened to double), as every
 /// Vanilla entity rotation computes it.
 pub fn atan2_deg(y: f64, x: f64) -> f64 {
-    vanillite_base::math::atan2(y, x) * f64::from(57.295_776_f32)
+    soulshale_base::math::atan2(y, x) * f64::from(57.295_776_f32)
 }
 
 fn fluid_ids(names: [&str; 2]) -> [u16; 2] {
-    names.map(|n| vanillite_data::registry::FLUID.id(n).unwrap_or(u16::MAX))
+    names.map(|n| soulshale_data::registry::FLUID.id(n).unwrap_or(u16::MAX))
 }
 
 /// Whether a block holds water (`FluidTags.WATER`).
@@ -1681,11 +1681,11 @@ impl Tick<'_, '_> {
             // `EntityDimensions.eyeHeight` of the player's pose, scaled with its size.
             let pose = e.pose();
             let base: f32 = match pose {
-                vanillite_world::entity::Pose::Crouching => 1.27,
-                vanillite_world::entity::Pose::Swimming
-                | vanillite_world::entity::Pose::FallFlying
-                | vanillite_world::entity::Pose::SpinAttack => 0.4,
-                vanillite_world::entity::Pose::Sleeping => 0.2,
+                soulshale_world::entity::Pose::Crouching => 1.27,
+                soulshale_world::entity::Pose::Swimming
+                | soulshale_world::entity::Pose::FallFlying
+                | soulshale_world::entity::Pose::SpinAttack => 0.4,
+                soulshale_world::entity::Pose::Sleeping => 0.2,
                 _ => 1.62,
             };
             let unscaled = crate::player::dimensions(pose).height;

@@ -1,6 +1,6 @@
 //! Block entities, spawners and chunks.
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use super::item::{self, item_field, items};
 use super::tables::TRIAL_CHAMBER_CONFIGS;
@@ -441,8 +441,8 @@ fn trial_spawner_registry(c: &mut Compound) {
     };
     for (key, normal_snbt, ominous_snbt) in TRIAL_CHAMBER_CONFIGS {
         let (Ok(normal_tag), Ok(ominous_tag)) = (
-            vanillite_nbt::snbt::parse(normal_snbt),
-            vanillite_nbt::snbt::parse(ominous_snbt),
+            soulshale_nbt::snbt::parse(normal_snbt),
+            soulshale_nbt::snbt::parse(ominous_snbt),
         ) else {
             continue;
         };

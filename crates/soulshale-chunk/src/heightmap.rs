@@ -125,7 +125,7 @@ impl Heightmap {
     #[inline]
     pub fn prefetch(&self) {
         for word in self.data.iter().step_by(8).chain(self.data.last()) {
-            vanillite_base::prefetch::read(word);
+            soulshale_base::prefetch::read(word);
         }
     }
 
@@ -148,7 +148,7 @@ pub struct Heightmaps {
 }
 
 impl Heightmaps {
-    /// Heap bytes of the heightmaps' data (`/vanillite memory`).
+    /// Heap bytes of the heightmaps' data (`/soulshale memory`).
     pub fn heap_bytes(&self) -> usize {
         self.maps
             .iter()

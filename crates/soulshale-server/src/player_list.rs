@@ -3,15 +3,15 @@
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use vanillite_game::player::PacketSink;
-use vanillite_game::player::chat::{ChatInbox, ChatMessage};
-use vanillite_game::player::join::InfoEntry;
-use vanillite_protocol::chat::ChatTypeBound;
-use vanillite_protocol::packets::play::clientbound::{GameEvent, SetTime, SystemChat};
+use soulshale_game::player::PacketSink;
+use soulshale_game::player::chat::{ChatInbox, ChatMessage};
+use soulshale_game::player::join::InfoEntry;
+use soulshale_protocol::chat::ChatTypeBound;
+use soulshale_protocol::packets::play::clientbound::{GameEvent, SetTime, SystemChat};
 
-pub use vanillite_game::survival::player::PlayerTime;
-use vanillite_protocol::text::Component;
-use vanillite_protocol::{Packet, SharedPacket};
+pub use soulshale_game::survival::player::PlayerTime;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::{Packet, SharedPacket};
 
 use crate::world::WorldId;
 
@@ -53,14 +53,14 @@ pub struct PlayerEntry {
     pub ip: String,
     /// The client allows being listed in the server list sample (`allowsListing`).
     pub allows_listing: bool,
-    /// Protocol, brand and packet counts of a network connection (`/vanillite debug`).
-    pub details: Option<Arc<vanillite_net::ClientDetails>>,
+    /// Protocol, brand and packet counts of a network connection (`/soulshale debug`).
+    pub details: Option<Arc<soulshale_net::ClientDetails>>,
     /// A Bedrock player (a remote virtual connection of the Bedrock frontend).
     pub bedrock: bool,
     /// `requestedDebugSubscriptions`: bit `n` = `debug_subscription` registry id `n`.
     pub debug_subscriptions: u32,
     /// Where the player is, as its world publishes it for the others.
-    pub presence: Arc<vanillite_game::presence::Presence>,
+    pub presence: Arc<soulshale_game::presence::Presence>,
     /// A plugin's own time of the player (Bukkit's `setPlayerTime`).
     pub own_time: Option<PlayerTime>,
     /// A plugin's own weather of the player (Bukkit's `setPlayerWeather`): downfall or clear.
@@ -252,7 +252,7 @@ impl PlayerList {
     pub fn presence(
         &self,
         uuid: Uuid,
-    ) -> Option<(WorldId, Arc<vanillite_game::presence::Presence>)> {
+    ) -> Option<(WorldId, Arc<soulshale_game::presence::Presence>)> {
         self.lock()
             .iter()
             .find(|p| p.uuid == uuid)
@@ -451,8 +451,8 @@ impl WorldElsewhere {
     }
 }
 
-impl vanillite_game::presence::PlayersElsewhere for WorldElsewhere {
-    fn find(&self, uuid: u128) -> Option<vanillite_game::presence::RemotePlayer> {
+impl soulshale_game::presence::PlayersElsewhere for WorldElsewhere {
+    fn find(&self, uuid: u128) -> Option<soulshale_game::presence::RemotePlayer> {
         let global = self.global.upgrade()?;
         let (world, presence) = global.players.presence(Uuid(uuid))?;
         if world == self.world {

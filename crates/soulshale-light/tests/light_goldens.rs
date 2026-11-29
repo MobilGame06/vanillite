@@ -11,9 +11,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use vanillite_base::ChunkPos;
-use vanillite_nbt::Budget;
-use vanillite_storage::{Codec, Compression};
+use soulshale_base::ChunkPos;
+use soulshale_nbt::Budget;
+use soulshale_storage::{Codec, Compression};
 
 fn base64(text: &str) -> Vec<u8> {
     let value = |c: u8| match c {
@@ -40,7 +40,7 @@ fn base64(text: &str) -> Vec<u8> {
 
 fn golden() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../vanillite-worldgen/tests/goldens/light.json");
+        .join("../soulshale-worldgen/tests/goldens/light.json");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "{}: {e} (record it with `cargo xtask golden regen LightGoldens`)",
@@ -66,7 +66,7 @@ fn generated_light_matches_vanilla() {
             let bytes = Compression::Gzip
                 .decompress(&base64(encoded.as_str().unwrap()))
                 .expect("gzip");
-            let root = vanillite_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
+            let root = soulshale_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
                 .expect("chunk NBT");
             let pos = ChunkPos::new(
                 root.get("xPos").and_then(|t| t.as_i64()).unwrap() as i32,

@@ -5,9 +5,9 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::{Result, State, Version};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::ids;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::ids;
 
 /// One step's clientbound side: newer packets → older packets.
 pub(crate) trait ClientboundStep: Send + std::fmt::Debug {

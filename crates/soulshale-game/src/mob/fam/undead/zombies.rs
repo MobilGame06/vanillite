@@ -2,11 +2,11 @@
 //! piglins, and giants. The classic zombie shares the finalization, the attributes, the
 //! reinforcements and the drowning conversion from here.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::item::ids as items;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{Dimensions, EntityFlags, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::item::ids as items;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{Dimensions, EntityFlags, EntityId};
 
 use super::{Goal, HurtBy, Melee, State, goal, level_event, sound, state, state_mut};
 use crate::effect as effects;
@@ -303,10 +303,10 @@ pub fn init(m: &mut MobData) {
             // `initializeZombieVillagerData`: plains, a random profession, level 1. It runs in
             // `defineSynchedData`, inside the `Entity` constructor, before the entity's random
             // gets its seed: the draw is not from the mob's random.
-            let professions = vanillite_data::registry::VILLAGER_PROFESSION.entries.len();
-            let p = vanillite_base::random::LegacyRandom::new(crate::mob::new_unique_seed())
+            let professions = soulshale_data::registry::VILLAGER_PROFESSION.entries.len();
+            let p = soulshale_base::random::LegacyRandom::new(crate::mob::new_unique_seed())
                 .next_int_bounded(i32::try_from(professions).unwrap_or(1).max(1));
-            let plains = vanillite_data::registry::VILLAGER_TYPE
+            let plains = soulshale_data::registry::VILLAGER_TYPE
                 .id("minecraft:plains")
                 .unwrap_or(0);
             let z = zs_mut(m);
@@ -662,7 +662,7 @@ fn finalize_villager_type(m: &mut MobData, ctx: &SpawnContext<'_>) {
     }
     let name = ctx.biome.map_or("minecraft:plains", |b| &*b.name);
     let ty = villager_type_of_biome(name);
-    let id = vanillite_data::registry::VILLAGER_TYPE.id(ty).unwrap_or(0);
+    let id = soulshale_data::registry::VILLAGER_TYPE.id(ty).unwrap_or(0);
     let z = zs_mut(m);
     z.villager_type = id;
     z.data_finalized = true;
@@ -1014,7 +1014,7 @@ fn drown_convert(t: &mut Tick<'_, '_>) {
         to,
         true,
         true,
-        vanillite_abi::transform_reason::DROWNED,
+        soulshale_abi::transform_reason::DROWNED,
         |n| {
             let mut own = n.random.clone();
             handle_attributes(n, special, SpawnReason::Conversion, &mut own);
@@ -1126,7 +1126,7 @@ fn finish_curing(t: &mut Tick<'_, '_>) {
         Kind::Villager,
         false,
         false,
-        vanillite_abi::transform_reason::CURED,
+        soulshale_abi::transform_reason::CURED,
         |v| {
             crate::mob::fam::village::villager::cured(
                 v,
@@ -1166,7 +1166,7 @@ fn finish_curing(t: &mut Tick<'_, '_>) {
         && !crate::mob::fam::village::villager::vs(v).data_finalized
     {
         let biome = crate::mob::fam::village::villager::biome_at(t.level, pos);
-        let ty = vanillite_data::registry::VILLAGER_TYPE
+        let ty = soulshale_data::registry::VILLAGER_TYPE
             .id(villager_type_of_biome(&biome))
             .unwrap_or(0);
         let s = crate::mob::fam::village::villager::vs_mut(v);
@@ -1428,7 +1428,7 @@ fn voice_pitch(t: &mut Tick<'_, '_>) -> f32 {
 fn alert_others(t: &mut Tick<'_, '_>, target: EntityId) {
     let within = t.mob_ref().attrs.follow_range;
     let p = t.pos();
-    let area = vanillite_base::Aabb::new(p.x, p.y, p.z, p.x + 1.0, p.y + 1.0, p.z + 1.0)
+    let area = soulshale_base::Aabb::new(p.x, p.y, p.z, p.x + 1.0, p.y + 1.0, p.z + 1.0)
         .inflate(within, 10.0, within);
     let mut ids = std::mem::take(&mut t.cx.ids);
     ids.clear();
@@ -1525,9 +1525,9 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
     let seed = crate::mob::new_entity_seed();
     let mut new = MobData::new(kind, seed);
     let (x, y, z) = (
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(pos.y),
-        vanillite_base::math::floor(pos.z),
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y),
+        soulshale_base::math::floor(pos.z),
     );
     for _ in 0..50 {
         let r = &mut h.ents.mob_mut(h.target).expect("checked above").random;
@@ -1566,7 +1566,7 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
         zs_mut(&mut new).reinforcement -= 0.05;
         let uuid = crate::mob::new_uuid();
         // `setPos` only: the yaw of `LivingEntity`'s constructor, the head and body at 0.
-        let rot = vanillite_world::entity::Rotation {
+        let rot = soulshale_world::entity::Rotation {
             y_rot: crate::mob::constructor_y_rot(seed),
             x_rot: 0.0,
             y_head_rot: 0.0,
@@ -1575,7 +1575,7 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
         let parent = h.ents.store.get(h.target).map_or(0, |e| e.uuid());
         if !h
             .ents
-            .spawned(id, vanillite_abi::spawn_reason::REINFORCEMENT, parent)
+            .spawned(id, soulshale_abi::spawn_reason::REINFORCEMENT, parent)
         {
             break;
         }
@@ -1601,7 +1601,7 @@ fn placement_ok(level: &Level, kind: Kind, pos: BlockPos) -> bool {
         crate::mob::is_water(level.block(pos))
             && !level
                 .block(above)
-                .has(vanillite_data::block::flags::REDSTONE_CONDUCTOR)
+                .has(soulshale_data::block::flags::REDSTONE_CONDUCTOR)
     } else {
         crate::mob::spawn::spawn_position_ok(level, kind.type_id(), pos)
     }
@@ -1619,7 +1619,7 @@ fn unobstructed(h: &Hurt<'_, '_>, kind: Kind, at: Vec3) -> bool {
 
 /// `hasNearbyAlivePlayer(x, y, z, range)`.
 fn player_within(h: &Hurt<'_, '_>, at: Vec3, range: f64) -> bool {
-    let area = vanillite_base::Aabb::new(
+    let area = soulshale_base::Aabb::new(
         at.x - range,
         at.y - range,
         at.z - range,
@@ -1631,7 +1631,7 @@ fn player_within(h: &Hurt<'_, '_>, at: Vec3, range: f64) -> bool {
     h.ents.store.for_each_in(&area, true, |id| {
         if let (Some(p), Some(e)) = (h.ents.player(id), h.ents.store.get(id))
             && !p.survival.is_dead_or_dying()
-            && p.game_mode != vanillite_config::GameMode::Spectator
+            && p.game_mode != soulshale_config::GameMode::Spectator
             && e.pos().distance_to_sqr(at) < range * range
         {
             found = true;
@@ -1754,9 +1754,9 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
         let z = z.cloned().unwrap_or_default();
         w.boolean(19, z.curing, false);
         w.raw(20, serializer::VILLAGER_DATA, false, |o| {
-            vanillite_protocol::codec::write_varint(o, i32::from(z.villager_type));
-            vanillite_protocol::codec::write_varint(o, i32::from(z.profession));
-            vanillite_protocol::codec::write_varint(o, z.villager_level.max(1));
+            soulshale_protocol::codec::write_varint(o, i32::from(z.villager_type));
+            soulshale_protocol::codec::write_varint(o, i32::from(z.profession));
+            soulshale_protocol::codec::write_varint(o, z.villager_level.max(1));
         });
         w.boolean(21, z.data_finalized, false);
     }
@@ -1805,7 +1805,7 @@ pub fn save(m: &MobData, out: &mut Compound) {
     match m.kind {
         Kind::ZombieVillager => {
             let mut data = Compound::new();
-            let name = |r: &vanillite_data::registry::Registry, i: u16| {
+            let name = |r: &soulshale_data::registry::Registry, i: u16| {
                 r.entries
                     .get(usize::from(i))
                     .copied()
@@ -1813,11 +1813,11 @@ pub fn save(m: &MobData, out: &mut Compound) {
             };
             data.insert(
                 "type",
-                name(&vanillite_data::registry::VILLAGER_TYPE, z.villager_type),
+                name(&soulshale_data::registry::VILLAGER_TYPE, z.villager_type),
             );
             data.insert(
                 "profession",
-                name(&vanillite_data::registry::VILLAGER_PROFESSION, z.profession),
+                name(&soulshale_data::registry::VILLAGER_PROFESSION, z.profession),
             );
             data.insert("level", z.villager_level.max(1));
             out.insert("VillagerData", data);
@@ -1862,7 +1862,7 @@ pub fn save_attributes(m: &MobData, out: &mut Compound) {
             Tag::Compound(c)
         })
         .collect();
-    out.insert("attributes", vanillite_nbt::List(list));
+    out.insert("attributes", soulshale_nbt::List(list));
 }
 
 /// The value of a saved attribute: its base with the modifiers applied (`AttributeInstance`
@@ -1951,17 +1951,17 @@ pub fn load(m: &mut MobData, tag: &Compound) {
             if finalized || data.is_some() {
                 z.data_finalized = true;
                 if let Some(d) = data {
-                    let id = |r: &vanillite_data::registry::Registry, k: &str, def: &str| {
+                    let id = |r: &soulshale_data::registry::Registry, k: &str, def: &str| {
                         let name = d.get(k).and_then(Tag::as_str).unwrap_or(def);
                         r.id(name).unwrap_or(0)
                     };
                     z.villager_type = id(
-                        &vanillite_data::registry::VILLAGER_TYPE,
+                        &soulshale_data::registry::VILLAGER_TYPE,
                         "type",
                         "minecraft:plains",
                     );
                     z.profession = id(
-                        &vanillite_data::registry::VILLAGER_PROFESSION,
+                        &soulshale_data::registry::VILLAGER_PROFESSION,
                         "profession",
                         "minecraft:none",
                     );
@@ -2126,7 +2126,7 @@ pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 let dy = 2 - r.next_int_bounded(8);
                 let dz = r.next_int_bounded(20) - 10;
                 let p = BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
-                if t.level.block(p).block() == vanillite_data::block::ids::WATER {
+                if t.level.block(p).block() == soulshale_data::block::ids::WATER {
                     *wanted = randompos::bottom_center(p);
                     return true;
                 }
@@ -2288,7 +2288,7 @@ mod tests {
             kinds::finalize_spawn(
                 &mut m,
                 &mut ctx,
-                &mut vanillite_base::random::LegacyRandom::new(1),
+                &mut soulshale_base::random::LegacyRandom::new(1),
             );
             (
                 m.baby,
@@ -2305,7 +2305,7 @@ mod tests {
         // `ZombieGroupData`: the first member rolls, the others take it over.
         for seed in 0..40 {
             let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
-            let mut random = vanillite_base::random::LegacyRandom::new(seed);
+            let mut random = soulshale_base::random::LegacyRandom::new(seed);
             let mut first = MobData::new(Kind::Zombie, seed);
             kinds::finalize_spawn(&mut first, &mut ctx, &mut random);
             assert_eq!(ctx.group, GroupData::Zombie(first.baby));
@@ -2324,7 +2324,7 @@ mod tests {
         kinds::finalize_spawn(
             &mut m,
             &mut ctx,
-            &mut vanillite_base::random::LegacyRandom::new(1),
+            &mut soulshale_base::random::LegacyRandom::new(1),
         );
         let name = crate::item::item_id(m.equipment.get(EquipmentSlot::MainHand)).name();
         assert!(name.starts_with("minecraft:golden_"), "{name}");

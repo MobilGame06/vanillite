@@ -8,10 +8,10 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Parsed};
-use vanillite_game::commands::CommandId;
-use vanillite_protocol::text::Component;
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Parsed};
+use soulshale_game::commands::CommandId;
+use soulshale_protocol::text::Component;
 
 use super::functions::Instantiated;
 use super::source::CommandSource;
@@ -89,8 +89,8 @@ impl Callback {
                     Component::translatable_args(
                         "commands.function.result",
                         vec![
-                            vanillite_protocol::text::Arg::String(id.clone()),
-                            vanillite_protocol::text::Arg::Int(value),
+                            soulshale_protocol::text::Arg::String(id.clone()),
+                            soulshale_protocol::text::Arg::Int(value),
                         ],
                     ),
                     true,
@@ -759,7 +759,7 @@ impl Engine {
             let message = if let [only] = found.as_slice() {
                 Component::translatable_args(
                     "commands.function.scheduled.single",
-                    vec![vanillite_protocol::text::Arg::String(only.id.to_string())],
+                    vec![soulshale_protocol::text::Arg::String(only.id.to_string())],
                 )
             } else {
                 Component::translatable(
@@ -796,7 +796,7 @@ impl Engine {
         frame: &Frame,
         env: &mut Env<'_>,
     ) -> Result<(), CommandError> {
-        use vanillite_protocol::text::Arg;
+        use soulshale_protocol::text::Arg;
         if mods.is_return {
             return Err(CommandError::new(
                 "commands.debug.function.noReturnRun",
@@ -821,7 +821,7 @@ impl Engine {
         function_source.silent = true;
         function_source.level = function_source
             .level
-            .min(vanillite_game::commands::level::GAMEMASTERS);
+            .min(soulshale_game::commands::level::GAMEMASTERS);
         let function_source = function_source.with_callback(Callback::Empty);
         for function in &found {
             match function.instantiate(None, env.global) {
@@ -890,7 +890,7 @@ impl Engine {
     fn queue_functions(
         &mut self,
         found: &[Arc<functions::Function>],
-        arguments: Option<&vanillite_nbt::Compound>,
+        arguments: Option<&soulshale_nbt::Compound>,
         original: &CommandSource,
         function_source: &CommandSource,
         frame: &Frame,

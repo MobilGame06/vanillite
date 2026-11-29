@@ -4,26 +4,26 @@
 //! (`Scoreboard.forAllObjectives`), then per player the rewards of its completed advancements
 //! and `flushDirty`.
 
+use soulshale_base::BlockPos;
+use soulshale_config::GameMode;
+use soulshale_data::block::BlockState;
 use std::cell::{OnceCell, RefCell};
-use vanillite_base::BlockPos;
-use vanillite_config::GameMode;
-use vanillite_data::block::BlockState;
 
-use vanillite_game::advancements::predicate::{EffectView, EntityView, IdSet, PlayerFacts, World};
-use vanillite_game::advancements::trigger::{Event, Snapshot, TriggerContext, TriggerKind};
-use vanillite_game::advancements::view;
-use vanillite_game::inventory::PlayerInventory;
-use vanillite_game::item::ItemStack;
-use vanillite_game::level::Level;
-use vanillite_game::mob::structures::StructureIndex;
-use vanillite_game::player::PlayerData;
-use vanillite_game::player::join::display_name;
-use vanillite_game::scoreboard::CriteriaKind;
-use vanillite_game::stats::{ScoreChange, Stat, StatType, StatsCounter};
-use vanillite_game::survival::player::Survival;
-use vanillite_game::survival::rules::Rule;
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::{EntityFlags, EntityId, EntityRef, Pose};
+use soulshale_game::advancements::predicate::{EffectView, EntityView, IdSet, PlayerFacts, World};
+use soulshale_game::advancements::trigger::{Event, Snapshot, TriggerContext, TriggerKind};
+use soulshale_game::advancements::view;
+use soulshale_game::inventory::PlayerInventory;
+use soulshale_game::item::ItemStack;
+use soulshale_game::level::Level;
+use soulshale_game::mob::structures::StructureIndex;
+use soulshale_game::player::PlayerData;
+use soulshale_game::player::join::display_name;
+use soulshale_game::scoreboard::CriteriaKind;
+use soulshale_game::stats::{ScoreChange, Stat, StatType, StatsCounter};
+use soulshale_game::survival::player::Survival;
+use soulshale_game::survival::rules::Rule;
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose};
 
 use crate::commands::Env;
 use crate::global::Global;
@@ -47,7 +47,7 @@ struct LevelWorld<'a> {
     global: &'a Global,
     /// The random of the loot conditions (`random_chance`): the level random is not at hand
     /// here; one seeded by the game time and the player stands in.
-    random: RefCell<vanillite_base::random::LegacyRandom>,
+    random: RefCell<soulshale_base::random::LegacyRandom>,
 }
 
 impl World for LevelWorld<'_> {
@@ -82,10 +82,10 @@ impl World for LevelWorld<'_> {
     }
 
     fn smokey(&self, pos: BlockPos) -> bool {
-        vanillite_game::block::beehive::is_smokey_pos(self.level, pos)
+        soulshale_game::block::beehive::is_smokey_pos(self.level, pos)
     }
 
-    fn block_entity_nbt(&self, pos: BlockPos) -> Option<vanillite_nbt::Compound> {
+    fn block_entity_nbt(&self, pos: BlockPos) -> Option<soulshale_nbt::Compound> {
         self.level
             .chunks
             .block(pos)
@@ -101,11 +101,11 @@ impl World for LevelWorld<'_> {
         let entity = self.level.block_entities.get(pos)?;
         let kept = self.level.block_entities.kept_components(pos);
         let types =
-            u16::try_from(vanillite_data::registry::DATA_COMPONENT_TYPE.len()).unwrap_or(u16::MAX);
+            u16::try_from(soulshale_data::registry::DATA_COMPONENT_TYPE.len()).unwrap_or(u16::MAX);
         Some(
             (0..types)
                 .filter_map(|t| {
-                    vanillite_game::level::block_entity::collect_component_with(entity, kept, t)
+                    soulshale_game::level::block_entity::collect_component_with(entity, kept, t)
                         .map(|v| (t, v))
                 })
                 .collect(),
@@ -113,13 +113,13 @@ impl World for LevelWorld<'_> {
     }
 
     fn can_see_sky(&self, pos: BlockPos) -> bool {
-        vanillite_game::mob::can_see_sky(self.level, pos)
+        soulshale_game::mob::can_see_sky(self.level, pos)
     }
 
     fn loot_condition(
         &self,
         condition: &serde_json::Value,
-        origin: Option<vanillite_base::Vec3>,
+        origin: Option<soulshale_base::Vec3>,
     ) -> bool {
         let at = origin
             .or_else(|| {
@@ -127,7 +127,7 @@ impl World for LevelWorld<'_> {
                     .and_then(|p| self.level.entities.store.get(p))
                     .map(|e| e.pos())
             })
-            .unwrap_or(vanillite_base::Vec3::ZERO);
+            .unwrap_or(soulshale_base::Vec3::ZERO);
         let weather = {
             let w = self.global.level.weather();
             (w.raining, w.thundering)
@@ -166,8 +166,8 @@ fn player_view<'a>(
     inv: &'a PlayerInventory,
     survival: &Survival,
     stats: &'a StatsCounter,
-    recipes: &'a vanillite_game::recipe::book::PlayerRecipeBook,
-    input: vanillite_protocol::packets::play::serverbound::Input,
+    recipes: &'a soulshale_game::recipe::book::PlayerRecipeBook,
+    input: soulshale_protocol::packets::play::serverbound::Input,
     game_mode: GameMode,
     team: Option<String>,
 ) -> EntityView<'a> {
@@ -186,7 +186,7 @@ fn player_view<'a>(
     v.in_water = survival.fluids.in_water();
     v.fall_distance = survival.fall_distance;
     v.tick_count = survival.tick_count;
-    v.movement = vanillite_game::spear::known_movement(&level.entities, id) * 20.0;
+    v.movement = soulshale_game::spear::known_movement(&level.entities, id) * 20.0;
     v.inventory = Some(Cow::Borrowed(&inv.items[..]));
     v.equipment = [
         Cow::Borrowed(head),
@@ -219,7 +219,7 @@ fn player_view<'a>(
         })
         .collect();
     if let Some(vehicle) = level.entities.riding.vehicle_of(id)
-        && let Some(view) = vanillite_game::advancements::view::snapshot(&level.entities, vehicle)
+        && let Some(view) = soulshale_game::advancements::view::snapshot(&level.entities, vehicle)
     {
         v.vehicle = Some(view);
     }
@@ -250,8 +250,8 @@ pub(crate) fn tick(
     // triggers need the entities.
     let ids: Vec<EntityId> = level.entities.players.iter().map(|(id, _)| id).collect();
     for id in ids {
-        vanillite_game::advancements::tracking::tick(&mut level.entities, id);
-        vanillite_game::advancements::view::resolve_combat(
+        soulshale_game::advancements::tracking::tick(&mut level.entities, id);
+        soulshale_game::advancements::view::resolve_combat(
             &mut level.entities,
             &global.level.damage_types,
             id,
@@ -295,7 +295,7 @@ pub(crate) fn tick(
         };
         order.push(id);
         let mut changes = player.stats.take_score_changes();
-        if !changes.is_empty() && global.plugins.wants(vanillite_abi::event::PLAYER_STATISTIC) {
+        if !changes.is_empty() && global.plugins.wants(soulshale_abi::event::PLAYER_STATISTIC) {
             let hooks = crate::plugins::Hooks::of(global, dimension);
             player
                 .stats
@@ -511,7 +511,7 @@ fn process_events(
             looking_at: OnceCell::new(),
             global,
             #[allow(clippy::cast_possible_truncation)]
-            random: RefCell::new(vanillite_base::random::LegacyRandom::new(
+            random: RefCell::new(soulshale_base::random::LegacyRandom::new(
                 global.level.game_time() ^ (entity.uuid() as i64),
             )),
         };
@@ -587,14 +587,14 @@ fn give_loot(env: &mut Env<'_>, id: EntityId, tables: &[String]) {
         let Some(player) = level.entities.player_mut(id) else {
             return;
         };
-        let infinite = player.game_mode == vanillite_config::GameMode::Creative;
+        let infinite = player.game_mode == soulshale_config::GameMode::Creative;
         if player.inventory.add(None, &mut stack, infinite) && stack.is_empty() {
-            use vanillite_base::random::RandomSource;
+            use soulshale_base::random::RandomSource;
             // `player.getRandom()`.
             let r = &mut player.survival.random;
             let pitch = ((r.next_float() - r.next_float()) * 0.7 + 1.0) * 2.0;
             if let Some(sound) =
-                vanillite_data::registry::SOUND_EVENT.id("minecraft:entity.item.pickup")
+                soulshale_data::registry::SOUND_EVENT.id("minecraft:entity.item.pickup")
             {
                 level.play_sound(
                     None,
@@ -602,7 +602,7 @@ fn give_loot(env: &mut Env<'_>, id: EntityId, tables: &[String]) {
                     pos.y,
                     pos.z,
                     sound,
-                    vanillite_game::level::SOUND_PLAYERS,
+                    soulshale_game::level::SOUND_PLAYERS,
                     0.2,
                     pitch,
                 );
@@ -660,7 +660,7 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
             ) {
                 // `withSuppressedOutput().withPermission(GAMEMASTER)`.
                 source.silent = true;
-                source.level = vanillite_game::commands::level::GAMEMASTERS;
+                source.level = soulshale_game::commands::level::GAMEMASTERS;
                 crate::commands::functions::run_function(f, &source, env);
             }
         }
@@ -693,7 +693,7 @@ pub(crate) fn reload_advancements(global: &Global) {
                     let saved = p.advancements.to_json();
                     // `currentExplosionCause` is the player's, not the progress's.
                     let cause = p.advancements.explosion_cause.take();
-                    p.advancements = vanillite_game::advancements::PlayerAdvancements::load(
+                    p.advancements = soulshale_game::advancements::PlayerAdvancements::load(
                         std::sync::Arc::clone(&set),
                         Some(&saved),
                     );
@@ -705,11 +705,11 @@ pub(crate) fn reload_advancements(global: &Global) {
 }
 
 /// The level as the full predicates of data pack loot conditions read it
-/// ([`vanillite_game::loot::LootWorld`]); `entities` are the level's (they may be taken out of
+/// ([`soulshale_game::loot::LootWorld`]); `entities` are the level's (they may be taken out of
 /// it meanwhile).
 struct LootLevel<'a> {
     world: LevelWorld<'a>,
-    entities: &'a vanillite_game::entities::Entities,
+    entities: &'a soulshale_game::entities::Entities,
 }
 
 impl LootLevel<'_> {
@@ -742,15 +742,15 @@ impl LootLevel<'_> {
                 team,
             );
             v.tags = self.entities.tags_of(id).to_vec();
-            if vanillite_game::advancements::predicate::entity_nbt_wanted() {
-                v.nbt = vanillite_game::mob::entity_nbt::save_full(self.entities, id).map(Box::new);
+            if soulshale_game::advancements::predicate::entity_nbt_wanted() {
+                v.nbt = soulshale_game::mob::entity_nbt::save_full(self.entities, id).map(Box::new);
             }
             if v.vehicle.is_none()
                 && let Some(vehicle) = self.entities.riding.vehicle_of(id)
             {
                 v.vehicle = view::snapshot(self.entities, vehicle);
             }
-            let world = vanillite_game::advancements::trigger::WithProgress {
+            let world = soulshale_game::advancements::trigger::WithProgress {
                 world: &self.world,
                 progress: &p.advancements,
             };
@@ -760,27 +760,27 @@ impl LootLevel<'_> {
     }
 }
 
-impl vanillite_game::loot::LootWorld for LootLevel<'_> {
+impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     fn entity_matches(
         &self,
         entity: EntityId,
-        predicate: &vanillite_game::advancements::predicate::EntityPredicate,
-        origin: Option<vanillite_base::Vec3>,
+        predicate: &soulshale_game::advancements::predicate::EntityPredicate,
+        origin: Option<soulshale_base::Vec3>,
     ) -> bool {
         self.matches(entity, |v, world| predicate.matches(v, world, origin))
     }
 
     fn location_matches(
         &self,
-        predicate: &vanillite_game::advancements::predicate::LocationPredicate,
-        at: vanillite_base::Vec3,
+        predicate: &soulshale_game::advancements::predicate::LocationPredicate,
+        at: soulshale_base::Vec3,
     ) -> bool {
         predicate.matches(&self.world, at)
     }
 
     fn item_matches(
         &self,
-        predicate: &vanillite_game::advancements::predicate::ItemPredicate,
+        predicate: &soulshale_game::advancements::predicate::ItemPredicate,
         stack: &ItemStack,
     ) -> bool {
         predicate.test(stack, &self.world)
@@ -792,21 +792,21 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
         clocks.clocks.get(i).map(|c| c.total_ticks)
     }
 
-    fn profile(&self, entity: EntityId) -> Option<vanillite_nbt::Tag> {
+    fn profile(&self, entity: EntityId) -> Option<soulshale_nbt::Tag> {
         self.entities.player(entity)?;
         let uuid = self.entities.store.get(entity)?.uuid();
         crate::commands::system_cmd::profile_nbt(self.world.global, uuid)
     }
 
     fn entity_component(&self, entity: EntityId, component: u16) -> Option<Box<[u8]>> {
-        vanillite_game::mob::item_components::entity_component(self.entities, entity, component)
+        soulshale_game::mob::item_components::entity_component(self.entities, entity, component)
     }
 
-    fn entity_nbt(&self, entity: EntityId) -> Option<vanillite_nbt::Compound> {
-        vanillite_game::mob::entity_nbt::save_full(self.entities, entity)
+    fn entity_nbt(&self, entity: EntityId) -> Option<soulshale_nbt::Compound> {
+        soulshale_game::mob::entity_nbt::save_full(self.entities, entity)
     }
 
-    fn storage(&self, id: &str) -> Option<vanillite_nbt::Compound> {
+    fn storage(&self, id: &str) -> Option<soulshale_nbt::Compound> {
         self.world.global.systems.storage().get(id).cloned()
     }
 
@@ -816,22 +816,22 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
 
     fn nbt_get(
         &self,
-        path: &vanillite_command::nbt_path::NbtPath,
-        root: &vanillite_nbt::Tag,
-    ) -> Vec<vanillite_nbt::Tag> {
+        path: &soulshale_command::nbt_path::NbtPath,
+        root: &soulshale_nbt::Tag,
+    ) -> Vec<soulshale_nbt::Tag> {
         crate::commands::nbt_ops::get(path, root).unwrap_or_default()
     }
 
     fn nbt_merge(
         &self,
-        path: &vanillite_command::nbt_path::NbtPath,
-        op: vanillite_game::loot::NbtMerge,
-        sources: &[vanillite_nbt::Tag],
-        target: &mut vanillite_nbt::Tag,
+        path: &soulshale_command::nbt_path::NbtPath,
+        op: soulshale_game::loot::NbtMerge,
+        sources: &[soulshale_nbt::Tag],
+        target: &mut soulshale_nbt::Tag,
     ) {
         use crate::commands::nbt_ops;
-        use vanillite_game::loot::NbtMerge;
-        use vanillite_nbt::Tag;
+        use soulshale_game::loot::NbtMerge;
+        use soulshale_nbt::Tag;
         // A path that fails changes nothing (`CommandSyntaxException` is ignored).
         let _ = match op {
             NbtMerge::Replace => match sources.last() {
@@ -841,7 +841,7 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
             NbtMerge::Append => nbt_ops::modify_or_create(
                 path,
                 target,
-                &|| Tag::List(vanillite_nbt::List(Vec::new())),
+                &|| Tag::List(soulshale_nbt::List(Vec::new())),
                 &mut |t| {
                     if matches!(t, Tag::List(_)) {
                         for s in sources {
@@ -854,7 +854,7 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
             NbtMerge::Merge => nbt_ops::modify_or_create(
                 path,
                 target,
-                &|| Tag::Compound(vanillite_nbt::Compound::new()),
+                &|| Tag::Compound(soulshale_nbt::Compound::new()),
                 &mut |t| {
                     if let Tag::Compound(c) = t {
                         for s in sources {
@@ -871,10 +871,10 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
 
     fn block_matches(
         &self,
-        predicate: &vanillite_game::advancements::predicate::BlockPredicate,
+        predicate: &soulshale_game::advancements::predicate::BlockPredicate,
         state: BlockState,
-        nbt: Option<&vanillite_nbt::Compound>,
-        components: Option<&vanillite_game::loot::ComponentList>,
+        nbt: Option<&soulshale_nbt::Compound>,
+        components: Option<&soulshale_game::loot::ComponentList>,
     ) -> bool {
         predicate.matches_block(state, nbt, components, &self.world)
     }
@@ -882,8 +882,8 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
     fn environment(
         &self,
         attribute: u16,
-        at: Option<vanillite_base::Vec3>,
-    ) -> Option<vanillite_game::environment::Discrete> {
+        at: Option<soulshale_base::Vec3>,
+    ) -> Option<soulshale_game::environment::Discrete> {
         let global = self.world.global;
         let level = self.world.level;
         let world = global.dimensions.world(self.world.dimension)?;
@@ -907,7 +907,7 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
         let clock_ticks = |clock: usize| clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
         Some(global.game().environment.discrete_value(
             attribute,
-            &vanillite_game::environment::Sample {
+            &soulshale_game::environment::Sample {
                 dimension_type,
                 biome: biome.as_deref(),
                 clock_ticks: &clock_ticks,
@@ -918,10 +918,10 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
 }
 
 /// `CompoundTag.merge`: compounds merge, other values replace.
-fn merge_compound(into: &mut vanillite_nbt::Compound, from: &vanillite_nbt::Compound) {
+fn merge_compound(into: &mut soulshale_nbt::Compound, from: &soulshale_nbt::Compound) {
     for (k, v) in from.iter() {
         match (into.get_mut(k), v) {
-            (Some(vanillite_nbt::Tag::Compound(a)), vanillite_nbt::Tag::Compound(b)) => {
+            (Some(soulshale_nbt::Tag::Compound(a)), soulshale_nbt::Tag::Compound(b)) => {
                 merge_compound(a, b);
             }
             _ => into.insert(k, v.clone()),
@@ -929,7 +929,7 @@ fn merge_compound(into: &mut vanillite_nbt::Compound, from: &vanillite_nbt::Comp
     }
 }
 
-/// The server's [`vanillite_game::loot::LootAccess`] of a level: the level as data pack
+/// The server's [`soulshale_game::loot::LootAccess`] of a level: the level as data pack
 /// loot conditions read it ([`with_loot_world`]).
 pub(crate) struct ServerLootAccess(std::sync::Weak<Global>);
 
@@ -939,13 +939,13 @@ impl ServerLootAccess {
     }
 }
 
-impl vanillite_game::loot::LootAccess for ServerLootAccess {
+impl soulshale_game::loot::LootAccess for ServerLootAccess {
     fn with_world(
         &self,
         level: &Level,
-        entities: &vanillite_game::entities::Entities,
+        entities: &soulshale_game::entities::Entities,
         this: Option<EntityId>,
-        f: &mut dyn FnMut(&dyn vanillite_game::loot::LootWorld),
+        f: &mut dyn FnMut(&dyn soulshale_game::loot::LootWorld),
     ) {
         if let Some(global) = self.0.upgrade() {
             with_loot_world(level, entities, &global, this, |w| f(w));
@@ -957,10 +957,10 @@ impl vanillite_game::loot::LootAccess for ServerLootAccess {
 /// predicates are tested for (what it looks at), `entities` the level's.
 pub(crate) fn with_loot_world<R>(
     level: &Level,
-    entities: &vanillite_game::entities::Entities,
+    entities: &soulshale_game::entities::Entities,
     global: &Global,
     this: Option<EntityId>,
-    f: impl FnOnce(&dyn vanillite_game::loot::LootWorld) -> R,
+    f: impl FnOnce(&dyn soulshale_game::loot::LootWorld) -> R,
 ) -> R {
     let tags = global.systems.tags();
     let no_biomes = Vec::new();
@@ -985,7 +985,7 @@ pub(crate) fn with_loot_world<R>(
             spectators: &[],
             looking_at: OnceCell::new(),
             global,
-            random: RefCell::new(vanillite_base::random::LegacyRandom::new(seed)),
+            random: RefCell::new(soulshale_base::random::LegacyRandom::new(seed)),
         },
         entities,
     };

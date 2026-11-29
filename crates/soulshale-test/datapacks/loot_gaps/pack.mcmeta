@@ -1,6 +1,6 @@
 {
   "pack": {
-    "description": "Vanillite parity test: item modifiers and conditions data packs use (set_item, set_attributes, contents, books, fireworks, banners, tooltips, custom model data, full entity and location predicates, time_check)",
+    "description": "Soulshale parity test: item modifiers and conditions data packs use (set_item, set_attributes, contents, books, fireworks, banners, tooltips, custom model data, full entity and location predicates, time_check)",
     "min_format": 121,
     "max_format": 121
   }

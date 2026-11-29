@@ -2,7 +2,7 @@
 //! biomes (quarts) with seeded jitter ("biome zoom"), plus `obfuscateSeed` and
 //! `LinearCongruentialGenerator`.
 
-use vanillite_chunk::BiomeId;
+use soulshale_chunk::BiomeId;
 
 use super::source::BiomeResolver;
 

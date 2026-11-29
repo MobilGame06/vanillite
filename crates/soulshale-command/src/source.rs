@@ -58,20 +58,20 @@ pub trait Source {
     fn check_item_component(
         &self,
         _component: &str,
-        _value: &vanillite_nbt::Tag,
+        _value: &soulshale_nbt::Tag,
     ) -> Result<(), String> {
         Ok(())
     }
 
     /// Whether a registry has an entry (resource arguments resolve at parse time).
     fn resource_exists(&self, registry: &str, id: &str) -> bool {
-        vanillite_data::registry::Registry::by_name(registry).is_none_or(|r| r.id(id).is_some())
+        soulshale_data::registry::Registry::by_name(registry).is_none_or(|r| r.id(id).is_some())
     }
 
     /// The entries of a registry, for suggestions. Static registries come from the generated
     /// data; the game adds data-driven ones.
     fn registry_entries(&self, registry: &str) -> Vec<String> {
-        vanillite_data::registry::Registry::by_name(registry)
+        soulshale_data::registry::Registry::by_name(registry)
             .map(|r| r.entries.iter().map(|e| (*e).to_owned()).collect())
             .unwrap_or_default()
     }

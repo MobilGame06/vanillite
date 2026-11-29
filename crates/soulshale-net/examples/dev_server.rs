@@ -1,12 +1,12 @@
 //! Development server for the network pipeline: status, login and configuration with the
 //! Vanilla data pack, then it only keeps joined connections open.
 //!
-//! `cargo run -p vanillite-net --example dev_server -- [port] [offline] [cache-dir]`
+//! `cargo run -p soulshale-net --example dev_server -- [port] [offline] [cache-dir]`
 
+use soulshale_net::{ConfigurationData, NetConfig, Network, StatusInfo};
+use soulshale_protocol::packets::play::clientbound::Disconnect;
+use soulshale_protocol::text::{Color, Component, NamedColor};
 use std::time::Duration;
-use vanillite_net::{ConfigurationData, NetConfig, Network, StatusInfo};
-use vanillite_protocol::packets::play::clientbound::Disconnect;
-use vanillite_protocol::text::{Color, Component, NamedColor};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     env_logger::Builder::new()
@@ -15,10 +15,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     let port: u16 = args.get(1).and_then(|p| p.parse().ok()).unwrap_or(30001);
     let offline = args.get(2).is_some_and(|a| a == "offline");
-    let cache = std::path::PathBuf::from(args.get(3).map_or("vanillite-cache", String::as_str));
+    let cache = std::path::PathBuf::from(args.get(3).map_or("soulshale-cache", String::as_str));
 
-    let pack = vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, None)?;
-    let packs = vanillite_datapack::load(&[pack.as_path()])?;
+    let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, None)?;
+    let packs = soulshale_datapack::load(&[pack.as_path()])?;
     let configuration = ConfigurationData::from_packs(&packs, &["minecraft:vanilla"]);
 
     let config = NetConfig {
@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..NetConfig::default()
     };
     let status = StatusInfo {
-        description: Component::text("Vanillite").color(Color::Named(NamedColor::Gold)),
+        description: Component::text("Soulshale").color(Color::Named(NamedColor::Gold)),
         ..StatusInfo::default()
     };
     let (network, arrivals) = Network::start(config, status, configuration, None)?;
@@ -43,7 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Play is not implemented here: confirm the finished configuration and disconnect.
             j.outbound.send(&Disconnect {
                 reason: Component::text(
-                    "Vanillite: login and configuration complete. Play is not implemented yet.",
+                    "Soulshale: login and configuration complete. Play is not implemented yet.",
                 ),
             });
             j.outbound.close();

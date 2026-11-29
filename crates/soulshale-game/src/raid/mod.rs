@@ -12,16 +12,16 @@
 
 pub mod siege;
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, SectionPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, SectionPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{
     BossBarColor, BossBarOverlay, Sound, SoundSource,
 };
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::EntityId;
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::EntityId;
 
 use crate::boss_bar::BossBar;
 use crate::effect::{EffectInstance, MobEffect};
@@ -398,17 +398,17 @@ impl Raid {
         #[allow(clippy::cast_precision_loss)]
         let how_far = 0.22_f32 * seconds as f32 - 0.24;
         let start_angle = self.random.next_float() * std::f32::consts::TAU;
-        let far_floor = vanillite_base::math::floor(f64::from(how_far));
+        let far_floor = soulshale_base::math::floor(f64::from(how_far));
         for i in 0..max_tries {
             #[allow(clippy::cast_precision_loss)]
             let angle = start_angle + std::f32::consts::PI * i as f32 / 8.0;
-            let cos = vanillite_base::math::cos(f64::from(angle));
-            let sin = vanillite_base::math::sin(f64::from(angle));
+            let cos = soulshale_base::math::cos(f64::from(angle));
+            let sin = soulshale_base::math::sin(f64::from(angle));
             let x = self.center.x
-                + vanillite_base::math::floor(f64::from(cos * 32.0 * how_far))
+                + soulshale_base::math::floor(f64::from(cos * 32.0 * how_far))
                 + self.random.next_int_bounded(3) * far_floor;
             let z = self.center.z
-                + vanillite_base::math::floor(f64::from(sin * 32.0 * how_far))
+                + soulshale_base::math::floor(f64::from(sin * 32.0 * how_far))
                 + self.random.next_int_bounded(3) * far_floor;
             let y = spawn::surface_y(level, HeightmapKind::WorldSurface, x, z);
             if (y - self.center.y).abs() > 96 {
@@ -422,7 +422,7 @@ impl Raid {
                 (((z - 10) >> 4)..=((z + 10) >> 4)).all(|cz| {
                     level
                         .chunks
-                        .chunk(vanillite_base::ChunkPos::new(cx, cz))
+                        .chunk(soulshale_base::ChunkPos::new(cx, cz))
                         .is_some()
                 })
             });
@@ -430,7 +430,7 @@ impl Raid {
                 && level.chunks.in_entity_ticking_range(pos.chunk())
                 && (spawn::spawn_position_ok(level, Kind::Ravager.type_id(), pos)
                     || (level.block(BlockPos::new(x, y - 1, z)).block()
-                        == vanillite_data::block::ids::SNOW
+                        == soulshale_data::block::ids::SNOW
                         && level.block(pos).is_air()))
             {
                 return Some(pos);
@@ -697,7 +697,7 @@ impl Raids {
         difficulty: Difficulty,
     ) -> Option<(i32, bool)> {
         let p = ents.player(player)?;
-        if p.game_mode == vanillite_config::GameMode::Spectator || !raids_rule || !can_start {
+        if p.game_mode == soulshale_config::GameMode::Spectator || !raids_rule || !can_start {
             return None;
         }
         let posses = ents.poi.in_range(
@@ -934,7 +934,7 @@ impl Raid {
                         .append(Component::text(" - "))
                         .append(Component::translatable_args(
                             "event.minecraft.raid.raiders_remaining",
-                            vec![vanillite_protocol::text::Arg::Int(alive)],
+                            vec![soulshale_protocol::text::Arg::Int(alive)],
                         ))
                 } else {
                     raid_name()
@@ -975,7 +975,7 @@ impl Raid {
                         let spectator = level
                             .entities
                             .player(pid)
-                            .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator);
+                            .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator);
                         if spectator {
                             continue;
                         }
@@ -1187,7 +1187,7 @@ impl Raid {
             return None;
         }
         if let Some(mut e) = level.entities.store.get_mut(id) {
-            e.set_flags(vanillite_world::entity::EntityFlags::ON_GROUND, true);
+            e.set_flags(soulshale_world::entity::EntityFlags::ON_GROUND, true);
         }
         let uuid = level.entities.store.get(id).map_or(0, |e| e.uuid());
         self.add_wave_mob(&level.entities, wave, Member { id, uuid }, true, cx.out);

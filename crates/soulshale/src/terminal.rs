@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError, mpsc};
 
-use vanillite_server::ServerHandle;
+use soulshale_server::ServerHandle;
 
 /// Whether the console thread waits in the line editor.
 static EDITING: AtomicBool = AtomicBool::new(false);
@@ -119,18 +119,18 @@ pub fn accept_eula(dir: &Path) -> bool {
     {
         return false;
     }
-    match vanillite_server::eula::accept(dir) {
+    match soulshale_server::eula::accept(dir) {
         Ok(()) => {
             log::info!(
                 "EULA accepted, saved in {}",
-                vanillite_server::eula::file(dir).display()
+                soulshale_server::eula::file(dir).display()
             );
             true
         }
         Err(e) => {
             log::error!(
                 "Cannot write {}: {e}",
-                vanillite_server::eula::file(dir).display()
+                soulshale_server::eula::file(dir).display()
             );
             false
         }

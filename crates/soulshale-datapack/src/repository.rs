@@ -61,7 +61,7 @@ type Format = (i64, i64);
 
 /// The data pack version of this game version.
 fn current_format() -> Format {
-    let (major, minor) = vanillite_data::version::DATA_PACK_VERSION;
+    let (major, minor) = soulshale_data::version::DATA_PACK_VERSION;
     (i64::from(major), i64::from(minor))
 }
 
@@ -982,7 +982,7 @@ mod tests {
 
     fn temp(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("vanillite-packs-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("soulshale-packs-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

@@ -67,42 +67,42 @@
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p b1 int 1 run execute positioned 4 -60 4 if predicate vanillite_test:on_log"
+      "command": "execute store result storage t:p b1 int 1 run execute positioned 4 -60 4 if predicate soulshale_test:on_log"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p b2 int 1 run execute positioned 1 -60 1 if predicate vanillite_test:on_log"
+      "command": "execute store result storage t:p b2 int 1 run execute positioned 1 -60 1 if predicate soulshale_test:on_log"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p b3 int 1 run execute positioned 6 -60 4 if predicate vanillite_test:on_probe"
+      "command": "execute store result storage t:p b3 int 1 run execute positioned 6 -60 4 if predicate soulshale_test:on_probe"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p b4 int 1 run execute positioned 4 -60 4 if predicate vanillite_test:on_probe"
+      "command": "execute store result storage t:p b4 int 1 run execute positioned 4 -60 4 if predicate soulshale_test:on_probe"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p b5 int 1 run execute positioned 1 -60 1 if predicate vanillite_test:on_probe"
+      "command": "execute store result storage t:p b5 int 1 run execute positioned 1 -60 1 if predicate soulshale_test:on_probe"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p b6 int 1 run execute positioned 8 -60 4 if predicate vanillite_test:on_log"
+      "command": "execute store result storage t:p b6 int 1 run execute positioned 8 -60 4 if predicate soulshale_test:on_log"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p b7 int 1 run execute positioned 8 -60 4 if predicate vanillite_test:on_log_y"
+      "command": "execute store result storage t:p b7 int 1 run execute positioned 8 -60 4 if predicate soulshale_test:on_log_y"
     },
     {
       "tick": 2,
       "op": "command",
-      "command": "execute store result storage t:p b8 int 1 run execute positioned 4 -60 4 if predicate vanillite_test:on_log_y"
+      "command": "execute store result storage t:p b8 int 1 run execute positioned 4 -60 4 if predicate soulshale_test:on_log_y"
     },
     {
       "tick": 2,

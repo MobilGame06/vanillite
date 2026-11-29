@@ -1,9 +1,9 @@
 //! The small monsters: cave spiders, silverfish and endermites.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, State, goal, state, state_mut};
 use crate::effect as effects;
@@ -81,7 +81,7 @@ pub fn dimensions(_m: &MobData) -> Option<Dimensions> {
 }
 
 /// `InfestedBlock.isCompatibleHostBlock` and the infested block of a host.
-pub fn infested_of(state: vanillite_data::block::BlockState) -> Option<&'static str> {
+pub fn infested_of(state: soulshale_data::block::BlockState) -> Option<&'static str> {
     Some(match state.block().name() {
         "minecraft:stone" => "minecraft:infested_stone",
         "minecraft:cobblestone" => "minecraft:infested_cobblestone",
@@ -128,7 +128,7 @@ pub fn check_spawn_rules(
                 f64::from(pos.y) + 0.5,
                 f64::from(pos.z) + 0.5,
             );
-            let area = vanillite_base::Aabb::new(
+            let area = soulshale_base::Aabb::new(
                 c.x - 5.0,
                 c.y - 5.0,
                 c.z - 5.0,
@@ -140,7 +140,7 @@ pub fn check_spawn_rules(
             let mut near = false;
             ents.store.for_each_in(&area, true, |id| {
                 if let (Some(p), Some(e)) = (ents.player(id), ents.store.get(id))
-                    && p.game_mode != vanillite_config::GameMode::Spectator
+                    && p.game_mode != soulshale_config::GameMode::Spectator
                     && e.pos().distance_to_sqr(c) < 25.0
                 {
                     near = true;
@@ -465,7 +465,7 @@ pub fn goal_start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             let Some(infested) = infested_of(t.level.block(pos)) else {
                 return;
             };
-            if let Some(block) = vanillite_data::block::BlockId::by_name(infested) {
+            if let Some(block) = soulshale_data::block::BlockId::by_name(infested) {
                 t.cx.actions
                     .push(WorldAction::SetBlock(pos, block.default_state(), 3));
             }
@@ -508,7 +508,7 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                     if griefing {
                         t.cx.actions.push(WorldAction::DestroyBlock(pos, true));
                     } else if let Some(b) =
-                        vanillite_data::block::BlockId::by_name(&format!("minecraft:{host}"))
+                        soulshale_data::block::BlockId::by_name(&format!("minecraft:{host}"))
                     {
                         t.cx.actions
                             .push(WorldAction::SetBlock(pos, b.default_state(), 3));
@@ -556,7 +556,7 @@ mod tests {
     #[test]
     fn host_blocks() {
         let stone =
-            vanillite_data::block::BlockId::by_name("minecraft:stone").map(|b| b.default_state());
+            soulshale_data::block::BlockId::by_name("minecraft:stone").map(|b| b.default_state());
         assert_eq!(
             stone.and_then(infested_of),
             Some("minecraft:infested_stone")

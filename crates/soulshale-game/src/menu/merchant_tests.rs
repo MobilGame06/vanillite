@@ -2,10 +2,10 @@
 //! and a trade through the merchant menu pays, uses the offer and gives the villager
 //! experience.
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_protocol::codec::{Decode, Encode, Reader};
-use vanillite_protocol::packets::play::serverbound::ContainerInput;
-use vanillite_world::entity::EntityId;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_protocol::codec::{Decode, Encode, Reader};
+use soulshale_protocol::packets::play::serverbound::ContainerInput;
+use soulshale_world::entity::EntityId;
 
 use super::container::{MenuKind, Storage};
 use super::tests::{install_data, open, request, stack};
@@ -19,10 +19,10 @@ use crate::trading::{ItemCost, MerchantOffer, MerchantOffers};
 fn villager(level: &mut Level, profession: &str, lvl: i32) -> EntityId {
     let mut m = MobData::new(Kind::Villager, 1);
     let s = village::state_mut(&mut m);
-    s.villager.profession = vanillite_data::registry::VILLAGER_PROFESSION
+    s.villager.profession = soulshale_data::registry::VILLAGER_PROFESSION
         .id(profession)
         .expect("profession");
-    s.villager.villager_type = vanillite_data::registry::VILLAGER_TYPE
+    s.villager.villager_type = soulshale_data::registry::VILLAGER_TYPE
         .id("minecraft:plains")
         .expect("type");
     s.villager.level = lvl;
@@ -79,7 +79,7 @@ fn offers_generate_from_the_trade_sets_and_round_trip() {
     let packet = merchant::offers_packet(&mut level, id, 3).expect("packet");
     let mut bytes = Vec::new();
     packet.encode(&mut bytes);
-    let decoded = vanillite_protocol::packets::play::clientbound::MerchantOffers::decode(
+    let decoded = soulshale_protocol::packets::play::clientbound::MerchantOffers::decode(
         &mut Reader::new(&bytes),
     )
     .expect("decode");
@@ -131,7 +131,7 @@ fn a_trade_pays_uses_the_offer_and_gives_experience() {
             MenuKind::Merchant,
             Storage::Merchant(id),
             BlockPos::new(0, 1, 0),
-            vanillite_data::block::BlockId(0),
+            soulshale_data::block::BlockId(0),
         ),
     );
     let mut drops = Vec::new();

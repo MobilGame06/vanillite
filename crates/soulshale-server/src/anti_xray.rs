@@ -5,12 +5,12 @@
 
 use std::sync::Arc;
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::{BlockPos, ChunkPos, SectionPos};
-use vanillite_chunk::{Chunk, ContainerData, PalettedContainer, Section, bits};
-use vanillite_config::{AntiXrayMode, AntiXrayRules};
-use vanillite_data::block::{BlockId, BlockState, STATE_COUNT, flags};
-use vanillite_world::chunks::Chunks;
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::{BlockPos, ChunkPos, SectionPos};
+use soulshale_chunk::{Chunk, ContainerData, PalettedContainer, Section, bits};
+use soulshale_config::{AntiXrayMode, AntiXrayRules};
+use soulshale_data::block::{BlockId, BlockState, STATE_COUNT, flags};
+use soulshale_world::chunks::Chunks;
 
 /// The prepared Anti-Xray settings of one world; `None` of [`AntiXray::new`] when disabled.
 #[derive(Debug)]
@@ -233,7 +233,7 @@ impl AntiXray {
         &self,
         chunks: &Chunks,
         changes: &[BlockPos],
-        changed: &mut FxHashMap<SectionPos, vanillite_game::level::SectionChanges>,
+        changed: &mut FxHashMap<SectionPos, soulshale_game::level::SectionChanges>,
     ) {
         let mut seen: FxHashSet<BlockPos> = changed
             .values()
@@ -323,7 +323,7 @@ fn encode(values: &Blocks, like: &Section) -> Option<Section> {
             PalettedContainer::from_parts(bits, &palette, &data).ok()?
         }
         _ => {
-            let bits = vanillite_chunk::facts::block_global_bits();
+            let bits = soulshale_chunk::facts::block_global_bits();
             let data = bits::pack(4096, bits, |i| u32::from(values[i]));
             PalettedContainer::from_parts(bits, &[], &data).ok()?
         }
@@ -343,16 +343,16 @@ fn splitmix(state: u64) -> u64 {
 mod tests {
     use std::sync::Arc;
 
-    use vanillite_base::hash::FxHashMap;
-    use vanillite_base::{BlockPos, ChunkPos};
-    use vanillite_chunk::light::ChunkLight;
-    use vanillite_chunk::slots::{
+    use soulshale_base::hash::FxHashMap;
+    use soulshale_base::{BlockPos, ChunkPos};
+    use soulshale_chunk::light::ChunkLight;
+    use soulshale_chunk::slots::{
         FlatGenerator, LightEngine, Neighbours, NullCodec, NullStore, WorldInfo,
     };
-    use vanillite_chunk::{ProtoChunk, Section, wire};
-    use vanillite_config::{Profile, RuleSet, WorldRules};
-    use vanillite_data::block::{BlockId, BlockState};
-    use vanillite_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor};
+    use soulshale_chunk::{ProtoChunk, Section, wire};
+    use soulshale_config::{Profile, RuleSet, WorldRules};
+    use soulshale_data::block::{BlockId, BlockState};
+    use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor};
 
     use crate::world_setup::ChunkPackets;
 
@@ -368,7 +368,7 @@ mod tests {
 
     /// Full classic superflat chunks around the origin (bedrock, two dirt layers, grass).
     fn flat_chunks() -> Chunks {
-        vanillite_chunk::facts::install_vanilla(&[], &[], 1);
+        soulshale_chunk::facts::install_vanilla(&[], &[], 1);
         let info = WorldInfo {
             dimension: "minecraft:overworld".to_owned(),
             dir: std::env::temp_dir(),
@@ -407,8 +407,8 @@ mod tests {
 
     /// The sections of the chunk packet of `pos`.
     fn sent_blocks(packets: &ChunkPackets, chunks: &Chunks, pos: ChunkPos) -> Vec<Section> {
-        let block_entities = vanillite_game::level::BlockEntities::default();
-        let packet = vanillite_game::player::ChunkSource::chunk_packet(
+        let block_entities = soulshale_game::level::BlockEntities::default();
+        let packet = soulshale_game::player::ChunkSource::chunk_packet(
             &packets.source(chunks, &block_entities),
             pos,
         )

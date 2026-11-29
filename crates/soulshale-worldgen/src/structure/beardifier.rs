@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos};
 
 use super::pool::{JigsawJunction, Projection};
 use super::start::ReferencedStarts;

@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use vanillite_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
-use vanillite_datapack::LoadedPacks;
+use soulshale_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 use crate::density::{CompileContext, DensityRegistries};

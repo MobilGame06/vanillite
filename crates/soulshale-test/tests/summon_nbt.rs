@@ -5,14 +5,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_game::effect::living::mob_pairing_attributes;
-use vanillite_game::player::encode::all_entity_data;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_test::game_world::GameWorld;
-use vanillite_test::scenario::Scenario;
-use vanillite_test::world::ScenarioWorld;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_game::effect::living::mob_pairing_attributes;
+use soulshale_game::player::encode::all_entity_data;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_test::game_world::GameWorld;
+use soulshale_test::scenario::Scenario;
+use soulshale_test::world::ScenarioWorld;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 fn world() -> GameWorld {
     let scenario = Scenario::parse(
@@ -95,7 +95,7 @@ fn no_ai_sheep_with_a_name_stays() {
         let id = summon(&mut world, ids::SHEEP, nbt);
         let m = world.level().entities.mob(id).unwrap();
         assert!(m.no_ai);
-        let expected = vanillite_game::mob::nbt::tag_component(&Tag::String(name.into())).unwrap();
+        let expected = soulshale_game::mob::nbt::tag_component(&Tag::String(name.into())).unwrap();
         assert_eq!(m.custom_name.as_deref(), Some(&*expected));
         let start = world.level().entities.store.get(id).unwrap().pos();
         let rot = world.level().entities.store.get(id).unwrap().rot();
@@ -311,7 +311,7 @@ fn any_numeric_tag_type_is_read() {
     let mut nbt = saved(&mut world, id);
     nbt.insert(
         "Pos",
-        Tag::List(vanillite_nbt::List(vec![
+        Tag::List(soulshale_nbt::List(vec![
             Tag::Int(4),
             Tag::Int(-60),
             Tag::Int(4),
@@ -352,11 +352,11 @@ fn enderman_carries_its_block() {
     let id = reload(&mut world, id);
     let carried = |world: &mut GameWorld| {
         let m = world.level().entities.mob(id).unwrap();
-        vanillite_game::mob::fam::classic::enderman(m).carried
+        soulshale_game::mob::fam::classic::enderman(m).carried
     };
     assert_eq!(
         carried(&mut world),
-        Some(vanillite_data::block::ids::DIRT.default_state())
+        Some(soulshale_data::block::ids::DIRT.default_state())
     );
     assert!(saved(&mut world, id).get("carriedBlockState").is_some());
 }
@@ -374,7 +374,7 @@ fn pig_drops(nbt: &str) -> Vec<String> {
         .into_iter()
         .map(|id| {
             let d = world.level().entities.item(id).unwrap();
-            vanillite_game::item::item_id(&d.stack).name().to_owned()
+            soulshale_game::item::item_id(&d.stack).name().to_owned()
         })
         .collect()
 }

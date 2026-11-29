@@ -3,13 +3,13 @@
 
 use std::sync::Arc;
 
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{
     BossBarColor, BossBarFlags, BossBarOverlay, BossEvent, BossEventOperation,
 };
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::Uuid;
-use vanillite_world::entity::EntityId;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Uuid;
+use soulshale_world::entity::EntityId;
 
 use crate::survival::Effect;
 

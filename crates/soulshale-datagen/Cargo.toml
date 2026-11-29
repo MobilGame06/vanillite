@@ -1,6 +1,6 @@
 [package]
-name = "vanillite-datagen"
-description = "Vanilla data pipeline: downloads the official server jar, runs Mojang's data generator and tools/extractor, normalises the output into a per-machine cache and generates the vanillite-data and vanillite-multiversion tables (build scripts and xtask)."
+name = "soulshale-datagen"
+description = "Vanilla data pipeline: downloads the official server jar, runs Mojang's data generator and tools/extractor, normalises the output into a per-machine cache and generates the soulshale-data and soulshale-multiversion tables (build scripts and xtask)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -5,9 +5,9 @@
 use std::time::{Duration, Instant};
 
 use rustc_hash::FxHashMap;
-use vanillite_protocol::codec::{Decode, Reader as JReader};
-use vanillite_protocol::packets::play::clientbound as pcb;
-use vanillite_protocol::text::Component;
+use soulshale_protocol::codec::{Decode, Reader as JReader};
+use soulshale_protocol::packets::play::clientbound as pcb;
+use soulshale_protocol::text::Component;
 
 use super::Session;
 use crate::packets::{self as bp, id};
@@ -225,7 +225,7 @@ impl Session {
 
     /// The world border packets.
     pub(super) fn java_border(&mut self, packet: i32, r: &mut JReader<'_>) {
-        use vanillite_protocol::ids::play::clientbound as ids;
+        use soulshale_protocol::ids::play::clientbound as ids;
         let b = &mut self.border;
         match packet {
             ids::INITIALIZE_BORDER => {
@@ -297,7 +297,7 @@ impl Session {
         }
     }
 
-    /// `transfer`: the client moves to the same host's Bedrock port (a Vanillite server there
+    /// `transfer`: the client moves to the same host's Bedrock port (a Soulshale server there
     /// runs its Bedrock frontend on the same port as this one).
     pub(super) fn java_transfer(&mut self, r: &mut JReader<'_>) {
         let Ok(t) = pcb::Transfer::decode(r) else {
@@ -333,7 +333,7 @@ impl Session {
         let id = PROBE_IDS.saturating_add(i32::try_from(self.next_probe).unwrap_or(0));
         self.next_probe = self.next_probe.saturating_add(1);
         self.java_send(
-            &vanillite_protocol::packets::play::serverbound::CommandSuggestion { id, command },
+            &soulshale_protocol::packets::play::serverbound::CommandSuggestion { id, command },
         );
     }
 

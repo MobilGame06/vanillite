@@ -10,12 +10,12 @@
 //!    holds the checksum of every frame (little-endian `u64`, frame 0 first), `<name>-<sha>/`
 //!    the full frame every [`SNAPSHOT`] ticks (one-frame traces, for looking at the state).
 //!    The recorder streams the frames (`ScenarioRecorder --stream`).
-//! 2. Vanillite runs the scenario (the server's parallel execution) and compares the checksum
+//! 2. Soulshale runs the scenario (the server's parallel execution) and compares the checksum
 //!    of every frame. At the first frame that differs it stops.
 //! 3. Vanilla records again exactly up to that tick; its checksums on the way must equal the
 //!    stored ones (else Vanilla's run is not reproducible, which the report says). The two
 //!    frames of that tick are diffed in full ([`Trace::diff`]) and written to
-//!    `<out>/<name>/{vanilla,vanillite}-<tick>.json`; `<out>/<name>.md` is the report.
+//!    `<out>/<name>/{vanilla,soulshale}-<tick>.json`; `<out>/<name>.md` is the report.
 //!
 //! A known divergence (`scenarios/divergences/<name>.toml`, like for every scenario) marks a
 //! first divergence at exactly its tick as known.
@@ -61,7 +61,7 @@ pub enum Verdict {
     Diverges { tick: u32, known: bool },
     /// The time limit ended the run after this many ticks without a difference.
     Stopped(u32),
-    /// The run failed (recorder, Vanillite panic, ...).
+    /// The run failed (recorder, Soulshale panic, ...).
     Error(String),
 }
 
@@ -73,10 +73,10 @@ pub struct Report {
     pub verdict: Verdict,
     /// Time of the Vanilla recording, if it was recorded in this run.
     pub vanilla: Option<Duration>,
-    /// Time of the Vanillite run and the ticks it ran.
-    pub vanillite: Duration,
+    /// Time of the Soulshale run and the ticks it ran.
+    pub soulshale: Duration,
     pub ran: u32,
-    /// What changed in the region during Vanillite's run (up to the first divergence).
+    /// What changed in the region during Soulshale's run (up to the first divergence).
     pub activity: Activity,
 }
 
@@ -259,7 +259,7 @@ impl Report {
             Verdict::Stopped(t) => format!("time limit after {t} ticks, same so far"),
             Verdict::Error(e) => format!("ERROR: {}", e.lines().next().unwrap_or_default()),
         };
-        let tps = self.ran as f64 / self.vanillite.as_secs_f64().max(1e-3);
+        let tps = self.ran as f64 / self.soulshale.as_secs_f64().max(1e-3);
         format!(
             "| {} | {} | {result} | {} | {} | {:.0} s ({tps:.0} ticks/s) |",
             self.name,
@@ -269,7 +269,7 @@ impl Report {
                 || "cached".to_owned(),
                 |d| format!("{:.1} min", d.as_secs_f64() / 60.0)
             ),
-            self.vanillite.as_secs_f64()
+            self.soulshale.as_secs_f64()
         )
     }
 
@@ -286,15 +286,15 @@ impl Report {
 /// harness version is only bumped for changes to every golden, #302).
 const RECORDER_SOURCES: &[&str] = &[
     include_str!(
-        "../../../tools/extractor/src/dev/vanillite/extractor/golden/ScenarioRecorder.java"
+        "../../../tools/extractor/src/dev/soulshale/extractor/golden/ScenarioRecorder.java"
     ),
     include_str!(
-        "../../../tools/extractor/src/dev/vanillite/extractor/golden/ScenarioEntities.java"
+        "../../../tools/extractor/src/dev/soulshale/extractor/golden/ScenarioEntities.java"
     ),
-    include_str!("../../../tools/extractor/src/dev/vanillite/extractor/golden/ParityServer.java"),
-    include_str!("../../../tools/extractor/src/dev/vanillite/extractor/golden/ParityHooks.java"),
-    include_str!("../../../tools/extractor/src/dev/vanillite/extractor/golden/ParityAgent.java"),
-    include_str!("../../../tools/extractor/src/dev/vanillite/extractor/golden/BlockTags.java"),
+    include_str!("../../../tools/extractor/src/dev/soulshale/extractor/golden/ParityServer.java"),
+    include_str!("../../../tools/extractor/src/dev/soulshale/extractor/golden/ParityHooks.java"),
+    include_str!("../../../tools/extractor/src/dev/soulshale/extractor/golden/ParityAgent.java"),
+    include_str!("../../../tools/extractor/src/dev/soulshale/extractor/golden/BlockTags.java"),
 ];
 
 /// The golden files of a scenario: checksums and snapshot directory, keyed by the scenario and
@@ -324,7 +324,7 @@ pub fn run(
         ticks: scenario.ticks,
         verdict: Verdict::Same,
         vanilla: None,
-        vanillite: Duration::ZERO,
+        soulshale: Duration::ZERO,
         ran: 0,
         activity: Activity::default(),
     };
@@ -379,7 +379,7 @@ fn soak(
         }
     };
 
-    // Vanillite, frame by frame against the checksums.
+    // Soulshale, frame by frame against the checksums.
     let started = Instant::now();
     let mut names = Vec::new();
     let mut diverged: Option<Trace> = None;
@@ -407,19 +407,19 @@ fn soak(
             },
         )
     }));
-    report.vanillite = started.elapsed();
+    report.soulshale = started.elapsed();
     report.ran = ran;
     report.activity = meter.activity;
     match result {
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => return Err(format!("Vanillite at tick {ran}: {e}")),
+        Ok(Err(e)) => return Err(format!("Soulshale at tick {ran}: {e}")),
         Err(p) => {
             let msg = p
                 .downcast_ref::<String>()
                 .cloned()
                 .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_owned()))
                 .unwrap_or_default();
-            return Err(format!("Vanillite panicked at tick {ran}: {msg}"));
+            return Err(format!("Soulshale panicked at tick {ran}: {msg}"));
         }
     }
     let Some(actual) = diverged else {
@@ -477,14 +477,14 @@ fn soak(
         let _ = writeln!(
             text,
             "\nWARNING: Vanilla's re-run differs from its stored run at tick {t}: Vanilla's \
-             run is not reproducible, the difference below may not be Vanillite's."
+             run is not reproducible, the difference below may not be Soulshale's."
         );
     }
     let diff = expected.diff(&actual, DIFF_LIMIT);
     if diff.is_empty() {
         let _ = writeln!(
             text,
-            "\nVanillite's frame equals the one of Vanilla's re-run at this tick."
+            "\nSoulshale's frame equals the one of Vanilla's re-run at this tick."
         );
     } else {
         let _ = writeln!(text, "\n```");
@@ -493,13 +493,13 @@ fn soak(
         }
         let _ = writeln!(text, "```");
     }
-    for (side, trace) in [("vanilla", &expected), ("vanillite", &actual)] {
+    for (side, trace) in [("vanilla", &expected), ("soulshale", &actual)] {
         let path = dir.join(format!("{side}-{tick}.json"));
         std::fs::write(&path, trace.to_json()).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     let _ = writeln!(
         text,
-        "\nBoth full frames: `{}/{{vanilla,vanillite}}-{tick}.json`.",
+        "\nBoth full frames: `{}/{{vanilla,soulshale}}-{tick}.json`.",
         scenario.name
     );
     Ok(())
@@ -633,7 +633,7 @@ fn vanilla(
         .arg(format!("-Xmx{}", java.heap))
         .arg("-cp")
         .arg(&java.classpath)
-        .arg("dev.vanillite.extractor.golden.ScenarioRecorder")
+        .arg("dev.soulshale.extractor.golden.ScenarioRecorder")
         .arg("--stream")
         .arg(&file);
     if let Some(t) = ticks {

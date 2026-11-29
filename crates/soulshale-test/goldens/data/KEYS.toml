@@ -4,8 +4,8 @@ jar_sha1 = "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
 harness = 2
 
 [entries]
-block_states = "8234b37ec928954368cbbe3e909ed93d5a7e7868"
-data_pack = "7d8436c20133283f5798e33aa3ffb9e40a1e913f"
-items = "e16c1afe325cb51fc15cb2f1e3a207895ecb6866"
-packets = "f0df7cae01ee56792f65935ce1c0536155f00e39"
-registries = "a37fec1bd493056ffa2b7a99c6e1aa0612ca0da4"
+block_states = "a41154ef6bdef914eb23b03814baf1589e6c52c4"
+data_pack = "7dc732ef980d3a6fb742bf5590b5c2e17441363a"
+items = "6333347e7fbf9b6d536bf3c2f44c018175451efc"
+packets = "2b56ac23a398573253d5ae67db94ed4bb8ecf2dc"
+registries = "d908e46cf3aab752e501a7e895106ee9184b4728"

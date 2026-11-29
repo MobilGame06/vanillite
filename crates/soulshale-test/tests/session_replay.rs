@@ -7,17 +7,17 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use vanillite_protocol::client::TestClient;
-use vanillite_protocol::codec::write_varint;
-use vanillite_protocol::packets::handshake::Intent;
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_protocol::client::TestClient;
+use soulshale_protocol::codec::write_varint;
+use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, ClientTickEnd, MoveFlags, MovePlayerPos, PlayerLoaded,
 };
-use vanillite_protocol::sets::ClientboundPlay;
-use vanillite_protocol::types::{GameProfile, Uuid};
-use vanillite_server::{ServerBuilder, VirtualConnection};
-use vanillite_test::scenario::Scenario;
-use vanillite_test::world::Execution;
+use soulshale_protocol::sets::ClientboundPlay;
+use soulshale_protocol::types::{GameProfile, Uuid};
+use soulshale_server::{ServerBuilder, VirtualConnection};
+use soulshale_test::scenario::Scenario;
+use soulshale_test::world::Execution;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -99,14 +99,14 @@ fn files(dir: &Path, ext: &str) -> usize {
 
 #[test]
 fn own_format_session_is_recorded_as_anvil_and_replays() {
-    let dir = std::env::temp_dir().join(format!("vanillite-session-own-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-session-own-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(
-        dir.join("vanillite.toml"),
-        "profile = \"vanilla\"\n[storage]\nworld-format = \"vanillite\"\n\
+        dir.join("soulshale.toml"),
+        "profile = \"vanilla\"\n[storage]\nworld-format = \"soulshale\"\n\
          [debug]\nsession-recording = true\n",
     )
     .unwrap();
@@ -207,11 +207,11 @@ fn own_format_session_is_recorded_as_anvil_and_replays() {
     // The player's chunk is in the snapshot.
     let (cx, cz) = ((pos.x.floor() as i32) >> 4, (pos.z.floor() as i32) >> 4);
     let path = region.join(format!("r.{}.{}.mca", cx >> 5, cz >> 5));
-    let file = vanillite_storage::region::RegionFile::open(&path, false)
+    let file = soulshale_storage::region::RegionFile::open(&path, false)
         .unwrap()
         .expect("the player's region file");
     assert!(
-        file.read_record(vanillite_base::ChunkPos::new(cx, cz))
+        file.read_record(soulshale_base::ChunkPos::new(cx, cz))
             .unwrap()
             .is_some(),
         "the player's chunk is not in the snapshot"
@@ -225,9 +225,9 @@ fn own_format_session_is_recorded_as_anvil_and_replays() {
         text.contains("\"edition\":\"bedrock\""),
         "not marked as Bedrock"
     );
-    let rejected = vanillite_test::session::scenario(session, None, None).unwrap_err();
+    let rejected = soulshale_test::session::scenario(session, None, None).unwrap_err();
     assert!(
-        rejected.starts_with(vanillite_test::session::ONLY_BEDROCK),
+        rejected.starts_with(soulshale_test::session::ONLY_BEDROCK),
         "{rejected}"
     );
     std::fs::write(
@@ -235,11 +235,11 @@ fn own_format_session_is_recorded_as_anvil_and_replays() {
         text.replace("\"edition\":\"bedrock\"", "\"edition\":\"java\""),
     )
     .unwrap();
-    let json = vanillite_test::session::scenario(session, None, None).expect("session scenario");
+    let json = soulshale_test::session::scenario(session, None, None).expect("session scenario");
     let scenario = Scenario::parse("session_own_format", &json.to_string()).expect("scenario");
-    let trace = vanillite_test::runner::record(
+    let trace = soulshale_test::runner::record(
         &scenario,
-        vanillite_test::server_world::factory,
+        soulshale_test::server_world::factory,
         Execution::Serial,
     )
     .expect("the session replays");

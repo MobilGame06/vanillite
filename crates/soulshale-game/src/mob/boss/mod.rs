@@ -12,8 +12,8 @@ pub mod special;
 pub mod warden;
 pub mod wither;
 
-use vanillite_nbt::Compound;
-use vanillite_world::entity::EntityId;
+use soulshale_nbt::Compound;
+use soulshale_world::entity::EntityId;
 
 use super::{Kind, MobContext, MobData, Tick};
 use crate::entities::Entities;
@@ -198,7 +198,7 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
 }
 
 /// A kind's own `travel(input)`: returns `true` when it moved the mob itself.
-pub fn travel(t: &mut Tick<'_, '_>, input: vanillite_base::Vec3) -> bool {
+pub fn travel(t: &mut Tick<'_, '_>, input: soulshale_base::Vec3) -> bool {
     match t.mob_ref().kind {
         Kind::Guardian | Kind::ElderGuardian => guardian::travel(t, input),
         Kind::Wither => wither::travel(t, input),
@@ -341,7 +341,7 @@ pub fn load(m: &mut MobData, tag: &Compound) {
 
 /// Entity data helpers for the kinds' synched values (`EntityDataSerializers` ids of 26.3).
 pub mod data {
-    use vanillite_protocol::codec::write_varint;
+    use soulshale_protocol::codec::write_varint;
 
     pub const BYTE: i32 = 0;
     pub const INT: i32 = 1;

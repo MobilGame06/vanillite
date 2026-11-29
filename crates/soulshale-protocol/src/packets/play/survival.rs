@@ -428,7 +428,7 @@ impl Particle {
     fn decode_options(kind: i32, r: &mut Reader<'_>) -> Result<Vec<u8>> {
         let name = u16::try_from(kind)
             .ok()
-            .and_then(|id| vanillite_data::registry::PARTICLE_TYPE.name(id))
+            .and_then(|id| soulshale_data::registry::PARTICLE_TYPE.name(id))
             .ok_or(Error::Invalid("particle type"))?;
         let path = name.strip_prefix("minecraft:").unwrap_or(name);
         let start = r.rest();

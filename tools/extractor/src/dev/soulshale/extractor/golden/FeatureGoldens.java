@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -245,13 +245,13 @@ public final class FeatureGoldens {
       this.dimension = dimension;
       this.seed = seed;
       // Without a settings key: a data pack dimension's generator (system property
-      // `vanillite.inline.dimension`, a JSON file) decoded like a `LevelStem`'s, with inline
+      // `soulshale.inline.dimension`, a JSON file) decoded like a `LevelStem`'s, with inline
       // noise settings and biome source.
       NoiseBasedChunkGenerator inline = dimension.settings() != null ? null
           : (NoiseBasedChunkGenerator) ChunkGenerator.CODEC.parse(
               net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, lookup),
               com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(
-                  java.nio.file.Path.of(System.getProperty("vanillite.inline.dimension")))))
+                  java.nio.file.Path.of(System.getProperty("soulshale.inline.dimension")))))
               .getOrThrow();
       Holder<NoiseGeneratorSettings> settings = inline != null ? inline.generatorSettings()
           : lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(dimension.settings());

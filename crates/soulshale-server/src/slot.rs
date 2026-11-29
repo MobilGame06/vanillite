@@ -11,7 +11,7 @@ use std::fmt;
 /// Who filled a slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// The implementation that ships with Vanillite.
+    /// The implementation that ships with Soulshale.
     BuiltIn,
     /// A Rust implementation linked into a custom build.
     Embedded,

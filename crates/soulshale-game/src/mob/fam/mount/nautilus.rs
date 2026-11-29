@@ -2,10 +2,10 @@
 //! water mounts tamed with their food, dashing under water with a saddle, drying out on land
 //! (nautiluses), zombie variants by biome; their brain is in [`super::ai`].
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::EntityId;
 
 use super::{SpawnContext, State, encode_ageable, load_ageable, save_ageable};
 use crate::entities::Entities;
@@ -119,7 +119,7 @@ pub fn check_spawn_rules(level: &Level, env: &Environment, pos: BlockPos) -> boo
     pos.y >= sea - 25
         && pos.y <= sea - 5
         && crate::mob::is_water(below)
-        && above.block() == vanillite_data::block::ids::WATER
+        && above.block() == soulshale_data::block::ids::WATER
 }
 
 /// `finalizeSpawn`: the attack cooldown memory and the zombie variant by biome.
@@ -360,7 +360,7 @@ fn use_food(ix: &mut Interact<'_, '_>) {
     let bucket = crate::player::play::game_data()
         .is_some_and(|d| d.item_in_tag(ix.stack.item, "minecraft:nautilus_bucket_food"));
     if bucket {
-        if let Some(water) = vanillite_data::registry::ITEM.id("minecraft:water_bucket") {
+        if let Some(water) = soulshale_data::registry::ITEM.id("minecraft:water_bucket") {
             animal::fill_held(
                 ix.ents,
                 ix.env,
@@ -434,7 +434,7 @@ pub fn save(m: &MobData, out: &mut Compound) {
 pub fn load(m: &mut MobData, tag: &Compound) {
     load_ageable(m, tag, m.kind == Kind::Nautilus);
     if m.kind == Kind::ZombieNautilus {
-        let name = tag.get("variant").and_then(vanillite_nbt::Tag::as_str);
+        let name = tag.get("variant").and_then(soulshale_nbt::Tag::as_str);
         let id = name.and_then(|v| {
             crate::mob::variants::entry_id("minecraft:zombie_nautilus_variant", v, |v| {
                 Some(usize::from(v == "warm"))

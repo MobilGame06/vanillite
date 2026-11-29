@@ -4,10 +4,10 @@
 //! the breeze's `Shoot`, `LongJump`, `ShootWhenStuck`, `Slide`) and sensor
 //! (`BreezeAttackEntitySensor`).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{EntityId, Pose};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{EntityId, Pose};
 
 use super::{Behavior, Sensor};
 use crate::mob::brain::behavior::{
@@ -901,7 +901,7 @@ pub fn behavior_start(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
                 None,
                 t.id,
                 "minecraft:entity.breeze.charge",
-                vanillite_protocol::packets::play::clientbound::SoundSource::Hostile,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Hostile,
                 1.0,
                 1.0,
             );
@@ -1037,7 +1037,7 @@ fn liked_player_near(t: &Tick<'_, '_>) -> Option<EntityId> {
     let p = t.ents.player(id)?;
     let mode_ok = matches!(
         p.game_mode,
-        vanillite_config::GameMode::Survival | vanillite_config::GameMode::Creative
+        soulshale_config::GameMode::Survival | soulshale_config::GameMode::Creative
     );
     let close = t
         .ents
@@ -1094,7 +1094,7 @@ fn throw_to(t: &mut Tick<'_, '_>, target: Vec3) {
             None,
             id,
             "minecraft:entity.allay.item_thrown",
-            vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             1.0,
             pitch,
         );
@@ -1196,9 +1196,9 @@ fn look_at_eyes(t: &mut Tick<'_, '_>, at: Vec3) {
     let d = at - eye;
     let h = (d.x * d.x + d.z * d.z).sqrt();
     #[allow(clippy::cast_possible_truncation)]
-    let x_rot = vanillite_base::math::wrap_degrees_f(-(crate::mob::atan2_deg(d.y, h) as f32));
+    let x_rot = soulshale_base::math::wrap_degrees_f(-(crate::mob::atan2_deg(d.y, h) as f32));
     #[allow(clippy::cast_possible_truncation)]
-    let y_rot = vanillite_base::math::wrap_degrees_f(crate::mob::atan2_deg(d.z, d.x) as f32 - 90.0);
+    let y_rot = soulshale_base::math::wrap_degrees_f(crate::mob::atan2_deg(d.z, d.x) as f32 - 90.0);
     let mut e = t.core_mut();
     let mut rot = e.as_ref().rot();
     rot.x_rot = x_rot;
@@ -1519,7 +1519,7 @@ pub fn sensor_tick(t: &mut Tick<'_, '_>, s: Sensor) {
         let creative = t.ents.player(id).is_some_and(|p| {
             matches!(
                 p.game_mode,
-                vanillite_config::GameMode::Creative | vanillite_config::GameMode::Spectator
+                soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
             )
         });
         if creative || !super::breeze::can_attack_kind(t, id) {
@@ -1606,7 +1606,7 @@ mod tests {
     struct LevelBlocks<'a>(&'a crate::level::Level);
 
     impl crate::survival::blocks::BlockAccess for LevelBlocks<'_> {
-        fn block_state(&self, pos: BlockPos) -> Option<vanillite_data::block::BlockState> {
+        fn block_state(&self, pos: BlockPos) -> Option<soulshale_data::block::BlockState> {
             Some(self.0.block(pos))
         }
     }
@@ -1617,11 +1617,11 @@ mod tests {
         let types = crate::survival::damage::DamageTypes::built_in();
         let facts = crate::survival::blocks::BlockFacts::default();
         let rules = crate::survival::rules::GameRules::default();
-        let mut random = vanillite_base::random::LegacyRandom::new(7);
+        let mut random = soulshale_base::random::LegacyRandom::new(7);
         let mut out = Vec::new();
         let raining = |_| false;
         let hooks = crate::hooks::NoHooks;
-        let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+        let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         {
             let blocks = LevelBlocks(level);
             let mut env = crate::survival::player::Env {

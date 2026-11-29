@@ -1,10 +1,10 @@
-//! The replay viewer (`debug.replay-library`, `/vanillite replay`): plays a session
+//! The replay viewer (`debug.replay-library`, `/soulshale replay`): plays a session
 //! recording (`session_recording.rs`) again in a world of its own, so people can watch it.
 //!
 //! `load` copies the recording's world snapshot into the extra world `replay` (with the
 //! recorded seed, so chunks outside the snapshot generate as on the recorded server) and
 //! freezes the server's ticks; `play` lets them run. Every server tick then plays one recorded
-//! tick the way `cargo xtask parity replay` does (`vanillite-test/src/session.rs`): the recorded players
+//! tick the way `cargo xtask parity replay` does (`soulshale-test/src/session.rs`): the recorded players
 //! join as in-process players (`p0`, `p1`, ... with default skins) at their tick with their
 //! recorded state, accept the server's teleports and send their recorded packets, and their
 //! commands run as `execute as <player> at <player> run ...`. The server computes everything
@@ -31,13 +31,13 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use vanillite_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
 
 use super::Server;
 use crate::player_list::PlayerEntry;
 use crate::replay_guard::{Action, Screen};
 use crate::world::WorldId;
-use vanillite_game::item::ItemStack;
+use soulshale_game::item::ItemStack;
 
 /// The folder (in the server folder) and name of the replay world.
 const WORLD: &str = "replay";
@@ -78,7 +78,7 @@ struct ViewerUi {
     follow: Option<String>,
     /// The server tick of its last control click (one right click comes as two packets).
     last_use: u64,
-    /// It may control the replay (the permission of `/vanillite replay`); others only watch,
+    /// It may control the replay (the permission of `/soulshale replay`); others only watch,
     /// follow and read the info.
     control: bool,
 }
@@ -132,7 +132,7 @@ pub(crate) fn is_control_item(item: &str) -> bool {
 
 /// An item of the viewer's hotbar or menus: `name` and `lore` as shown (not italic).
 fn item(id: &str, count: i32, name: Component, lore: Vec<Component>, glint: bool) -> ItemStack {
-    use vanillite_nbt::{Compound, List, Tag};
+    use soulshale_nbt::{Compound, List, Tag};
     let mut components = Compound::new();
     components.insert("minecraft:custom_name", name.italic(false).to_nbt());
     if !lore.is_empty() {
@@ -146,7 +146,7 @@ fn item(id: &str, count: i32, name: Component, lore: Vec<Component>, glint: bool
     c.insert("id", Tag::String(id.to_owned()));
     c.insert("count", Tag::Int(count.clamp(1, 64)));
     c.insert("components", Tag::Compound(components));
-    vanillite_game::item_nbt::stack_from_nbt(&c)
+    soulshale_game::item_nbt::stack_from_nbt(&c)
 }
 
 fn gray(s: impl Into<String>) -> Component {
@@ -195,7 +195,7 @@ struct Bot {
     name: String,
     uuid: u128,
     /// `None` once the player left.
-    tx: Option<Arc<vanillite_protocol::InboundSender>>,
+    tx: Option<Arc<soulshale_protocol::InboundSender>>,
     loaded: bool,
 }
 
@@ -268,11 +268,11 @@ impl Entry {
 /// A connection nobody reads: the replayed players' clients.
 struct Discard;
 
-impl vanillite_game::player::sink::PacketSink for Discard {
+impl soulshale_game::player::sink::PacketSink for Discard {
     fn send_body(&self, _: Vec<u8>) -> bool {
         true
     }
-    fn send_shared(&self, _: &Arc<vanillite_protocol::SharedPacket>) -> bool {
+    fn send_shared(&self, _: &Arc<soulshale_protocol::SharedPacket>) -> bool {
         true
     }
     fn close(&self) {}
@@ -318,7 +318,7 @@ fn parse_time(s: &str) -> Option<u64> {
     secs.checked_mul(20)
 }
 
-/// The short English help of `/vanillite replay`.
+/// The short English help of `/soulshale replay`.
 pub(crate) fn help() -> Vec<Component> {
     let rows = [
         ("list", "recordings, newest first (click one to load it)"),
@@ -341,11 +341,11 @@ pub(crate) fn help() -> Vec<Component> {
     )];
     for (usage, what) in rows {
         let command = format!(
-            "/vanillite replay {}",
+            "/soulshale replay {}",
             usage.split(' ').next().unwrap_or("")
         );
         out.push(line(vec![
-            text(format!(" /vanillite replay {usage}"), NamedColor::Yellow)
+            text(format!(" /soulshale replay {usage}"), NamedColor::Yellow)
                 .click(ClickEvent::SuggestCommand(command)),
             text(format!(" - {what}"), NamedColor::Gray),
         ]));
@@ -569,7 +569,7 @@ fn prepare_folder(
         true,
     )
     .map_err(|e| e.to_string())?;
-    let target = vanillite_storage::dimension_dir(&folder, DIMENSION);
+    let target = soulshale_storage::dimension_dir(&folder, DIMENSION);
     for part in ["region", "entities", "poi"] {
         copy_dir(&recording.dir.join("world").join(part), &target.join(part))
             .map_err(|e| format!("copying the snapshot: {e}"))?;
@@ -623,7 +623,7 @@ impl Server {
             .broadcast_system_to(prefixed, |n| names.iter().any(|v| v == n));
     }
 
-    /// `/vanillite replay <args>` of `source` (a player's name, or `None` for the console).
+    /// `/soulshale replay <args>` of `source` (a player's name, or `None` for the console).
     pub(crate) fn replay_command(&mut self, args: &str, who: Option<&str>) -> Vec<Component> {
         let Some(root) = self.replay_library() else {
             return vec![text(
@@ -661,7 +661,7 @@ impl Server {
                     }
                     Err(e) => err(format!("Cannot load {id}: {e}")),
                 },
-                None => err(format!("No recording {what} (see /vanillite replay list)")),
+                None => err(format!("No recording {what} (see /soulshale replay list)")),
             },
             ["play"] => self.replay_control(|server, r| {
                 r.pause_at = None;
@@ -721,7 +721,7 @@ impl Server {
                 vec![text("Replay stopped", NamedColor::Yellow)]
             }
             _ => {
-                let mut out = err(format!("Unknown: /vanillite replay {args}"));
+                let mut out = err(format!("Unknown: /soulshale replay {args}"));
                 out.extend(help());
                 out
             }
@@ -792,7 +792,7 @@ impl Server {
             if info.marked {
                 parts.push(text(" [marked]", NamedColor::LightPurple));
             }
-            let command = format!("/vanillite replay load {}", i + 1);
+            let command = format!("/soulshale replay load {}", i + 1);
             out.push(
                 line(parts)
                     .click(ClickEvent::RunCommand(command.clone()))
@@ -803,7 +803,7 @@ impl Server {
         }
         if page < pages {
             out.push(text(
-                format!(" More: /vanillite replay list {}", page + 1),
+                format!(" More: /soulshale replay list {}", page + 1),
                 NamedColor::Gray,
             ));
         }
@@ -890,7 +890,7 @@ impl Server {
                     NamedColor::Red,
                 )
                 .click(ClickEvent::RunCommand(
-                    "/vanillite replay seek divergence".to_owned(),
+                    "/soulshale replay seek divergence".to_owned(),
                 )),
             ),
             (None, Some(v)) => out.push(text(format!(" Check: {v}"), NamedColor::Green)),
@@ -915,7 +915,7 @@ impl Server {
                 if loading {
                     "The replay is still loading"
                 } else {
-                    "No replay is loaded (/vanillite replay list)"
+                    "No replay is loaded (/soulshale replay list)"
                 },
                 NamedColor::Red,
             )];
@@ -1144,10 +1144,10 @@ impl Server {
             }
             _ => self.replay_say(
                 text(
-                    format!("{id} loaded, paused at the start. /vanillite replay play"),
+                    format!("{id} loaded, paused at the start. /soulshale replay play"),
                     NamedColor::Yellow,
                 )
-                .click(ClickEvent::RunCommand("/vanillite replay play".to_owned())),
+                .click(ClickEvent::RunCommand("/soulshale replay play".to_owned())),
             ),
         }
         self.replay.state = State::Running(replay);
@@ -1187,7 +1187,7 @@ impl Server {
             }
         }
         // The clients' side, in the world: teleport answers, loaded reports, packets.
-        let bots: Vec<(String, u128, Arc<vanillite_protocol::InboundSender>, bool)> = replay
+        let bots: Vec<(String, u128, Arc<soulshale_protocol::InboundSender>, bool)> = replay
             .bots
             .iter_mut()
             .filter_map(|b| {
@@ -1261,7 +1261,7 @@ impl Server {
             self.replay.dirty = true;
             self.run_quiet_command("tick freeze");
             self.replay_say(text(
-                "The recording is over. /vanillite replay seek 0 to watch it again",
+                "The recording is over. /soulshale replay seek 0 to watch it again",
                 NamedColor::Yellow,
             ));
         }
@@ -1279,11 +1279,11 @@ impl Server {
         food: Option<i32>,
         inventory: &[(usize, String, i32)],
     ) -> Bot {
-        let uuid = vanillite_protocol::types::Uuid::offline(&format!("replay-{name}")).0;
+        let uuid = soulshale_protocol::types::Uuid::offline(&format!("replay-{name}")).0;
         if let Some(guard) = &self.global.replay_guard {
             guard.add_bot(uuid);
         }
-        let (tx, inbound) = vanillite_protocol::inbound_queue(4096);
+        let (tx, inbound) = soulshale_protocol::inbound_queue(4096);
         let mode = match game_mode {
             "creative" => 1,
             "adventure" => 2,
@@ -1292,33 +1292,33 @@ impl Server {
         };
         let arrival = crate::players::Arrival {
             uuid,
-            profile: vanillite_game::player::GameProfile {
+            profile: soulshale_game::player::GameProfile {
                 name: name.to_owned(),
                 properties: Vec::new(),
             },
-            client: vanillite_game::player::ClientInformation {
+            client: soulshale_game::player::ClientInformation {
                 // Every skin layer shown.
                 model_customisation: 0x7F,
-                ..vanillite_game::player::ClientInformation::default()
+                ..soulshale_game::player::ClientInformation::default()
             },
-            game_mode: vanillite_config::GameMode::Survival,
+            game_mode: soulshale_config::GameMode::Survival,
             sink: Arc::new(Discard),
             inbound,
             memory_connection: true,
             virtual_connection: true,
-            saved: Some(vanillite_storage::player_data::PlayerData {
+            saved: Some(soulshale_storage::player_data::PlayerData {
                 pos,
                 rotation: rot,
                 on_ground: false,
                 dimension: DIMENSION.to_owned(),
                 game_mode: mode,
-                other: vanillite_nbt::Compound::new(),
+                other: soulshale_nbt::Compound::new(),
             }),
             stats: None,
             advancements: None,
             address: "replay".to_owned(),
             inbox: Arc::new(std::sync::Mutex::new(
-                vanillite_game::player::chat::ChatInbox::default(),
+                soulshale_game::player::chat::ChatInbox::default(),
             )),
             transferred: false,
             details: None,
@@ -1335,10 +1335,10 @@ impl Server {
                 if let Some(p) = level.entities.player_mut(id) {
                     for (slot, item, count) in &inventory {
                         if let (Some(item), Some(s)) = (
-                            vanillite_data::item::ItemId::by_name(item),
+                            soulshale_data::item::ItemId::by_name(item),
                             p.inventory.get_mut(*slot),
                         ) {
-                            *s = vanillite_game::item::ItemStack::new(item.0, *count);
+                            *s = soulshale_game::item::ItemStack::new(item.0, *count);
                         }
                     }
                     if let Some(food) = food {
@@ -1361,14 +1361,14 @@ impl Server {
 #[allow(clippy::type_complexity)]
 fn client_side(
     w: &mut crate::world::ServerWorld,
-    bots: &[(String, u128, Arc<vanillite_protocol::InboundSender>, bool)],
+    bots: &[(String, u128, Arc<soulshale_protocol::InboundSender>, bool)],
     packets: &[(String, String, Vec<u8>, Option<String>)],
 ) {
-    use vanillite_protocol::packets::play::serverbound::{AcceptTeleportation, PlayerLoaded};
-    use vanillite_protocol::sets::ServerboundPlay;
+    use soulshale_protocol::packets::play::serverbound::{AcceptTeleportation, PlayerLoaded};
+    use soulshale_protocol::sets::ServerboundPlay;
     let level = w.level_mut();
-    let send = |tx: &vanillite_protocol::InboundSender, packet| {
-        tx.try_send(vanillite_protocol::Inbound { seq: 0, packet });
+    let send = |tx: &soulshale_protocol::InboundSender, packet| {
+        tx.try_send(soulshale_protocol::Inbound { seq: 0, packet });
     };
     for (_, uuid, tx, first) in bots {
         let Some(id) = level.entities.player_by_uuid(*uuid) else {
@@ -1408,7 +1408,7 @@ fn client_side(
         {
             p.connection.movement.mark_client_loaded();
         }
-        let Some(packet_id) = vanillite_protocol::ids::play::serverbound::NAMES
+        let Some(packet_id) = soulshale_protocol::ids::play::serverbound::NAMES
             .iter()
             .position(|n| n.strip_prefix("minecraft:").unwrap_or(n) == name)
             .and_then(|i| i32::try_from(i).ok())
@@ -1429,7 +1429,7 @@ fn client_side(
             (network_id, uuid)
         });
         let mut bytes = Vec::with_capacity(data.len() + 5);
-        vanillite_protocol::codec::write_varint(&mut bytes, packet_id);
+        soulshale_protocol::codec::write_varint(&mut bytes, packet_id);
         match target {
             None => bytes.extend_from_slice(data),
             Some((_, uuid)) if name == "spectator_action" => {
@@ -1438,7 +1438,7 @@ fn client_side(
             Some((network_id, _)) => {
                 // The recorded body starts with the zeroed VarInt of the target.
                 let skip = data.iter().position(|b| b & 0x80 == 0).unwrap_or(0);
-                vanillite_protocol::codec::write_varint(&mut bytes, network_id);
+                soulshale_protocol::codec::write_varint(&mut bytes, network_id);
                 bytes.extend_from_slice(data.get(skip + 1..).unwrap_or(&[]));
             }
         }
@@ -1549,9 +1549,9 @@ impl Server {
                             return;
                         }
                         // The control items, nothing else (also after the creative inventory).
-                        for i in 0..=vanillite_game::inventory::OFFHAND {
+                        for i in 0..=soulshale_game::inventory::OFFHAND {
                             let want = items.get(i).unwrap_or(&ItemStack::EMPTY);
-                            if !vanillite_game::item::matches(p.inventory.get(i), want) {
+                            if !soulshale_game::item::matches(p.inventory.get(i), want) {
                                 p.inventory.set(i, want.clone());
                             }
                         }
@@ -1586,7 +1586,7 @@ impl Server {
                 &viewer.name,
                 vec![text(
                     "You may watch only: controlling the replay needs the permission \
-                     vanillite.command.replay",
+                     soulshale.command.replay",
                     NamedColor::Red,
                 )],
             );
@@ -1611,13 +1611,13 @@ impl Server {
         }
     }
 
-    /// Whether a viewer may control the replay: the node of `/vanillite replay`, else its
+    /// Whether a viewer may control the replay: the node of `/soulshale replay`, else its
     /// default operator level.
     fn may_control(&self, uuid: u128) -> bool {
-        use vanillite_game::commands::VanilliteOp;
-        let Some((_, _, node, level)) = VanilliteOp::SUBCOMMANDS
+        use soulshale_game::commands::SoulshaleOp;
+        let Some((_, _, node, level)) = SoulshaleOp::SUBCOMMANDS
             .into_iter()
-            .find(|(o, ..)| *o == VanilliteOp::Replay)
+            .find(|(o, ..)| *o == SoulshaleOp::Replay)
         else {
             return false;
         };
@@ -1628,7 +1628,7 @@ impl Server {
             .unwrap_or(op.unwrap_or(0) >= level)
     }
 
-    /// `/vanillite replay <args>` for a viewer.
+    /// `/soulshale replay <args>` for a viewer.
     fn viewer_command(&mut self, viewer: &PlayerEntry, args: &str) {
         let lines = self.replay_command(args, Some(&viewer.name));
         self.tell(&viewer.name, lines);
@@ -1902,7 +1902,7 @@ impl Server {
         self.run_in_world(
             viewer.world,
             Box::new(move |w: &mut crate::world::ServerWorld| {
-                use vanillite_game::menu::container;
+                use soulshale_game::menu::container;
                 let level = w.level_mut();
                 let Some(id) = level.entities.player_by_uuid(uuid) else {
                     return;
@@ -1924,7 +1924,7 @@ impl Server {
             Box::new(move |w: &mut crate::world::ServerWorld| {
                 let level = w.level_mut();
                 if let Some(id) = level.entities.player_by_uuid(uuid) {
-                    vanillite_game::menu::container::close_for(level, id);
+                    soulshale_game::menu::container::close_for(level, id);
                 }
             }),
         );

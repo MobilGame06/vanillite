@@ -3,15 +3,15 @@
 
 use std::sync::Arc;
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::serverbound::SetStructureBlock;
-use vanillite_protocol::types::BlockPos as WirePos;
-use vanillite_worldgen::template::StructureTemplateManager;
-use vanillite_worldgen::template::structure::StructureTemplate;
-use vanillite_worldgen::template::transform::{Mirror, Rotation};
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::serverbound::SetStructureBlock;
+use soulshale_protocol::types::BlockPos as WirePos;
+use soulshale_worldgen::template::StructureTemplateManager;
+use soulshale_worldgen::template::structure::StructureTemplate;
+use soulshale_worldgen::template::transform::{Mirror, Rotation};
 
 use super::Editor;
 use super::jigsaw::{Jigsaw, Joint};
@@ -50,7 +50,7 @@ fn editor(sink: &NullSink) -> Editor<'_> {
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
     let dir =
-        std::env::temp_dir().join(format!("vanillite-structure-{name}-{}", std::process::id()));
+        std::env::temp_dir().join(format!("soulshale-structure-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
@@ -287,7 +287,7 @@ fn a_redstone_pulse_loads_in_load_mode() {
     let dir = temp_dir("pulse");
     let mut level = level_with_templates(&dir.join("generated"));
     let stone = BlockPos::new(0, -59, 0);
-    let blocks = vec![vanillite_worldgen::template::StructureBlockInfo {
+    let blocks = vec![soulshale_worldgen::template::StructureBlockInfo {
         pos: BlockPos::ZERO,
         state: ids::STONE.default_state(),
         nbt: None,

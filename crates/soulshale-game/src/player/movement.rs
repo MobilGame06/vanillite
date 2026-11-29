@@ -9,12 +9,12 @@
 
 use std::time::{Duration, Instant};
 
-use vanillite_base::Vec3;
-use vanillite_config::MovementRules;
-use vanillite_protocol::packets::play::clientbound::{PlayerPosition, PositionMoveRotation};
-use vanillite_protocol::packets::play::serverbound::AcceptTeleportation;
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types;
+use soulshale_base::Vec3;
+use soulshale_config::MovementRules;
+use soulshale_protocol::packets::play::clientbound::{PlayerPosition, PositionMoveRotation};
+use soulshale_protocol::packets::play::serverbound::AcceptTeleportation;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types;
 
 use super::sink::PacketSink;
 
@@ -84,7 +84,7 @@ pub struct MoveContext<'a> {
     /// The player has no physics (`noPhysics`, spectators): moves are not collided.
     pub no_physics: bool,
     /// The player's size in its pose (`getDimensions`).
-    pub dims: vanillite_world::entity::Dimensions,
+    pub dims: soulshale_world::entity::Dimensions,
     /// The blocks the player collides with (`None`: no block collision).
     pub blocks: Option<&'a dyn crate::mob::physics::Blocks>,
     /// The `player_movement_check` game rule.
@@ -321,7 +321,7 @@ impl Movement {
     /// (`PositionMoveRotation.calculateAbsolute`). The velocity is cleared except for the
     /// relative delta components.
     ///
-    /// [`relative`]: vanillite_protocol::packets::play::clientbound::relative
+    /// [`relative`]: soulshale_protocol::packets::play::clientbound::relative
     pub fn teleport_relative(
         &mut self,
         body: &mut Body,
@@ -331,7 +331,7 @@ impl Movement {
         relatives: i32,
         sink: &dyn PacketSink,
     ) {
-        use vanillite_protocol::packets::play::clientbound::relative;
+        use soulshale_protocol::packets::play::clientbound::relative;
         let rel = |flag: i32, current: f64, value: f64| {
             if relatives & flag != 0 {
                 current + value
@@ -690,12 +690,12 @@ impl Movement {
     /// [`physics::Stamp`]: crate::mob::physics::Stamp
     pub fn collide_ahead<'p>(
         &self,
-        packets: impl IntoIterator<Item = &'p vanillite_protocol::sets::ServerboundPlay>,
+        packets: impl IntoIterator<Item = &'p soulshale_protocol::sets::ServerboundPlay>,
         body: &Body,
         ctx: MoveContext<'_>,
         out: &mut MovesAhead,
     ) {
-        use vanillite_protocol::sets::ServerboundPlay;
+        use soulshale_protocol::sets::ServerboundPlay;
         out.stamp = None;
         out.len = 0;
         let Some(blocks) = ctx.blocks else {
@@ -797,7 +797,7 @@ struct CollideInput {
     on_ground: bool,
     target: Vec3,
     delta: Vec3,
-    dims: vanillite_world::entity::Dimensions,
+    dims: soulshale_world::entity::Dimensions,
     no_wrong_move_check: bool,
 }
 
@@ -808,7 +808,7 @@ impl Default for CollideInput {
             on_ground: false,
             target: Vec3::ZERO,
             delta: Vec3::ZERO,
-            dims: vanillite_world::entity::Dimensions {
+            dims: soulshale_world::entity::Dimensions {
                 width: 0.0,
                 height: 0.0,
             },
@@ -898,19 +898,19 @@ pub fn checked_place(place: &crate::hooks::Place) -> Option<(Vec3, f32, f32)> {
     ))
 }
 
-/// Bukkit's `PlayerTeleportEvent` (`vanillite_abi::event::PLAYER_TELEPORT`) of the player
-/// `id` going to `to`, `cause` from `vanillite_abi::teleport_cause`: `None` when a plugin
+/// Bukkit's `PlayerTeleportEvent` (`soulshale_abi::event::PLAYER_TELEPORT`) of the player
+/// `id` going to `to`, `cause` from `soulshale_abi::teleport_cause`: `None` when a plugin
 /// cancelled it, else the destination: a handler's checked and clamped ([`checked_place`];
 /// `world` set for another world, which only callers that can move players between worlds
 /// honour). Without hooks or a listener `to` comes back at once.
 pub fn teleport_event(
     hooks: Option<&dyn crate::hooks::GameHooks>,
     ents: &crate::entities::Entities,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
     cause: u32,
     to: crate::hooks::Place,
 ) -> Option<crate::hooks::Place> {
-    let kind = vanillite_abi::event::PLAYER_TELEPORT;
+    let kind = soulshale_abi::event::PLAYER_TELEPORT;
     let Some(hooks) = hooks.filter(|h| h.wants(kind)) else {
         return Some(to);
     };
@@ -948,16 +948,16 @@ pub fn teleport_event(
 /// the player goes to `pos` with the rotation and the [`relative`] bits of the transition, and
 /// its client follows. Returns the new position.
 ///
-/// [`relative`]: vanillite_protocol::packets::play::clientbound::relative
+/// [`relative`]: soulshale_protocol::packets::play::clientbound::relative
 pub fn teleport_within_world(
     ents: &mut crate::entities::Entities,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
     pos: Vec3,
     y_rot: f32,
     x_rot: f32,
     relatives: i32,
 ) -> Option<Vec3> {
-    use vanillite_world::entity::EntityFlags;
+    use soulshale_world::entity::EntityFlags;
     let entity = ents.store.get(id)?;
     let rot = entity.rot();
     let flags = entity.flags();
@@ -996,13 +996,13 @@ mod tests {
     use std::cell::Cell;
     use std::sync::{Arc, Mutex};
 
-    use vanillite_base::BlockPos;
-    use vanillite_data::block::BlockState;
-    use vanillite_protocol::SharedPacket;
-    use vanillite_protocol::packets::play::serverbound::{
+    use soulshale_base::BlockPos;
+    use soulshale_data::block::BlockState;
+    use soulshale_protocol::SharedPacket;
+    use soulshale_protocol::packets::play::serverbound::{
         MoveFlags, MovePlayerPos, MovePlayerStatusOnly,
     };
-    use vanillite_protocol::sets::ServerboundPlay;
+    use soulshale_protocol::sets::ServerboundPlay;
 
     use super::*;
     use crate::mob::physics::{Blocks, Stamp};
@@ -1019,7 +1019,7 @@ mod tests {
         fn state(&self, pos: BlockPos) -> BlockState {
             self.reads.set(self.reads.get() + 1);
             if pos.y < 64 || (self.wall.get() && pos.x == 2) {
-                vanillite_data::block::ids::STONE.default_state()
+                soulshale_data::block::ids::STONE.default_state()
             } else {
                 BlockState::AIR
             }
@@ -1052,8 +1052,8 @@ mod tests {
     }
 
     fn rules() -> MovementRules {
-        <vanillite_config::WorldRules as vanillite_config::RuleSet>::for_profile(
-            vanillite_config::Profile::Vanilla,
+        <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(
+            soulshale_config::Profile::Vanilla,
         )
         .movement
     }
@@ -1064,7 +1064,7 @@ mod tests {
             rules,
             no_wrong_move_check: false,
             no_physics: false,
-            dims: vanillite_world::entity::Dimensions {
+            dims: soulshale_world::entity::Dimensions {
                 width: 0.6,
                 height: 1.8,
             },
@@ -1214,14 +1214,14 @@ mod tests {
     /// long as the client sent no more than real time allows.
     #[test]
     fn lagging_tick_counts_fast_flight_in_real_time() {
-        use vanillite_config::Profile;
+        use soulshale_config::Profile;
         for (profile, elapsed_ms, arrives) in [
             (Profile::Vanilla, 500, false),
             (Profile::Paper, 500, true),
             (Profile::Paper, 0, false),
         ] {
             let rules =
-                <vanillite_config::WorldRules as vanillite_config::RuleSet>::for_profile(profile)
+                <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(profile)
                     .movement;
             let world = World::default();
             let (mut movement, mut body) = start();

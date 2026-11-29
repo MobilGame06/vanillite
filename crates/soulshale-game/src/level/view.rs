@@ -13,10 +13,10 @@
 //! Code that only reads blocks and models a Vanilla read without tickets takes a
 //! [`LevelView`] (or `&dyn` [`Blocks`]), never `&Level`.
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_data::block::BlockState;
-use vanillite_data::fluid::FluidState;
-use vanillite_world::chunks::ChunkView;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_data::block::BlockState;
+use soulshale_data::fluid::FluidState;
+use soulshale_world::chunks::ChunkView;
 
 use super::border::WorldBorder;
 use crate::block;
@@ -115,7 +115,7 @@ impl Blocks for LevelView<'_> {
         &self,
         pos: BlockPos,
         out: &mut Vec<[f64; 6]>,
-    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
+    ) -> Option<&'static soulshale_data::block::CollisionGrid> {
         crate::block::piston::collision_boxes_at(self.block_entities, pos, || self.state(pos), out)
     }
 
@@ -161,7 +161,7 @@ impl BlockAccess for LevelView<'_> {
         &self,
         pos: BlockPos,
         out: &mut Vec<[f64; 6]>,
-    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
+    ) -> Option<&'static soulshale_data::block::CollisionGrid> {
         crate::block::piston::collision_boxes_at(
             self.block_entities,
             pos,

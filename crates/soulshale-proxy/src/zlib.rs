@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 
 use flate2::{Decompress, FlushDecompress, Status};
-use vanillite_protocol::codec::Reader;
+use soulshale_protocol::codec::Reader;
 
 thread_local! {
     static INFLATE: RefCell<Decompress> = RefCell::new(Decompress::new(true));

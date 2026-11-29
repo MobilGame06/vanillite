@@ -3,12 +3,12 @@
 //! world's [`crate::level::Level`]; sounds, crack progress and new items are collected and sent
 //! after the packets of the tick.
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::BlockState;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockState;
 
 use crate::item::ItemStack;
 
-pub use vanillite_protocol::packets::play::clientbound::SoundSource;
+pub use soulshale_protocol::packets::play::clientbound::SoundSource;
 
 /// `LevelEvent` ids the server sends.
 pub mod events {
@@ -88,7 +88,7 @@ pub trait PlayLevel {
     /// `WorldBorder.isWithinBounds(pos)` of this world: the border part of
     /// `ServerLevel.mayInteract`.
     /// The players in spectator mode (out of the entities while players are handled).
-    fn spectators(&self) -> Vec<vanillite_world::entity::EntityId> {
+    fn spectators(&self) -> Vec<soulshale_world::entity::EntityId> {
         Vec::new()
     }
     fn within_border(&self, _pos: BlockPos) -> bool {
@@ -109,7 +109,7 @@ pub trait PlayLevel {
     }
     /// `BaseFireBlock.isPortal`: fire at `pos` would light a nether portal (`forward` is the
     /// player's horizontal facing).
-    fn lights_portal(&self, pos: BlockPos, forward: vanillite_base::Direction) -> bool;
+    fn lights_portal(&self, pos: BlockPos, forward: soulshale_base::Direction) -> bool;
     /// The rest of `EnderEyeItem.useOn` after the frame at `pos` got its eye: comparators
     /// re-read it, and a complete frame opens the End portal.
     fn end_portal_frame_filled(&mut self, pos: BlockPos);
@@ -118,7 +118,7 @@ pub trait PlayLevel {
         &mut self,
         event: u16,
         pos: BlockPos,
-        source: Option<vanillite_world::entity::EntityId>,
+        source: Option<soulshale_world::entity::EntityId>,
         affected: Option<BlockState>,
     ) {
         let _ = (event, pos, source, affected);
@@ -131,7 +131,7 @@ pub trait PlayLevel {
     fn use_end_crystal(
         &mut self,
         on: BlockPos,
-        player: Option<vanillite_world::entity::EntityId>,
+        player: Option<soulshale_world::entity::EntityId>,
     ) -> bool {
         let _ = (on, player);
         false

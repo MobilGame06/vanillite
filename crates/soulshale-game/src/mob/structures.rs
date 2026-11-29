@@ -4,10 +4,10 @@
 
 use std::sync::Arc;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::ProtoChunk;
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::ProtoChunk;
+use soulshale_nbt::{Compound, Tag};
 
 use crate::level::Level;
 
@@ -161,9 +161,9 @@ impl StructureIndex {
             .extra
             .as_ref()
             .and_then(|bytes| {
-                vanillite_nbt::read::read_network(
+                soulshale_nbt::read::read_network(
                     &mut &bytes[..],
-                    &mut vanillite_nbt::read::Budget::file(),
+                    &mut soulshale_nbt::read::Budget::file(),
                 )
                 .ok()
             })
@@ -228,7 +228,7 @@ impl StructureIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_nbt::List;
+    use soulshale_nbt::List;
 
     #[test]
     fn parses_starts_and_references() {

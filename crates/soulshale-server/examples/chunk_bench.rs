@@ -3,7 +3,7 @@
 //! compute pool, and reports wall time, throughput, CPU time per status and memory.
 //!
 //! ```text
-//! cargo run --profile release-fast -p vanillite-server --example chunk_bench -- \
+//! cargo run --profile release-fast -p soulshale-server --example chunk_bench -- \
 //!     --radius 16 --threads 4 [--tick-ms 50] [--pump] [--inline] [--vanilla-order] [--seed N] [--dir /tmp/bench] \\
 //!     [--load] [--anti-xray] [--cold] [--fly N]
 //! ```
@@ -28,15 +28,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::light::ChunkLight;
-use vanillite_chunk::slots::{
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::light::ChunkLight;
+use soulshale_chunk::slots::{
     ChunkCodec, ChunkGenerator, ChunkStatus, LightEngine, Neighbours, ProtoChunk, RecordMeta,
     WorldInfo,
 };
-use vanillite_server::{Compute, ComputePool};
-use vanillite_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, FULL_LEVEL};
-use vanillite_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
+use soulshale_server::{Compute, ComputePool};
+use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, FULL_LEVEL};
+use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
 /// CPU nanoseconds and calls per status (index = `ChunkStatus::index`), plus load and save.
 #[derive(Default)]
@@ -210,7 +210,7 @@ fn args() -> Args {
         threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
         tick: Duration::from_millis(50),
         seed: -578_941_029_922_802_438,
-        dir: std::env::temp_dir().join("vanillite-chunk-bench"),
+        dir: std::env::temp_dir().join("soulshale-chunk-bench"),
         load: false,
         pump: false,
         inline: false,
@@ -382,15 +382,15 @@ fn report(
 
 fn main() {
     let a = args();
-    let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+    let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
         PathBuf::from,
     );
-    let pack = vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, None).expect("pack");
-    let packs = vanillite_datapack::load(&[pack.as_path()]).expect("packs");
+    let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, None).expect("pack");
+    let packs = soulshale_datapack::load(&[pack.as_path()]).expect("packs");
     let tag = |name: &str| packs.tag_ids("minecraft:block", name).expect("tag");
     let biome_registry = packs.registry("minecraft:worldgen/biome").expect("biomes");
-    vanillite_chunk::facts::install_vanilla(
+    soulshale_chunk::facts::install_vanilla(
         &tag("minecraft:blocks_motion_in_heightmap"),
         &tag("minecraft:blocks_motion_in_heightmap_no_leaves"),
         biome_registry.entries().len() as u32,
@@ -414,7 +414,7 @@ fn main() {
         has_sky_light: true,
         biomes,
         default_biome,
-        air: vanillite_data::block::BlockState::AIR.0,
+        air: soulshale_data::block::BlockState::AIR.0,
     };
     let biome_source =
         serde_json::json!({"type": "minecraft:multi_noise", "preset": "minecraft:overworld"});
@@ -443,22 +443,22 @@ fn main() {
     generator.prepare();
     eprintln!("generator prepare {:?}", prepare.elapsed());
     let light: Arc<dyn LightEngine> = Arc::new(TimedLight(
-        Arc::new(vanillite_light::BfsLightEngine::new(&info)),
+        Arc::new(soulshale_light::BfsLightEngine::new(&info)),
         Arc::clone(&timings),
     ));
-    let io = vanillite_storage::IoPool::new(2).expect("IO threads");
+    let io = soulshale_storage::IoPool::new(2).expect("IO threads");
     let codec: Arc<dyn ChunkCodec> = Arc::new(TimedCodec(
-        Arc::new(vanillite_storage::AnvilCodec::new(
+        Arc::new(soulshale_storage::AnvilCodec::new(
             &info,
-            vanillite_storage::Compression::Deflate,
+            soulshale_storage::Compression::Deflate,
         )),
         Arc::clone(&timings),
     ));
     let store = || {
-        Arc::new(vanillite_storage::RegionStore::new(
+        Arc::new(soulshale_storage::RegionStore::new(
             info.dir.clone(),
-            vanillite_storage::WorldFormat::Anvil,
-            vanillite_storage::StoreSettings::default(),
+            soulshale_storage::WorldFormat::Anvil,
+            soulshale_storage::StoreSettings::default(),
             io.clone(),
         ))
     };
@@ -587,8 +587,8 @@ fn fly(chunks: &mut Chunks, timings: &Timings, distance: i32, tick: Duration) {
 /// Packs every generated full chunk as a cold chunk with each codec and unpacks it again
 /// (#298): CPU microseconds per chunk on one thread and the chunk memory before and after.
 fn cold(chunks: &Chunks, radius: i32) {
-    use vanillite_chunk::ColdCodec;
-    let full: Vec<vanillite_chunk::Chunk> = (-radius..=radius)
+    use soulshale_chunk::ColdCodec;
+    let full: Vec<soulshale_chunk::Chunk> = (-radius..=radius)
         .flat_map(|x| (-radius..=radius).map(move |z| ChunkPos::new(x, z)))
         .filter_map(|p| chunks.chunk(p).map(|c| c.chunk.clone()))
         .collect();
@@ -597,7 +597,7 @@ fn cold(chunks: &Chunks, radius: i32) {
         let start = thread_cpu_ns();
         let packings: Vec<_> = full.iter().map(|c| c.pack_cold(codec)).collect();
         let pack_ns = thread_cpu_ns() - start;
-        let mut cold: Vec<vanillite_chunk::Chunk> = full.clone();
+        let mut cold: Vec<soulshale_chunk::Chunk> = full.clone();
         for (chunk, packing) in cold.iter_mut().zip(&packings) {
             if let Some(packing) = packing {
                 chunk.strip_cold(packing);
@@ -630,7 +630,7 @@ fn cold(chunks: &Chunks, radius: i32) {
 }
 
 fn anti_xray(chunks: &Chunks, radius: i32) {
-    use vanillite_config::{AntiXrayMode, Profile, RuleSet, WorldRules};
+    use soulshale_config::{AntiXrayMode, Profile, RuleSet, WorldRules};
     let positions: Vec<ChunkPos> = (-radius..=radius)
         .flat_map(|x| (-radius..=radius).map(move |z| ChunkPos::new(x, z)))
         .filter(|p| chunks.chunk(*p).is_some())
@@ -642,7 +642,7 @@ fn anti_xray(chunks: &Chunks, radius: i32) {
         AntiXrayMode::Obfuscate,
     ] {
         rules.engine_mode = mode;
-        let engine = vanillite_server::anti_xray::AntiXray::new(&rules, "minecraft:overworld");
+        let engine = soulshale_server::anti_xray::AntiXray::new(&rules, "minecraft:overworld");
         let mut bytes = 0usize;
         let mut body = Vec::new();
         let rounds = 3;
@@ -656,7 +656,7 @@ fn anti_xray(chunks: &Chunks, radius: i32) {
                 let masked = engine
                     .as_ref()
                     .and_then(|e| e.mask(chunks, pos, &chunk.chunk));
-                vanillite_chunk::packet::encode_chunk_with_sections(
+                soulshale_chunk::packet::encode_chunk_with_sections(
                     &mut body,
                     pos.x,
                     pos.z,

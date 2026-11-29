@@ -1,12 +1,12 @@
 //! Lightning: `ServerLevel.tickThunder` (where a strike lands) and the `LightningBolt` entity
 //! (fire, lightning rods, copper, and the entities it hits).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, ChunkPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::entity::ids;
-use vanillite_world::entity::{EntityId, NewEntity};
-use vanillite_worldgen::behaviour::PosExt;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::entity::ids;
+use soulshale_world::entity::{EntityId, NewEntity};
+use soulshale_worldgen::behaviour::PosExt;
 
 use crate::block::redstone::{is_lightning_rod, strike_lightning_rod};
 use crate::block::{fire, place, weather};
@@ -86,7 +86,7 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
         let uuid = crate::mob::new_uuid();
         let at = Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
         let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-        let rot = vanillite_world::entity::Rotation::default();
+        let rot = soulshale_world::entity::Rotation::default();
         crate::mob::spawn(&mut level.entities, &network_ids, uuid, at, rot, horse);
     }
     let at = Vec3::new(
@@ -97,7 +97,7 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
     let id = spawn(level, at, trap);
     level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0)
+        .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
         .then_some(id)
 }
 
@@ -111,7 +111,7 @@ pub fn spawn(level: &mut Level, pos: Vec3, visual_only: bool) -> EntityId {
 /// [`spawn`] into the entities of a level (from inside an entity's tick).
 pub fn spawn_in(
     ents: &mut Entities,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     pos: Vec3,
     visual_only: bool,
 ) -> EntityId {
@@ -431,7 +431,7 @@ fn spawn_fire(level: &mut Level, id: EntityId, pos: Vec3, additional: i32) {
             && crate::block::hook_events::may_ignite(
                 level,
                 target,
-                vanillite_abi::ignite_cause::LIGHTNING,
+                soulshale_abi::ignite_cause::LIGHTNING,
                 bolt,
                 0,
             )
@@ -676,7 +676,7 @@ fn pig_struck(
         Kind::ZombifiedPiglin,
         false,
         true,
-        vanillite_abi::transform_reason::LIGHTNING,
+        soulshale_abi::transform_reason::LIGHTNING,
         |z| {
             // `populateDefaultEquipmentSlots(pig.getRandom(), ...)`.
             let item = if random.next_int_bounded(20) == 0 {

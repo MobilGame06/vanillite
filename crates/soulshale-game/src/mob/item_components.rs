@@ -2,8 +2,8 @@
 //! the item's entity components (`applyImplicitComponents` of the entity classes: variants,
 //! sound variants, collars, colours) and then its `entity_data` (`updateCustomEntityTag`).
 
-use vanillite_nbt::Tag;
-use vanillite_world::entity::EntityId;
+use soulshale_nbt::Tag;
+use soulshale_world::entity::EntityId;
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -20,9 +20,9 @@ pub fn apply_spawn_item(ents: &mut Entities, id: EntityId, stack: &ItemStack) {
 /// the setters of the components, nothing else of the mob changes.
 pub fn apply_components(ents: &mut Entities, id: EntityId, stack: &ItemStack) {
     // `Entity.applyImplicitComponents`: `custom_data` of any entity.
-    if let Some(t) = vanillite_protocol::components_nbt::type_by_name("minecraft:custom_data")
+    if let Some(t) = soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
         && let Some(wire) = stack.component(t)
-        && let Some(vanillite_nbt::Tag::Compound(data)) = crate::item_nbt::component_to_nbt(t, wire)
+        && let Some(soulshale_nbt::Tag::Compound(data)) = crate::item_nbt::component_to_nbt(t, wire)
     {
         ents.set_custom_data(id, Some(data));
     }
@@ -31,7 +31,7 @@ pub fn apply_components(ents: &mut Entities, id: EntityId, stack: &ItemStack) {
     };
     let mut changed = false;
     for name in components(m.kind) {
-        let Some(cid) = vanillite_data::registry::DATA_COMPONENT_TYPE.id(name) else {
+        let Some(cid) = soulshale_data::registry::DATA_COMPONENT_TYPE.id(name) else {
             continue;
         };
         if let Some(wire) = stack.component(cid) {
@@ -88,10 +88,10 @@ fn components(kind: Kind) -> &'static [&'static str] {
 
 /// The registry entry of a registry component, without the `minecraft:` namespace.
 fn entry_name(cid: u16, wire: &[u8]) -> Option<String> {
-    match vanillite_protocol::components_nbt::to_nbt(
+    match soulshale_protocol::components_nbt::to_nbt(
         cid,
         wire,
-        &vanillite_protocol::item::InstalledRegistries,
+        &soulshale_protocol::item::InstalledRegistries,
     ) {
         Ok(Tag::String(s)) => Some(s.strip_prefix("minecraft:").unwrap_or(&s).to_owned()),
         _ => None,
@@ -107,7 +107,7 @@ fn index_in(names: &[&str], cid: u16, wire: &[u8]) -> Option<usize> {
 /// The setter of the component (`setVariant`, `setSoundVariant`, `setCollarColor`, ...).
 fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
     use super::fam::{brainy, classic, companion, illager, mount, undead, village, wildlife};
-    let Ok(id) = vanillite_protocol::codec::Reader::new(wire).varint() else {
+    let Ok(id) = soulshale_protocol::codec::Reader::new(wire).varint() else {
         return;
     };
     let colour = u8::try_from(id.clamp(0, 15)).unwrap_or(0);
@@ -116,8 +116,8 @@ fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
     // registries the wire id is the entry, else the built-in names give it.
     let registry = short.replace('/', "_");
     let index = |names: &[&str]| {
-        use vanillite_protocol::components::Registries;
-        let installed = vanillite_protocol::item::InstalledRegistries
+        use soulshale_protocol::components::Registries;
+        let installed = soulshale_protocol::item::InstalledRegistries
             .size(&format!("minecraft:{registry}"))
             .filter(|n| *n > 0);
         match installed {
@@ -198,7 +198,7 @@ fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
         "shulker/color" => illager::st_mut(m).color = colour,
         // `setItemSlotAndDropWhenKilled(BODY, content.create())`.
         "sulfur_cube_content" => {
-            let mut r = vanillite_protocol::codec::Reader::new(wire);
+            let mut r = soulshale_protocol::codec::Reader::new(wire);
             if let Ok(block) = ItemStack::decode_template(&mut r) {
                 let body = crate::item::EquipmentSlot::Body;
                 m.equipment.set(body, block);
@@ -208,7 +208,7 @@ fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
         // `setVillagerData(getVillagerData().withType(variant))`, `setVillagerDataFinalized`.
         "villager/variant" => {
             let Some(ty) = entry_name(cid, wire).and_then(|n| {
-                vanillite_data::registry::VILLAGER_TYPE.id(&format!("minecraft:{n}"))
+                soulshale_data::registry::VILLAGER_TYPE.id(&format!("minecraft:{n}"))
             }) else {
                 return;
             };
@@ -231,7 +231,7 @@ fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
 /// implicit components of the mob classes (`components`, read back from the fields their
 /// setters write).
 pub fn entity_component(ents: &Entities, id: EntityId, cid: u16) -> Option<Box<[u8]>> {
-    if cid == vanillite_protocol::components::ids::CUSTOM_NAME {
+    if cid == soulshale_protocol::components::ids::CUSTOM_NAME {
         return ents
             .mob(id)
             .and_then(|m| m.custom_name.as_deref())
@@ -240,12 +240,12 @@ pub fn entity_component(ents: &Entities, id: EntityId, cid: u16) -> Option<Box<[
             .or_else(|| ents.minecart(id).and_then(|m| m.custom_name.as_deref()))
             .map(Box::from);
     }
-    if vanillite_protocol::components_nbt::type_by_name("minecraft:custom_data") == Some(cid) {
+    if soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data") == Some(cid) {
         let data = ents.custom_data(id)?;
         return crate::item_nbt::component_from_nbt(cid, &Tag::Compound(data.clone()));
     }
     let m = ents.mob(id)?;
-    let name = vanillite_data::registry::DATA_COMPONENT_TYPE.name(cid)?;
+    let name = soulshale_data::registry::DATA_COMPONENT_TYPE.name(cid)?;
     if !components(m.kind).contains(&name) {
         return None;
     }
@@ -281,6 +281,6 @@ fn get(m: &MobData, name: &str) -> Option<Box<[u8]>> {
         _ => return None,
     };
     let mut out = Vec::with_capacity(5);
-    vanillite_protocol::codec::write_varint(&mut out, value);
+    soulshale_protocol::codec::write_varint(&mut out, value);
     Some(out.into_boxed_slice())
 }

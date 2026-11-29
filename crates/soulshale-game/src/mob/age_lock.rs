@@ -1,12 +1,12 @@
 //! The golden dandelion age lock of `AgeableMob` (and tadpoles): a baby used with a golden
 //! dandelion stops or resumes growing up.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
 
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::EntityId;
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::EntityId;
 
 use super::animal::Interaction;
 use super::{MobData, Tick};
@@ -19,7 +19,7 @@ const COOLDOWN: u8 = 40;
 
 /// `AgeableMob.canUseGoldenDandelion(item, isBaby, ageLockParticleTimer, mob)`.
 pub fn can_use(m: &MobData, stack: &ItemStack, baby: bool) -> bool {
-    Some(stack.item) == vanillite_data::registry::ITEM.id("minecraft:golden_dandelion")
+    Some(stack.item) == soulshale_data::registry::ITEM.id("minecraft:golden_dandelion")
         && baby
         && m.age_lock_timer == 0
         && !crate::effect::entity_in_tag(m.kind.type_id(), "minecraft:cannot_be_age_locked")

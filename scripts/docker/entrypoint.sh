@@ -11,4 +11,4 @@ if [ -n "${STARTUP:-}" ]; then
     # The server replaces the shell, so it gets the signals and the console.
     eval "exec $command"
 fi
-exec /vanillite "$@"
+exec /soulshale "$@"

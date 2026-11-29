@@ -1,17 +1,17 @@
 //! What the commands do, with Vanilla's feedback (`net.minecraft.server.commands`).
 
-use vanillite_base::Vec3;
-use vanillite_command::coords::Coordinates;
-use vanillite_command::error::CommandError;
-use vanillite_command::values::GameMode as ArgGameMode;
-use vanillite_config::GameMode;
-use vanillite_game::entities::Entities;
-use vanillite_game::player::chat::ChatMessage;
-use vanillite_game::player::join::{self, display_name, game_mode_name, set_game_mode};
-use vanillite_protocol::chat::ChatTypeBound;
-use vanillite_protocol::packets::play::clientbound::{PlayerInfoUpdate, info_action};
-use vanillite_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
-use vanillite_world::entity::{EntityFlags, Rotation};
+use soulshale_base::Vec3;
+use soulshale_command::coords::Coordinates;
+use soulshale_command::error::CommandError;
+use soulshale_command::values::GameMode as ArgGameMode;
+use soulshale_config::GameMode;
+use soulshale_game::entities::Entities;
+use soulshale_game::player::chat::ChatMessage;
+use soulshale_game::player::join::{self, display_name, game_mode_name, set_game_mode};
+use soulshale_protocol::chat::ChatTypeBound;
+use soulshale_protocol::packets::play::clientbound::{PlayerInfoUpdate, info_action};
+use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_world::entity::{EntityFlags, Rotation};
 
 use super::select::Target;
 use super::source::CommandSource;
@@ -38,7 +38,7 @@ pub(crate) fn mode_component(mode: GameMode) -> Component {
 pub(crate) fn find_player(
     entities: &Entities,
     uuid: u128,
-) -> Option<vanillite_world::entity::EntityId> {
+) -> Option<soulshale_world::entity::EntityId> {
     entities
         .players
         .iter()
@@ -162,10 +162,10 @@ pub(crate) fn game_mode(
             let feedback = global
                 .level
                 .rules()
-                .bool(vanillite_game::survival::rules::Rule::SEND_COMMAND_FEEDBACK);
+                .bool(soulshale_game::survival::rules::Rule::SEND_COMMAND_FEEDBACK);
             if feedback && let Some((sink, _)) = global.players.connection(Uuid(target.uuid)) {
                 sink.send(
-                    &vanillite_protocol::packets::play::clientbound::SystemChat {
+                    &soulshale_protocol::packets::play::clientbound::SystemChat {
                         content: Component::translatable(
                             "gameMode.changed",
                             vec![mode_component(mode)],
@@ -211,11 +211,11 @@ fn wrap_degrees(v: f32) -> f32 {
 }
 
 /// `TeleportCommand.performTeleport` for an entity in this world. Players fire the plugins'
-/// teleport event with `cause` (`vanillite_abi::teleport_cause`): cancelled, they stay; a
+/// teleport event with `cause` (`soulshale_abi::teleport_cause`): cancelled, they stay; a
 /// destination in another world sends them there.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn teleport_local(
-    level: &mut vanillite_game::level::Level,
+    level: &mut soulshale_game::level::Level,
     global: &Global,
     target: &Target,
     pos: Vec3,
@@ -224,7 +224,7 @@ pub(crate) fn teleport_local(
     x_rot: f32,
     cause: u32,
 ) -> Result<(), CommandError> {
-    use vanillite_protocol::packets::play::clientbound::relative;
+    use soulshale_protocol::packets::play::clientbound::relative;
     if !in_spawnable_bounds(pos) {
         return Err(CommandError::new(
             "commands.teleport.invalidPosition",
@@ -236,11 +236,11 @@ pub(crate) fn teleport_local(
     };
     let (mut pos, mut y_rot, mut x_rot) = (pos, y_rot, x_rot);
     if level.entities.player(id).is_some()
-        && let Some(hooks) = level.hooks_for(vanillite_abi::event::PLAYER_TELEPORT)
+        && let Some(hooks) = level.hooks_for(soulshale_abi::event::PLAYER_TELEPORT)
     {
-        let to = vanillite_game::hooks::Place::looking(pos, y_rot, x_rot);
-        let hooks: &dyn vanillite_game::hooks::GameHooks = &*hooks;
-        let Some(place) = vanillite_game::player::movement::teleport_event(
+        let to = soulshale_game::hooks::Place::looking(pos, y_rot, x_rot);
+        let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
+        let Some(place) = soulshale_game::player::movement::teleport_event(
             Some(hooks),
             &level.entities,
             id,
@@ -266,12 +266,12 @@ pub(crate) fn teleport_local(
         }
     }
     // `ServerPlayer.teleportTo`: a sleeper leaves its bed first.
-    vanillite_game::survival::sleep::stop_sleep_in_bed(
+    soulshale_game::survival::sleep::stop_sleep_in_bed(
         level,
         id,
         true,
         true,
-        &vanillite_game::hooks::NoHooks,
+        &soulshale_game::hooks::NoHooks,
     );
     let entities = &mut level.entities;
     let Some(entity) = entities.store.get(id) else {
@@ -296,7 +296,7 @@ pub(crate) fn teleport_local(
     } else {
         x_rot
     });
-    let mut body = vanillite_game::player::Body {
+    let mut body = soulshale_game::player::Body {
         pos: current,
         velocity: entity.velocity(),
         y_rot: rot.y_rot,
@@ -333,12 +333,12 @@ pub(crate) fn teleport_local(
         if let Some(mob) = entities.mob_mut(id) {
             mob.nav.stop();
         }
-        vanillite_game::riding::send_teleport_transition(
+        soulshale_game::riding::send_teleport_transition(
             level,
             id,
-            vanillite_protocol::packets::play::clientbound::PositionMoveRotation {
-                position: vanillite_game::riding::wire_vec(wire),
-                delta: vanillite_game::riding::wire_vec(Vec3::ZERO),
+            soulshale_protocol::packets::play::clientbound::PositionMoveRotation {
+                position: soulshale_game::riding::wire_vec(wire),
+                delta: soulshale_game::riding::wire_vec(Vec3::ZERO),
                 y_rot: y,
                 x_rot: x,
             },
@@ -446,7 +446,7 @@ pub(crate) fn resolve_rotation(source: &CommandSource, rotation: &Coordinates) -
 
 /// `TeleportCommand.getRelatives`.
 fn relatives(coordinates: &Coordinates, rotation: Option<&Coordinates>) -> i32 {
-    use vanillite_protocol::packets::play::clientbound::relative;
+    use soulshale_protocol::packets::play::clientbound::relative;
     let mut bits = 0;
     if let Coordinates::World([x, y, z]) = coordinates {
         for (c, pos, delta) in [
@@ -527,7 +527,7 @@ pub(crate) fn teleport(
                             world,
                             pos,
                             Some((rot.y_rot, rot.x_rot)),
-                            Some(vanillite_abi::teleport_cause::COMMAND),
+                            Some(soulshale_abi::teleport_cause::COMMAND),
                         );
                     }
                     source.send_success(global, message, true);
@@ -544,7 +544,7 @@ pub(crate) fn teleport(
                         0,
                         y_rot,
                         x_rot,
-                        vanillite_abi::teleport_cause::COMMAND,
+                        soulshale_abi::teleport_cause::COMMAND,
                     )?;
                 } else {
                     if !in_spawnable_bounds(pos) {
@@ -561,7 +561,7 @@ pub(crate) fn teleport(
                             world,
                             pos,
                             Some((y_rot, x_rot)),
-                            Some(vanillite_abi::teleport_cause::COMMAND),
+                            Some(soulshale_abi::teleport_cause::COMMAND),
                         );
                     }
                 }
@@ -596,7 +596,7 @@ pub(crate) fn teleport(
                             source.world,
                             pos,
                             rot,
-                            Some(vanillite_abi::teleport_cause::COMMAND),
+                            Some(soulshale_abi::teleport_cause::COMMAND),
                         );
                     }
                     continue;
@@ -613,7 +613,7 @@ pub(crate) fn teleport(
                     bits,
                     y_rot,
                     x_rot,
-                    vanillite_abi::teleport_cause::COMMAND,
+                    soulshale_abi::teleport_cause::COMMAND,
                 )?;
             }
             let coords = [pos.x, pos.y, pos.z].map(|v| Arg::String(format_double(v)));
@@ -665,8 +665,8 @@ fn move_now(
         level,
         id,
         pos,
-        vanillite_base::math::wrap_degrees_f(y_rot),
-        vanillite_base::math::wrap_degrees_f(x_rot),
+        soulshale_base::math::wrap_degrees_f(y_rot),
+        soulshale_base::math::wrap_degrees_f(x_rot),
     );
     if let (Some(nbt), Some(level)) = (nbt, env.level_of(world)) {
         crate::world::ServerWorld::load_moved(level, nbt);
@@ -888,8 +888,8 @@ pub(crate) fn kick(
 pub(crate) fn permission_event(
     entity_id: i32,
     level: u8,
-) -> vanillite_protocol::packets::play::clientbound::EntityEvent {
-    vanillite_protocol::packets::play::clientbound::EntityEvent {
+) -> soulshale_protocol::packets::play::clientbound::EntityEvent {
+    soulshale_protocol::packets::play::clientbound::EntityEvent {
         entity_id,
         event: 24i8.saturating_add(i8::try_from(level.min(4)).unwrap_or(0)),
     }

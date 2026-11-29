@@ -2,15 +2,15 @@
 //! near players, the spawn rules of each mob, the animals of freshly generated chunks
 //! (`spawnMobsForChunkGeneration`) and spawning a mob by command.
 
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use std::sync::Arc;
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
 
-use vanillite_chunk::{HeightmapKind, ProtoChunk};
-use vanillite_data::block::{BlockState, flags, ids};
-use vanillite_data::entity::{EntityTypeId, ids as entity_ids};
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_chunk::{HeightmapKind, ProtoChunk};
+use soulshale_data::block::{BlockState, flags, ids};
+use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::fam::{ExtraMob, GroupData, Relation, SpawnContext, SpawnReason};
 use super::kinds::{self, FarmClimate, Kind};
@@ -1203,13 +1203,13 @@ fn collect_spawning_chunks(level: &mut Level, spawner: &mut Spawner, phases: &Ph
 /// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its
 /// level is entity ticking) and it is inside the world border.
 fn can_spawn_entities_in_chunk(level: &Level, chunk: ChunkPos) -> bool {
-    level.chunks.visibility(chunk) == vanillite_world::chunks::Visibility::Ticking
+    level.chunks.visibility(chunk) == soulshale_world::chunks::Visibility::Ticking
         && level.border.is_chunk_within_bounds(chunk)
 }
 
 /// The nether fortress enemies (`NetherFortressStructure.FORTRESS_ENEMIES`).
 fn fortress_enemies() -> &'static [SpawnEntry] {
-    use vanillite_data::entity::ids as e;
+    use soulshale_data::entity::ids as e;
     static LIST: std::sync::OnceLock<[SpawnEntry; 5]> = std::sync::OnceLock::new();
     LIST.get_or_init(|| {
         let entry = |type_id, weight, min, max| SpawnEntry {
@@ -1626,7 +1626,7 @@ fn add_mob_looking(
     add_mob_with_look(level, mob, pos, y_rot, look, extra, reason.abi())
 }
 
-/// [`add_mob_with`] with the plugins' `vanillite_abi::spawn_reason` (riders: `JOCKEY`).
+/// [`add_mob_with`] with the plugins' `soulshale_abi::spawn_reason` (riders: `JOCKEY`).
 fn add_mob_with_code(
     level: &mut Level,
     mob: MobData,
@@ -1680,7 +1680,7 @@ fn add_mob_with_look(
             Relation::Beside | Relation::Existing(_) => {}
         }
         let reason = if rides {
-            vanillite_abi::spawn_reason::JOCKEY
+            soulshale_abi::spawn_reason::JOCKEY
         } else {
             reason
         };
@@ -1932,7 +1932,7 @@ pub fn check_spawn_obstruction(level: &Level, env: &Environment, mob: &MobData, 
 /// `EntityType.immuneTo`: the block tag of the type's builder (`isBlockDangerous` is false
 /// for those blocks).
 fn immune_to(type_id: EntityTypeId, state: BlockState) -> bool {
-    use vanillite_data::entity::ids as e;
+    use soulshale_data::entity::ids as e;
     let tags = super::fam::wildlife::block_tags();
     let tag = match type_id {
         t if t == e::FOX => &tags.fox_immune_to,
@@ -1989,7 +1989,7 @@ pub enum Placement {
 /// `SpawnPlacements`: the placement type and heightmap of an entity type (unregistered types
 /// have no restrictions).
 pub fn placement(t: EntityTypeId) -> (Placement, HeightmapKind) {
-    use vanillite_data::entity::ids as e;
+    use soulshale_data::entity::ids as e;
     let no_leaves = HeightmapKind::MotionBlockingNoLeaves;
     let p = if [
         e::AXOLOTL,
@@ -2517,7 +2517,7 @@ pub fn spawn_for_chunk_generation(
 
 /// Spawns a mob by command (`/summon`): loaded facing south (`Rotation` defaults to zero),
 /// then `finalizeSpawn` with `COMMAND` when `finalize` (`/summon` without NBT). `reason` is the
-/// plugins' `vanillite_abi::spawn_reason` (`COMMAND`, or `PLUGIN` for `entity_spawn`); a
+/// plugins' `soulshale_abi::spawn_reason` (`COMMAND`, or `PLUGIN` for `entity_spawn`); a
 /// plugin may cancel the spawn (the returned mob is then gone).
 pub fn summon(
     level: &mut Level,
@@ -2631,7 +2631,7 @@ pub fn cat_spawner_tick(
             .step_by(10)
             .all(|dz| level.is_loaded(BlockPos::new(pos.x + dx, pos.y, pos.z + dz)))
     });
-    if !loaded || !spawn_position_ok(level, vanillite_data::entity::ids::CAT, pos) {
+    if !loaded || !spawn_position_ok(level, soulshale_data::entity::ids::CAT, pos) {
         return;
     }
     if level.entities.poi.is_close_to_village(pos, 2) {
@@ -2645,7 +2645,7 @@ pub fn cat_spawner_tick(
         if homes <= 4 {
             return;
         }
-        let area = vanillite_base::Aabb::new(
+        let area = soulshale_base::Aabb::new(
             f64::from(pos.x) - 48.0,
             f64::from(pos.y) - 8.0,
             f64::from(pos.z) - 48.0,
@@ -2671,7 +2671,7 @@ pub fn cat_spawner_tick(
         return;
     }
     // `spawnInHut`: no cat within 16 × 8 × 16.
-    let area = vanillite_base::Aabb::new(
+    let area = soulshale_base::Aabb::new(
         f64::from(pos.x) - 16.0,
         f64::from(pos.y) - 8.0,
         f64::from(pos.z) - 16.0,
@@ -2727,7 +2727,7 @@ fn spawn_cat(
     add_mob_with(level, cat, at, 0.0, extra, SpawnReason::Event);
 }
 
-/// Counts the mobs per kind (for `/vanillite` style statistics and tests).
+/// Counts the mobs per kind (for `/soulshale` style statistics and tests).
 pub fn count_by_kind(level: &Level) -> FxHashMap<Kind, usize> {
     let mut out = FxHashMap::default();
     for (_, m) in level.entities.mobs.iter() {
@@ -2741,7 +2741,7 @@ mod tests {
     use super::*;
     use crate::level::tests::flat_level;
     use crate::level::tiles::{Fork, inline_fork};
-    use vanillite_data::entity::ids as e;
+    use soulshale_data::entity::ids as e;
 
     /// A table whose first biome (the flat test world's plains) spawns zombies and spiders.
     fn table() -> SpawnTable {
@@ -2767,7 +2767,7 @@ mod tests {
     /// and position in spawn order, and the next value of the level's random.
     fn spawned(ticks: usize, run: Option<&TileRun<'_>>) -> (Vec<(EntityTypeId, [i64; 3])>, i32) {
         let mut level = flat_level();
-        let mut ids: vanillite_base::SlotMap<EntityId, ()> = vanillite_base::SlotMap::default();
+        let mut ids: soulshale_base::SlotMap<EntityId, ()> = soulshale_base::SlotMap::default();
         let players = [(ids.insert(()), Vec3::new(8.5, -60.0, 8.5))];
         let table = table();
         let mut spawner = Spawner::default();

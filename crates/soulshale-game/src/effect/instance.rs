@@ -1,7 +1,7 @@
 //! `MobEffectInstance`: one active effect with its chain of hidden (weaker, longer) effects.
 
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::codec::{Reader, write_varint};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::codec::{Reader, write_varint};
 
 use super::MobEffect;
 

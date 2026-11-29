@@ -12,11 +12,11 @@
 )]
 
 use serde_json::Value;
-use vanillite_multiversion::{Accepted, ClientboundHalf, ServerboundHalf, State};
-use vanillite_protocol::codec::{write_str, write_varint};
+use soulshale_multiversion::{Accepted, ClientboundHalf, ServerboundHalf, State};
+use soulshale_protocol::codec::{write_str, write_varint};
 
 fn json(path: &str) -> Value {
-    let p = vanillite_multiversion::data_paths::file(path);
+    let p = soulshale_multiversion::data_paths::file(path);
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
 
@@ -31,7 +31,7 @@ struct Ids {
 
 impl Ids {
     fn load(dir: &str) -> Self {
-        let version = std::fs::read_to_string(vanillite_multiversion::data_paths::file(&format!(
+        let version = std::fs::read_to_string(soulshale_multiversion::data_paths::file(&format!(
             "data/multiversion/{dir}/version.toml"
         )))
         .unwrap();
@@ -263,7 +263,7 @@ fn step_1_21_11_interact() {
 /// appended an action, so older clients could not respawn when the step dropped the packet.
 #[test]
 fn client_command_every_version() {
-    for v in vanillite_multiversion::SUPPORTED {
+    for v in soulshale_multiversion::SUPPORTED {
         let ids = Ids::load(v.id);
         let (mut s, _) = ids.halves();
         for action in [0, 1] {
@@ -293,7 +293,7 @@ fn new_entity_types_have_stand_ins_every_version() {
         ("bamboo_raft", &["boat"]),
         ("cushion", &["interaction"]),
     ];
-    for v in vanillite_multiversion::SUPPORTED {
+    for v in soulshale_multiversion::SUPPORTED {
         let ids = Ids::load(v.id);
         let old = ids.old["minecraft:entity_type"]["entries"]
             .as_array()
@@ -317,7 +317,7 @@ fn new_entity_types_have_stand_ins_every_version() {
             new.push(0);
             let out = cb(&mut c, &ids.new_cb("add_entity", &new))
                 .unwrap_or_else(|| panic!("{}: {name} not sent", v.id));
-            let mut r = vanillite_protocol::codec::Reader::new(&out);
+            let mut r = soulshale_protocol::codec::Reader::new(&out);
             r.varint().unwrap();
             r.varint().unwrap();
             r.skip(16).unwrap();
@@ -334,7 +334,7 @@ fn new_entity_types_have_stand_ins_every_version() {
 /// Items an older version lacks show as a related item rather than as stone.
 #[test]
 fn new_items_have_stand_ins() {
-    use vanillite_multiversion::generated as g;
+    use soulshale_multiversion::generated as g;
     let cases = [
         (
             &g::v1_21_10::TABLES,
@@ -833,7 +833,7 @@ fn recipe_book_down_every_step() {
         }
         let one = |i: i32| [varint(1), varint(1), varint(i), vec![0, 0]].concat();
         let mut recipes = varint(1);
-        write_str(&mut recipes, "vanillite:book/7");
+        write_str(&mut recipes, "soulshale:book/7");
         recipes.extend(varint(0));
         write_str(&mut recipes, "");
         recipes.extend([varint(3), varint(1), varint(2)].concat());
@@ -845,7 +845,7 @@ fn recipe_book_down_every_step() {
         unlock.extend([0; 8]);
         for _ in 0..2 {
             unlock.extend(varint(1));
-            write_str(&mut unlock, "vanillite:book/7");
+            write_str(&mut unlock, "soulshale:book/7");
         }
         assert_eq!(
             c.pending().map(<[u8]>::to_vec),
@@ -861,14 +861,14 @@ fn recipe_book_down_every_step() {
             ),
         );
         let mut want = vec![1];
-        write_str(&mut want, "vanillite:book/7");
+        write_str(&mut want, "soulshale:book/7");
         assert_eq!(
             ghost,
             Some(ids.old_cb("place_ghost_recipe", &want)),
             "{dir}"
         );
         let mut place = vec![1];
-        write_str(&mut place, "vanillite:book/7");
+        write_str(&mut place, "soulshale:book/7");
         place.push(1);
         assert_eq!(
             sb(&mut s, &ids.old_sb("place_recipe", &place)),
@@ -902,7 +902,7 @@ fn stonecutter_recipes_down_every_step() {
             w
         } else {
             let mut w = varint(1);
-            write_str(&mut w, "vanillite:stonecutter/0");
+            write_str(&mut w, "soulshale:stonecutter/0");
             w.extend(varint(19));
             write_str(&mut w, "");
             w.extend([varint(1), varint(1), varint(old("stone")), vec![0, 0]].concat());

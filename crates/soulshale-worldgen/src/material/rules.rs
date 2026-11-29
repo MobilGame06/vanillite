@@ -10,8 +10,8 @@
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use vanillite_chunk::BiomeId;
-use vanillite_datapack::LoadedPacks;
+use soulshale_chunk::BiomeId;
+use soulshale_datapack::LoadedPacks;
 
 use super::condition::{BiomeSet, CondId, Condition};
 use super::rule::{OreVein, Rule, RuleId};

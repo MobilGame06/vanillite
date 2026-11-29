@@ -9,8 +9,8 @@
 //!   change and needs a new [`ABI_MAJOR`](crate::ABI_MAJOR);
 //! - appending fields at the end of a record and adding declarations is an **extension** and
 //!   needs a new [`ABI_MINOR`](crate::ABI_MINOR);
-//! - either way the snapshot is then recorded again (`VANILLITE_BLESS=1 cargo test -p
-//!   vanillite-abi`).
+//! - either way the snapshot is then recorded again (`SOULSHALE_BLESS=1 cargo test -p
+//!   soulshale-abi`).
 
 extern crate alloc;
 
@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn abi_snapshot() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(SNAPSHOT);
-        let bless = std::env::var_os("VANILLITE_BLESS").is_some();
+        let bless = std::env::var_os("SOULSHALE_BLESS").is_some();
         let snapshot = std::fs::read_to_string(&path).unwrap_or_default();
         if snapshot.is_empty() && bless {
             std::fs::write(&path, render()).expect("write the ABI snapshot");
@@ -257,7 +257,7 @@ mod tests {
             Ok(true) if bless => std::fs::write(&path, render()).expect("write the ABI snapshot"),
             Ok(true) => panic!(
                 "the ABI changed with a correct version bump; record it with \
-                 VANILLITE_BLESS=1 cargo test -p vanillite-abi"
+                 SOULSHALE_BLESS=1 cargo test -p soulshale-abi"
             ),
             Err(e) => panic!("{e}"),
         }

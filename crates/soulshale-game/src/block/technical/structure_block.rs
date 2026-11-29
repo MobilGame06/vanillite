@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::serverbound::SetStructureBlock;
-use vanillite_protocol::text::Component;
-use vanillite_worldgen::behaviour::StateExt;
-use vanillite_worldgen::template::structure::StructureTemplate;
-use vanillite_worldgen::template::transform::{Mirror, Rotation};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::serverbound::SetStructureBlock;
+use soulshale_protocol::text::Component;
+use soulshale_worldgen::behaviour::StateExt;
+use soulshale_worldgen::template::structure::StructureTemplate;
+use soulshale_worldgen::template::transform::{Mirror, Rotation};
 
 use super::Editor;
 use super::templates::PlaceSettings;
@@ -144,7 +144,7 @@ fn bool_or(nbt: &Compound, key: &str, default: bool) -> bool {
 
 /// `Identifier.tryParse`: `minecraft` for a missing namespace, `None` for invalid text.
 pub(super) fn try_parse_identifier(text: &str) -> Option<String> {
-    vanillite_protocol::types::Identifier::new(text)
+    soulshale_protocol::types::Identifier::new(text)
         .ok()
         .map(|id| id.as_str().to_owned())
 }
@@ -404,7 +404,7 @@ fn trigger(level: &mut Level, pos: BlockPos) {
 pub fn set_placed_by(
     level: &mut Level,
     pos: BlockPos,
-    placer: Option<vanillite_world::entity::EntityId>,
+    placer: Option<soulshale_world::entity::EntityId>,
 ) {
     let Some(name) = placer
         .and_then(|id| level.entities.player(id))

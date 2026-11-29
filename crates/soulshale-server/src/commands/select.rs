@@ -5,14 +5,14 @@
 //! dimensions); otherwise (region mode) selectors without position options see the
 //! non-player entities of the source's world only.
 
-use vanillite_base::{Aabb, Vec3};
-use vanillite_command::Source as _;
-use vanillite_command::error::CommandError;
-use vanillite_command::selector::{AdvancementCheck, EntitySelector, Filter, Order};
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_game::entities::Entities;
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::EntityId;
+use soulshale_base::{Aabb, Vec3};
+use soulshale_command::Source as _;
+use soulshale_command::error::CommandError;
+use soulshale_command::selector::{AdvancementCheck, EntitySelector, Filter, Order};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_game::entities::Entities;
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::EntityId;
 
 use super::Env;
 use super::source::{CommandSource, SourceEntity};
@@ -33,7 +33,7 @@ pub(crate) struct Target {
     /// Position and rotation (`y_rot`, `x_rot`), when it is in the command's world.
     pub(crate) place: Option<(Vec3, f32, f32)>,
     /// Game mode (players).
-    pub(crate) game_mode: vanillite_config::GameMode,
+    pub(crate) game_mode: soulshale_config::GameMode,
     /// Entity type.
     pub(crate) kind: EntityTypeId,
     /// `getCustomName` (entities that are no players, in the command's world).
@@ -51,7 +51,7 @@ impl Target {
         if self.is_player() {
             self.name.clone()
         } else {
-            vanillite_protocol::types::Uuid(self.uuid).to_string()
+            soulshale_protocol::types::Uuid(self.uuid).to_string()
         }
     }
 
@@ -67,13 +67,13 @@ impl Target {
                 vec![],
             )
         });
-        let uuid = vanillite_protocol::types::Uuid(self.uuid).to_string();
+        let uuid = soulshale_protocol::types::Uuid(self.uuid).to_string();
         let board = global.systems.scoreboard();
         match board.team_of(&uuid) {
             Some(team) => team.format_name(name.clone()),
             None => name.clone(),
         }
-        .hover(vanillite_protocol::text::HoverEvent::ShowEntity {
+        .hover(soulshale_protocol::text::HoverEvent::ShowEntity {
             id: self.kind.name().to_owned(),
             uuid: self.uuid,
             name: Some(name),
@@ -116,12 +116,12 @@ pub(crate) fn local(entities: &Entities, world: WorldId, id: EntityId) -> Option
     let kind = e.kind();
     let (name, game_mode) = match entities.player(id) {
         Some(p) => (p.profile.name.clone(), p.game_mode),
-        None => (type_name(kind), vanillite_config::GameMode::Survival),
+        None => (type_name(kind), soulshale_config::GameMode::Survival),
     };
     let custom = if entities.player(id).is_some() {
         None
     } else {
-        vanillite_game::mob::combat::custom_name_of(entities, id).map(Box::new)
+        soulshale_game::mob::combat::custom_name_of(entities, id).map(Box::new)
     };
     // `getName`: the custom name before the type's name.
     let name = custom.as_ref().map_or(name, |c| c.plain());
@@ -191,7 +191,7 @@ fn wrap_degrees(v: f64) -> f64 {
     }
 }
 
-fn rotation_matches(range: &vanillite_command::bounds::FloatRange, rot: f32) -> bool {
+fn rotation_matches(range: &soulshale_command::bounds::FloatRange, rot: f32) -> bool {
     let min = wrap_degrees(f64::from(range.min.unwrap_or(0.0)));
     let max = wrap_degrees(f64::from(range.max.unwrap_or(359.0)));
     let rot = wrap_degrees(f64::from(rot));
@@ -226,7 +226,7 @@ fn volume(selector: &EntitySelector, origin: Vec3) -> Option<Aabb> {
 struct Ctx<'a> {
     entities: &'a Entities,
     /// The entities' level (`location_check` and the other conditions of predicates).
-    level: &'a vanillite_game::level::Level,
+    level: &'a soulshale_game::level::Level,
     global: &'a Global,
     origin: Vec3,
     aabb: Option<Aabb>,
@@ -371,7 +371,7 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
         Filter::Predicate { id, inverted } => {
             let origin = target.place.map_or(ctx.origin, |p| p.0);
             #[allow(clippy::cast_possible_truncation)]
-            let mut rng = vanillite_base::random::LegacyRandom::new(
+            let mut rng = soulshale_base::random::LegacyRandom::new(
                 ctx.global.level.game_time() ^ (target.uuid as i64),
             );
             let weather = {

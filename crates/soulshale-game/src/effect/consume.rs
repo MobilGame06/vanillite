@@ -2,7 +2,7 @@
 //! the stack (`PotionContents`, `SuspiciousStewEffects`, `OminousBottleAmplifier`), then the
 //! status effects of the stack's `on_consume_effects` ([`crate::consumable`]).
 
-use vanillite_data::entity::EntityTypeId;
+use soulshale_data::entity::EntityTypeId;
 
 use super::potion::{self, PotionContents};
 use super::{EffectHost, EffectInstance, HurtKind, MobEffect, active};
@@ -40,9 +40,9 @@ pub fn listeners(
     stack: &ItemStack,
     kind: EntityTypeId,
     host: &mut dyn EffectHost,
-    drinker: Option<vanillite_world::entity::EntityId>,
+    drinker: Option<soulshale_world::entity::EntityId>,
 ) {
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::components::ids;
     let contents = PotionContents::of_stack(stack);
     let source = HurtKind::IndirectMagic {
         direct: drinker,
@@ -54,7 +54,7 @@ pub fn listeners(
     }
     // `OminousBottleAmplifier`: the stack's component, else the item's default.
     let amplifier = crate::item_nbt::effective_component(stack, ids::OMINOUS_BOTTLE_AMPLIFIER)
-        .and_then(|b| vanillite_protocol::codec::Reader::new(&b).varint().ok());
+        .and_then(|b| soulshale_protocol::codec::Reader::new(&b).varint().ok());
     if let Some(amplifier) = amplifier {
         add_effect(
             kind,
@@ -104,7 +104,7 @@ pub fn on_consume(
     kind: EntityTypeId,
     host: &mut dyn EffectHost,
     random: &mut dyn FnMut() -> f32,
-    drinker: Option<vanillite_world::entity::EntityId>,
+    drinker: Option<soulshale_world::entity::EntityId>,
 ) {
     listeners(stack, kind, host, drinker);
     for effect in crate::consumable::consumable(stack).map_or_else(Vec::new, |c| c.effects) {
@@ -151,12 +151,12 @@ mod tests {
     }
 
     fn stack(name: &str) -> ItemStack {
-        ItemStack::new(vanillite_data::registry::ITEM.id(name).unwrap_or(0), 1)
+        ItemStack::new(soulshale_data::registry::ITEM.id(name).unwrap_or(0), 1)
     }
 
     #[test]
     fn golden_apple_then_milk() {
-        let player = vanillite_data::entity::ids::PLAYER;
+        let player = soulshale_data::entity::ids::PLAYER;
         let mut host = Host::default();
         let mut never = || 0.99_f32;
         on_consume(
@@ -189,14 +189,14 @@ mod tests {
 
     #[test]
     fn potion_effects_are_added() {
-        let player = vanillite_data::entity::ids::PLAYER;
+        let player = soulshale_data::entity::ids::PLAYER;
         let mut host = Host::default();
         let mut potion = stack("minecraft:potion");
-        let swiftness = vanillite_data::registry::POTION
+        let swiftness = soulshale_data::registry::POTION
             .id("minecraft:strong_swiftness")
             .unwrap_or(0);
         potion.set_component(
-            vanillite_protocol::components::ids::POTION_CONTENTS,
+            soulshale_protocol::components::ids::POTION_CONTENTS,
             PotionContents::of(swiftness).encode(),
         );
         let mut roll = || 0.0_f32;

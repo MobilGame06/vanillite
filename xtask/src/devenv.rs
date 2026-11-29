@@ -6,30 +6,30 @@ use std::process::{Command, Stdio};
 
 use crate::Result;
 
-/// SSH host of the test server; override with `VANILLITE_TEST_HOST`.
-const DEFAULT_HOST: &str = "vanillite-test";
+/// SSH host of the test server; override with `SOULSHALE_TEST_HOST`.
+const DEFAULT_HOST: &str = "soulshale-test";
 /// SSH host of the internal test server for heavy tests and experiments (#179): the default of
 /// `testserver run` and `testserver nightly`.
-const HEAVY_HOST: &str = "vanillite-test2";
+const HEAVY_HOST: &str = "soulshale-test2";
 /// SSH host of the dedicated benchmark server (#186): provisioned with the role `bench` of
 /// scripts/testserver/provision.sh.
-const BENCH_HOST: &str = "vanillite-bench";
+const BENCH_HOST: &str = "soulshale-bench";
 /// SSH host of the user's benchmark mini-PC (#437, LXC container behind a reverse SSH tunnel):
 /// the same role `bench`.
-const MINIPC_HOST: &str = "vanillite-minipc";
-/// The benchmark machine whose vanillite-bench-auto timer runs the nightly series (#437); on the
+const MINIPC_HOST: &str = "soulshale-minipc";
+/// The benchmark machine whose soulshale-bench-auto timer runs the nightly series (#437); on the
 /// other one it stays off.
 const NIGHTLY_BENCH_HOST: &str = MINIPC_HOST;
 /// The checkout `testserver run` copies the local one to (scripts/testserver/provision-test2.sh).
-const WORK_SRC: &str = "/opt/vanillite-work/src";
-/// Port of the main Vanillite dev server. Paper runs on 30000.
-// 30001, 30002 and the proxy on 30010 follow dev automatically (vanillite-autodeploy on the
+const WORK_SRC: &str = "/opt/soulshale-work/src";
+/// Port of the main Soulshale dev server. Paper runs on 30000.
+// 30001, 30002 and the proxy on 30010 follow dev automatically (soulshale-autodeploy on the
 // test server); manual deploys of a branch go to 30003-30099.
 const DEFAULT_PORT: u16 = 30003;
 const PORTS: std::ops::RangeInclusive<u16> = 30001..=30999;
 
 pub fn host() -> String {
-    std::env::var("VANILLITE_TEST_HOST").unwrap_or_else(|_| DEFAULT_HOST.to_owned())
+    std::env::var("SOULSHALE_TEST_HOST").unwrap_or_else(|_| DEFAULT_HOST.to_owned())
 }
 
 /// Takes `--host <host>` out of `args` (only before a `--`).
@@ -58,19 +58,19 @@ pub fn run(cmd: &mut Command) -> Result<()> {
     }
 }
 
-/// Builds the `vanillite` binary with `profile` and returns its path.
+/// Builds the `soulshale` binary with `profile` and returns its path.
 fn build(root: &Path, profile: &str) -> Result<PathBuf> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     run(Command::new(cargo).current_dir(root).args([
         "build",
         "--locked",
         "-p",
-        "vanillite",
+        "soulshale",
         "--profile",
         profile,
     ]))?;
     let dir = if profile == "dev" { "debug" } else { profile };
-    Ok(root.join("target").join(dir).join("vanillite"))
+    Ok(root.join("target").join(dir).join("soulshale"))
 }
 
 /// `cargo xtask dev [--release] [-- <server args>]`: builds and runs the server in `./run`.
@@ -91,7 +91,7 @@ pub fn dev(root: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// `cargo xtask deploy [--host <host>] [--port <port>] [--release]`: builds the server and
-/// installs it as `vanillite@<port>.service` on the test server.
+/// installs it as `soulshale@<port>.service` on the test server.
 pub fn deploy(root: &Path, args: &[&str]) -> Result<()> {
     let (host_arg, args) = split_host(args)?;
     let mut port = DEFAULT_PORT;
@@ -109,7 +109,7 @@ pub fn deploy(root: &Path, args: &[&str]) -> Result<()> {
     let host = host_arg.unwrap_or_else(host);
     println!("deploying {} to {host}, port {port}", binary.display());
     run(Command::new("ssh")
-        .args([host.as_str(), "vanillite-deploy", &port.to_string()])
+        .args([host.as_str(), "soulshale-deploy", &port.to_string()])
         .stdin(Stdio::from(file)))
 }
 
@@ -129,9 +129,9 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
         );
     }
     if let ["replays", rest @ ..] = args {
-        // The replay worker on vanillite-test2 (#392): `vanillite-replays [list [<count>] |
+        // The replay worker on soulshale-test2 (#392): `soulshale-replays [list [<count>] |
         // divergences | cost | status]`.
-        let mut command = String::from("vanillite-replays");
+        let mut command = String::from("soulshale-replays");
         for arg in rest {
             if !arg.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
                 return Err(crate::USAGE.to_owned());
@@ -151,7 +151,7 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
     let host = host_arg.unwrap_or_else(host);
     let unit = |port: Option<&str>| -> Result<String> {
         Ok(format!(
-            "vanillite@{}.service",
+            "soulshale@{}.service",
             parse_port(port.or(Some("30001")))?
         ))
     };
@@ -166,34 +166,39 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
                 std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
             };
             // The disk guard (#384) is the same file on every host: it goes ahead of the script
-            // as $VANILLITE_DISK_GUARD_SCRIPT.
+            // as $SOULSHALE_DISK_GUARD_SCRIPT. The one-time migration from the old project name
+            // (#480) runs before it and, from a trap, after it succeeded.
+            let migrate = read(&root.join("scripts/testserver/migrate-name.sh"))?;
             let input = format!(
-                "VANILLITE_DISK_GUARD_SCRIPT=$(cat <<'VANILLITE_DISK_GUARD_EOF'\n{}VANILLITE_DISK_GUARD_EOF\n)\n{}",
+                "SOULSHALE_MIGRATE_SCRIPT=$(cat <<'SOULSHALE_MIGRATE_EOF'\n{migrate}SOULSHALE_MIGRATE_EOF\n)\n\
+                 bash -c \"$SOULSHALE_MIGRATE_SCRIPT\" migrate before\n\
+                 trap '[ $? = 0 ] && bash -c \"$SOULSHALE_MIGRATE_SCRIPT\" migrate after' EXIT\n\
+                 SOULSHALE_DISK_GUARD_SCRIPT=$(cat <<'SOULSHALE_DISK_GUARD_EOF'\n{}SOULSHALE_DISK_GUARD_EOF\n)\n{}",
                 read(&root.join("scripts/testserver/disk-guard.sh"))?,
                 read(&script)?
             );
             let bench = host == BENCH_HOST || host == MINIPC_HOST;
             let role = if bench { "bench" } else { "test" };
-            // The nightly session replay on vanillite-test2 copies the recordings of
-            // vanillite-test with its own key, read-only (#257): test2 learns the address of
-            // vanillite-test, vanillite-test the key of test2.
+            // The nightly session replay on soulshale-test2 copies the recordings of
+            // soulshale-test with its own key, read-only (#257): test2 learns the address of
+            // soulshale-test, soulshale-test the key of test2.
             let recordings = if host == HEAVY_HOST {
                 ssh_output(&["-G", DEFAULT_HOST])
                     .lines()
                     .find_map(|l| l.strip_prefix("hostname ").map(str::to_owned))
-                    .map(|h| format!("VANILLITE_RECORDINGS_HOST={h}"))
+                    .map(|h| format!("SOULSHALE_RECORDINGS_HOST={h}"))
             } else if role == "test" {
                 // And a second key that may only write the replay summaries (#386).
                 let key = |file: &str, var: &str| {
                     let key =
-                        ssh_output(&[HEAVY_HOST, &format!("cat /opt/vanillite-work/.ssh/{file}")]);
+                        ssh_output(&[HEAVY_HOST, &format!("cat /opt/soulshale-work/.ssh/{file}")]);
                     let key = key.trim();
                     (key.starts_with("ssh-") && !key.contains('\''))
                         .then(|| format!("{var}='{key}'"))
                 };
                 let keys: Vec<String> = [
-                    key("recordings.pub", "VANILLITE_RECORDINGS_READER"),
-                    key("verdicts.pub", "VANILLITE_VERDICTS_WRITER"),
+                    key("recordings.pub", "SOULSHALE_RECORDINGS_READER"),
+                    key("verdicts.pub", "SOULSHALE_VERDICTS_WRITER"),
                 ]
                 .into_iter()
                 .flatten()
@@ -204,7 +209,7 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
             };
             let mut cmd = Command::new("ssh");
             cmd.arg(host.as_str())
-                .arg(format!("VANILLITE_TESTSERVER_ROLE={role}"))
+                .arg(format!("SOULSHALE_TESTSERVER_ROLE={role}"))
                 .args(recordings)
                 .args(bench.then(|| {
                     let on = if host == NIGHTLY_BENCH_HOST {
@@ -212,7 +217,7 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
                     } else {
                         "off"
                     };
-                    format!("VANILLITE_BENCH_AUTO={on}")
+                    format!("SOULSHALE_BENCH_AUTO={on}")
                 }))
                 .args(["bash", "-s"])
                 .stdin(Stdio::piped());
@@ -231,33 +236,33 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
         }
         ["status"] if host == BENCH_HOST || host == MINIPC_HOST => ssh(
             &host,
-            "systemctl --no-pager --all list-units 'vanillite@*' '*-loadtest.service'; echo; \
+            "systemctl --no-pager --all list-units 'soulshale@*' '*-loadtest.service'; echo; \
              ss -ltnp | grep -E ':30[0-9]{3} ' || true; echo; \
-             echo \"lock: $(cat /run/vanillite-bench.owner 2> /dev/null || echo free)\"; \
-             ufw status 2> /dev/null | head -n 1; vanillite-disk-guard short; ls -1t /opt/vanillite/bench/suite | head -n 3",
+             echo \"lock: $(cat /run/soulshale-bench.owner 2> /dev/null || echo free)\"; \
+             ufw status 2> /dev/null | head -n 1; soulshale-disk-guard short; ls -1t /opt/soulshale/bench/suite | head -n 3",
         ),
         ["status"] if host == HEAVY_HOST => ssh(
             &host,
             "systemctl --no-pager --all list-units paper.service vanilla.service \
-             vanillite-nightly.service 'vanillite@*'; echo; ss -ltnp | grep -E ':30[0-9]{3} ' || true; \
-             echo; echo \"lock: $(vanillite-lock status)\"; vanillite-disk-guard short; echo; \
-             vanillite-nightly status 1",
+             soulshale-nightly.service 'soulshale@*'; echo; ss -ltnp | grep -E ':30[0-9]{3} ' || true; \
+             echo; echo \"lock: $(soulshale-lock status)\"; soulshale-disk-guard short; echo; \
+             soulshale-nightly status 1",
         ),
         ["status"] => ssh(
             &host,
-            "systemctl --no-pager --all list-units paper.service 'vanillite@*'; \
-             echo; ss -ltnp | grep -E ':30[0-9]{3} ' || true; echo; vanillite-autodeploy status; \
-             echo; echo 'incidents (cargo xtask testserver incidents):'; vanillite-incidents list 5",
+            "systemctl --no-pager --all list-units paper.service 'soulshale@*'; \
+             echo; ss -ltnp | grep -E ':30[0-9]{3} ' || true; echo; soulshale-autodeploy status; \
+             echo; echo 'incidents (cargo xtask testserver incidents):'; soulshale-incidents list 5",
         ),
-        ["incidents"] => ssh(&host, "vanillite-incidents list"),
-        ["incidents", "list"] => ssh(&host, "vanillite-incidents list"),
+        ["incidents"] => ssh(&host, "soulshale-incidents list"),
+        ["incidents", "list"] => ssh(&host, "soulshale-incidents list"),
         ["incidents", "list", count] => {
             let count: u32 = count.parse().map_err(|e| format!("count: {e}"))?;
-            ssh(&host, &format!("vanillite-incidents list {count}"))
+            ssh(&host, &format!("soulshale-incidents list {count}"))
         }
         ["incidents", "show", id] => ssh(
             &host,
-            &format!("vanillite-incidents show {}", incident_id(id)?),
+            &format!("soulshale-incidents show {}", incident_id(id)?),
         ),
         ["incidents", "fetch", ids @ ..] => fetch_incidents(root, &host, ids),
         ["logs", port @ ..] => run(Command::new("ssh").args([
@@ -286,7 +291,7 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
-/// An incident id as `vanillite-incidents` writes it (`20261125-102719-30001-crash`).
+/// An incident id as `soulshale-incidents` writes it (`20261125-102719-30001-crash`).
 fn incident_id(id: &str) -> Result<&str> {
     if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         Ok(id)
@@ -302,11 +307,11 @@ fn fetch_incidents(root: &Path, host: &str, ids: &[&str]) -> Result<()> {
     std::fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     let wanted: Vec<String> = if ids.is_empty() {
         let out = Command::new("ssh")
-            .args([host, "vanillite-incidents list 1000"])
+            .args([host, "soulshale-incidents list 1000"])
             .output()
             .map_err(|e| format!("ssh {host}: {e}"))?;
         if !out.status.success() {
-            return Err(format!("vanillite-incidents list failed: {}", out.status));
+            return Err(format!("soulshale-incidents list failed: {}", out.status));
         }
         String::from_utf8_lossy(&out.stdout)
             .lines()
@@ -328,7 +333,7 @@ fn fetch_incidents(root: &Path, host: &str, ids: &[&str]) -> Result<()> {
             host,
             "tar",
             "-C",
-            "/var/lib/vanillite-incidents",
+            "/var/lib/soulshale-incidents",
             "-cf",
             "-",
         ])
@@ -377,7 +382,7 @@ fn remote_run(root: &Path, host: &str, args: &[&str]) -> Result<()> {
         .and_then(Path::file_name)
         .map_or_else(|| "?".into(), |n| n.to_string_lossy().into_owned());
     let owner = format!("xtask {} from {who}", xargs.join(" "));
-    let _lock = crate::loadtest::Lock::take_with(host, "vanillite-lock", &owner)?;
+    let _lock = crate::loadtest::Lock::take_with(host, "soulshale-lock", &owner)?;
     println!("copying {} to {host}:{WORK_SRC}", root.display());
     run(Command::new("rsync")
         .current_dir(root)
@@ -387,11 +392,11 @@ fn remote_run(root: &Path, host: &str, args: &[&str]) -> Result<()> {
             "--exclude=/target",
             "--exclude=/.git",
             "--filter=:- .gitignore",
-            "--chown=vanillite-work:vanillite-work",
+            "--chown=soulshale-work:soulshale-work",
             "./",
         ])
         .arg(format!("{host}:{WORK_SRC}/")))?;
-    let command = std::iter::once("vanillite-work run".to_owned())
+    let command = std::iter::once("soulshale-work run".to_owned())
         .chain(
             xargs
                 .iter()
@@ -433,7 +438,7 @@ fn repo_path(arg: Option<&str>) -> Result<String> {
 /// nightly heavy test runs, or download one run (default the newest) into `target/nightly/`.
 fn nightly(root: &Path, host: &str, args: &[&str]) -> Result<()> {
     let run_name = match args {
-        [] | ["status"] => return ssh(host, "vanillite-nightly status"),
+        [] | ["status"] => return ssh(host, "soulshale-nightly status"),
         ["fetch"] => "$(ls -1 | sort | tail -n 1)".to_owned(),
         ["fetch", name] => incident_id(name)?.to_owned(),
         _ => return Err(crate::USAGE.to_owned()),
@@ -443,7 +448,7 @@ fn nightly(root: &Path, host: &str, args: &[&str]) -> Result<()> {
     let mut remote = Command::new("ssh")
         .args([
             host,
-            &format!("cd /var/lib/vanillite-nightly && tar -cf - \"{run_name}\""),
+            &format!("cd /var/lib/soulshale-nightly && tar -cf - \"{run_name}\""),
         ])
         .stdout(Stdio::piped())
         .spawn()

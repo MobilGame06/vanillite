@@ -1,6 +1,6 @@
 //! Syntax of `execute`, `function`, `return` and `scoreboard`.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, NodeId, StringKind, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, NodeId, StringKind, argument, literal};
 
 use super::{
     CommandId, CompareOp, DataKind, ExecuteCondition, ExecuteOp, NumType, Relation, ScoreboardOp,

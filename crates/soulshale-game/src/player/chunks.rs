@@ -7,10 +7,10 @@
 
 use std::sync::Arc;
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashSet;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashSet;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{
     ChunkBatchFinished, ChunkBatchStart, ForgetLevelChunk, SetChunkCacheCenter,
 };
 
@@ -345,7 +345,7 @@ impl PlayerChunks {
         };
         let center = self.focus().unwrap_or(view.center);
         // The quota is at most 64 here.
-        let mut max = usize::try_from(vanillite_base::math::floor_f(self.batch_quota)).unwrap_or(0);
+        let mut max = usize::try_from(soulshale_base::math::floor_f(self.batch_quota)).unwrap_or(0);
         let mut chosen = std::mem::take(&mut self.scratch);
         chosen.clear();
         chosen.extend(

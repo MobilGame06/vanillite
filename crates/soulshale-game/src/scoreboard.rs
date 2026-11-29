@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_protocol::text::Component;
+use soulshale_base::hash::FxHashMap;
+use soulshale_protocol::text::Component;
 
 mod save;
 
@@ -41,7 +41,7 @@ impl RenderType {
 }
 
 /// How a score is shown (`NumberFormat`).
-pub use vanillite_protocol::packets::play::clientbound::NumberFormat;
+pub use soulshale_protocol::packets::play::clientbound::NumberFormat;
 
 /// What feeds an objective (`ObjectiveCriteria`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -194,7 +194,7 @@ pub struct Objective {
 impl Objective {
     /// `getFormattedDisplayName`: the display name with a hover of the name, in brackets.
     pub fn formatted_display_name(&self) -> Component {
-        use vanillite_protocol::text::HoverEvent;
+        use soulshale_protocol::text::HoverEvent;
         // `ComponentUtils.wrapInSquareBrackets`.
         Component::translatable(
             "chat.square_brackets",
@@ -382,7 +382,7 @@ impl Team {
     /// `PlayerTeam.applyColor`.
     fn apply_color(&self, c: Component) -> Component {
         match self.color.and_then(named_color) {
-            Some(color) => c.color(vanillite_protocol::text::Color::Named(color)),
+            Some(color) => c.color(soulshale_protocol::text::Color::Named(color)),
             None => c,
         }
     }
@@ -390,7 +390,7 @@ impl Team {
     /// `getFormattedDisplayName`: the display name with the name as hover and insertion, in
     /// `chat.square_brackets`, in the team colour.
     pub fn formatted_display_name(&self) -> Component {
-        use vanillite_protocol::text::HoverEvent;
+        use soulshale_protocol::text::HoverEvent;
         let inner = self
             .display_name
             .clone()
@@ -479,8 +479,8 @@ fn uuid_holder(holder: &str) -> Option<u128> {
 }
 
 /// The named text colour of a `ChatFormatting` colour id.
-pub fn named_color(id: u8) -> Option<vanillite_protocol::text::NamedColor> {
-    vanillite_protocol::text::NamedColor::from_name(color_name(id))
+pub fn named_color(id: u8) -> Option<soulshale_protocol::text::NamedColor> {
+    soulshale_protocol::text::NamedColor::from_name(color_name(id))
 }
 
 /// A change of the scoreboard the server sends to players.

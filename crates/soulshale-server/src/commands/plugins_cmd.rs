@@ -2,8 +2,8 @@
 //! native ones and those the Paper/Spigot layer hosts, and the version of the server or of a
 //! plugin. Also the `plugins` field of Query.
 
-use vanillite_plugin_host::PluginEntry;
-use vanillite_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_plugin_host::PluginEntry;
+use soulshale_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
 
 use super::source::CommandSource;
 use crate::global::Global;
@@ -60,7 +60,7 @@ fn plugins_lines(list: &[PluginEntry]) -> Vec<Component> {
         }
         members.sort_by_key(|e| e.name.to_lowercase());
         let (title, color) = match group {
-            None => ("Vanillite", NATIVE_HEADER),
+            None => ("Soulshale", NATIVE_HEADER),
             Some(g @ "Bukkit") => (g, BUKKIT_HEADER),
             Some(g @ "Paper") => (g, NATIVE_HEADER),
             Some(g) => (g, Color::Named(NamedColor::Gold)),
@@ -233,7 +233,7 @@ mod tests {
             plain(&lines),
             [
                 "ℹ Server Plugins (4):",
-                "Vanillite Plugins (2):",
+                "Soulshale Plugins (2):",
                 " - Auth, worldtools",
                 "Bukkit Plugins (2):",
                 " - Essentials, Vault",
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn version_shows_server_and_plugins() {
-        let server = "Vanillite 0.1.0 (Minecraft 26.3, abc1234)";
+        let server = "Soulshale 0.1.0 (Minecraft 26.3, abc1234)";
         let mut essentials = entry(Some("Bukkit"), "Essentials", true);
         essentials.description = "Essential commands".into();
         essentials.website = "https://example.org".into();
@@ -284,9 +284,9 @@ mod tests {
         assert_eq!(
             plain(&version_lines(server, &list, None)),
             [
-                "This server is running Vanillite 0.1.0 (Minecraft 26.3, abc1234)",
+                "This server is running Soulshale 0.1.0 (Minecraft 26.3, abc1234)",
                 "Author: Hannes Thöne",
-                "Website: https://vanillite.org",
+                "Website: https://soulshale.org",
                 "License: Apache-2.0",
             ]
         );

@@ -3,14 +3,14 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockId, ids};
-use vanillite_data::fluid::FluidState;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockId, ids};
+use soulshale_data::fluid::FluidState;
 
 use super::nether_fossil::ignore_structure_and_air;
-use vanillite_nbt::Compound;
+use soulshale_nbt::Compound;
 
 use crate::Error;
 use crate::blocks::BlockSet;
@@ -508,7 +508,7 @@ impl StructurePiece for OceanRuinPiece {
                             f64::from(pos.z) + 0.5,
                         ));
                         let state = if pos.y > ctx.level.sea_level() {
-                            vanillite_data::block::BlockState::AIR
+                            soulshale_data::block::BlockState::AIR
                         } else {
                             ids::WATER.default_state()
                         };

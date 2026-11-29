@@ -2,10 +2,10 @@
 //! eating slices, putting a candle on a whole cake and putting candles out by hand. Lighting
 //! is the flint and steel's ([`crate::player::play`]).
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockId, BlockKind, BlockState, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, PlayerEffect, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -116,8 +116,8 @@ fn candle_cake_use_item_on(
     stack: &mut ItemStack,
 ) -> ItemInteraction {
     let id = item::item_id(stack);
-    if id == vanillite_data::item::ids::FLINT_AND_STEEL
-        || id == vanillite_data::item::ids::FIRE_CHARGE
+    if id == soulshale_data::item::ids::FLINT_AND_STEEL
+        || id == soulshale_data::item::ids::FIRE_CHARGE
     {
         return ItemInteraction::Pass;
     }

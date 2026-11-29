@@ -2,10 +2,10 @@
 //! book (`ServerGamePacketListenerImpl.updateBookContents` / `signBook`) and resolving the
 //! pages of a written book (`WrittenBookContent.resolveForItem`).
 
-use vanillite_data::item::ids as items;
-use vanillite_protocol::codec::{DecodeLimited, Encode, Reader, write_len, write_varint};
-use vanillite_protocol::components::ids;
-use vanillite_protocol::text::Component;
+use soulshale_data::item::ids as items;
+use soulshale_protocol::codec::{DecodeLimited, Encode, Reader, write_len, write_varint};
+use soulshale_protocol::components::ids;
+use soulshale_protocol::text::Component;
 
 use crate::item::ItemStack;
 

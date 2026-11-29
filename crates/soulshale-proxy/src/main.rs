@@ -1,20 +1,21 @@
-//! The `vanillite-proxy` binary.
+//! The `soulshale-proxy` binary.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-Usage: vanillite-proxy [--dir <path>]
+Usage: soulshale-proxy [--dir <path>]
 
 Reads proxy.toml (written with defaults if missing) and the forwarding secret from <path>
 (default: current folder). Commands on standard input: help, glist, send, alert, kick,
 proxy reload, end.
 
 Environment:
-  VANILLITE_LOG=<level>         error, warn, info (default), debug or trace
-  VANILLITE_PROXY_SECRET=<s>    forwarding secret instead of the secret file";
+  SOULSHALE_LOG=<level>         error, warn, info (default), debug or trace
+  SOULSHALE_PROXY_SECRET=<s>    forwarding secret instead of the secret file";
 
 fn main() -> ExitCode {
+    soulshale_config::adopt_legacy_env();
     let mut dir = PathBuf::from(".");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -26,15 +27,15 @@ fn main() -> ExitCode {
             }
         }
     }
-    env_logger::Builder::from_env(env_logger::Env::new().filter_or("VANILLITE_LOG", "info")).init();
-    let config = match vanillite_proxy::ProxyConfig::load(&dir) {
+    env_logger::Builder::from_env(env_logger::Env::new().filter_or("SOULSHALE_LOG", "info")).init();
+    let config = match soulshale_proxy::ProxyConfig::load(&dir) {
         Ok(c) => c,
         Err(e) => {
             log::error!("{e}");
             return ExitCode::FAILURE;
         }
     };
-    let proxy = match vanillite_proxy::Proxy::start(config) {
+    let proxy = match soulshale_proxy::Proxy::start(config) {
         Ok(p) => p,
         Err(e) => {
             log::error!("cannot start: {e}");

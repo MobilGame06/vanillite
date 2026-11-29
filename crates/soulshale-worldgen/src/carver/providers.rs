@@ -9,8 +9,8 @@
 //! everything else dispatches on `type`.
 
 use serde_json::Value;
-use vanillite_base::math::{clamp_f, clamp_i};
-use vanillite_base::random::RandomSource;
+use soulshale_base::math::{clamp_f, clamp_i};
+use soulshale_base::random::RandomSource;
 
 use crate::Error;
 pub use crate::anchor::{VerticalAnchor, WorldGenerationContext};

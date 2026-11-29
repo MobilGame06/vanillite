@@ -1,4 +1,4 @@
-module vanillite/tools/bedrock-strict
+module soulshale/tools/bedrock-strict
 
 go 1.27.4
 

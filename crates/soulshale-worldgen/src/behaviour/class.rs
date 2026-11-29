@@ -7,7 +7,7 @@
 
 use std::sync::OnceLock;
 
-use vanillite_data::block::{BLOCK_COUNT, BlockId, BlockState};
+use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState};
 
 /// A Vanilla block class with generation relevant behaviour (variants are named after the class
 /// without the `Block` suffix).

@@ -1,9 +1,9 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden.data;
+package dev.soulshale.extractor.golden.data;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import dev.vanillite.extractor.golden.ScenarioRecorder;
+import dev.soulshale.extractor.golden.ScenarioRecorder;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

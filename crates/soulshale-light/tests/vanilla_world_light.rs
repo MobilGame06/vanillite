@@ -3,30 +3,30 @@
 //!
 //! Every compared chunk is lit from scratch from the Vanilla world's own blocks (its 3 × 3 area,
 //! which holds every source that reaches it) and compared with the light Vanilla saved, in the
-//! sections Vanilla keeps light data for. `VANILLITE_LIGHT_WORLD=<world>/dimensions/minecraft/overworld`,
-//! `VANILLITE_LIGHT_AREA=x0,z0,x1,z1` (chunks, inclusive; one ring around must exist too),
-//! `VANILLITE_LIGHT_VERBOSE=<n>` (print the first n differing cells). Run with
-//! `cargo test --release -p vanillite-light --test vanilla_world_light -- --ignored --nocapture`.
+//! sections Vanilla keeps light data for. `SOULSHALE_LIGHT_WORLD=<world>/dimensions/minecraft/overworld`,
+//! `SOULSHALE_LIGHT_AREA=x0,z0,x1,z1` (chunks, inclusive; one ring around must exist too),
+//! `SOULSHALE_LIGHT_VERBOSE=<n>` (print the first n differing cells). Run with
+//! `cargo test --release -p soulshale-light --test vanilla_world_light -- --ignored --nocapture`.
 
 mod common;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use vanillite_base::ChunkPos;
+use soulshale_base::ChunkPos;
 
 #[test]
-#[ignore = "needs a Vanilla world (VANILLITE_LIGHT_WORLD)"]
+#[ignore = "needs a Vanilla world (SOULSHALE_LIGHT_WORLD)"]
 fn compare_with_vanilla_world() {
-    let Some(dir) = std::env::var_os("VANILLITE_LIGHT_WORLD").map(PathBuf::from) else {
+    let Some(dir) = std::env::var_os("SOULSHALE_LIGHT_WORLD").map(PathBuf::from) else {
         return;
     };
-    let area: Vec<i32> = std::env::var("VANILLITE_LIGHT_AREA")
+    let area: Vec<i32> = std::env::var("SOULSHALE_LIGHT_AREA")
         .unwrap_or_else(|_| "-8,-8,7,7".to_owned())
         .split(',')
         .map(|v| v.trim().parse().unwrap())
         .collect();
-    let verbose: usize = std::env::var("VANILLITE_LIGHT_VERBOSE")
+    let verbose: usize = std::env::var("SOULSHALE_LIGHT_VERBOSE")
         .ok()
         .map_or(0, |v| v.parse().unwrap());
     let world = common::World::open(&dir);

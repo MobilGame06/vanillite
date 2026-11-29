@@ -130,7 +130,7 @@ fn to_camel(s: &str) -> String {
 pub fn expand(input: &DeriveInput) -> syn::Result<TokenStream> {
     let attr = parse_packet_attr(input)?;
     let ident = &input.ident;
-    let krate = quote!(::vanillite_protocol);
+    let krate = quote!(::soulshale_protocol);
 
     let Data::Struct(data) = &input.data else {
         return Err(syn::Error::new(

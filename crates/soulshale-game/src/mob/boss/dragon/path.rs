@@ -3,7 +3,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // Vanilla's `!(a < b)` keeps NaN costs in place.
 
-use vanillite_base::BlockPos;
+use soulshale_base::BlockPos;
 
 /// `nodeAdjacency`: bit `j` of entry `i` links node `i` to node `j`.
 const ADJACENCY: [u32; 24] = [
@@ -103,11 +103,11 @@ impl Graph {
             let (x, z) = if i < 12 {
                 let a = 2.0 * (-pi + pi / 12.0 * i as f32);
                 (
-                    vanillite_base::math::floor(f64::from(
-                        60.0 * vanillite_base::math::cos(f64::from(a)),
+                    soulshale_base::math::floor(f64::from(
+                        60.0 * soulshale_base::math::cos(f64::from(a)),
                     )),
-                    vanillite_base::math::floor(f64::from(
-                        60.0 * vanillite_base::math::sin(f64::from(a)),
+                    soulshale_base::math::floor(f64::from(
+                        60.0 * soulshale_base::math::sin(f64::from(a)),
                     )),
                 )
             } else if i < 20 {
@@ -115,22 +115,22 @@ impl Graph {
                 let a = 2.0 * (-pi + pi / 8.0 * m);
                 y_adjust += 10;
                 (
-                    vanillite_base::math::floor(f64::from(
-                        40.0 * vanillite_base::math::cos(f64::from(a)),
+                    soulshale_base::math::floor(f64::from(
+                        40.0 * soulshale_base::math::cos(f64::from(a)),
                     )),
-                    vanillite_base::math::floor(f64::from(
-                        40.0 * vanillite_base::math::sin(f64::from(a)),
+                    soulshale_base::math::floor(f64::from(
+                        40.0 * soulshale_base::math::sin(f64::from(a)),
                     )),
                 )
             } else {
                 let m = (i - 20) as f32;
                 let a = 2.0 * (-pi + pi / 4.0 * m);
                 (
-                    vanillite_base::math::floor(f64::from(
-                        20.0 * vanillite_base::math::cos(f64::from(a)),
+                    soulshale_base::math::floor(f64::from(
+                        20.0 * soulshale_base::math::cos(f64::from(a)),
                     )),
-                    vanillite_base::math::floor(f64::from(
-                        20.0 * vanillite_base::math::sin(f64::from(a)),
+                    soulshale_base::math::floor(f64::from(
+                        20.0 * soulshale_base::math::sin(f64::from(a)),
                     )),
                 )
             };
@@ -143,9 +143,9 @@ impl Graph {
     /// `findClosestNode(x, y, z)`: the outer ring only counts while crystals are alive.
     pub fn closest(&self, x: f64, y: f64, z: f64, crystals_alive: bool) -> usize {
         let pos = Node::new(
-            vanillite_base::math::floor(x),
-            vanillite_base::math::floor(y),
-            vanillite_base::math::floor(z),
+            soulshale_base::math::floor(x),
+            soulshale_base::math::floor(y),
+            soulshale_base::math::floor(z),
         );
         let start = if crystals_alive { 0 } else { 12 };
         let mut closest = 10_000.0_f32;

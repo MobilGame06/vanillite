@@ -2,21 +2,23 @@
 //! (`ItemStack.CODEC`): `{id, count, components: {"minecraft:<type>": …, "!minecraft:<type>": {}}}`.
 //!
 //! Component values convert between their wire form (how the server keeps them) and their NBT
-//! form with [`vanillite_protocol::components_nbt`] against the installed registries. A value
+//! form with [`soulshale_protocol::components_nbt`] against the installed registries. A value
 //! without a persistent form (Vanilla could not save it either, e.g. an inline painting
 //! variant) is kept under [`LEGACY_KEY`] in the wire form so nothing is lost; that key is also
 //! what earlier versions wrote for the whole patch, and is still read.
 
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::components_nbt as conv;
-use vanillite_protocol::item::InstalledRegistries;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components_nbt as conv;
+use soulshale_protocol::item::InstalledRegistries;
 
 use crate::item::{ComponentPatch, ItemStack};
 
 /// Key of component values kept in their wire form: the patch as written by the untrusted
 /// (delimited) codec without count and item. Vanilla readers ignore it.
-pub const LEGACY_KEY: &str = "vanillite:patch";
+pub const LEGACY_KEY: &str = "soulshale:patch";
+/// [`LEGACY_KEY`] in items saved before the project was renamed (#480), still read.
+const OLD_LEGACY_KEY: &str = "vanillite:patch";
 
 /// The persistent NBT form of one component value in its wire form; `None` for transient
 /// types and values without a persistent form.
@@ -35,11 +37,11 @@ pub fn component_from_nbt(type_id: u16, tag: &Tag) -> Option<Box<[u8]>> {
     conv::from_nbt(type_id, tag, &InstalledRegistries).ok()
 }
 
-pub use vanillite_protocol::item_defaults::json_to_nbt;
+pub use soulshale_protocol::item_defaults::json_to_nbt;
 
 /// The wire value of an item type's default component, if it has one.
 pub fn default_component(item: u16, type_id: u16) -> Option<std::borrow::Cow<'static, [u8]>> {
-    vanillite_protocol::item_defaults::default_component(item, type_id)
+    soulshale_protocol::item_defaults::default_component(item, type_id)
 }
 
 /// `ItemStack.get(type)`: the wire value of the stack's patch, else the item's default
@@ -135,7 +137,7 @@ pub fn stack_to_nbt(stack: &ItemStack) -> Compound {
     let mut c = Compound::new();
     c.insert(
         "id",
-        vanillite_data::registry::ITEM
+        soulshale_data::registry::ITEM
             .name(stack.item)
             .unwrap_or("minecraft:air"),
     );
@@ -173,7 +175,7 @@ pub fn stack_from_nbt(c: &Compound) -> ItemStack {
     let Some(id) = c
         .get("id")
         .and_then(Tag::as_str)
-        .and_then(|n| vanillite_data::registry::ITEM.id(n))
+        .and_then(|n| soulshale_data::registry::ITEM.id(n))
     else {
         return ItemStack::EMPTY;
     };
@@ -190,7 +192,7 @@ pub fn stack_from_nbt(c: &Compound) -> ItemStack {
             stack.patch = Some(Box::new(patch));
         }
     }
-    if let Some(Tag::ByteArray(legacy)) = c.get(LEGACY_KEY) {
+    if let Some(Tag::ByteArray(legacy)) = c.get(LEGACY_KEY).or_else(|| c.get(OLD_LEGACY_KEY)) {
         let mut bytes = Vec::with_capacity(legacy.len().saturating_add(8));
         write_varint(&mut bytes, count);
         write_varint(&mut bytes, i32::from(id));
@@ -218,11 +220,11 @@ pub fn stack_from_nbt(c: &Compound) -> ItemStack {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::components::ids;
 
     fn text(s: &str) -> Box<[u8]> {
         let mut out = Vec::new();
-        vanillite_nbt::write::write_network(&Tag::String(s.to_owned()), &mut out).unwrap();
+        soulshale_nbt::write::write_network(&Tag::String(s.to_owned()), &mut out).unwrap();
         out.into_boxed_slice()
     }
 
@@ -250,7 +252,7 @@ mod tests {
         let mut value = Vec::new();
         value.push(0); // inline
         value.extend([1, 1]); // width, height
-        vanillite_protocol::codec::write_str(&mut value, "minecraft:kebab");
+        soulshale_protocol::codec::write_str(&mut value, "minecraft:kebab");
         value.extend([0, 0]); // no title, no author
         let t = conv::type_by_name("minecraft:painting/variant").unwrap();
         let mut stack = ItemStack::new(1, 1);

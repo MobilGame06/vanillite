@@ -2,16 +2,16 @@
 //! `stopwatch`, `test`, `waypoint`, `jfr`, `perf`, `debug start|stop`, `setidletimeout` and
 //! `transfer` (Vanilla's classes of the same names).
 
-use vanillite_base::random::RandomSource;
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, GameValue, Parsed};
-use vanillite_game::commands::{
+use soulshale_base::random::RandomSource;
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, GameValue, Parsed};
+use soulshale_game::commands::{
     CommandId, FetchProfileOp, RandomOp, StopwatchOp, TestOp, WaypointOp,
 };
-use vanillite_game::scoreboard::{COLOR_NAMES, named_color};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::{SetCamera, Transfer};
-use vanillite_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_game::scoreboard::{COLOR_NAMES, named_color};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::{SetCamera, Transfer};
+use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
 
 use super::Env;
 use super::select::{self, Target};
@@ -214,7 +214,7 @@ pub(crate) fn profile_nbt(global: &crate::global::Global, uuid: u128) -> Option<
     let mut profile = Compound::default();
     profile.insert(
         "id",
-        Tag::IntArray(vanillite_nbt::snbt::uuid_to_ints(uuid).to_vec()),
+        Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec()),
     );
     profile.insert("name", Tag::String(entry.name.clone()));
     let properties: Vec<Tag> = entry
@@ -233,15 +233,15 @@ pub(crate) fn profile_nbt(global: &crate::global::Global, uuid: u128) -> Option<
         })
         .collect();
     if !properties.is_empty() {
-        profile.insert("properties", Tag::List(vanillite_nbt::List(properties)));
+        profile.insert("properties", Tag::List(soulshale_nbt::List(properties)));
     }
     Some(Tag::Compound(profile))
 }
 
 /// `FetchProfileCommand.reportResolvedProfile`.
 fn report_profile(source: &CommandSource, env: &Env<'_>, key: &str, arg: Component, profile: Tag) {
-    use vanillite_protocol::text::{Content, ObjectInfo, OpaqueNbt};
-    let encoded = vanillite_nbt::snbt::to_string(&profile);
+    use soulshale_protocol::text::{Content, ObjectInfo, OpaqueNbt};
+    let encoded = soulshale_nbt::snbt::to_string(&profile);
     let head = Component::new(Content::Object {
         info: ObjectInfo::Player {
             player: OpaqueNbt(profile),
@@ -249,7 +249,7 @@ fn report_profile(source: &CommandSource, env: &Env<'_>, key: &str, arg: Compone
         },
         fallback: None,
     });
-    let encoded_head = vanillite_nbt::snbt::to_string(&head.to_nbt());
+    let encoded_head = soulshale_nbt::snbt::to_string(&head.to_nbt());
     let green = Color::Named(NamedColor::Green);
     let button =
         |c: Component| Component::translatable("chat.square_brackets", vec![c.color(green)]);
@@ -320,7 +320,7 @@ fn fetch_profile(
         }
         FetchProfileOp::Id => {
             let id = *parsed.args.uuid("id").ok_or_else(|| missing("id"))?;
-            let arg = Component::text(vanillite_protocol::types::Uuid(id).to_string());
+            let arg = Component::text(soulshale_protocol::types::Uuid(id).to_string());
             match profile_nbt(env.global, id) {
                 Some(profile) => {
                     report_profile(
@@ -382,7 +382,7 @@ fn java_date(secs: u64) -> String {
 
 /// `VersionCommand.dumpVersion`; the build time is the server's start.
 fn version(source: &CommandSource, env: &Env<'_>) -> i32 {
-    use vanillite_data::version as v;
+    use soulshale_data::version as v;
     let global = env.global;
     let started = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -454,7 +454,7 @@ fn spectate(
     if target.as_ref().is_some_and(|t| t.uuid == player.uuid) {
         return Err(err("commands.spectate.self"));
     }
-    if player.game_mode != vanillite_config::GameMode::Spectator {
+    if player.game_mode != soulshale_config::GameMode::Spectator {
         return Err(CommandError::new(
             "commands.spectate.not_spectator",
             vec![ErrArg::Component(Box::new(player.display(env.global)))],

@@ -7,8 +7,8 @@ mod common;
 use std::collections::HashMap;
 
 use serde_json::json;
-use vanillite_base::ChunkPos;
-use vanillite_worldgen::{
+use soulshale_base::ChunkPos;
+use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, NeighbourStarts, ProtoChunk, ReferencedStarts,
     TerrainGenerator, TerrainJob,
 };
@@ -282,10 +282,10 @@ fn ported_structures_place() {
 /// `getBaseHeight` agrees with the world surface heightmap of the terrain stage's noise step.
 #[test]
 fn base_height_matches_noise_fill() {
-    use vanillite_chunk::HeightmapKind;
-    use vanillite_worldgen::TerrainStep;
-    use vanillite_worldgen::proto::WgHeightmap;
-    use vanillite_worldgen::structure::LevelHeight;
+    use soulshale_chunk::HeightmapKind;
+    use soulshale_worldgen::TerrainStep;
+    use soulshale_worldgen::proto::WgHeightmap;
+    use soulshale_worldgen::structure::LevelHeight;
     let generator = generator("minecraft:overworld", 1);
     let level = LevelHeight {
         min_y: -64,

@@ -5,9 +5,9 @@ use crate::Result;
 use crate::io;
 use crate::items::{self, Maps};
 use crate::table::Remap;
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::components::{Ref, registry_refs};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components::{Ref, registry_refs};
 
 /// The id tables entity data and particles need.
 pub(crate) struct Tables<'a> {
@@ -172,7 +172,7 @@ fn value_to_old(
 }
 
 fn write_varint_long(out: &mut Vec<u8>, v: i64) {
-    vanillite_protocol::codec::write_varlong(out, v);
+    soulshale_protocol::codec::write_varlong(out, v);
 }
 
 /// A value with the codec of a data component: parsed and rewritten like one.

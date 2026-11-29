@@ -2,10 +2,10 @@
 //! spawners and the sculk family, silverfish from infested blocks), `IceBlock.playerDestroy`
 //! (water stays) and the `playerWillDestroy` of unstable TNT and piston heads.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use crate::item::ItemStack;
 use crate::level::Level;

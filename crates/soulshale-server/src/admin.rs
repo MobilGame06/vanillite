@@ -1,15 +1,15 @@
 //! Server administration from `server.properties`: the resource pack, server links, codes of
 //! conduct, the server icon, the server list's player sample, RCON and Query.
 //!
-//! Keys of `server.properties` that Vanillite handles differently on purpose:
-//! - `enable-jmx-monitoring`, `use-native-transport`: no effect (no JVM; Vanillite picks its
+//! Keys of `server.properties` that Soulshale handles differently on purpose:
+//! - `enable-jmx-monitoring`, `use-native-transport`: no effect (no JVM; Soulshale picks its
 //!   own I/O).
 //! - `text-filtering-config`, `text-filtering-version`: no text filtering service; chat is not
 //!   filtered (like Vanilla with an empty config).
-//! - `status-heartbeat-interval`: belongs to the management server, which Vanillite does not
+//! - `status-heartbeat-interval`: belongs to the management server, which Soulshale does not
 //!   have.
 //! - `enable-rcon`, `enable-query`: listen on `admin.rcon-bind` / `admin.query-bind` of
-//!   `vanillite.toml` (loopback by default, SEC-24) and refuse `rcon.password`s shorter than
+//!   `soulshale.toml` (loopback by default, SEC-24) and refuse `rcon.password`s shorter than
 //!   `admin.rcon-min-password-length`.
 
 use std::collections::BTreeMap;
@@ -17,13 +17,13 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
 
-use vanillite_config::{Config, ServerProperties};
-use vanillite_net::ResourcePackInfo;
-use vanillite_net::query::{QueryConfig, QueryPlayers};
-use vanillite_net::rcon::{RconConfig, RconRunner};
-use vanillite_protocol::packets::common::{ServerLink, ServerLinkLabel};
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::Uuid;
+use soulshale_config::{Config, ServerProperties};
+use soulshale_net::ResourcePackInfo;
+use soulshale_net::query::{QueryConfig, QueryPlayers};
+use soulshale_net::rcon::{RconConfig, RconRunner};
+use soulshale_protocol::packets::common::{ServerLink, ServerLinkLabel};
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Uuid;
 
 /// `DedicatedServerProperties.getServerPackInfo`: the pack of `resource-pack`, if set.
 pub(crate) fn resource_pack(p: &ServerProperties) -> Option<ResourcePackInfo> {
@@ -135,11 +135,11 @@ pub(crate) fn server_icon(dir: &Path, level_name: &str) -> Option<String> {
 
 /// The `server_data` packet of the MOTD and icon (`ServerPlayer.sendServerStatus`).
 pub(crate) fn server_data(
-    motd: vanillite_protocol::text::Component,
+    motd: soulshale_protocol::text::Component,
     icon: Option<Vec<u8>>,
-) -> std::sync::Arc<vanillite_protocol::SharedPacket> {
-    vanillite_protocol::SharedPacket::of(
-        &vanillite_protocol::packets::play::clientbound::ServerData { motd, icon },
+) -> std::sync::Arc<soulshale_protocol::SharedPacket> {
+    soulshale_protocol::SharedPacket::of(
+        &soulshale_protocol::packets::play::clientbound::ServerData { motd, icon },
     )
 }
 
@@ -262,7 +262,7 @@ fn admin_bind(bind: &str, server_ip: &str, port: i32, what: &str) -> Option<Sock
 /// `RconThread.create`: starts RCON when `enable-rcon` is on and the password is accepted.
 pub(crate) fn start_rcon(
     config: &Config,
-    network: &vanillite_net::Network,
+    network: &soulshale_net::Network,
     handle: crate::server::ServerHandle,
 ) {
     let (p, admin) = (&config.properties, &config.server.admin);
@@ -302,7 +302,7 @@ pub(crate) fn start_rcon(
 /// `QueryThreadGs4.create`: starts Query when `enable-query` is on.
 pub(crate) fn start_query(
     config: &Config,
-    network: &vanillite_net::Network,
+    network: &soulshale_net::Network,
     players: Arc<QueryPlayers>,
 ) {
     let (p, admin) = (&config.properties, &config.server.admin);

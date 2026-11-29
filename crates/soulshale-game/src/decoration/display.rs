@@ -2,11 +2,11 @@
 //! (`Interaction`). Displays only carry data: the client interpolates them. Interactions keep
 //! the last player that attacked or used them (`execute on attacker` / `on target`).
 
-use vanillite_data::block::BlockState;
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::EntityId;
+use soulshale_data::block::BlockState;
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::EntityId;
 
 use super::{DecorData, flag, float, int};
 use crate::entities::Entities;
@@ -438,7 +438,7 @@ pub fn entity_data(w: &mut DataWriter<'_>, d: &Display) {
         } => {
             let empty = matches!(text, Tag::String(s) if s.is_empty());
             w.raw(23, serializer::COMPONENT, empty, |o| {
-                let _ = vanillite_nbt::write::write_network(text, o);
+                let _ = soulshale_nbt::write::write_network(text, o);
             });
             w.int(24, *line_width, 200);
             w.int(25, *background, 0x4000_0000);

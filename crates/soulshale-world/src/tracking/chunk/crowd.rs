@@ -14,9 +14,9 @@
 //! what it sees (section change, join, chunks sent) and when its count of visible players left
 //! a band around the cap.
 
-use vanillite_base::Vec3;
-use vanillite_base::math::{java_round, pack_degrees};
-use vanillite_data::entity::{EntityTypeId, ids};
+use soulshale_base::Vec3;
+use soulshale_base::math::{java_round, pack_degrees};
+use soulshale_data::entity::{EntityTypeId, ids};
 
 use super::{MIN_MOVE_SQR, SlotSet, Tracked, ViewerState, index};
 use crate::entity::{CoreColumns, EntityFlags, EntityId};

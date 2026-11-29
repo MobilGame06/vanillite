@@ -1,12 +1,12 @@
 //! Cushions (`Cushion`, 26.x): placed on top faces, players sit on them, they break in fire,
 //! lava and lightning and drop when their anchor goes away.
 
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::entity::ids;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{LevelParticles, Particle};
-use vanillite_world::entity::{Dimensions, EntityId, Rotation};
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::entity::ids;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{LevelParticles, Particle};
+use soulshale_world::entity::{Dimensions, EntityId, Rotation};
 
 use super::hanging::{Attached, Placed};
 use super::{Decor, DecorData};
@@ -73,10 +73,10 @@ pub fn color_of_item(stack: &ItemStack) -> Option<u8> {
 /// the stack's `cushion/color` (patched, or the item's own); a removed one leaves the
 /// entity's default colour. `None` for other items.
 pub fn placed_color(stack: &ItemStack) -> Option<u8> {
-    use vanillite_protocol::components::ids::CUSHION_COLOR;
+    use soulshale_protocol::components::ids::CUSHION_COLOR;
     let own = color_of_item(stack)?;
     Some(match crate::item::patched(stack, CUSHION_COLOR) {
-        crate::item::Patched::Value(v) => vanillite_protocol::codec::Reader::new(v)
+        crate::item::Patched::Value(v) => soulshale_protocol::codec::Reader::new(v)
             .varint()
             .ok()
             .and_then(|c| u8::try_from(c).ok())
@@ -89,15 +89,15 @@ pub fn placed_color(stack: &ItemStack) -> Option<u8> {
 
 /// `BlockState.isSuffocating` without the world's block facts: `#causes_suffocation` blocks
 /// with a full collision cube.
-fn suffocating(state: vanillite_data::block::BlockState) -> bool {
-    let full = state.has(vanillite_data::block::flags::COLLISION_FULL_BLOCK);
+fn suffocating(state: soulshale_data::block::BlockState) -> bool {
+    let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);
     full && !crate::survival::blocks::never_suffocating(state.block())
         && crate::player::play::game_data()
             .is_none_or(|d| d.block_in_tag(state.block().0, "minecraft:causes_suffocation"))
 }
 
 fn floor(v: f64) -> i32 {
-    vanillite_base::math::floor(v)
+    soulshale_base::math::floor(v)
 }
 
 /// `nextDeflated()`: the box shrunk by a hair (`1.0E-7`).
@@ -114,7 +114,7 @@ fn next_deflated(b: &Aabb) -> Aabb {
 }
 
 fn shape_boxes(
-    state: vanillite_data::block::BlockState,
+    state: soulshale_data::block::BlockState,
     pos: BlockPos,
     collision: bool,
 ) -> Vec<Aabb> {
@@ -269,7 +269,7 @@ pub fn use_on(
         return Placed::Fail;
     }
     // `BlockPlaceContext.getClickedPos`: a replaceable clicked block is replaced.
-    let at = if state.has(vanillite_data::block::flags::REPLACEABLE) {
+    let at = if state.has(soulshale_data::block::flags::REPLACEABLE) {
         pos
     } else {
         pos.relative(face)
@@ -302,7 +302,7 @@ pub fn use_on(
         color,
     }));
     decor.name = stack
-        .component(vanillite_protocol::components::ids::CUSTOM_NAME)
+        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
     #[allow(clippy::cast_precision_loss)]
     let yaw = (super::data_2d(super::from_y_rot(y_rot)) * 90) as f32;
@@ -324,7 +324,7 @@ pub fn use_on(
     super::stand::apply_entity_data_component(&mut level.entities, id, stack);
     if !level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0)
+        .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
     {
         return Placed::Fail;
     }
@@ -376,7 +376,7 @@ pub fn may_break(ents: &Entities, source: &DamageSource) -> bool {
     !source.cause.and_then(|c| ents.player(c)).is_some_and(|p| {
         matches!(
             p.game_mode,
-            vanillite_config::GameMode::Adventure | vanillite_config::GameMode::Spectator
+            soulshale_config::GameMode::Adventure | soulshale_config::GameMode::Spectator
         )
     })
 }
@@ -474,16 +474,16 @@ pub fn drop_item(ents: &Entities, env: &mut Env<'_>, id: EntityId, caused_by: Op
     if let Some(e) = ents.store.get(id) {
         let pos = e.pos();
         let dims = e.dims();
-        let wool = vanillite_data::block::BlockId::by_name(&format!(
+        let wool = soulshale_data::block::BlockId::by_name(&format!(
             "minecraft:{}_wool",
             COLORS.get(usize::from(color)).copied().unwrap_or("white")
         ))
         .map_or(0, |b| i32::from(b.default_state().0));
-        let kind = vanillite_data::registry::PARTICLE_TYPE
+        let kind = soulshale_data::registry::PARTICLE_TYPE
             .id("minecraft:block")
             .map_or(0, i32::from);
         let mut options = Vec::new();
-        vanillite_protocol::codec::write_varint(&mut options, wool);
+        soulshale_protocol::codec::write_varint(&mut options, wool);
         env.out.push(Effect::Nearby {
             pos,
             range: 32.0,

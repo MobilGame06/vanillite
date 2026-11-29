@@ -5,7 +5,7 @@
 //!
 //! On a console that shows colours, WARN lines are yellow, ERROR lines red and `§` codes in
 //! messages become terminal colours; everywhere else the codes are stripped and lines stay plain
-//! text. `VANILLITE_COLOR=always|never` overrides the detection, `NO_COLOR` turns colours off.
+//! text. `SOULSHALE_COLOR=always|never` overrides the detection, `NO_COLOR` turns colours off.
 
 use std::fmt::{self, Write as _};
 use std::io::{IsTerminal as _, Write as _};
@@ -251,7 +251,7 @@ impl<W: fmt::Write> fmt::Write for Codes<'_, W> {
 
 /// Whether log lines get colours.
 fn color() -> bool {
-    match std::env::var("VANILLITE_COLOR").as_deref() {
+    match std::env::var("SOULSHALE_COLOR").as_deref() {
         Ok("always") => {
             crate::terminal::enable_vt();
             return true;
@@ -267,9 +267,9 @@ fn color() -> bool {
     console && crate::terminal::enable_vt()
 }
 
-/// Installs the logger. The level comes from `VANILLITE_LOG` (default `info`).
+/// Installs the logger. The level comes from `SOULSHALE_LOG` (default `info`).
 pub fn init() {
-    let level = std::env::var("VANILLITE_LOG")
+    let level = std::env::var("SOULSHALE_LOG")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(LevelFilter::Info);

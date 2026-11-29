@@ -32,7 +32,7 @@ pub struct PropertyInfo {
     /// The values Vanilla accepts or clamps to (inclusive), if it limits them.
     pub range: Option<(i64, i64)>,
     /// Shown in generated configuration panels (the Pterodactyl egg). `false` for keys a panel
-    /// sets itself (address and port) and keys without effect in Vanillite.
+    /// sets itself (address and port) and keys without effect in Soulshale.
     pub panel: bool,
 }
 
@@ -169,10 +169,10 @@ macro_rules! properties {
         }
 
         impl ServerProperties {
-            /// Every key Vanillite knows, in declaration order.
+            /// Every key Soulshale knows, in declaration order.
             pub const KEYS: &'static [&'static str] = &[$($key),*];
 
-            /// Every key Vanillite knows with its description, in declaration order.
+            /// Every key Soulshale knows with its description, in declaration order.
             pub const INFO: &'static [PropertyInfo] = &[$(
                 PropertyInfo {
                     key: $key,
@@ -230,7 +230,7 @@ properties! {
     difficulty: Difficulty = "difficulty", Difficulty::Easy;
     /// Show the code of conduct to joining players.
     enable_code_of_conduct: bool = "enable-code-of-conduct", false;
-    /// Expose JMX beans (not applicable to Vanillite, kept for compatibility).
+    /// Expose JMX beans (not applicable to Soulshale, kept for compatibility).
     enable_jmx_monitoring: bool = "enable-jmx-monitoring", false, panel = false;
     /// Enable the GameSpy4 query listener.
     enable_query: bool = "enable-query", false;
@@ -329,7 +329,7 @@ properties! {
     text_filtering_config: String = "text-filtering-config", String::new(), panel = false;
     /// Text filtering protocol version.
     text_filtering_version: i32 = "text-filtering-version", 0, panel = false;
-    /// Use epoll on Linux (Vanillite chooses its own I/O; kept for compatibility).
+    /// Use epoll on Linux (Soulshale chooses its own I/O; kept for compatibility).
     use_native_transport: bool = "use-native-transport", true, panel = false;
     /// View distance in chunks.
     view_distance: i32 = "view-distance", 10, range = [2, 32];

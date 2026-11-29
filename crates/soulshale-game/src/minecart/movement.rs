@@ -3,11 +3,11 @@
 //! the `minecart_improvements` experiment is here too; its own movement is in
 //! [`super::improved`].
 
-use vanillite_base::math::{atan2, cos, floor, sin, wrap_degrees_f};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockState, ids as block_ids};
-use vanillite_world::entity::{EntityFlags, EntityId, Rotation};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::math::{atan2, cos, floor, sin, wrap_degrees_f};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockState, ids as block_ids};
+use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{MinecartData, MinecartKind};
 use crate::block::is_rail;
@@ -685,7 +685,7 @@ impl physics::Blocks for Ignoring<'_> {
         &self,
         pos: BlockPos,
         out: &mut Vec<[f64; 6]>,
-    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
+    ) -> Option<&'static soulshale_data::block::CollisionGrid> {
         if self.ignored(pos) {
             None
         } else {
@@ -706,7 +706,7 @@ fn root_vehicle(ents: &Entities, id: EntityId) -> EntityId {
 /// `isPushable` of the entities minecarts meet: mobs ([`crate::entities::mob_pushable`]),
 /// live players (not spectators), boats and minecarts.
 pub(super) fn pushable(
-    chunks: &vanillite_world::chunks::Chunks,
+    chunks: &soulshale_world::chunks::Chunks,
     ents: &Entities,
     id: EntityId,
 ) -> bool {
@@ -714,7 +714,7 @@ pub(super) fn pushable(
         return crate::entities::mob_pushable(chunks, ents, id, m);
     }
     if let Some(p) = ents.player(id) {
-        return p.game_mode != vanillite_config::GameMode::Spectator
+        return p.game_mode != soulshale_config::GameMode::Spectator
             && !p.survival.is_dead_or_dying();
     }
     ents.boat(id).is_some() || ents.minecart(id).is_some()
@@ -782,7 +782,7 @@ pub(super) fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3, path: Option<&mut Vec
                 Landing::Stalagmite => Some(fall + 2.5),
                 Landing::Bed => Some(fall * f64::from(1.0_f32 - 0.5)),
                 Landing::Farmland => {
-                    let _ = vanillite_base::random::RandomSource::next_float(c.env.random);
+                    let _ = soulshale_base::random::RandomSource::next_float(c.env.random);
                     Some(fall)
                 }
                 Landing::Honey => {
@@ -897,7 +897,7 @@ fn bounciness(state: BlockState) -> f64 {
     let r: f32 = if block == block_ids::SLIME_BLOCK {
         1.0
     } else if block == block_ids::SHELF_MUSHROOM
-        || (block.info().kind == vanillite_data::block::BlockKind::BedBlock
+        || (block.info().kind == soulshale_data::block::BlockKind::BedBlock
             && block != block_ids::STRAW_BED)
     {
         0.75
@@ -1016,7 +1016,7 @@ fn push_and_pickup_entities(c: &mut Cart<'_, '_>) {
                 && c.ents
                     .store
                     .get(o)
-                    .is_some_and(|e| e.kind() != vanillite_data::entity::ids::IRON_GOLEM)
+                    .is_some_and(|e| e.kind() != soulshale_data::entity::ids::IRON_GOLEM)
                 && c.ents.mob(o).is_some()
                 && !c.is_vehicle()
                 && c.ents.vehicle_of(o).is_none();
@@ -1053,7 +1053,7 @@ pub(super) fn add_velocity(ents: &mut Entities, id: EntityId, x: f64, z: f64) {
 
 /// `Entity.push(other)` of a mob, player or boat (`this`) by a minecart (`other`).
 pub(super) fn entity_push(
-    chunks: &vanillite_world::chunks::Chunks,
+    chunks: &soulshale_world::chunks::Chunks,
     ents: &mut Entities,
     this: EntityId,
     other: EntityId,

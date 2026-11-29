@@ -1,7 +1,7 @@
 //! Command errors: Vanilla's `CommandSyntaxException` as data. The game renders them: the
 //! message, and for errors with a position the context line (`Commands.finishParsing`).
 
-use vanillite_protocol::text::Component;
+use soulshale_protocol::text::Component;
 
 use crate::reader::StringReader;
 

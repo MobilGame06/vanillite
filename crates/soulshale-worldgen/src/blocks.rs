@@ -1,8 +1,8 @@
 //! Block states and block tags as world generation reads them from data packs.
 
 use serde_json::Value;
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_datapack::LoadedPacks;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 

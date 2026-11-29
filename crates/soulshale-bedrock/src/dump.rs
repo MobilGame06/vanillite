@@ -1,6 +1,6 @@
 //! Debug dump of one Bedrock session's packets, to check exactly what a real client was sent.
 //!
-//! Set `VANILLITE_BEDROCK_DUMP` to a directory and every Bedrock session writes
+//! Set `SOULSHALE_BEDROCK_DUMP` to a directory and every Bedrock session writes
 //! `<unix ms>-<peer>.bin` there: the header `VLBD1\n`, then one record per packet: direction
 //! (`0` server to client, `1` client to server, `2` session info as JSON), milliseconds since the
 //! session started (u32), packet id (u32), body length (u32) and the body, numbers little endian.
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Environment variable naming the dump directory.
-pub const ENV: &str = "VANILLITE_BEDROCK_DUMP";
+pub const ENV: &str = "SOULSHALE_BEDROCK_DUMP";
 const MAX_BYTES: u64 = 256 << 20;
 const MAX_TIME: Duration = Duration::from_secs(300);
 

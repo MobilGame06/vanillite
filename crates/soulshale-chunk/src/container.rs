@@ -157,7 +157,7 @@ impl<S: Strategy> fmt::Debug for PalettedContainer<S> {
 }
 
 impl<S: Strategy> PalettedContainer<S> {
-    /// Heap bytes of the palette and the data array (`/vanillite memory`).
+    /// Heap bytes of the palette and the data array (`/soulshale memory`).
     pub fn heap_bytes(&self) -> usize {
         match &self.data {
             ContainerData::Single(_) => 0,
@@ -338,7 +338,7 @@ impl<S: Strategy> PalettedContainer<S> {
                 data,
             } => {
                 bits::prefetch(data, *bits, S::index(x, y, z));
-                vanillite_base::prefetch::read(palette.as_ptr());
+                soulshale_base::prefetch::read(palette.as_ptr());
             }
             ContainerData::Direct { bits, data } => bits::prefetch(data, *bits, S::index(x, y, z)),
         }

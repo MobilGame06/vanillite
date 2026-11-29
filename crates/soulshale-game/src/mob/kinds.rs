@@ -2,12 +2,12 @@
 //! specific parts of their tick (creeper fuse, spider climbing, sheep grazing, enderman
 //! teleports, animal ageing).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_data::entity::{EntityTypeId, ids as entity_ids};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::fam::classic;
 use super::goals::{Goal, MeleeKind};
@@ -491,7 +491,7 @@ pub fn clamp_head_rotation_to_body(t: &mut Tick<'_, '_>) {
     let limit = max_head_y_rot(t.mob_ref());
     let body = t.mob_ref().y_body_rot;
     let mut rot = t.core().rot();
-    let delta = vanillite_base::math::wrap_degrees_f(body - rot.y_head_rot);
+    let delta = soulshale_base::math::wrap_degrees_f(body - rot.y_head_rot);
     let target = delta.clamp(-limit, limit);
     rot.y_head_rot = rot.y_head_rot + delta - target;
     t.core_mut().set_rot(rot);
@@ -970,7 +970,7 @@ pub fn register_goals(m: &mut MobData) {
 pub fn finalize_spawn(
     m: &mut MobData,
     ctx: &mut fam::SpawnContext<'_>,
-    random: &mut vanillite_base::random::LegacyRandom,
+    random: &mut soulshale_base::random::LegacyRandom,
 ) {
     if !m.kind.classic() {
         fam::finalize_spawn_own(m);
@@ -979,7 +979,7 @@ pub fn finalize_spawn(
     ctx.own_state = random.state();
     finalize_spawn_inner(m, ctx);
     if ctx.own_state != random.state() {
-        *random = vanillite_base::random::LegacyRandom::from_state(ctx.own_state);
+        *random = soulshale_base::random::LegacyRandom::from_state(ctx.own_state);
     }
     std::mem::swap(&mut m.random, random);
 }
@@ -1109,7 +1109,7 @@ pub fn zombie_chicken_jockey(m: &mut MobData, ctx: &mut fam::SpawnContext<'_>) {
     if m.random.next_float() < 0.05 {
         let p = ctx.pos;
         let center = Vec3::new(f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5);
-        let area = vanillite_base::Aabb::new(
+        let area = soulshale_base::Aabb::new(
             center.x - 0.3 - 5.0,
             center.y - 3.0,
             center.z - 0.3 - 5.0,
@@ -1620,7 +1620,7 @@ pub fn look_at_entity(t: &mut Tick<'_, '_>, o: Other, y_max: f32, x_max: f32) {
     let x_rot_d = -(atan2_deg(yd, sd) as f32);
     let mut rot = t.core().rot();
     let lerp =
-        |a: f32, b: f32, max: f32| a + vanillite_base::math::wrap_degrees_f(b - a).clamp(-max, max);
+        |a: f32, b: f32, max: f32| a + soulshale_base::math::wrap_degrees_f(b - a).clamp(-max, max);
     rot.x_rot = lerp(rot.x_rot, x_rot_d, x_max);
     rot.y_rot = lerp(rot.y_rot, y_rot_d, y_max);
     t.core_mut().set_rot(rot);
@@ -1643,7 +1643,7 @@ pub fn look_at_entity_as(t: &mut Tick<'_, '_>, who: EntityId, o: Other, y_max: f
         return;
     };
     let lerp =
-        |a: f32, b: f32, max: f32| a + vanillite_base::math::wrap_degrees_f(b - a).clamp(-max, max);
+        |a: f32, b: f32, max: f32| a + soulshale_base::math::wrap_degrees_f(b - a).clamp(-max, max);
     rot.x_rot = lerp(rot.x_rot, x_rot_d, x_max);
     rot.y_rot = lerp(rot.y_rot, y_rot_d, y_max);
     if let Some(mut e) = t.ents.store.get_mut(who) {
@@ -1832,8 +1832,8 @@ fn teleport_to(
         env.out.push(crate::survival::Effect::Tracking {
             entity: id,
             with_self: false,
-            packet: vanillite_protocol::SharedPacket::of(
-                &vanillite_protocol::packets::play::clientbound::EntityEvent {
+            packet: soulshale_protocol::SharedPacket::of(
+                &soulshale_protocol::packets::play::clientbound::EntityEvent {
                     entity_id: network_id,
                     event: 46,
                 },
@@ -2038,7 +2038,7 @@ pub fn death_loot(m: &mut MobData, killed_by_player: bool) -> Vec<crate::item::I
     let mut out = Vec::new();
     let push = |name: &str, count: i32, out: &mut Vec<crate::item::ItemStack>| {
         if count > 0
-            && let Some(id) = vanillite_data::registry::ITEM.id(name)
+            && let Some(id) = soulshale_data::registry::ITEM.id(name)
         {
             out.push(crate::item::ItemStack::new(id, count));
         }
@@ -2080,8 +2080,8 @@ pub fn death_loot(m: &mut MobData, killed_by_player: bool) -> Vec<crate::item::I
 }
 
 /// `Vec3.atCenterOf(pos)` (`Level.gameEvent(event, pos, context)`).
-fn block_center(pos: BlockPos) -> vanillite_base::Vec3 {
-    vanillite_base::Vec3::new(
+fn block_center(pos: BlockPos) -> soulshale_base::Vec3 {
+    soulshale_base::Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
@@ -2092,9 +2092,9 @@ fn block_center(pos: BlockPos) -> vanillite_base::Vec3 {
 pub fn enderman_leave_block(t: &mut Tick<'_, '_>) {
     let p = t.pos();
     let m = t.mob();
-    let x = vanillite_base::math::floor(p.x - 1.0 + m.random.next_double() * 2.0);
-    let y = vanillite_base::math::floor(p.y + m.random.next_double() * 2.0);
-    let z = vanillite_base::math::floor(p.z - 1.0 + m.random.next_double() * 2.0);
+    let x = soulshale_base::math::floor(p.x - 1.0 + m.random.next_double() * 2.0);
+    let y = soulshale_base::math::floor(p.y + m.random.next_double() * 2.0);
+    let z = soulshale_base::math::floor(p.z - 1.0 + m.random.next_double() * 2.0);
     let pos = BlockPos::new(x, y, z);
     let Some(carried) = classic::enderman(t.mob_ref()).carried else {
         return;
@@ -2107,13 +2107,13 @@ pub fn enderman_leave_block(t: &mut Tick<'_, '_>) {
     });
     if !here.is_air()
         || below.is_air()
-        || below.block() == vanillite_data::block::ids::BEDROCK
+        || below.block() == soulshale_data::block::ids::BEDROCK
         || !full_below
         || !t.level.can_survive(carried, pos)
     {
         return;
     }
-    let cell = vanillite_base::Aabb::of_block(pos);
+    let cell = soulshale_base::Aabb::of_block(pos);
     let mut occupied = false;
     let me = t.id;
     t.ents.store.for_each_in(&cell, false, |id| {
@@ -2136,9 +2136,9 @@ pub fn enderman_leave_block(t: &mut Tick<'_, '_>) {
 pub fn enderman_take_block(t: &mut Tick<'_, '_>) {
     let p = t.pos();
     let m = t.mob();
-    let x = vanillite_base::math::floor(p.x - 2.0 + m.random.next_double() * 4.0);
-    let y = vanillite_base::math::floor(p.y + m.random.next_double() * 3.0);
-    let z = vanillite_base::math::floor(p.z - 2.0 + m.random.next_double() * 4.0);
+    let x = soulshale_base::math::floor(p.x - 2.0 + m.random.next_double() * 4.0);
+    let y = soulshale_base::math::floor(p.y + m.random.next_double() * 3.0);
+    let z = soulshale_base::math::floor(p.z - 2.0 + m.random.next_double() * 4.0);
     let pos = BlockPos::new(x, y, z);
     let state = t.level.block(pos);
     let holdable = crate::player::play::game_data()
@@ -2146,12 +2146,12 @@ pub fn enderman_take_block(t: &mut Tick<'_, '_>) {
     if !holdable {
         return;
     }
-    let from = vanillite_base::Vec3::new(
-        f64::from(vanillite_base::math::floor(p.x)) + 0.5,
+    let from = soulshale_base::Vec3::new(
+        f64::from(soulshale_base::math::floor(p.x)) + 0.5,
         f64::from(y) + 0.5,
-        f64::from(vanillite_base::math::floor(p.z)) + 0.5,
+        f64::from(soulshale_base::math::floor(p.z)) + 0.5,
     );
-    let to = vanillite_base::Vec3::new(f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5);
+    let to = soulshale_base::Vec3::new(f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5);
     let reached = match super::physics::clip(t.level, from, to) {
         Some((hit, _)) => hit == pos,
         None => true,

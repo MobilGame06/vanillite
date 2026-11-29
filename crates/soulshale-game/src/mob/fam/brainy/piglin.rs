@@ -4,11 +4,11 @@
 //! hunts, retreats, celebrations, riding baby hoglins, crossbows and spears, and the
 //! zombification outside the Nether.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::hoglin::with_other;
 use super::{
@@ -501,7 +501,7 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
             m.baby = true;
         } else {
             // `createSpawnWeapon` draws from the piglin's own random.
-            let mut own = vanillite_base::random::LegacyRandom::from_state(ctx.own_state);
+            let mut own = soulshale_base::random::LegacyRandom::from_state(ctx.own_state);
             let weapon = if own.next_float() < 0.5 {
                 "minecraft:crossbow"
             } else if own.next_int_bounded(10) == 0 {
@@ -877,7 +877,7 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
             Kind::ZombifiedPiglin,
             true,
             true,
-            vanillite_abi::transform_reason::PIGLIN_ZOMBIFIED,
+            soulshale_abi::transform_reason::PIGLIN_ZOMBIFIED,
         ) && let Some(m) = t.ents.mob_mut(z)
         {
             crate::effect::living::add_to_mob(
@@ -1404,7 +1404,7 @@ fn barter_items(t: &mut Tick<'_, '_>) -> Vec<ItemStack> {
     let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let empty = ItemStack::default();
     let ctx = crate::loot::BlockLootContext {
-        state: vanillite_data::block::BlockState::AIR,
+        state: soulshale_data::block::BlockState::AIR,
         tool: &empty,
         enchantment_level: &none,
         item_in_tag: &in_tag,
@@ -1936,7 +1936,7 @@ pub fn trigger(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) -> bool {
             let hoglin = t.ents.mob(target).is_some_and(|m| m.kind == Kind::Hoglin);
             // `wantsToDance`: a thread local random seeded with the game time.
             let dance = hoglin && {
-                let mut r = vanillite_base::random::LegacyRandom::new(t.game_time());
+                let mut r = soulshale_base::random::LegacyRandom::new(t.game_time());
                 r.next_float() < 0.1
             };
             let pos = bh::entity_pos(t, target).map(|p| BlockPos::containing(p.x, p.y, p.z));

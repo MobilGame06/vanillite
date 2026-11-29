@@ -6,15 +6,15 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockState, ids as block_ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::{BossBarColor, BossBarFlags, BossBarOverlay};
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::{EntityId, NewEntity, Rotation};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockState, ids as block_ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::{BossBarColor, BossBarFlags, BossBarOverlay};
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::{EntityId, NewEntity, Rotation};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::data;
 use super::special::{SpecialData, SpecialTick};
@@ -85,7 +85,7 @@ fn state_mut(m: &mut MobData) -> Option<&mut State> {
 
 /// Whether an entity type is in `#wither_friends` (`#undead`: `#skeletons`, `#zombies`, the
 /// wither and the phantom).
-pub fn is_wither_friend(kind: vanillite_data::entity::EntityTypeId) -> bool {
+pub fn is_wither_friend(kind: soulshale_data::entity::EntityTypeId) -> bool {
     if let Some(b) = crate::entity_tags::has(kind, crate::entity_tags::bit::WITHER_FRIENDS) {
         return b;
     }
@@ -113,7 +113,7 @@ pub fn is_wither_friend(kind: vanillite_data::entity::EntityTypeId) -> bool {
     IDS.get_or_init(|| {
         FRIENDS
             .iter()
-            .filter_map(|n| vanillite_data::registry::ENTITY_TYPE.id(n))
+            .filter_map(|n| soulshale_data::registry::ENTITY_TYPE.id(n))
             .collect()
     })
     .contains(&kind.0)
@@ -314,7 +314,7 @@ pub fn check_spawn(
     );
     level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0);
+        .spawned(id, soulshale_abi::spawn_reason::TRIGGERED, 0);
     // `SUMMONED_ENTITY` for the players within 50 blocks of the wither's box.
     if let Some(b) = level.entities.store.get(id).map(|e| e.aabb()) {
         let near = crate::mob::animal::players_in(&level.entities, &b.inflate(50.0, 50.0, 50.0));
@@ -436,7 +436,7 @@ fn can_attack(ents: &Entities, env: &Env<'_>, me: EntityId, target: EntityId) ->
         return !p.survival.is_dead_or_dying()
             && matches!(
                 p.game_mode,
-                vanillite_config::GameMode::Survival | vanillite_config::GameMode::Adventure
+                soulshale_config::GameMode::Survival | soulshale_config::GameMode::Adventure
             );
     }
     ents.mob(target)
@@ -454,7 +454,7 @@ fn test_target(t: &mut Tick<'_, '_>, target: EntityId, range: f64) -> bool {
         return false;
     }
     if let Some(p) = t.ents.player(target)
-        && p.game_mode == vanillite_config::GameMode::Spectator
+        && p.game_mode == soulshale_config::GameMode::Spectator
     {
         return false;
     }
@@ -667,12 +667,12 @@ fn view_vector(t: &Tick<'_, '_>) -> Vec3 {
     let x = f64::from(rot.x_rot) * std::f64::consts::PI / 180.0;
     let y = -f64::from(rot.y_rot) * std::f64::consts::PI / 180.0;
     let (ycos, ysin) = (
-        f64::from(vanillite_base::math::cos(y)),
-        f64::from(vanillite_base::math::sin(y)),
+        f64::from(soulshale_base::math::cos(y)),
+        f64::from(soulshale_base::math::sin(y)),
     );
     let (xcos, xsin) = (
-        f64::from(vanillite_base::math::cos(x)),
-        f64::from(vanillite_base::math::sin(x)),
+        f64::from(soulshale_base::math::cos(x)),
+        f64::from(soulshale_base::math::sin(x)),
     );
     Vec3::new(ysin * xcos, -xsin, ycos * xcos)
 }
@@ -687,9 +687,9 @@ fn direction_within_radians(
     zd: f64,
     max_radians: f64,
 ) -> Option<(i32, i32, i32)> {
-    let center = vanillite_base::math::atan2(zd, xd) - f64::from(std::f32::consts::FRAC_PI_2);
+    let center = soulshale_base::math::atan2(zd, xd) - f64::from(std::f32::consts::FRAC_PI_2);
     let y_radians = center + f64::from(2.0 * random.next_float() - 1.0) * max_radians;
-    let dist = vanillite_base::math::lerp(random.next_double().sqrt(), 0.0, max_dist)
+    let dist = soulshale_base::math::lerp(random.next_double().sqrt(), 0.0, max_dist)
         * std::f64::consts::SQRT_2;
     let xt = -dist * y_radians.sin();
     let zt = dist * y_radians.cos();
@@ -884,8 +884,8 @@ fn head_pos(t: &Tick<'_, '_>, index: usize) -> Vec3 {
     #[allow(clippy::cast_precision_loss)]
     let angle =
         (t.mob_ref().y_body_rot + 180.0 * (index as f32 - 1.0)) * (std::f32::consts::PI / 180.0);
-    let cos = f64::from(vanillite_base::math::cos(f64::from(angle)));
-    let sin = f64::from(vanillite_base::math::sin(f64::from(angle)));
+    let cos = f64::from(soulshale_base::math::cos(f64::from(angle)));
+    let sin = f64::from(soulshale_base::math::sin(f64::from(angle)));
     Vec3::new(p.x + cos * 1.3, y, p.z + sin * 1.3)
 }
 
@@ -1179,7 +1179,7 @@ fn sync_bar(t: &mut Tick<'_, '_>) {
         let Some(e) = t.ents.store.get(player) else {
             continue;
         };
-        let viewer = vanillite_world::tracking::Viewer {
+        let viewer = soulshale_world::tracking::Viewer {
             entity: player,
             view_center: p.chunk_view.center,
             view_distance: p.chunk_view.view_distance,
@@ -1308,7 +1308,7 @@ pub fn on_death(
     let Some(pos) = ents.store.get(target).map(|e| e.pos()) else {
         return;
     };
-    let Some(item) = vanillite_data::registry::ITEM.id("minecraft:nether_star") else {
+    let Some(item) = soulshale_data::registry::ITEM.id("minecraft:nether_star") else {
         return;
     };
     // `spawnAtLocation`: `new ItemEntity(level, x, y, z, stack)` draws from its own random.
@@ -1323,7 +1323,7 @@ pub fn on_death(
     data.age = -6000;
     let id = ents.spawn_item(level.network_ids().next(), uuid, pos, velocity, y_rot, data);
     let parent = ents.store.get(target).map_or(0, |e| e.uuid());
-    ents.spawned(id, vanillite_abi::spawn_reason::DEFAULT, parent);
+    ents.spawned(id, soulshale_abi::spawn_reason::DEFAULT, parent);
 }
 
 /// `tickDeath`: the bar leaves the players when the wither is removed.

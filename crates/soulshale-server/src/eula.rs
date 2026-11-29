@@ -1,5 +1,5 @@
 //! The Minecraft EULA check (Vanilla's `Eula`): the server only starts once `eula.txt` says
-//! `eula=true`, or when `VANILLITE_EULA=true` is set (Vanilla's `-Dcom.mojang.eula.agree=true`).
+//! `eula=true`, or when `SOULSHALE_EULA=true` is set (Vanilla's `-Dcom.mojang.eula.agree=true`).
 
 use std::fs;
 use std::io;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 /// The file in the server folder.
 pub const EULA_FILE: &str = "eula.txt";
 /// The environment override.
-pub const EULA_ENV: &str = "VANILLITE_EULA";
+pub const EULA_ENV: &str = "SOULSHALE_EULA";
 
 /// The header of a written `eula.txt`.
 const HEADER: &str = "#By changing the setting below to TRUE you are indicating your agreement to our EULA \

@@ -1,7 +1,7 @@
 //! Server-wide state that worlds can read and change through narrow methods (architecture 4.7).
 
-use vanillite_game::player::chat::ChatSettings;
-use vanillite_world::entity::NetworkIds;
+use soulshale_game::player::chat::ChatSettings;
+use soulshale_world::entity::NetworkIds;
 
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -29,7 +29,7 @@ pub struct Global {
     /// A handle to the server for work on other worlds and `/stop`; set once the server runs.
     pub handle: OnceLock<ServerHandle>,
     /// The Bedrock frontend's forms and players; set once it runs.
-    pub(crate) bedrock: OnceLock<vanillite_bedrock::Forms>,
+    pub(crate) bedrock: OnceLock<soulshale_bedrock::Forms>,
     /// The command tree; replaced (append-only) when plugins add commands after the start.
     pub(crate) commands: std::sync::RwLock<Arc<crate::commands::CommandDispatcher>>,
     /// `online-mode`.
@@ -45,9 +45,9 @@ pub struct Global {
     pub(crate) registries: std::collections::BTreeMap<String, Vec<String>>,
     /// Tool rules, loot tables and item data of the block and item handlers: this server's
     /// current game data (replaced by reloads), [`Global::game`].
-    pub(crate) game_data: std::sync::RwLock<Arc<vanillite_game::player::play::GameData>>,
+    pub(crate) game_data: std::sync::RwLock<Arc<soulshale_game::player::play::GameData>>,
     /// `ClientboundUpdateRecipesPacket` of the loaded recipes, encoded once.
-    pub(crate) recipes_packet: std::sync::RwLock<Arc<vanillite_protocol::SharedPacket>>,
+    pub(crate) recipes_packet: std::sync::RwLock<Arc<soulshale_protocol::SharedPacket>>,
     /// `spawn-protection` radius in blocks.
     pub(crate) spawn_protection: i32,
     /// Scoreboard, command storage, functions and tags.
@@ -55,15 +55,15 @@ pub struct Global {
     /// The data pack repository.
     pub(crate) packs: crate::packs::DataPacks,
     /// `StructureTemplateManager`: the structure templates of `generated/` and the data packs.
-    pub(crate) templates: Arc<vanillite_worldgen::template::StructureTemplateManager>,
+    pub(crate) templates: Arc<soulshale_worldgen::template::StructureTemplateManager>,
     /// `/tick`'s state; the server loop reads it once per tick.
     pub(crate) tick_rate: std::sync::Mutex<crate::tick_rate::TickRateManager>,
-    /// The durations of the last ticks (`/tick query`, `/vanillite tps`).
+    /// The durations of the last ticks (`/tick query`, `/soulshale tps`).
     pub(crate) tick_times: std::sync::Mutex<crate::tick_rate::TickTimes>,
-    /// Uptime, CPU samples and the profiler of `/vanillite`.
+    /// Uptime, CPU samples and the profiler of `/soulshale`.
     pub(crate) diagnostics: crate::diagnostics::Diagnostics,
     /// Vanilla's English translations, for texts of the console and RCON.
-    pub(crate) language: Arc<vanillite_protocol::text::Language>,
+    pub(crate) language: Arc<soulshale_protocol::text::Language>,
     /// `broadcast-console-to-ops`.
     pub(crate) broadcast_console_to_ops: bool,
     /// `broadcast-rcon-to-ops`.
@@ -71,17 +71,17 @@ pub struct Global {
     /// `force-gamemode`.
     pub(crate) force_game_mode: bool,
     /// The plugins.
-    pub(crate) plugins: vanillite_plugin_host::PluginHost,
+    pub(crate) plugins: soulshale_plugin_host::PluginHost,
     /// The replay viewer's guard of its viewers (`debug.replay-library`), in front of the
     /// plugins' hooks.
     pub(crate) replay_guard: Option<Arc<crate::replay_guard::Guard>>,
-    /// The server's version as `vanillite --version` shows it (`/version`, Query).
+    /// The server's version as `soulshale --version` shows it (`/version`, Query).
     pub(crate) version: String,
     /// A message of the day a plugin set, for the server list to take over.
-    pub(crate) motd: std::sync::Mutex<Option<vanillite_protocol::text::Component>>,
+    pub(crate) motd: std::sync::Mutex<Option<soulshale_protocol::text::Component>>,
     /// `server_data` with the server list's MOTD and icon, sent to joining players
     /// (`ServerPlayer.sendServerStatus`).
-    pub(crate) server_data: std::sync::RwLock<Arc<vanillite_protocol::SharedPacket>>,
+    pub(crate) server_data: std::sync::RwLock<Arc<soulshale_protocol::SharedPacket>>,
     /// The server icon (a 64x64 PNG) of `server_data`.
     pub(crate) server_icon: Option<Vec<u8>>,
     /// This value itself, for work handed to other worlds.
@@ -100,7 +100,7 @@ impl Global {
     }
 
     /// The current game data (loot tables, recipes, tags), replaced by `/reload`.
-    pub(crate) fn game(&self) -> Arc<vanillite_game::player::play::GameData> {
+    pub(crate) fn game(&self) -> Arc<soulshale_game::player::play::GameData> {
         Arc::clone(
             &self
                 .game_data
@@ -110,8 +110,8 @@ impl Global {
     }
 
     /// Replaces the game data after a reload (and installs it for the game crate).
-    pub(crate) fn set_game(&self, game: Arc<vanillite_game::player::play::GameData>) {
-        vanillite_game::player::play::install_game_data(Arc::clone(&game));
+    pub(crate) fn set_game(&self, game: Arc<soulshale_game::player::play::GameData>) {
+        soulshale_game::player::play::install_game_data(Arc::clone(&game));
         *self
             .game_data
             .write()
@@ -143,13 +143,13 @@ impl Global {
     }
 
     /// `Component.getString` in English, as the console and RCON show texts.
-    pub(crate) fn english(&self, text: &vanillite_protocol::text::Component) -> String {
+    pub(crate) fn english(&self, text: &soulshale_protocol::text::Component) -> String {
         text.to_string_in(&|key| self.language.get(key).map(str::to_owned))
     }
 
     /// [`Self::english`] with colours as `§` codes, for the server console (the logger shows
     /// them as terminal colours or strips them).
-    pub(crate) fn console_text(&self, text: &vanillite_protocol::text::Component) -> String {
+    pub(crate) fn console_text(&self, text: &soulshale_protocol::text::Component) -> String {
         text.to_legacy_in(&|key| self.language.get(key).map(str::to_owned))
     }
 

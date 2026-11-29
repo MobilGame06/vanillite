@@ -7,9 +7,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::registry;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::registry;
 
 use super::predicate::{DamageEvent, DamageView, EntityView, World};
 use super::trigger::{Event, TriggerContext, TriggerKind};
@@ -19,13 +19,13 @@ use crate::item::ItemStack;
 use crate::survival::damage::tag;
 
 fn pack() -> PathBuf {
-    let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+    let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
         PathBuf::from,
     );
-    let jar = std::env::var_os("VANILLITE_SERVER_JAR").map(PathBuf::from);
-    vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-        .expect("Vanilla data pack (set VANILLITE_SERVER_JAR for an offline copy)")
+    let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
+    soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
+        .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)")
 }
 
 fn json_files(dir: &Path) -> BTreeMap<String, String> {

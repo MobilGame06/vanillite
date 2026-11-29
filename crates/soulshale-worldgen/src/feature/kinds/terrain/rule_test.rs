@@ -2,9 +2,9 @@
 //! single block replacement features.
 
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_base::random::RandomSource;
-use vanillite_data::block::{BlockId, BlockState};
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
+use soulshale_data::block::{BlockId, BlockState};
 
 use super::state_field;
 use crate::Error;

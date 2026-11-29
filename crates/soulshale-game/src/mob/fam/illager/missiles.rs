@@ -5,12 +5,12 @@
 //! the fangs' warmup, `ints[1]` the bullet's flight steps or the fangs' life, `ints[2]` the
 //! fangs' spike event flag; `vec` the bullet's target deltas.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::ids;
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::ids;
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::super::super::missile::{MissileData, MissileKind, MissileTick};
 use super::super::super::physics::{self, Blocks};
@@ -591,7 +591,7 @@ fn bullet_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
                 None,
                 pos,
                 "minecraft:entity.shulker_bullet.hit",
-                vanillite_protocol::packets::play::clientbound::SoundSource::Hostile,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Hostile,
                 1.0,
                 1.0,
                 seed,
@@ -619,7 +619,7 @@ pub fn hurt_bullet(
         None,
         pos,
         "minecraft:entity.shulker_bullet.hurt",
-        vanillite_protocol::packets::play::clientbound::SoundSource::Hostile,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Hostile,
         1.0,
         1.0,
         crate::survival::sound_seed(),
@@ -690,8 +690,8 @@ fn fangs_tick(t: &mut MissileTick<'_, '_>) {
                 t.env.out.push(crate::survival::Effect::Tracking {
                     entity: me,
                     with_self: false,
-                    packet: vanillite_protocol::SharedPacket::of(
-                        &vanillite_protocol::packets::play::clientbound::EntityEvent {
+                    packet: soulshale_protocol::SharedPacket::of(
+                        &soulshale_protocol::packets::play::clientbound::EntityEvent {
                             entity_id: net,
                             event: 4,
                         },
@@ -1053,7 +1053,7 @@ pub fn attacked_by_player(t: &mut MissileTick<'_, '_>, player: EntityId) {
             None,
             ppos,
             "minecraft:entity.player.attack.nodamage",
-            vanillite_protocol::packets::play::clientbound::SoundSource::Players,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Players,
             1.0,
             1.0,
             seed,
@@ -1088,7 +1088,7 @@ pub fn attacked_by_player(t: &mut MissileTick<'_, '_>, player: EntityId) {
         None,
         pos,
         "minecraft:entity.shulker_bullet.hurt",
-        vanillite_protocol::packets::play::clientbound::SoundSource::Hostile,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Hostile,
         1.0,
         1.0,
         seed,

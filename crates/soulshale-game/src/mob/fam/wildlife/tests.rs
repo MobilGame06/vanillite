@@ -1,7 +1,7 @@
 //! Unit tests of the wildlife family.
 
-use vanillite_base::Vec3;
-use vanillite_nbt::Compound;
+use soulshale_base::Vec3;
+use soulshale_nbt::Compound;
 
 use super::*;
 use crate::mob::fam::{FamilyHooks, SpawnContext, SpawnReason};
@@ -67,7 +67,7 @@ fn finalize_spawn_rolls_variants_like_the_seed() {
         crate::mob::kinds::finalize_spawn(
             &mut m,
             &mut ctx,
-            &mut vanillite_base::random::LegacyRandom::new(1),
+            &mut soulshale_base::random::LegacyRandom::new(1),
         );
         st(&m).variant
     };
@@ -158,21 +158,21 @@ fn nbt_round_trips() {
 
     let mut bee = MobData::new(Kind::Bee, 1);
     st_mut(&mut bee).bee_flags = 4 | 8;
-    st_mut(&mut bee).flower_pos = Some(vanillite_base::BlockPos::new(1, 64, -3));
+    st_mut(&mut bee).flower_pos = Some(soulshale_base::BlockPos::new(1, 64, -3));
     bee.age = -100;
     let n = round_trip(&bee);
     assert_eq!(st(&n).bee_flags, 12);
     assert_eq!(
         st(&n).flower_pos,
-        Some(vanillite_base::BlockPos::new(1, 64, -3))
+        Some(soulshale_base::BlockPos::new(1, 64, -3))
     );
     assert!(n.baby);
 
     let mut turtle = MobData::new(Kind::Turtle, 1);
-    st_mut(&mut turtle).home_pos = vanillite_base::BlockPos::new(10, 62, 10);
+    st_mut(&mut turtle).home_pos = soulshale_base::BlockPos::new(10, 62, 10);
     st_mut(&mut turtle).has_egg = true;
     let n = round_trip(&turtle);
-    assert_eq!(st(&n).home_pos, vanillite_base::BlockPos::new(10, 62, 10));
+    assert_eq!(st(&n).home_pos, soulshale_base::BlockPos::new(10, 62, 10));
     assert!(st(&n).has_egg);
 
     let mut cow = MobData::new(Kind::Mooshroom, 1);
@@ -203,7 +203,7 @@ fn mooshroom_offspring_keep_a_parent_colour() {
     let mut a = MobData::new(Kind::Mooshroom, 1);
     let b = MobData::new(Kind::Mooshroom, 2);
     st_mut(&mut a).variant = 1;
-    let mut random = vanillite_base::random::LegacyRandom::new(5);
+    let mut random = soulshale_base::random::LegacyRandom::new(5);
     for _ in 0..20 {
         let mut child = MobData::new(Kind::Mooshroom, 3);
         mooshroom::offspring(&a, &b, &mut child, &mut random);

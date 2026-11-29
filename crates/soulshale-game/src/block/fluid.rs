@@ -8,12 +8,12 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BLOCK_COUNT, BLOCKS, BlockId, BlockKind, BlockState, PROPERTIES, ids};
-use vanillite_data::fluid::{FLUID_STATES, FluidState};
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
-use vanillite_worldgen::behaviour::{is_full_block, merged_face_occludes};
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BLOCK_COUNT, BLOCKS, BlockId, BlockKind, BlockState, PROPERTIES, ids};
+use soulshale_data::fluid::{FLUID_STATES, FluidState};
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_worldgen::behaviour::{is_full_block, merged_face_occludes};
 
 use super::{block_tags, drops, is_liquid, is_solid};
 use crate::level::{Level, update};
@@ -374,7 +374,7 @@ fn spread_delay(
         && !old.info().falling
         && !new.info().falling
         && height(level, new, pos) > height(level, old, pos)
-        && vanillite_base::random::RandomSource::next_int_bounded(level.random(), 4) != 0
+        && soulshale_base::random::RandomSource::next_int_bounded(level.random(), 4) != 0
     {
         delay * 4
     } else {
@@ -452,7 +452,7 @@ fn spread_to_sides(
 /// Bukkit's `BlockFromToEvent`). `true` when no plugin listens.
 #[inline]
 fn may_flow(level: &Level, from: BlockPos, to: BlockPos, new: FluidState) -> bool {
-    let Some(hooks) = level.hooks_for(vanillite_abi::event::BLOCK_FLUID_FLOW) else {
+    let Some(hooks) = level.hooks_for(soulshale_abi::event::BLOCK_FLUID_FLOW) else {
         return true;
     };
     let mut ev = crate::hooks::Event {
@@ -460,7 +460,7 @@ fn may_flow(level: &Level, from: BlockPos, to: BlockPos, new: FluidState) -> boo
         pos: to,
         key: super::hook_events::state_text(level.block(to)),
         state: Some(new.block_state()),
-        ..crate::hooks::Event::new(vanillite_abi::event::BLOCK_FLUID_FLOW)
+        ..crate::hooks::Event::new(soulshale_abi::event::BLOCK_FLUID_FLOW)
     };
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     !ev.cancelled
@@ -575,7 +575,7 @@ fn spread_to(
     if kind == Kind::Lava && direction == Direction::Down && Kind::Water.is_same(level.fluid(pos)) {
         if is_liquid(state) {
             let stone = ids::STONE.default_state();
-            if !super::hook_events::allows(level, vanillite_abi::event::BLOCK_FORM, pos, stone) {
+            if !super::hook_events::allows(level, soulshale_abi::event::BLOCK_FORM, pos, stone) {
                 return;
             }
             level.set_block_and_update(pos, stone);
@@ -725,7 +725,7 @@ fn schedule_if_spreading(level: &mut Level, state: BlockState, pos: BlockPos) {
 /// `LiquidBlock.shouldSpreadLiquid`: lava touching water hardens (plugins may cancel it:
 /// `BLOCK_FORM`).
 fn should_spread_liquid(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
-    use vanillite_abi::event::BLOCK_FORM as FORM;
+    use soulshale_abi::event::BLOCK_FORM as FORM;
     if !Kind::Lava.is_same(state.fluid_state()) {
         return true;
     }
@@ -783,7 +783,7 @@ pub fn wet_sponge_on_place(
     level.set_block_and_update(pos, ids::SPONGE.default_state());
     level.level_event(None, 2009, pos, 0);
     let pitch =
-        (1.0 + vanillite_base::random::RandomSource::next_float(level.random()) * 0.2) * 0.7;
+        (1.0 + soulshale_base::random::RandomSource::next_float(level.random()) * 0.2) * 0.7;
     level.play_block_sound(
         None,
         pos,
@@ -810,7 +810,7 @@ pub fn sponge_neighbor_changed(
 fn try_absorb_water(level: &mut Level, start: BlockPos) {
     // `BlockPos.breadthFirstTraversal(start, 6, 65, ...)`.
     let mut nodes = std::collections::VecDeque::from([(start, 0)]);
-    let mut visited = vanillite_base::hash::FxHashSet::default();
+    let mut visited = soulshale_base::hash::FxHashSet::default();
     let mut count = 0;
     while let Some((pos, depth)) = nodes.pop_front() {
         if !visited.insert(pos) {

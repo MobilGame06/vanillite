@@ -5,10 +5,10 @@
 //! (`findNearestMapStructure(#dolphin_located)`) and swims there; without one in range it
 //! gets stuck and forgets the fish.
 
-use vanillite_base::math::floor;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::{EntityFlags, EntityId, Rotation};
+use soulshale_base::math::floor;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
 
 use super::{Goal, block_tags, item_in_tag, st, st_mut};
 use crate::item::EquipmentSlot;
@@ -138,7 +138,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             ix.env,
             ix.target,
             "minecraft:entity.dolphin.eat",
-            vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             1.0,
         );
     }
@@ -242,17 +242,17 @@ fn drop_item(t: &mut Tick<'_, '_>) -> bool {
     let pow2 = 0.02 * r.next_float();
     let rad = |deg: f32| f64::from(deg * (std::f32::consts::PI / 180.0));
     let (sy, cy) = (
-        vanillite_base::math::sin(rad(rot.y_rot)),
-        vanillite_base::math::cos(rad(rot.y_rot)),
+        soulshale_base::math::sin(rad(rot.y_rot)),
+        soulshale_base::math::cos(rad(rot.y_rot)),
     );
     let (sx, cx) = (
-        vanillite_base::math::sin(rad(rot.x_rot)),
-        vanillite_base::math::cos(rad(rot.x_rot)),
+        soulshale_base::math::sin(rad(rot.x_rot)),
+        soulshale_base::math::cos(rad(rot.x_rot)),
     );
     let velocity = Vec3::new(
-        f64::from(0.3 * -sy * cx + vanillite_base::math::cos(f64::from(dir)) * pow2),
+        f64::from(0.3 * -sy * cx + soulshale_base::math::cos(f64::from(dir)) * pow2),
         f64::from(0.3 * sx * 1.5),
-        f64::from(0.3 * cy * cx + vanillite_base::math::sin(f64::from(dir)) * pow2),
+        f64::from(0.3 * cy * cx + soulshale_base::math::sin(f64::from(dir)) * pow2),
     );
     // `new ItemEntity(level, x, y, z, stack)`: UUID and yaw from the item's own random.
     let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
@@ -286,7 +286,7 @@ fn motion_steps(y_rot: f32) -> (i32, i32) {
 /// `BreathAirGoal.givesAir`.
 fn gives_air(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let state = t.level.block(pos);
-    (state.fluid_state().is_empty() || state.block() == vanillite_data::block::ids::BUBBLE_COLUMN)
+    (state.fluid_state().is_empty() || state.block() == soulshale_data::block::ids::BUBBLE_COLUMN)
         && crate::mob::path::is_pathfindable_land(state)
 }
 
@@ -318,7 +318,7 @@ fn swimming_player(t: &Tick<'_, '_>) -> Option<EntityId> {
         let (Some(e), Some(pd)) = (ents.store.get(id), ents.player(id)) else {
             return;
         };
-        if pd.game_mode == vanillite_config::GameMode::Spectator || pd.survival.is_dead_or_dying() {
+        if pd.game_mode == soulshale_config::GameMode::Spectator || pd.survival.is_dead_or_dying() {
             return;
         }
         let d = e.pos().distance_to_sqr(p);
@@ -698,7 +698,7 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             let v = t.velocity();
             let rot = t.core().rot();
             if v.y * v.y < f64::from(0.03_f32) && rot.x_rot != 0.0 {
-                let x = rot.x_rot + 0.2 * vanillite_base::math::wrap_degrees_f(0.0 - rot.x_rot);
+                let x = rot.x_rot + 0.2 * soulshale_base::math::wrap_degrees_f(0.0 - rot.x_rot);
                 t.core_mut().set_rot(Rotation { x_rot: x, ..rot });
             } else if v.length() > f64::from(1.0e-5_f32) {
                 let h = (v.x * v.x + v.z * v.z).sqrt();

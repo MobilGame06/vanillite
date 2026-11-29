@@ -1,13 +1,13 @@
 //! `/particle` (Vanilla's `ParticleCommand`) and the particle options: the SNBT options of the
 //! `particle` argument read like the types' map codecs and written like their stream codecs.
 
-use vanillite_base::Vec3;
-use vanillite_command::error::{Arg as ErrArg, CommandError};
-use vanillite_command::{Args, GameValue};
-use vanillite_nbt::Compound;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{LevelParticles, Particle};
-use vanillite_protocol::text::{Arg, Component};
+use soulshale_base::Vec3;
+use soulshale_command::error::{Arg as ErrArg, CommandError};
+use soulshale_command::{Args, GameValue};
+use soulshale_nbt::Compound;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{LevelParticles, Particle};
+use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;
 use super::exec::resolve_position;
@@ -15,9 +15,9 @@ use super::select;
 use super::source::CommandSource;
 use crate::player_list::Uuid;
 
-/// `ParticleArgument.readParticle` ([`vanillite_game::level::particle_options::from_options`]).
+/// `ParticleArgument.readParticle` ([`soulshale_game::level::particle_options::from_options`]).
 pub(crate) fn particle(id: &str, given: Option<&Compound>) -> Result<Particle, CommandError> {
-    use vanillite_game::level::particle_options::{OptionsError, from_options};
+    use soulshale_game::level::particle_options::{OptionsError, from_options};
     from_options(id, given).map_err(|e| match e {
         OptionsError::NotFound => CommandError::new("particle.notFound", vec![ErrArg::from(id)]),
         OptionsError::Invalid(message) => {

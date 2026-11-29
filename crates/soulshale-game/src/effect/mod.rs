@@ -60,7 +60,7 @@ pub enum Particle {
 /// multiplied by `amplifier + 1`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ModifierTemplate {
-    /// Index into `vanillite_data::entity::ATTRIBUTES` (the `minecraft:attribute` registry id).
+    /// Index into `soulshale_data::entity::ATTRIBUTES` (the `minecraft:attribute` registry id).
     pub attribute: attribute::Attribute,
     pub id: &'static str,
     pub amount: f64,
@@ -351,7 +351,7 @@ pub fn all() -> impl Iterator<Item = MobEffect> {
 
 /// Whether an entity type is in an entity type tag of the loaded data packs (`false` before
 /// the game data is installed).
-pub fn entity_in_tag(kind: vanillite_data::entity::EntityTypeId, tag: &str) -> bool {
+pub fn entity_in_tag(kind: soulshale_data::entity::EntityTypeId, tag: &str) -> bool {
     crate::player::play::game_data().is_some_and(|d| {
         d.registry_tags
             .get("minecraft:entity_type")
@@ -362,7 +362,7 @@ pub fn entity_in_tag(kind: vanillite_data::entity::EntityTypeId, tag: &str) -> b
 
 /// `LivingEntity.canBeAffected` with the overrides of spiders, nautiluses, the Wither, wither
 /// skeletons and parched skeletons.
-pub fn can_be_affected(kind: vanillite_data::entity::EntityTypeId, effect: MobEffect) -> bool {
+pub fn can_be_affected(kind: soulshale_data::entity::EntityTypeId, effect: MobEffect) -> bool {
     let name = kind.name();
     let refused = match effect {
         MobEffect::POISON => matches!(
@@ -392,12 +392,12 @@ pub fn can_be_affected(kind: vanillite_data::entity::EntityTypeId, effect: MobEf
 
 /// `WitherBoss.addEffect` and `EnderDragon.addEffect`: these kinds refuse every effect (after
 /// `canBeAffected`, which still reports the effects they would take).
-pub fn refuses_all_effects(kind: vanillite_data::entity::EntityTypeId) -> bool {
-    kind == vanillite_data::entity::ids::WITHER || kind == vanillite_data::entity::ids::ENDER_DRAGON
+pub fn refuses_all_effects(kind: soulshale_data::entity::EntityTypeId) -> bool {
+    kind == soulshale_data::entity::ids::WITHER || kind == soulshale_data::entity::ids::ENDER_DRAGON
 }
 
 /// `isInvertedHealAndHarm`.
-pub fn inverted_heal_and_harm(kind: vanillite_data::entity::EntityTypeId) -> bool {
+pub fn inverted_heal_and_harm(kind: soulshale_data::entity::EntityTypeId) -> bool {
     entity_in_tag(kind, "minecraft:inverted_healing_and_harm")
 }
 
@@ -407,7 +407,7 @@ mod tests {
 
     #[test]
     fn table_matches_the_registry() {
-        let reg = &vanillite_data::registry::MOB_EFFECT;
+        let reg = &soulshale_data::registry::MOB_EFFECT;
         assert_eq!(reg.len(), MobEffect::COUNT);
         for effect in all() {
             assert_eq!(

@@ -3,36 +3,36 @@
 
 use std::sync::Arc;
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{Aabb, BlockPos, ChunkPos, Vec3};
-use vanillite_config::{GameMode, VanillaOr, WorldRules};
-use vanillite_data::entity::ids;
-use vanillite_game::advancements::trigger::{Event, TriggerKind};
-use vanillite_game::advancements::view;
-use vanillite_game::entities::{Entities, is_mob_kind};
-use vanillite_game::item::ItemStack;
-use vanillite_game::level::Level;
-use vanillite_game::level::explosion::BlockInteraction;
-use vanillite_game::lightning::{self, StrikeInput};
-use vanillite_game::minecart::{self, MinecartKind};
-use vanillite_game::mob::activation::{ActivationSettings, Decision, Dynamic, WakeUp};
-use vanillite_game::mob::boss;
-use vanillite_game::mob::boss::dragon::{self, fight::DragonFight};
-use vanillite_game::mob::boss::special::{self, is_special_kind};
-use vanillite_game::mob::spawn::{self, SpawnInput, SpawnLimits, SpawnTable, Spawner};
-use vanillite_game::mob::{
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
+use soulshale_config::{GameMode, VanillaOr, WorldRules};
+use soulshale_data::entity::ids;
+use soulshale_game::advancements::trigger::{Event, TriggerKind};
+use soulshale_game::advancements::view;
+use soulshale_game::entities::{Entities, is_mob_kind};
+use soulshale_game::item::ItemStack;
+use soulshale_game::level::Level;
+use soulshale_game::level::explosion::BlockInteraction;
+use soulshale_game::lightning::{self, StrikeInput};
+use soulshale_game::minecart::{self, MinecartKind};
+use soulshale_game::mob::activation::{ActivationSettings, Decision, Dynamic, WakeUp};
+use soulshale_game::mob::boss;
+use soulshale_game::mob::boss::dragon::{self, fight::DragonFight};
+use soulshale_game::mob::boss::special::{self, is_special_kind};
+use soulshale_game::mob::spawn::{self, SpawnInput, SpawnLimits, SpawnTable, Spawner};
+use soulshale_game::mob::{
     self, Environment, MobContext, MobSettings, WorldAction, animal, combat, projectile, tame,
 };
-use vanillite_game::player::item_use;
-use vanillite_game::player::{EntityAction, VehicleInput};
-use vanillite_game::portal;
-use vanillite_game::riding;
-use vanillite_game::survival::blocks::BlockAccess;
-use vanillite_game::survival::damage::DamageSource;
-use vanillite_game::survival::rules::{Difficulty, Rule};
-use vanillite_game::vehicle::{self, BoatKind};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::EntityId;
+use soulshale_game::player::item_use;
+use soulshale_game::player::{EntityAction, VehicleInput};
+use soulshale_game::portal;
+use soulshale_game::riding;
+use soulshale_game::survival::blocks::BlockAccess;
+use soulshale_game::survival::damage::DamageSource;
+use soulshale_game::survival::rules::{Difficulty, Rule};
+use soulshale_game::vehicle::{self, BoatKind};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::EntityId;
 
 use crate::global::Global;
 
@@ -44,21 +44,21 @@ use crate::survival::{WorldBlocks, WorldSurvival, raining_at};
 struct NoBlocks;
 
 impl BlockAccess for NoBlocks {
-    fn block_state(&self, _: BlockPos) -> Option<vanillite_data::block::BlockState> {
+    fn block_state(&self, _: BlockPos) -> Option<soulshale_data::block::BlockState> {
         None
     }
 }
 
 /// The dragon fight's saved data: the last state the fight wrote, taken by the next save.
 #[derive(Debug, Default)]
-struct FightData(std::sync::Mutex<Option<vanillite_nbt::Compound>>);
+struct FightData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
 
-impl vanillite_storage::saved_data::SavedData for FightData {
+impl soulshale_storage::saved_data::SavedData for FightData {
     fn id(&self) -> &str {
         DragonFight::ID
     }
 
-    fn save(&self) -> Option<vanillite_nbt::Compound> {
+    fn save(&self) -> Option<soulshale_nbt::Compound> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -69,14 +69,14 @@ impl vanillite_storage::saved_data::SavedData for FightData {
 /// The raids' saved data (`minecraft:raids`): the last state the raids wrote, taken by the
 /// next save.
 #[derive(Debug, Default)]
-struct RaidsData(std::sync::Mutex<Option<vanillite_nbt::Compound>>);
+struct RaidsData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
 
-impl vanillite_storage::saved_data::SavedData for RaidsData {
+impl soulshale_storage::saved_data::SavedData for RaidsData {
     fn id(&self) -> &str {
         "minecraft:raids"
     }
 
-    fn save(&self) -> Option<vanillite_nbt::Compound> {
+    fn save(&self) -> Option<soulshale_nbt::Compound> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -86,14 +86,14 @@ impl vanillite_storage::saved_data::SavedData for RaidsData {
 
 /// The wandering trader spawner's saved data: the last state it wrote, taken by the next save.
 #[derive(Debug, Default)]
-struct TraderSavedData(std::sync::Mutex<Option<vanillite_nbt::Compound>>);
+struct TraderSavedData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
 
-impl vanillite_storage::saved_data::SavedData for TraderSavedData {
+impl soulshale_storage::saved_data::SavedData for TraderSavedData {
     fn id(&self) -> &str {
         "minecraft:wandering_trader"
     }
 
-    fn save(&self) -> Option<vanillite_nbt::Compound> {
+    fn save(&self) -> Option<soulshale_nbt::Compound> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -126,19 +126,19 @@ pub(crate) struct WorldMobs {
     scratch: Vec<ChunkPos>,
     ticks: u64,
     /// The activation range state (`performance.activation-range`).
-    activation: vanillite_game::mob::activation::Activation,
+    activation: soulshale_game::mob::activation::Activation,
     /// The players of the tick that activate mobs, reused.
     activation_players: Vec<(EntityId, Vec3)>,
     /// The entities the ticking lightning bolt strikes.
     bolt_hits: Vec<EntityId>,
     /// The custom spawners of the overworld (`ServerLevel.customSpawners`).
-    phantoms: vanillite_game::mob::fam::undead::phantom::PhantomSpawner,
-    patrols: vanillite_game::mob::fam::illager::patrol::PatrolSpawner,
+    phantoms: soulshale_game::mob::fam::undead::phantom::PhantomSpawner,
+    patrols: soulshale_game::mob::fam::illager::patrol::PatrolSpawner,
     cats: spawn::CatSpawner,
-    siege: vanillite_game::raid::siege::VillageSiege,
+    siege: soulshale_game::raid::siege::VillageSiege,
     raids_data: Option<Arc<RaidsData>>,
     /// `WanderingTraderSpawner` (overworld) and its saved data.
-    traders: Option<vanillite_game::mob::fam::village::trader::spawner::TraderSpawner>,
+    traders: Option<soulshale_game::mob::fam::village::trader::spawner::TraderSpawner>,
     trader_data: Option<Arc<TraderSavedData>>,
     /// Reused buffers of the item entities' tick.
     item_scratch: crate::blocks::ItemScratch,
@@ -147,7 +147,7 @@ pub(crate) struct WorldMobs {
     /// World changes entity ticks queued and that were applied after their tick, since the
     /// world started.
     deferred_actions: u64,
-    /// A `/vanillite profile` runs this tick (set by the world).
+    /// A `/soulshale profile` runs this tick (set by the world).
     pub(crate) profiling: bool,
     /// Less than two cores ([`crate::budget::Budget::scarce`]): path searches stay inline.
     pub(crate) scarce: bool,
@@ -216,11 +216,11 @@ impl WorldMobs {
     /// Loads the dimension's raids from their saved data (`Raids.TYPE`).
     pub(crate) fn init_raids(
         &mut self,
-        data: &vanillite_storage::saved_data::SavedDataStore,
+        data: &soulshale_storage::saved_data::SavedDataStore,
         level: &mut Level,
     ) {
         match data.read("minecraft:raids") {
-            Ok(Some(saved)) => level.entities.raids = vanillite_game::raid::Raids::load(&saved),
+            Ok(Some(saved)) => level.entities.raids = soulshale_game::raid::Raids::load(&saved),
             Ok(None) => {}
             Err(e) => log::error!("Could not read the raids: {e}"),
         }
@@ -251,14 +251,14 @@ impl WorldMobs {
             self.seed,
             level.climate().map(|c| c.sea_level),
         );
-        let mut cx = vanillite_game::raid::RaidTick {
+        let mut cx = soulshale_game::raid::RaidTick {
             difficulty: state.difficulty(),
             raids_rule: rules.bool(Rule::RAIDS),
             table: self.table.as_deref(),
             env,
             out: &mut survival.effects,
         };
-        vanillite_game::raid::Raids::tick(level, &mut cx);
+        soulshale_game::raid::Raids::tick(level, &mut cx);
         survival.deliver(level, global);
         if let Some(data) = &self.raids_data
             && std::mem::take(&mut level.entities.raids.dirty)
@@ -274,9 +274,9 @@ impl WorldMobs {
     /// Creates the wandering trader spawner from its saved data (`WanderingTraderData.TYPE`).
     pub(crate) fn init_trader_spawner(
         &mut self,
-        data: &vanillite_storage::saved_data::SavedDataStore,
+        data: &soulshale_storage::saved_data::SavedDataStore,
     ) {
-        use vanillite_game::mob::fam::village::trader::spawner::{TraderData, TraderSpawner};
+        use soulshale_game::mob::fam::village::trader::spawner::{TraderData, TraderSpawner};
         let saved = match data.read("minecraft:wandering_trader") {
             Ok(saved) => saved,
             Err(e) => {
@@ -288,7 +288,7 @@ impl WorldMobs {
         let store = Arc::new(TraderSavedData::default());
         data.register(Arc::clone(&store) as _);
         // `RandomSource.create()`: seeded from the clock (parity runs: the parity seed).
-        let seed = vanillite_game::mob::parity_shuffle_seed().unwrap_or_else(|| {
+        let seed = soulshale_game::mob::parity_shuffle_seed().unwrap_or_else(|| {
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos() as i64)
@@ -300,7 +300,7 @@ impl WorldMobs {
     /// Creates the End's dragon fight from its saved data (`EnderDragonFight.TYPE`).
     pub(crate) fn init_dragon_fight(
         &mut self,
-        data: &vanillite_storage::saved_data::SavedDataStore,
+        data: &soulshale_storage::saved_data::SavedDataStore,
         level: &mut Level,
     ) {
         let saved = match data.read(DragonFight::ID) {
@@ -310,8 +310,8 @@ impl WorldMobs {
                 None
             }
         };
-        let mut bar_random = vanillite_base::random::LegacyRandom::new(
-            vanillite_base::random::RandomSource::next_long(level.random()),
+        let mut bar_random = soulshale_base::random::LegacyRandom::new(
+            soulshale_base::random::RandomSource::next_long(level.random()),
         );
         let fight = DragonFight::new(saved.as_ref(), self.seed, &mut bar_random);
         let store = Arc::new(FightData::default());
@@ -348,7 +348,7 @@ impl WorldMobs {
         let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
         // The fight has the whole level and draws `level.getRandom()` from it; its `Env`
         // random is the unseeded `RandomSource.create()` of the spikes and gateways.
-        let mut random = LegacyRandom::new(vanillite_game::mob::new_unique_seed());
+        let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed());
         let mut env = survival.env(
             &mut random,
             state,
@@ -405,7 +405,7 @@ impl WorldMobs {
         let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
         // As in `tick_dragon_fight`: the fight draws the level random from the level.
-        let mut random = LegacyRandom::new(vanillite_game::mob::new_unique_seed());
+        let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed());
         let mut env = survival.env(
             &mut random,
             state,
@@ -432,7 +432,7 @@ impl WorldMobs {
     }
 
     /// What the entities' tick asked of the world (tickets, gateway exits, pearl owners).
-    pub(crate) fn take_travel(&mut self) -> Vec<vanillite_game::portal::TravelRequest> {
+    pub(crate) fn take_travel(&mut self) -> Vec<soulshale_game::portal::TravelRequest> {
         std::mem::take(&mut self.cx.travel)
     }
 
@@ -543,7 +543,7 @@ impl WorldMobs {
         level.restore_random(random);
         level.entities = ents;
         self.apply_actions(level, survival, global, dimension);
-        vanillite_game::menu::container::open_requests(level, std::mem::take(&mut self.cx.menus));
+        soulshale_game::menu::container::open_requests(level, std::mem::take(&mut self.cx.menus));
         survival.deliver(level, global);
     }
 
@@ -575,8 +575,8 @@ impl WorldMobs {
         level: &mut Level,
         global: &Global,
         spawn_point: Option<BlockPos>,
-        tiles: Option<&vanillite_game::level::tiles::TileRun<'_>>,
-        phases: &vanillite_game::level::tiles::Phases<'_>,
+        tiles: Option<&soulshale_game::level::tiles::TileRun<'_>>,
+        phases: &soulshale_game::level::tiles::Phases<'_>,
     ) {
         let env = level.spawner_env.env;
         let Some(table) = self.table.clone() else {
@@ -677,7 +677,7 @@ impl WorldMobs {
         &mut self,
         level: &mut Level,
         table: &SpawnTable,
-        rules: &vanillite_game::survival::rules::GameRules,
+        rules: &soulshale_game::survival::rules::GameRules,
         spawn_enemies: bool,
         difficulty: Difficulty,
         env: Environment,
@@ -686,11 +686,11 @@ impl WorldMobs {
         clock_time: i64,
     ) {
         level.flush_poi_changes();
-        use vanillite_game::mob::fam::illager::patrol::{self, PatrolInput};
-        use vanillite_game::mob::fam::undead::phantom;
+        use soulshale_game::mob::fam::illager::patrol::{self, PatrolInput};
+        use soulshale_game::mob::fam::undead::phantom;
         let rest = |id: EntityId| {
             level.entities.player(id).map_or(0, |p| {
-                p.stats.get(vanillite_game::stats::custom::TIME_SINCE_REST)
+                p.stats.get(soulshale_game::stats::custom::TIME_SINCE_REST)
             })
         };
         let rests: Vec<(EntityId, i32)> = players.iter().map(|&(id, _)| (id, rest(id))).collect();
@@ -738,10 +738,10 @@ impl WorldMobs {
             difficulty,
             &ids,
         );
-        vanillite_game::raid::siege::tick(
+        soulshale_game::raid::siege::tick(
             level,
             &mut self.siege,
-            &vanillite_game::raid::siege::SiegeInput {
+            &soulshale_game::raid::siege::SiegeInput {
                 spawn_enemies,
                 difficulty,
                 env,
@@ -750,7 +750,7 @@ impl WorldMobs {
             },
         );
         if let Some(traders) = &mut self.traders {
-            use vanillite_game::mob::fam::village::trader::spawner::{self, TraderInput};
+            use soulshale_game::mob::fam::village::trader::spawner::{self, TraderInput};
             // `getRandomPlayer`: the alive players.
             let alive: Vec<Vec3> = level
                 .entities
@@ -792,7 +792,7 @@ impl WorldMobs {
         level.flush_poi_changes();
         // `detectEquipmentUpdates` of the mobs whose equipment a menu changed.
         for id in std::mem::take(&mut level.entities.equipment_updates) {
-            if let Some(e) = vanillite_game::mob::equipment::tracking_update(&level.entities, id) {
+            if let Some(e) = soulshale_game::mob::equipment::tracking_update(&level.entities, id) {
                 survival.effects.push(e);
             }
         }
@@ -801,7 +801,7 @@ impl WorldMobs {
         let rules = state.rules().clone();
         // `WitherSkullBlock.setPlacedBy` of the skulls players placed since the last tick.
         for pos in std::mem::take(&mut level.output().summon_checks) {
-            let seed = vanillite_game::mob::new_entity_seed();
+            let seed = soulshale_game::mob::new_entity_seed();
             boss::wither::check_spawn(level, pos, state.difficulty(), seed);
         }
         // `getNearestPlayer` skips spectators.
@@ -851,7 +851,7 @@ impl WorldMobs {
                     &teams,
                 );
                 for (player, only_if_seen) in anger {
-                    vanillite_game::mob::fam::brainy::piglin::anger_nearby_piglins(
+                    soulshale_game::mob::fam::brainy::piglin::anger_nearby_piglins(
                         level,
                         &mut ents,
                         &mut env,
@@ -865,7 +865,7 @@ impl WorldMobs {
             level.entities = ents;
         }
         // What spawner blocks read when the block entities tick after the entities.
-        level.spawner_env = vanillite_game::block::spawner::SpawnerEnv {
+        level.spawner_env = soulshale_game::block::spawner::SpawnerEnv {
             env,
             difficulty: state.difficulty(),
             spawner_blocks_work: rules.bool(Rule::SPAWNER_BLOCKS_WORK),
@@ -892,7 +892,7 @@ impl WorldMobs {
         let mut cursor = level.entities.store.tick_cursor();
         let mut tnt_left = self.settings.max_tnt_per_tick;
         let mut ents = std::mem::take(&mut level.entities);
-        // `/vanillite profile`: the time of each entity by type and chunk.
+        // `/soulshale profile`: the time of each entity by type and chunk.
         let mut profile = if self.profiling {
             Some(self.entity_profile.take().unwrap_or_default())
         } else {
@@ -936,7 +936,7 @@ impl WorldMobs {
                     continue;
                 }
                 level.entities = ents;
-                vanillite_game::block::trial_spawner::tick_item_spawner(level, id);
+                soulshale_game::block::trial_spawner::tick_item_spawner(level, id);
                 ents = std::mem::take(&mut level.entities);
                 continue;
             }
@@ -961,7 +961,7 @@ impl WorldMobs {
                         level.min_y(),
                         items.settings,
                         &mut self.item_scratch,
-                        &vanillite_game::item_entity::FireWorld {
+                        &soulshale_game::item_entity::FireWorld {
                             blocks: &WorldBlocks(chunks),
                             facts: &state.block_facts,
                             types: &state.damage_types,
@@ -973,7 +973,7 @@ impl WorldMobs {
                 if !burn.is_none() {
                     // Rare: the item took fire or lava damage.
                     level.entities = ents;
-                    vanillite_game::item_entity::burn_effects(level, id, burn);
+                    soulshale_game::item_entity::burn_effects(level, id, burn);
                     ents = std::mem::take(&mut level.entities);
                 }
                 portal::enter_portals(level, &mut ents, id, &mut self.cx.gateways);
@@ -999,13 +999,13 @@ impl WorldMobs {
                 level.entities = ents;
                 if kind == ids::FALLING_BLOCK {
                     // The entities a landing block hurts take the damage before it lands.
-                    if let Some(resume) = vanillite_game::block::falling::tick_until_hurt(level, id)
+                    if let Some(resume) = soulshale_game::block::falling::tick_until_hurt(level, id)
                     {
                         self.apply_explosion_hurts(level, survival, global, dimension);
-                        vanillite_game::block::falling::resume_tick(level, id, resume);
+                        soulshale_game::block::falling::resume_tick(level, id, resume);
                     }
                 } else {
-                    vanillite_game::entities::tick_entity(level, id, kind);
+                    soulshale_game::entities::tick_entity(level, id, kind);
                 }
                 self.apply_explosion_hurts(level, survival, global, dimension);
                 self.apply_actions(level, survival, global, dimension);
@@ -1017,8 +1017,8 @@ impl WorldMobs {
             let is_special = is_special_kind(kind);
             let is_boat = BoatKind::of(kind).is_some();
             let is_minecart = MinecartKind::of(kind).is_some();
-            let is_missile = vanillite_game::mob::missile::is_missile_kind(kind);
-            let is_decor = vanillite_game::decoration::ticks(kind);
+            let is_missile = soulshale_game::mob::missile::is_missile_kind(kind);
+            let is_decor = soulshale_game::decoration::ticks(kind);
             if !is_mob
                 && !is_special
                 && !is_boat
@@ -1040,7 +1040,7 @@ impl WorldMobs {
                     continue;
                 }
                 level.entities = ents;
-                vanillite_game::entities::tick_entity(level, id, kind);
+                soulshale_game::entities::tick_entity(level, id, kind);
                 ents = std::mem::take(&mut level.entities);
                 portal::enter_portals(level, &mut ents, id, &mut self.cx.gateways);
                 continue;
@@ -1054,7 +1054,7 @@ impl WorldMobs {
                     Decision::Throttled => self.cx.ai_throttled = true,
                     Decision::Inactive => {
                         if let Some(m) = ents.mob_mut(id) {
-                            vanillite_game::mob::activation::age(m);
+                            soulshale_game::mob::activation::age(m);
                         }
                         continue;
                     }
@@ -1104,7 +1104,7 @@ impl WorldMobs {
                 } else if projectile::is_arrow_kind(kind) {
                     projectile::tick_arrow(level_ref, &mut ents, &mut env, &mut self.cx, id);
                 } else if is_missile {
-                    vanillite_game::mob::missile::tick(
+                    soulshale_game::mob::missile::tick(
                         level_ref,
                         &mut ents,
                         &mut env,
@@ -1112,7 +1112,7 @@ impl WorldMobs {
                         id,
                     );
                 } else if kind == ids::AREA_EFFECT_CLOUD {
-                    vanillite_game::effect::cloud::tick(
+                    soulshale_game::effect::cloud::tick(
                         level_ref,
                         &mut ents,
                         &mut env,
@@ -1120,7 +1120,7 @@ impl WorldMobs {
                         id,
                     );
                 } else if is_decor {
-                    vanillite_game::decoration::tick(
+                    soulshale_game::decoration::tick(
                         level_ref,
                         &mut ents,
                         &mut env,
@@ -1202,7 +1202,7 @@ impl WorldMobs {
         // `TheEndGatewayBlockEntity.triggerCooldown` of the gateways that took an entity.
         for pos in std::mem::take(&mut self.cx.gateways) {
             let state = level.block(pos);
-            vanillite_game::block::portal::trigger_gateway_cooldown(level, pos, state);
+            soulshale_game::block::portal::trigger_gateway_cooldown(level, pos, state);
         }
         survival.deliver(level, global);
     }
@@ -1273,7 +1273,7 @@ impl WorldMobs {
         survival: &mut WorldSurvival,
         global: &Global,
         dimension: &str,
-        rules: &vanillite_game::survival::rules::GameRules,
+        rules: &soulshale_game::survival::rules::GameRules,
     ) {
         let actions = std::mem::take(&mut self.cx.actions);
         self.deferred_actions += actions.len() as u64;
@@ -1303,7 +1303,7 @@ impl WorldMobs {
                 }
                 // An enchantment's world effect; an `explode` hurts at once.
                 WorldAction::Enchant(a) => {
-                    if let Some(summoned) = vanillite_game::enchant::world::apply(level, &a) {
+                    if let Some(summoned) = soulshale_game::enchant::world::apply(level, &a) {
                         join_team_of(level, global, a.entity, summoned);
                     }
                     self.apply_explosion_hurts(level, survival, global, dimension);
@@ -1322,7 +1322,7 @@ impl WorldMobs {
                     crate::scoreboard::convert_team(global, from, to, leave)
                 }
                 WorldAction::SetDoorOpen(pos, open, source) => {
-                    vanillite_game::block::redstone::set_door_open(level, pos, open, source);
+                    soulshale_game::block::redstone::set_door_open(level, pos, open, source);
                 }
                 WorldAction::WindBurst(b) => {
                     // `ExplosionInteraction.TRIGGER` without damage (`damagesEntities` off).
@@ -1332,12 +1332,12 @@ impl WorldMobs {
                         b.pos,
                         b.radius,
                         BlockInteraction::TriggerBlock,
-                        vanillite_game::level::explosion::ExplosionStyle {
+                        soulshale_game::level::explosion::ExplosionStyle {
                             damages_entities: false,
                             knockback: b.knockback,
                             wind_sound: Some(b.sound),
                             resistance:
-                                vanillite_game::level::explosion::BlockResistance::WindCharge,
+                                soulshale_game::level::explosion::BlockResistance::WindCharge,
                             fire: false,
                             bad_respawn_point: false,
                             damage: None,
@@ -1390,7 +1390,7 @@ impl WorldMobs {
         );
         let mut ents = std::mem::take(&mut level.entities);
         if !falling.is_empty() {
-            vanillite_game::block::falling::apply_falling_hurts(
+            soulshale_game::block::falling::apply_falling_hurts(
                 level,
                 &mut ents,
                 &mut env,
@@ -1449,12 +1449,12 @@ impl WorldMobs {
                 !blocklike
             } else {
                 ents.mob(hurt.target)
-                    .filter(|m| m.kind == vanillite_game::mob::Kind::ArmorStand)
+                    .filter(|m| m.kind == soulshale_game::mob::Kind::ArmorStand)
                     .is_some_and(|_| {
                         !blocklike
                             || ents.store.get(hurt.target).is_some_and(|e| {
                                 e.flags()
-                                    .contains(vanillite_world::entity::EntityFlags::INVISIBLE)
+                                    .contains(soulshale_world::entity::EntityFlags::INVISIBLE)
                             })
                     })
             };
@@ -1523,8 +1523,8 @@ impl WorldMobs {
                 &names,
                 &teams,
             );
-            vanillite_game::spear::tick_players(level, &mut ents, &mut env, &mut self.cx);
-            vanillite_game::trident::tick_spin_attacks(level, &mut ents, &mut env, &mut self.cx);
+            soulshale_game::spear::tick_players(level, &mut ents, &mut env, &mut self.cx);
+            soulshale_game::trident::tick_spin_attacks(level, &mut ents, &mut env, &mut self.cx);
         }
         level.restore_random(random);
         level.entities = ents;
@@ -1880,13 +1880,13 @@ fn environment(
 /// target; the event gets the point clicked in the world) or, without, the attack of `target`
 /// (`PLAYER_ATTACK_ENTITY`); `true` when a plugin cancelled it.
 fn player_entity_event(
-    hooks: &dyn vanillite_game::hooks::GameHooks,
+    hooks: &dyn soulshale_game::hooks::GameHooks,
     ents: &Entities,
     player: EntityId,
     target: EntityId,
     interact: Option<(Hand, Vec3)>,
 ) -> bool {
-    use vanillite_abi::event;
+    use soulshale_abi::event;
     let kind = match interact {
         Some(_) => event::PLAYER_INTERACT_ENTITY,
         None => event::PLAYER_ATTACK_ENTITY,
@@ -1898,28 +1898,28 @@ fn player_entity_event(
         return false;
     };
     let hand = interact.map_or(Hand::MainHand, |(hand, _)| hand);
-    let stack = vanillite_game::mob::animal::held(ents, player, hand);
+    let stack = soulshale_game::mob::animal::held(ents, player, hand);
     let target_pos = te.pos();
-    let mut ev = vanillite_game::hooks::Event {
+    let mut ev = soulshale_game::hooks::Event {
         entity: pe.uuid(),
         entity_type: "minecraft:player".to_owned(),
         other: te.uuid(),
         other_type: te.kind().name().to_owned(),
-        key: vanillite_game::item::item_id(&stack).name().to_owned(),
-        ..vanillite_game::hooks::Event::new(kind)
+        key: soulshale_game::item::item_id(&stack).name().to_owned(),
+        ..soulshale_game::hooks::Event::new(kind)
     };
     if let Some((hand, at)) = interact {
         ev.cause = match hand {
-            Hand::MainHand => vanillite_abi::hand::MAIN,
-            Hand::OffHand => vanillite_abi::hand::OFF,
+            Hand::MainHand => soulshale_abi::hand::MAIN,
+            Hand::OffHand => soulshale_abi::hand::OFF,
         };
-        ev.to = vanillite_game::hooks::Place::at(Vec3::new(
+        ev.to = soulshale_game::hooks::Place::at(Vec3::new(
             target_pos.x + at.x,
             target_pos.y + at.y,
             target_pos.z + at.z,
         ));
     }
-    hooks.event(vanillite_game::hooks::HookWorld::entities(ents), &mut ev);
+    hooks.event(soulshale_game::hooks::HookWorld::entities(ents), &mut ev);
     ev.cancelled
 }
 
@@ -1932,7 +1932,7 @@ fn join_team_of(level: &Level, global: &Global, entity: EntityId, summoned: Enti
         None => ents
             .store
             .get(id)
-            .map(|e| vanillite_protocol::types::Uuid(e.uuid()).to_string()),
+            .map(|e| soulshale_protocol::types::Uuid(e.uuid()).to_string()),
     };
     let (Some(of), Some(new)) = (holder(entity), holder(summoned)) else {
         return;
@@ -1953,23 +1953,23 @@ fn join_team_of(level: &Level, global: &Global, entity: EntityId, summoned: Enti
 pub fn player_entity_action(
     level: &Level,
     ents: &mut Entities,
-    env: &mut vanillite_game::survival::player::Env<'_>,
+    env: &mut soulshale_game::survival::player::Env<'_>,
     cx: &mut MobContext,
-    network_ids: &Arc<vanillite_world::entity::NetworkIds>,
+    network_ids: &Arc<soulshale_world::entity::NetworkIds>,
     player: EntityId,
     action: EntityAction,
 ) {
     entity_action(level, ents, env, cx, network_ids, player, action);
-    vanillite_game::mob::projectile::run_projectile_spawned(level, ents, env, cx);
+    soulshale_game::mob::projectile::run_projectile_spawned(level, ents, env, cx);
 }
 
 #[allow(clippy::too_many_arguments)]
 fn entity_action(
     level: &Level,
     ents: &mut Entities,
-    env: &mut vanillite_game::survival::player::Env<'_>,
+    env: &mut soulshale_game::survival::player::Env<'_>,
     cx: &mut MobContext,
-    network_ids: &Arc<vanillite_world::entity::NetworkIds>,
+    network_ids: &Arc<soulshale_world::entity::NetworkIds>,
     player: EntityId,
     action: EntityAction,
 ) {
@@ -1985,7 +1985,7 @@ fn entity_action(
                 return;
             }
             // `handleAttack` runs when the packet arrives: the attacker as it was then.
-            vanillite_game::mob::attack::with_attack_pose(ents, player, &pose, |ents| {
+            soulshale_game::mob::attack::with_attack_pose(ents, player, &pose, |ents| {
                 let Some(target) = attack_target(level, ents, player, network_id) else {
                     return;
                 };
@@ -2037,15 +2037,15 @@ fn entity_action(
                 if spectator {
                     animal::Interaction::Pass
                 } else {
-                    vanillite_game::decoration::interact(
+                    soulshale_game::decoration::interact(
                         level, ents, env, cx, player, target, hand, sneaking,
                     )
                 }
             } else if ents
                 .mob(target)
-                .is_some_and(|m| m.kind == vanillite_game::mob::Kind::ArmorStand && m.is_alive())
+                .is_some_and(|m| m.kind == soulshale_game::mob::Kind::ArmorStand && m.is_alive())
                 && let r @ (animal::Interaction::Success | animal::Interaction::Consume) =
-                    vanillite_game::decoration::stand::interact(
+                    soulshale_game::decoration::stand::interact(
                         ents, env, player, target, hand, location,
                     )
             {
@@ -2079,7 +2079,7 @@ fn entity_action(
             else {
                 return;
             };
-            vanillite_game::mob::attack::hit_block_effects(
+            soulshale_game::mob::attack::hit_block_effects(
                 level,
                 ents,
                 env,
@@ -2087,7 +2087,7 @@ fn entity_action(
                 &weapon,
                 player,
                 Some(player),
-                Some(vanillite_game::item::EquipmentSlot::MainHand),
+                Some(soulshale_game::item::EquipmentSlot::MainHand),
                 pos,
                 state,
                 Vec3::new(
@@ -2142,36 +2142,36 @@ fn entity_action(
         }
         EntityAction::StartUsing(hand) => {
             if usable {
-                vanillite_game::player::using::start(ents, env, network_ids, player, hand);
+                soulshale_game::player::using::start(ents, env, network_ids, player, hand);
             }
         }
         EntityAction::BindToFence(pos) => {
             if usable {
-                vanillite_game::mob::tame::bind_player_mobs(ents, env, network_ids, player, pos);
+                soulshale_game::mob::tame::bind_player_mobs(ents, env, network_ids, player, pos);
             }
         }
         EntityAction::StartFallFlying => {
             if usable {
-                vanillite_game::elytra::start_fall_flying(ents, player);
+                soulshale_game::elytra::start_fall_flying(ents, player);
             }
         }
         EntityAction::Stab => {
             if usable {
-                vanillite_game::spear::player_stab(level, ents, env, cx, player);
+                soulshale_game::spear::player_stab(level, ents, env, cx, player);
             }
         }
         EntityAction::StopUsing { main_hand_only } => {
             let using = ents.player(player).and_then(|p| p.survival.using_item);
             if let Some(u) = using
                 && (!main_hand_only
-                    || u.hand == vanillite_protocol::packets::play::serverbound::Hand::MainHand)
+                    || u.hand == soulshale_protocol::packets::play::serverbound::Hand::MainHand)
             {
-                let stack = vanillite_game::item::ItemStack::new(u.item, 1);
-                vanillite_game::player::using::stop(ents, env, player, &stack);
+                let stack = soulshale_game::item::ItemStack::new(u.item, 1);
+                soulshale_game::player::using::stop(ents, env, player, &stack);
             }
         }
         EntityAction::ReleaseUseItem => {
-            vanillite_game::player::using::release(ents, env, network_ids, player);
+            soulshale_game::player::using::release(ents, env, network_ids, player);
         }
         EntityAction::Spectate(network_id) => {
             if let Some(target) = in_reach_bordered(level, ents, player, network_id) {
@@ -2187,7 +2187,7 @@ fn entity_action(
             if let Some(v) = ents.vehicle_of(player) {
                 if ents.boat(v).is_some_and(|b| b.kind.chest) {
                     minecart::open_container(ents, env, cx, player, v);
-                } else if let Some(request) = vanillite_game::menu::mount::request(ents, v, player)
+                } else if let Some(request) = soulshale_game::menu::mount::request(ents, v, player)
                 {
                     cx.menus.push(request);
                 }
@@ -2201,7 +2201,7 @@ fn entity_action(
 pub fn player_vehicle_input(
     level: &Level,
     ents: &mut Entities,
-    env: &mut vanillite_game::survival::player::Env<'_>,
+    env: &mut soulshale_game::survival::player::Env<'_>,
     cx: &mut MobContext,
     player: EntityId,
     input: VehicleInput,
@@ -2227,7 +2227,7 @@ fn stop_riding_in_walk(
     survival: &mut WorldSurvival,
     global: &Global,
     dimension: &str,
-    rules: &vanillite_game::survival::rules::GameRules,
+    rules: &soulshale_game::survival::rules::GameRules,
     hooks: &crate::plugins::Hooks<'_>,
     ents: &mut Entities,
     id: EntityId,
@@ -2287,7 +2287,7 @@ fn eye_of(ents: &Entities, player: EntityId) -> Option<Vec3> {
 /// The player's `entityInteractionRange()`.
 fn entity_range(ents: &Entities, player: EntityId) -> f64 {
     ents.player(player).map_or(3.0, |p| {
-        vanillite_game::player::play::interaction_ranges(&p.inventory, p.game_mode).1
+        soulshale_game::player::play::interaction_ranges(&p.inventory, p.game_mode).1
     })
 }
 
@@ -2335,7 +2335,7 @@ fn attack_target(
     }
     let p = ents.player(player)?;
     let main_hand = p.inventory.selected_item();
-    let range = vanillite_game::spear::attack_range(
+    let range = soulshale_game::spear::attack_range(
         main_hand,
         // `AttackRange.defaultFor`: the entity interaction range.
         #[allow(clippy::cast_possible_truncation)]
@@ -2354,7 +2354,7 @@ fn attack_target(
     if distance < f64::from(min) - margin - 3.0 || distance > f64::from(max) + margin + 3.0 {
         return None;
     }
-    if vanillite_game::spear::piercing_weapon(main_hand).is_some() {
+    if soulshale_game::spear::piercing_weapon(main_hand).is_some() {
         return None;
     }
     let kind = ents.store.get(target)?.kind();
@@ -2370,10 +2370,10 @@ fn attack_target(
         return None;
     }
     // `cannotAttackWithItem(mainHand, 5)`.
-    let required = vanillite_game::spear::minimum_attack_charge(main_hand);
+    let required = soulshale_game::spear::minimum_attack_charge(main_hand);
     #[allow(clippy::cast_precision_loss)]
     let optimistic = (p.survival.attack_ticker as f32 + 5.0)
-        / vanillite_game::mob::attack::attack_strength_delay(ents, player);
+        / soulshale_game::mob::attack::attack_strength_delay(ents, player);
     if required > 0.0 && optimistic < required {
         return None;
     }
@@ -2382,13 +2382,13 @@ fn attack_target(
 
 /// `Entity.getPickResult`: a mob's spawn egg, or the item of a vehicle or decoration.
 fn pick_result(ents: &Entities, target: EntityId) -> Option<ItemStack> {
-    use vanillite_data::registry::ITEM;
+    use soulshale_data::registry::ITEM;
     let kind = ents.store.get(target)?.kind();
-    if kind == vanillite_data::entity::ids::PLAYER {
+    if kind == soulshale_data::entity::ids::PLAYER {
         return None;
     }
     if ents.decor(target).is_some() {
-        return vanillite_game::decoration::pick_result(ents, target);
+        return soulshale_game::decoration::pick_result(ents, target);
     }
     let name = kind.name();
     let item = match name.strip_prefix("minecraft:").unwrap_or(name) {
@@ -2430,6 +2430,6 @@ fn pick_item_from_entity(ents: &mut Entities, player: EntityId, network_id: i32)
     p.inventory.pick_item(stack, infinite);
     let slot = i32::try_from(p.inventory.selected).unwrap_or(0);
     let sink = Arc::clone(&p.connection.sink);
-    sink.send(&vanillite_protocol::packets::play::clientbound::SetHeldSlot { slot });
+    sink.send(&soulshale_protocol::packets::play::clientbound::SetHeldSlot { slot });
     p.inventory.broadcast_changes(sink.as_ref());
 }

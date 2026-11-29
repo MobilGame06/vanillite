@@ -1,48 +1,48 @@
 //! Players in a world: joining, their packets, chunk sending, entity updates and leaving. The
 //! network layer hands over connections; the handlers themselves live in
-//! `vanillite_game::player`.
+//! `soulshale_game::player`.
 
+use soulshale_game::entities::PERSISTENT_DATA;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
-use vanillite_game::entities::PERSISTENT_DATA;
 
-use vanillite_base::BlockPos;
-use vanillite_base::hash::FxHashSet;
-use vanillite_base::slot_map::SlotKey;
-use vanillite_base::{ChunkPos, Vec3};
-use vanillite_config::{GameMode, WorldRules};
-use vanillite_game::advancements::PlayerAdvancements;
-use vanillite_game::entities::Entities;
-use vanillite_game::inventory::{Drop, PlayerInventory};
-use vanillite_game::item::ItemStack;
-use vanillite_game::level::Level;
-use vanillite_game::mob::fam::wildlife::ender_pearl;
-use vanillite_game::player::chat::ChatInbox;
-use vanillite_game::player::encode::EQUIPMENT_SLOTS;
-use vanillite_game::player::encode::encode_update;
-use vanillite_game::player::join::{self, InfoEntry, LevelInfo};
-use vanillite_game::player::play::{Actor, PlayContext, Swing, throw_item};
-use vanillite_game::player::{
+use soulshale_base::BlockPos;
+use soulshale_base::hash::FxHashSet;
+use soulshale_base::slot_map::SlotKey;
+use soulshale_base::{ChunkPos, Vec3};
+use soulshale_config::{GameMode, WorldRules};
+use soulshale_game::advancements::PlayerAdvancements;
+use soulshale_game::entities::Entities;
+use soulshale_game::inventory::{Drop, PlayerInventory};
+use soulshale_game::item::ItemStack;
+use soulshale_game::level::Level;
+use soulshale_game::mob::fam::wildlife::ender_pearl;
+use soulshale_game::player::chat::ChatInbox;
+use soulshale_game::player::encode::EQUIPMENT_SLOTS;
+use soulshale_game::player::encode::encode_update;
+use soulshale_game::player::join::{self, InfoEntry, LevelInfo};
+use soulshale_game::player::play::{Actor, PlayContext, Swing, throw_item};
+use soulshale_game::player::{
     Body, ChatContext, ChunkSource, ChunkView, ClientInformation, Connection, GameProfile, Handled,
     MoveContext, PacketSink, PlayerData, PlayerState, effective_view_distance,
 };
-use vanillite_game::stats::{Stat, StatType, StatsCounter, custom};
-use vanillite_game::survival::player::Survival;
-use vanillite_nbt::{List, Tag};
-use vanillite_net::{Injector, Latency, Outbound};
-use vanillite_protocol::compress::Codec;
-use vanillite_protocol::frame::encode_frame;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_game::stats::{Stat, StatType, StatsCounter, custom};
+use soulshale_game::survival::player::Survival;
+use soulshale_nbt::{List, Tag};
+use soulshale_net::{Injector, Latency, Outbound};
+use soulshale_protocol::compress::Codec;
+use soulshale_protocol::frame::encode_frame;
+use soulshale_protocol::packets::play::clientbound::{
     BlockChangedAck, Disconnect, SetEquipment, SetHeldSlot, SwingAnimation, TakeItemEntity,
 };
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_protocol::tap::{BatchMark, PacketTap, Stage, Verdict, packet_id};
-use vanillite_protocol::text::Component;
-use vanillite_protocol::{Direction, SharedPacket, State};
-use vanillite_storage::player_data::{self, JsonFile, PlayerDataStore};
-use vanillite_world::chunks::Chunks;
-use vanillite_world::entity::{EntityFlags, EntityId, EntityRef, Pose, Rotation};
-use vanillite_world::tracking::{EntityTracker, TrackerOutput};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_protocol::tap::{BatchMark, PacketTap, Stage, Verdict, packet_id};
+use soulshale_protocol::text::Component;
+use soulshale_protocol::{Direction, SharedPacket, State};
+use soulshale_storage::player_data::{self, JsonFile, PlayerDataStore};
+use soulshale_world::chunks::Chunks;
+use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose, Rotation};
+use soulshale_world::tracking::{EntityTracker, TrackerOutput};
 
 use crate::blocks::{LevelEffects, WorldLevel};
 
@@ -361,7 +361,7 @@ impl NetSink {
 /// Whether a packet body may go to a client: all once `login` is queued, before it only
 /// `disconnect`.
 fn passes_gate(playing: bool, body: &[u8]) -> bool {
-    playing || packet_id(body) == Some(<Disconnect as vanillite_protocol::Packet>::ID)
+    playing || packet_id(body) == Some(<Disconnect as soulshale_protocol::Packet>::ID)
 }
 
 impl PacketSink for NetSink {
@@ -432,7 +432,7 @@ pub(crate) struct Arrival {
     pub(crate) client: ClientInformation,
     pub(crate) game_mode: GameMode,
     pub(crate) sink: Arc<dyn PacketSink>,
-    pub(crate) inbound: vanillite_protocol::InboundReceiver,
+    pub(crate) inbound: soulshale_protocol::InboundReceiver,
     pub(crate) memory_connection: bool,
     /// A virtual connection (test bot, Bedrock player): no chat session, chat is unsigned.
     pub(crate) virtual_connection: bool,
@@ -446,7 +446,7 @@ pub(crate) struct Arrival {
     /// Transferred from another server: no `server_data` at join.
     pub(crate) transferred: bool,
     /// Protocol, brand and packet counts of a network connection.
-    pub(crate) details: Option<Arc<vanillite_net::ClientDetails>>,
+    pub(crate) details: Option<Arc<soulshale_net::ClientDetails>>,
 }
 
 /// The players' side of a world.
@@ -469,17 +469,17 @@ pub(crate) struct WorldPlayers {
     /// (`ServerEntity.sendDirtyEntityData`).
     dirty_attributes: Vec<(
         EntityId,
-        vanillite_protocol::packets::play::clientbound::UpdateAttributes,
+        soulshale_protocol::packets::play::clientbound::UpdateAttributes,
     )>,
     /// The collisions of the players' moves, worked out ahead on the tick phase threads (by
     /// player row; empty while the packets are handled on one thread).
-    moves_ahead: Vec<vanillite_game::player::movement::MovesAhead>,
+    moves_ahead: Vec<soulshale_game::player::movement::MovesAhead>,
 }
 
 fn chunk_of(pos: Vec3) -> ChunkPos {
     ChunkPos::new(
-        vanillite_base::math::floor(pos.x) >> 4,
-        vanillite_base::math::floor(pos.z) >> 4,
+        soulshale_base::math::floor(pos.x) >> 4,
+        soulshale_base::math::floor(pos.z) >> 4,
     )
 }
 
@@ -531,7 +531,7 @@ impl WorldPlayers {
         world: crate::world::WorldId,
         arrival: Arrival,
         fresh_spawn: Option<Vec3>,
-        weather: &[vanillite_protocol::packets::play::clientbound::GameEvent],
+        weather: &[soulshale_protocol::packets::play::clientbound::GameEvent],
         state: &join::LevelPackets,
     ) {
         let mut survival = arrival
@@ -585,13 +585,13 @@ impl WorldPlayers {
                 .saved
                 .as_ref()
                 .and_then(|saved| saved.other.get("recipeBook"))
-                .and_then(vanillite_nbt::Tag::as_compound),
-            vanillite_game::player::play::game_data(),
+                .and_then(soulshale_nbt::Tag::as_compound),
+            soulshale_game::player::play::game_data(),
         ) {
             (Some(c), Some(d)) => {
-                vanillite_game::recipe::book::PlayerRecipeBook::load(c, &d.recipes.book)
+                soulshale_game::recipe::book::PlayerRecipeBook::load(c, &d.recipes.book)
             }
-            _ => vanillite_game::recipe::book::PlayerRecipeBook::default(),
+            _ => soulshale_game::recipe::book::PlayerRecipeBook::default(),
         };
         let saved = arrival.saved.as_ref().map(|saved| &saved.other);
         let previous_game_mode = saved
@@ -711,7 +711,7 @@ impl WorldPlayers {
             sink.send_shared(&packet);
         }
         // With join listeners the message goes out after them (they may change it).
-        if !global.plugins.wants(vanillite_abi::event::PLAYER_JOIN) {
+        if !global.plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
             global.players.broadcast_system(
                 join::joined_message(crate::scoreboard::display_name(global, &name, arrival.uuid)),
                 false,
@@ -758,7 +758,7 @@ impl WorldPlayers {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
         sink.send_shared(&recipes);
-        if let Some(d) = vanillite_game::player::play::game_data() {
+        if let Some(d) = soulshale_game::player::play::game_data() {
             let (settings, book) = player.recipe_book.initial(&d.recipes.book);
             sink.send(&settings);
             sink.send(&book);
@@ -770,7 +770,7 @@ impl WorldPlayers {
         // The first `collectEquipmentChanges`: the equipment's attribute modifiers.
         player.survival.equipment_modifiers = Default::default();
         if let Some(update) =
-            vanillite_game::effect::living::player_equipment_update(network_id, player, true)
+            soulshale_game::effect::living::player_equipment_update(network_id, player, true)
         {
             sink.send(&update);
         }
@@ -794,7 +794,7 @@ impl WorldPlayers {
         compute: &Compute,
     ) {
         let (movement_check, elytra_movement_check) = {
-            use vanillite_game::survival::rules::Rule;
+            use soulshale_game::survival::rules::Rule;
             let game_rules = global.level.rules();
             (
                 game_rules.bool(Rule::PLAYER_MOVEMENT_CHECK),
@@ -806,7 +806,7 @@ impl WorldPlayers {
             rules: &rules.movement,
             no_wrong_move_check: false,
             no_physics: false,
-            dims: vanillite_world::entity::Dimensions {
+            dims: soulshale_world::entity::Dimensions {
                 width: 0.6,
                 height: 1.8,
             },
@@ -928,7 +928,7 @@ impl WorldPlayers {
                     // `LivingEntity.drop`: a stack to drop swings the main hand.
                     if !drop.stack.is_empty() {
                         hands.push((
-                            vanillite_protocol::packets::play::serverbound::Hand::MainHand,
+                            soulshale_protocol::packets::play::serverbound::Hand::MainHand,
                             Swing::Use,
                         ));
                     }
@@ -936,12 +936,12 @@ impl WorldPlayers {
                     // inventory (what no longer fits still falls).
                     if drop.thrown
                         && !drop.stack.is_empty()
-                        && vanillite_game::player::player_event(
+                        && soulshale_game::player::player_event(
                             &hooks,
-                            vanillite_game::player::world::PlayLevel::hook_world(&level),
-                            vanillite_abi::event::PLAYER_DROP_ITEM,
+                            soulshale_game::player::world::PlayLevel::hook_world(&level),
+                            soulshale_abi::event::PLAYER_DROP_ITEM,
                             actor.uuid,
-                            |e| e.item = vanillite_game::hooks::item_snbt(&drop.stack),
+                            |e| e.item = soulshale_game::hooks::item_snbt(&drop.stack),
                         )
                         .is_some_and(|e| e.cancelled)
                     {
@@ -976,7 +976,7 @@ impl WorldPlayers {
                         && player.connection.last_action.elapsed()
                             > std::time::Duration::from_secs(idle_minutes.saturating_mul(60)) =>
                 {
-                    let reason = vanillite_protocol::text::Component::translatable(
+                    let reason = soulshale_protocol::text::Component::translatable(
                         "multiplayer.disconnect.idling",
                         vec![],
                     );
@@ -1027,9 +1027,9 @@ impl WorldPlayers {
                     Pose::Standing
                 };
                 entity.set_pose(pose);
-                entity.set_dims(vanillite_game::player::scaled_dimensions(
+                entity.set_dims(soulshale_game::player::scaled_dimensions(
                     pose,
-                    vanillite_game::effect::attribute_map::scale_of(
+                    soulshale_game::effect::attribute_map::scale_of(
                         &player.survival.effects.modifiers,
                     ),
                 ));
@@ -1068,11 +1068,11 @@ impl WorldPlayers {
             }
         }
         level.entities.players = players;
-        vanillite_game::block::contact::push_up_deferred(level);
+        soulshale_game::block::contact::push_up_deferred(level);
         // The bed and anchor clicks, then `STOP_SLEEPING`.
         {
             let hooks = crate::plugins::Hooks::of(global, dimension_name);
-            vanillite_game::survival::sleep::run_block_uses(level, &hooks);
+            soulshale_game::survival::sleep::run_block_uses(level, &hooks);
             let leaving: Vec<EntityId> = level
                 .entities
                 .players
@@ -1080,7 +1080,7 @@ impl WorldPlayers {
                 .filter_map(|(id, p)| std::mem::take(&mut p.connection.leave_bed).then_some(id))
                 .collect();
             for id in leaving {
-                vanillite_game::survival::sleep::stop_sleep_in_bed(level, id, false, true, &hooks);
+                soulshale_game::survival::sleep::stop_sleep_in_bed(level, id, false, true, &hooks);
             }
         }
         let entities = &mut level.entities;
@@ -1092,11 +1092,11 @@ impl WorldPlayers {
             // `LivingEntity.swing(hand, animation, false)`: only when `startIfAble` lets it.
             let Some((kind, duration)) = entities.player_mut(id).and_then(|p| {
                 let animation = if swing == Swing::Attack {
-                    vanillite_game::item::attack_animation(p.inventory.selected_item())
+                    soulshale_game::item::attack_animation(p.inventory.selected_item())
                 } else {
                     (1, 6)
                 };
-                vanillite_game::survival::player::start_swing(&mut p.survival, animation.1)
+                soulshale_game::survival::player::start_swing(&mut p.survival, animation.1)
                     .then_some(animation)
             }) else {
                 continue;
@@ -1135,10 +1135,10 @@ impl WorldPlayers {
     /// as with one thread. Only with several threads and enough players; returns whether it
     /// ran.
     ///
-    /// [`Connection::take_ahead`]: vanillite_game::player::connection::Connection::take_ahead
+    /// [`Connection::take_ahead`]: soulshale_game::player::connection::Connection::take_ahead
     fn collide_ahead(
         &mut self,
-        players: &mut vanillite_world::entity::Dense<PlayerData>,
+        players: &mut soulshale_world::entity::Dense<PlayerData>,
         level: &Level,
         ctx: MoveContext<'_>,
         compute: &Compute,
@@ -1199,8 +1199,8 @@ impl WorldPlayers {
             active: self.level.dimension.as_str() == "minecraft:overworld"
                 && global.spawn_protection > 0
                 && !global.access.ops().is_empty(),
-            x: vanillite_base::math::floor(spawn.x),
-            z: vanillite_base::math::floor(spawn.z),
+            x: soulshale_base::math::floor(spawn.x),
+            z: soulshale_base::math::floor(spawn.z),
             radius: global.spawn_protection,
         }
     }
@@ -1258,7 +1258,7 @@ impl WorldPlayers {
     pub(crate) fn send_dirty_attributes(
         &mut self,
         entities: &Entities,
-        tracker: &dyn vanillite_world::tracking::EntityTracker,
+        tracker: &dyn soulshale_world::tracking::EntityTracker,
     ) {
         for (id, packet) in self.dirty_attributes.drain(..) {
             let packet = SharedPacket::of(&packet);
@@ -1331,9 +1331,9 @@ impl WorldPlayers {
         {
             let entries = global.players.info_entries();
             if !entries.is_empty() {
-                let update = vanillite_protocol::packets::play::clientbound::PlayerInfoUpdate {
+                let update = soulshale_protocol::packets::play::clientbound::PlayerInfoUpdate {
                     actions:
-                        vanillite_protocol::packets::play::clientbound::info_action::UPDATE_LATENCY,
+                        soulshale_protocol::packets::play::clientbound::info_action::UPDATE_LATENCY,
                     ..join::player_info_add(&entries)
                 };
                 global.players.broadcast(&update, None);
@@ -1427,7 +1427,7 @@ impl WorldPlayers {
             {
                 Some(v) => {
                     let b = v.aabb();
-                    vanillite_base::Aabb::new(
+                    soulshale_base::Aabb::new(
                         own.min_x.min(b.min_x),
                         own.min_y.min(b.min_y),
                         own.min_z.min(b.min_z),
@@ -1452,7 +1452,7 @@ impl WorldPlayers {
                 let mut projectiles = Vec::new();
                 store.for_each_non_player_in(&reach, |e| projectiles.push(e));
                 for p in projectiles {
-                    if vanillite_game::mob::projectile::try_pickup(
+                    if soulshale_game::mob::projectile::try_pickup(
                         &mut level.entities,
                         p,
                         player,
@@ -1476,9 +1476,9 @@ impl WorldPlayers {
                     // Bukkit's `EntityPickupItemEvent` with what fits: cancelled, the item
                     // stays.
                     let hooks = crate::plugins::Hooks::of(global, dimension_name);
-                    if vanillite_game::hooks::GameHooks::wants(
+                    if soulshale_game::hooks::GameHooks::wants(
                         &hooks,
-                        vanillite_abi::event::ENTITY_PICKUP_ITEM,
+                        soulshale_abi::event::ENTITY_PICKUP_ITEM,
                     ) {
                         let room = if infinite {
                             item.stack.count
@@ -1487,15 +1487,15 @@ impl WorldPlayers {
                         };
                         if room > 0
                             && let Some(item_uuid) = store.get(item_id).map(|e| e.uuid())
-                            && vanillite_game::player::player_event(
+                            && soulshale_game::player::player_event(
                                 &hooks,
-                                vanillite_game::hooks::HookWorld::NONE,
-                                vanillite_abi::event::ENTITY_PICKUP_ITEM,
+                                soulshale_game::hooks::HookWorld::NONE,
+                                soulshale_abi::event::ENTITY_PICKUP_ITEM,
                                 uuid,
                                 |e| {
                                     e.other = item_uuid;
                                     e.other_type = "minecraft:item".to_owned();
-                                    e.item = vanillite_game::hooks::item_snbt(&item.stack);
+                                    e.item = soulshale_game::hooks::item_snbt(&item.stack);
                                     e.value = i64::from(room);
                                 },
                             )
@@ -1536,7 +1536,7 @@ impl WorldPlayers {
             }
             // `Inventory.tick` of maps and lodestone compasses, and the map updates.
             {
-                let owner = vanillite_game::carried::Owner {
+                let owner = soulshale_game::carried::Owner {
                     uuid,
                     pos: actor.pos,
                     y_rot: actor.y_rot,
@@ -1547,12 +1547,12 @@ impl WorldPlayers {
                         .and_then(|w| global.dimensions.facts(w))
                         .is_some_and(|t| t.has_ceiling),
                 };
-                vanillite_game::carried::tick(level, owner, player);
+                soulshale_game::carried::tick(level, owner, player);
             }
             let sink = &player.connection.sink;
             if player.inventory.container.is_some() {
                 // `containerMenu.broadcastChanges`, then `stillValid`.
-                use vanillite_game::menu::container as menus;
+                use soulshale_game::menu::container as menus;
                 menus::with_view(
                     &mut player.inventory,
                     level,
@@ -1561,11 +1561,11 @@ impl WorldPlayers {
                     Some(&mut player.survival.random),
                     |view| {
                         view.flush_result_updates(sink.as_ref());
-                        vanillite_game::menu::broadcast_changes(view, sink.as_ref());
+                        soulshale_game::menu::broadcast_changes(view, sink.as_ref());
                     },
                 );
                 let in_range = |pos| actor.within_block_range(pos, 4.0);
-                let in_entity_range = |b: &vanillite_base::Aabb| actor.within_entity_range(b, 4.0);
+                let in_entity_range = |b: &soulshale_base::Aabb| actor.within_entity_range(b, 4.0);
                 if !menus::still_valid(
                     &player.inventory,
                     level,
@@ -1604,7 +1604,7 @@ impl WorldPlayers {
             let mut changed = Vec::new();
             for (last, slot) in player.last_equipment.iter_mut().zip(EQUIPMENT_SLOTS) {
                 let now = player.inventory.equipment(slot);
-                if !vanillite_game::item::matches(last, now) {
+                if !soulshale_game::item::matches(last, now) {
                     *last = now.clone();
                     changed.push((slot.ordinal(), now.clone()));
                 }
@@ -1612,7 +1612,7 @@ impl WorldPlayers {
             // `collectEquipmentChanges`: the attribute modifiers of the new equipment (and of
             // Frost Walker / Soul Speed) to the client and its trackers.
             if (!changed.is_empty() || player.survival.equipment_dirty)
-                && let Some(update) = vanillite_game::effect::living::player_equipment_update(
+                && let Some(update) = soulshale_game::effect::living::player_equipment_update(
                     network_id, player, false,
                 )
             {
@@ -1631,7 +1631,7 @@ impl WorldPlayers {
         level.entities.players = players;
         let entities = &mut level.entities;
         for (picker, thrower, stack) in thrown {
-            vanillite_game::mob::animal::item_picked_up(entities, picker, thrower, &stack);
+            soulshale_game::mob::animal::item_picked_up(entities, picker, thrower, &stack);
         }
         // `detectEquipmentUpdates` changed the attributes in the player's tick; the tracking
         // of the next tick sends them.
@@ -1722,7 +1722,7 @@ impl WorldPlayers {
     ) {
         // `ServerPlayer.disconnect`: out of bed before the player is saved.
         let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
-        vanillite_game::survival::sleep::stop_sleep_in_bed(level, id, true, false, &hooks);
+        soulshale_game::survival::sleep::stop_sleep_in_bed(level, id, true, false, &hooks);
         let entities = &mut level.entities;
         let Some(entity) = entities.store.get(id) else {
             return;
@@ -1758,7 +1758,7 @@ impl WorldPlayers {
             .unwrap_or_default();
         let message = crate::plugins::player_message(global, message, |json| {
             let mut view =
-                crate::plugins::LevelView::new(vanillite_game::hooks::HookWorld::of(level), world)
+                crate::plugins::LevelView::new(soulshale_game::hooks::HookWorld::of(level), world)
                     .with_leaving(uuid, &mut data);
             global.plugins.player_leave(&mut view, uuid, &name, json)
         });
@@ -1800,11 +1800,11 @@ impl WorldPlayers {
             } else {
                 let list = pearls
                     .into_iter()
-                    .map(vanillite_nbt::Tag::Compound)
+                    .map(soulshale_nbt::Tag::Compound)
                     .collect();
                 data.other.insert(
                     PEARLS_TAG,
-                    vanillite_nbt::Tag::List(vanillite_nbt::List(list)),
+                    soulshale_nbt::Tag::List(soulshale_nbt::List(list)),
                 );
             }
         });
@@ -1828,13 +1828,13 @@ impl WorldPlayers {
         }
         self.store.update(uuid, move |data| {
             let mut list = match data.other.remove(PEARLS_TAG) {
-                Some(vanillite_nbt::Tag::List(list)) => list.0,
+                Some(soulshale_nbt::Tag::List(list)) => list.0,
                 _ => Vec::new(),
             };
-            list.extend(pearls.into_iter().map(vanillite_nbt::Tag::Compound));
+            list.extend(pearls.into_iter().map(soulshale_nbt::Tag::Compound));
             data.other.insert(
                 PEARLS_TAG,
-                vanillite_nbt::Tag::List(vanillite_nbt::List(list)),
+                soulshale_nbt::Tag::List(soulshale_nbt::List(list)),
             );
         });
     }
@@ -1844,9 +1844,9 @@ impl WorldPlayers {
     pub(crate) fn take_saved_pearls(
         &self,
         uuid: u128,
-        saved: Option<&vanillite_nbt::Tag>,
-    ) -> Vec<vanillite_nbt::Compound> {
-        let Some(vanillite_nbt::Tag::List(list)) = saved else {
+        saved: Option<&soulshale_nbt::Tag>,
+    ) -> Vec<soulshale_nbt::Compound> {
+        let Some(soulshale_nbt::Tag::List(list)) = saved else {
             return Vec::new();
         };
         self.store.update(uuid, |data| {
@@ -1874,10 +1874,10 @@ impl WorldPlayers {
         let dimension = self.level.dimension.as_str().to_owned();
         let game_mode = game_mode_id(player.game_mode);
         let uuid = entity.uuid();
-        let mut live = vanillite_nbt::Compound::new();
+        let mut live = soulshale_nbt::Compound::new();
         live.insert(
             "UUID",
-            Tag::IntArray(vanillite_nbt::snbt::uuid_to_ints(uuid).to_vec()),
+            Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec()),
         );
         let motion = entity.velocity();
         live.insert(
@@ -1923,7 +1923,7 @@ impl WorldPlayers {
         {
             live.insert(
                 "last_hurt_by_mob",
-                Tag::IntArray(vanillite_nbt::snbt::uuid_to_ints(attacker.uuid()).to_vec()),
+                Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(attacker.uuid()).to_vec()),
             );
             live.insert(
                 "ticks_since_last_hurt_by_mob",
@@ -1964,7 +1964,7 @@ impl WorldPlayers {
             }
             let saved = match data.other.remove("abilities") {
                 Some(Tag::Compound(c)) => c,
-                _ => vanillite_nbt::Compound::new(),
+                _ => soulshale_nbt::Compound::new(),
             };
             data.other
                 .insert("abilities", Tag::Compound(abilities.save(flying, saved)));
@@ -2006,7 +2006,7 @@ const LIVE_KEYS: [&str; 16] = [
 ];
 
 /// `Entity.load`'s `Tags`.
-fn load_tags(data: &vanillite_nbt::Compound) -> Vec<String> {
+fn load_tags(data: &soulshale_nbt::Compound) -> Vec<String> {
     match data.get("Tags") {
         Some(Tag::List(list)) => list
             .0
@@ -2018,7 +2018,7 @@ fn load_tags(data: &vanillite_nbt::Compound) -> Vec<String> {
 }
 
 /// `Entity.load`'s `Motion`: components beyond 10 become 0.
-fn load_motion(data: &vanillite_nbt::Compound) -> Vec3 {
+fn load_motion(data: &soulshale_nbt::Compound) -> Vec3 {
     let clamp = |v: f64| {
         if v.is_finite() && v.abs() <= 10.0 {
             v
@@ -2038,14 +2038,14 @@ fn load_motion(data: &vanillite_nbt::Compound) -> Vec3 {
 }
 
 /// `ServerPlayer.readAdditionalSaveData`'s `post_effects`: the valid identifiers.
-fn load_post_effects(data: &vanillite_nbt::Compound) -> Vec<String> {
-    let Some(vanillite_nbt::Tag::List(list)) = data.get("post_effects") else {
+fn load_post_effects(data: &soulshale_nbt::Compound) -> Vec<String> {
+    let Some(soulshale_nbt::Tag::List(list)) = data.get("post_effects") else {
         return Vec::new();
     };
     list.0
         .iter()
         .filter_map(|t| t.as_str())
-        .filter_map(|id| vanillite_protocol::types::Identifier::new(id).ok())
+        .filter_map(|id| soulshale_protocol::types::Identifier::new(id).ok())
         .map(|id| id.to_string())
         .collect()
 }
@@ -2083,7 +2083,7 @@ fn actor_of(
     entity: &EntityRef<'_>,
     game_mode: GameMode,
     survival: &Survival,
-    inventory: &vanillite_game::inventory::PlayerInventory,
+    inventory: &soulshale_game::inventory::PlayerInventory,
     global: &Global,
     chunks: &Chunks,
 ) -> Actor {
@@ -2104,7 +2104,7 @@ pub fn player_actor(
     entity: &EntityRef<'_>,
     game_mode: GameMode,
     survival: &Survival,
-    inventory: &vanillite_game::inventory::PlayerInventory,
+    inventory: &soulshale_game::inventory::PlayerInventory,
     permission_level: u8,
     chunks: &Chunks,
 ) -> Actor {
@@ -2123,19 +2123,19 @@ pub fn player_actor(
     // (`FluidState.getHeight`: a full block below water).
     let eye_y = pos.y + eye_height - f64::from(0.111_111_11_f32);
     let eye = BlockPos::new(
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(eye_y),
-        vanillite_base::math::floor(pos.z),
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(eye_y),
+        soulshale_base::math::floor(pos.z),
     );
     let fluid_at = |p: BlockPos| {
         chunks
             .block(p)
-            .map_or(vanillite_data::fluid::FluidState::EMPTY, |s| {
-                vanillite_data::block::BlockState(s).fluid_state()
+            .map_or(soulshale_data::fluid::FluidState::EMPTY, |s| {
+                soulshale_data::block::BlockState(s).fluid_state()
             })
     };
     let water =
-        |f: vanillite_data::fluid::FluidState| !f.is_empty() && matches!(f.info().fluid, 1 | 2);
+        |f: soulshale_data::fluid::FluidState| !f.is_empty() && matches!(f.info().fluid, 1 | 2);
     let fluid = fluid_at(eye);
     let eyes_in_water = water(fluid) && {
         let height = if water(fluid_at(BlockPos::new(eye.x, eye.y + 1, eye.z))) {
@@ -2163,13 +2163,13 @@ pub fn player_actor(
         dig_speed: effects
             .has_dig_speed()
             .then(|| effects.dig_speed_amplification()),
-        mining_fatigue: effects.amplifier(vanillite_game::effect::MobEffect::MINING_FATIGUE),
+        mining_fatigue: effects.amplifier(soulshale_game::effect::MobEffect::MINING_FATIGUE),
         respawn_here: None,
         leads_mobs: false,
-        ranges: vanillite_game::player::play::interaction_ranges(inventory, game_mode),
-        own_mining: vanillite_game::player::play::own_mining(&effects.modifiers),
+        ranges: soulshale_game::player::play::interaction_ranges(inventory, game_mode),
+        own_mining: soulshale_game::player::play::own_mining(&effects.modifiers),
         #[allow(clippy::cast_possible_truncation)]
-        luck: effects.attribute(vanillite_game::effect::attribute::Attribute::LUCK, 0.0) as f32,
+        luck: effects.attribute(soulshale_game::effect::attribute::Attribute::LUCK, 0.0) as f32,
     }
 }
 
@@ -2246,26 +2246,26 @@ pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
     let spectator = player.game_mode == GameMode::Spectator;
     let mut inv = std::mem::take(&mut player.inventory);
     let mut drops = Vec::new();
-    vanillite_game::menu::container::close_on_leave(&mut inv, level, spectator, &mut drops);
+    soulshale_game::menu::container::close_on_leave(&mut inv, level, spectator, &mut drops);
     let Some(player) = level.entities.player_mut(id) else {
         return;
     };
     player.inventory = inv;
-    let eye = vanillite_game::survival::player::eye_height(height);
+    let eye = soulshale_game::survival::player::eye_height(height);
     // The entity's random, which the death drops (`Inventory.dropAll`) drew from before.
     let mut state = player.survival.random.state();
     let throws: Vec<_> = drops
         .into_iter()
         .map(|drop| {
-            let (from, velocity) = vanillite_game::player::play::throw_motion(
+            let (from, velocity) = soulshale_game::player::play::throw_motion(
                 pos, eye, rot.y_rot, rot.x_rot, &mut state,
             );
             (from, velocity, drop.stack)
         })
         .collect();
-    player.survival.random = vanillite_base::random::LegacyRandom::from_state(state);
+    player.survival.random = soulshale_base::random::LegacyRandom::from_state(state);
     for (from, velocity, stack) in throws {
-        vanillite_game::block::drops::spawn_item(level, from, stack, velocity, 40, None);
+        soulshale_game::block::drops::spawn_item(level, from, stack, velocity, 40, None);
     }
 }
 
@@ -2275,14 +2275,14 @@ pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
 fn touch_orb(
     level: &mut Level,
     id: EntityId,
-    survival: &mut vanillite_game::survival::player::Survival,
-    inventory: &mut vanillite_game::inventory::PlayerInventory,
-    reach: &vanillite_base::Aabb,
+    survival: &mut soulshale_game::survival::player::Survival,
+    inventory: &mut soulshale_game::inventory::PlayerInventory,
+    reach: &soulshale_base::Aabb,
     global: &Global,
     taken: &mut Vec<(EntityId, EntityId)>,
 ) {
-    use vanillite_base::random::RandomSource;
-    use vanillite_game::experience_orb as orbs;
+    use soulshale_base::random::RandomSource;
+    use soulshale_game::experience_orb as orbs;
     let mut near = Vec::new();
     orbs::touching(&level.entities, reach, &mut near);
     if near.is_empty() {
@@ -2313,19 +2313,19 @@ fn touch_orb(
     if points > 0 {
         // Bukkit's `PlayerExpChangeEvent`: handlers may change the points.
         let mut points = points;
-        if let Some(hooks) = level.hooks_for(vanillite_abi::event::PLAYER_EXP_CHANGE)
+        if let Some(hooks) = level.hooks_for(soulshale_abi::event::PLAYER_EXP_CHANGE)
             && let (Some(player), Some(orb)) =
                 (level.entities.store.get(id), level.entities.store.get(orb))
         {
-            let mut ev = vanillite_game::hooks::Event {
+            let mut ev = soulshale_game::hooks::Event {
                 entity: player.uuid(),
                 entity_type: "minecraft:player".to_owned(),
                 other: orb.uuid(),
                 other_type: "minecraft:experience_orb".to_owned(),
                 value: i64::from(points),
-                ..vanillite_game::hooks::Event::new(vanillite_abi::event::PLAYER_EXP_CHANGE)
+                ..soulshale_game::hooks::Event::new(soulshale_abi::event::PLAYER_EXP_CHANGE)
             };
-            hooks.event(vanillite_game::hooks::HookWorld::of(level), &mut ev);
+            hooks.event(soulshale_game::hooks::HookWorld::of(level), &mut ev);
             points = i32::try_from(ev.value.clamp(0, i64::from(i32::MAX))).unwrap_or(0);
         }
         if points <= 0 {
@@ -2344,8 +2344,8 @@ fn touch_orb(
                 pos.x,
                 pos.y,
                 pos.z,
-                vanillite_game::block::sound_id("entity.player.levelup"),
-                vanillite_game::level::SOUND_PLAYERS,
+                soulshale_game::block::sound_id("entity.player.levelup"),
+                soulshale_game::level::SOUND_PLAYERS,
                 volume,
                 1.0,
             );
@@ -2355,9 +2355,9 @@ fn touch_orb(
 
 #[cfg(test)]
 mod gate_tests {
-    use vanillite_protocol::frame::encode_body;
-    use vanillite_protocol::packets::play::clientbound::Disconnect;
-    use vanillite_protocol::text::Component;
+    use soulshale_protocol::frame::encode_body;
+    use soulshale_protocol::packets::play::clientbound::Disconnect;
+    use soulshale_protocol::text::Component;
 
     /// #199: before `login` a client has no level; a broadcast `set_time` that reached it there
     /// ended in "Network Protocol Error". Only a kick passes the gate before `login`.
@@ -2367,7 +2367,7 @@ mod gate_tests {
             reason: Component::text("bye"),
         });
         let chat = encode_body(
-            &vanillite_protocol::packets::play::clientbound::SystemChat {
+            &soulshale_protocol::packets::play::clientbound::SystemChat {
                 content: Component::text("hi"),
                 overlay: false,
             },

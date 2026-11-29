@@ -1,6 +1,6 @@
 //! Syntax of the client effect commands: particle, playsound, posteffect, stopsound.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, argument, literal};
 
 use super::{CommandId, PostEffectOp, level, suggest};
 

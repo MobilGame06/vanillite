@@ -3,16 +3,16 @@
 
 use std::sync::Arc;
 
-use vanillite_base::Vec3;
-use vanillite_game::player::PacketSink;
-use vanillite_game::player::join::display_name;
-use vanillite_game::survival::rules::Rule;
-use vanillite_protocol::packets::play::clientbound::SystemChat;
-use vanillite_protocol::text::{Color, Component, NamedColor};
+use soulshale_base::Vec3;
+use soulshale_game::player::PacketSink;
+use soulshale_game::player::join::display_name;
+use soulshale_game::survival::rules::Rule;
+use soulshale_protocol::packets::play::clientbound::SystemChat;
+use soulshale_protocol::text::{Color, Component, NamedColor};
 
-use vanillite_command::values::Anchor;
-use vanillite_data::entity::EntityTypeId;
-use vanillite_world::entity::EntityId;
+use soulshale_command::values::Anchor;
+use soulshale_data::entity::EntityTypeId;
+use soulshale_world::entity::EntityId;
 
 use super::engine::Callback;
 use crate::global::Global;
@@ -91,7 +91,7 @@ pub(crate) struct SourceEntity {
 impl SourceEntity {
     /// Whether it is a player.
     pub(crate) fn is_player(&self) -> bool {
-        self.kind == vanillite_data::entity::ids::PLAYER
+        self.kind == soulshale_data::entity::ids::PLAYER
     }
 }
 
@@ -122,7 +122,7 @@ pub(crate) struct CommandSource {
     pub(crate) feedback: Option<Arc<std::sync::Mutex<Vec<String>>>>,
 }
 
-impl vanillite_command::Source for CommandSource {
+impl soulshale_command::Source for CommandSource {
     fn permission_level(&self) -> u8 {
         self.level
     }
@@ -130,7 +130,7 @@ impl vanillite_command::Source for CommandSource {
     fn check_item_component(
         &self,
         component: &str,
-        value: &vanillite_nbt::Tag,
+        value: &soulshale_nbt::Tag,
     ) -> Result<(), String> {
         super::items::encode_component(component, value, &self.global).map(|_| ())
     }
@@ -173,11 +173,11 @@ impl vanillite_command::Source for CommandSource {
     fn suggest_custom(
         &self,
         provider: &str,
-        args: &vanillite_command::Args,
-        builder: &mut vanillite_command::SuggestionsBuilder<'_>,
+        args: &soulshale_command::Args,
+        builder: &mut soulshale_command::SuggestionsBuilder<'_>,
     ) {
-        use vanillite_game::commands::suggest;
-        if provider.starts_with(vanillite_plugin_host::SUGGEST_PREFIX) {
+        use soulshale_game::commands::suggest;
+        if provider.starts_with(soulshale_plugin_host::SUGGEST_PREFIX) {
             let input = builder.input().to_owned();
             let args = super::dispatch::plugin_args(None, self, args, &input).unwrap_or_default();
             let list = self.global.plugins.suggest(
@@ -226,7 +226,7 @@ impl vanillite_command::Source for CommandSource {
                 .systems
                 .scoreboard()
                 .objectives()
-                .filter(|o| o.criteria == vanillite_game::scoreboard::CriteriaKind::Trigger)
+                .filter(|o| o.criteria == soulshale_game::scoreboard::CriteriaKind::Trigger)
                 .map(|o| o.name.clone())
                 .collect(),
             suggest::FUNCTIONS => {
@@ -254,7 +254,7 @@ impl vanillite_command::Source for CommandSource {
                 let board = self.global.systems.scoreboard();
                 board
                     .objectives()
-                    .filter(|o| o.criteria == vanillite_game::scoreboard::CriteriaKind::Trigger)
+                    .filter(|o| o.criteria == soulshale_game::scoreboard::CriteriaKind::Trigger)
                     .filter(|o| board.score(&holder, &o.name).is_some_and(|s| !s.locked))
                     .map(|o| o.name.clone())
                     .collect()
@@ -302,7 +302,7 @@ impl vanillite_command::Source for CommandSource {
                 } else {
                     repo.available()
                         .filter(|p| {
-                            vanillite_datapack::repository::features_allowed(
+                            soulshale_datapack::repository::features_allowed(
                                 &p.features,
                                 &packs.features,
                             ) && !repo.is_selected(&p.id)
@@ -353,7 +353,7 @@ impl vanillite_command::Source for CommandSource {
         }
         match self.global.registries.get(registry) {
             Some(entries) => entries.iter().any(|e| e == id),
-            None => vanillite_data::registry::Registry::by_name(registry)
+            None => soulshale_data::registry::Registry::by_name(registry)
                 .is_none_or(|r| r.id(id).is_some()),
         }
     }
@@ -411,7 +411,7 @@ impl vanillite_command::Source for CommandSource {
         }
         match self.global.registries.get(registry) {
             Some(entries) => entries.clone(),
-            None => vanillite_data::registry::Registry::by_name(registry)
+            None => soulshale_data::registry::Registry::by_name(registry)
                 .map(|r| r.entries.iter().map(|e| (*e).to_owned()).collect())
                 .unwrap_or_default(),
         }
@@ -420,16 +420,16 @@ impl vanillite_command::Source for CommandSource {
 
 impl CommandSource {
     /// The source as a plugin command sender.
-    pub(crate) fn plugin_sender(&self) -> vanillite_plugin_host::Sender {
+    pub(crate) fn plugin_sender(&self) -> soulshale_plugin_host::Sender {
         let kind = match (&self.kind, &self.entity) {
-            (SourceKind::CommandBlock(_), _) => vanillite_abi::sender::COMMAND_BLOCK,
-            (_, Some(e)) if !e.is_player() => vanillite_abi::sender::ENTITY,
-            _ => vanillite_abi::sender::CONSOLE,
+            (SourceKind::CommandBlock(_), _) => soulshale_abi::sender::COMMAND_BLOCK,
+            (_, Some(e)) if !e.is_player() => soulshale_abi::sender::ENTITY,
+            _ => soulshale_abi::sender::CONSOLE,
         };
-        vanillite_plugin_host::Sender {
+        soulshale_plugin_host::Sender {
             kind,
             player: self.uuid().or_else(|| {
-                (kind == vanillite_abi::sender::ENTITY)
+                (kind == soulshale_abi::sender::ENTITY)
                     .then(|| self.entity.as_ref().map(|e| e.uuid))
                     .flatten()
             }),

@@ -2,10 +2,10 @@
 //! `SkeletonTrapGoal`) and `ZombieHorse`; the shared mount parts (`handleEating`, saddles,
 //! body armour, chests, taming by riding) are used by the llamas too.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{
     Cond, G, Goal as FamGoal, Interact, SpawnContext, State, TemptItems, consume, dirty, fam, int,
@@ -340,8 +340,8 @@ pub fn rearing_offset(m: &MobData, y_rot: f32, scale: f32) -> Vec3 {
     }
     let angle = -y_rot * (std::f32::consts::PI / 180.0);
     let (cos, sin) = (
-        vanillite_base::math::cos(f64::from(angle)),
-        vanillite_base::math::sin(f64::from(angle)),
+        soulshale_base::math::cos(f64::from(angle)),
+        soulshale_base::math::sin(f64::from(angle)),
     );
     let y = 0.15 * f64::from(o * scale);
     let z = -0.7 * f64::from(o * scale);
@@ -413,7 +413,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
         if !eating && !vehicle && t.mob().random.next_int_bounded(300) == 0 {
             let p = t.block_pos();
             let below = t.level.block(BlockPos::new(p.x, p.y - 1, p.z));
-            if below.block() == vanillite_data::block::ids::GRASS_BLOCK {
+            if below.block() == soulshale_data::block::ids::GRASS_BLOCK {
                 set_flag(t.mob(), EATING, true);
                 t.core_mut().mark_data_dirty();
             }
@@ -814,8 +814,8 @@ pub fn send_equipment(ix: &mut Interact<'_, '_>) {
     ix.env.out.push(Effect::Tracking {
         entity: target,
         with_self: false,
-        packet: vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::SetEquipment { entity_id, slots },
+        packet: soulshale_protocol::SharedPacket::of(
+            &soulshale_protocol::packets::play::clientbound::SetEquipment { entity_id, slots },
         ),
     });
 }
@@ -1251,7 +1251,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             ents.store.for_each_in(&area, true, |id| {
                 if let (Some(pd), Some(e)) = (ents.player(id), ents.store.get(id))
                     && !pd.survival.is_dead_or_dying()
-                    && pd.game_mode != vanillite_config::GameMode::Spectator
+                    && pd.game_mode != soulshale_config::GameMode::Spectator
                     && e.pos().distance_to_sqr(p) < 100.0
                 {
                     near = true;
@@ -1392,7 +1392,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         for slot in [EquipmentSlot::MainHand, EquipmentSlot::Head] {
             let mut s = sk.equipment.get(slot).clone();
             s.patch_mut()
-                .unset(vanillite_protocol::components::ids::ENCHANTMENTS);
+                .unset(soulshale_protocol::components::ids::ENCHANTMENTS);
             if let Some(d) = crate::player::play::game_data() {
                 d.enchanting
                     .enchant_mob_spawn_equipment(&mut s, special, &mut sk.random);
@@ -1405,7 +1405,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         // `startRiding(horse)`: `AbstractHorse.addPassenger` turns it the horse's old way.
         crate::riding::start_riding(t.ents, t.env, id, horse, false);
         t.ents
-            .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0);
+            .spawned(id, soulshale_abi::spawn_reason::TRIGGERED, 0);
     };
     // The visual-only bolt comes first (its random takes the next entity seed).
     crate::lightning::spawn_in(t.ents, &network_ids, pos, true);
@@ -1434,7 +1434,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         );
         if !t
             .ents
-            .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0)
+            .spawned(id, soulshale_abi::spawn_reason::TRIGGERED, 0)
         {
             continue;
         }

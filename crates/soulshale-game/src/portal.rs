@@ -7,14 +7,14 @@
 //! (the entry portal), the world it arrives in finds or builds the exit. The server moves the
 //! player between the two.
 
-use vanillite_base::{BlockPos, ChunkPos, Direction, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::behaviour::{HorizontalAxis, StateExt, relative_n};
+use soulshale_base::{BlockPos, ChunkPos, Direction, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::behaviour::{HorizontalAxis, StateExt, relative_n};
 
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_world::entity::EntityId;
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::EntityId;
 
 use crate::entities::Entities;
 use crate::level::Level;
@@ -176,7 +176,7 @@ impl PortalState {
             Some(v) => {
                 out.insert(
                     "entered_nether_pos",
-                    Tag::List(vanillite_nbt::List(vec![
+                    Tag::List(soulshale_nbt::List(vec![
                         Tag::Double(v.x),
                         Tag::Double(v.y),
                         Tag::Double(v.z),
@@ -252,7 +252,7 @@ pub fn can_use_portal(ents: &Entities, id: EntityId) -> bool {
         // `LivingEntity.canUsePortal`: not while sleeping; `Creaking`: not while bound to a
         // creaking heart.
         return m.is_alive()
-            && e.pose() != vanillite_world::entity::Pose::Sleeping
+            && e.pose() != soulshale_world::entity::Pose::Sleeping
             && !(m.kind == crate::mob::Kind::Creaking
                 && crate::mob::fam::mount::creaking::heart_bound(m));
     }
@@ -274,7 +274,7 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
     let now = e.aabb();
     let d = e.old_pos() - e.pos();
     let last = now.offset(d.x, d.y, d.z);
-    let swept = vanillite_base::Aabb {
+    let swept = soulshale_base::Aabb {
         min_x: now.min_x.min(last.min_x),
         min_y: now.min_y.min(last.min_y),
         min_z: now.min_z.min(last.min_z),
@@ -326,7 +326,7 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
 
 /// The nether and end portal part of `applyEffectsFromBlocks(from, to)` after a piston moved
 /// an entity besides players (`moveEntityByPiston`): `swept` is the box it covered.
-pub fn enter_pushed(level: &mut Level, id: EntityId, swept: vanillite_base::Aabb) {
+pub fn enter_pushed(level: &mut Level, id: EntityId, swept: soulshale_base::Aabb) {
     // No portal block in the sections: the reads are left out, what they do to the chunk
     // cache is kept (#422).
     let inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
@@ -424,7 +424,7 @@ pub fn teleport_through_gateway(ents: &mut Entities, id: EntityId, exit: BlockPo
         e.set_pos(pos);
         if pearl {
             e.set_velocity(Vec3::ZERO);
-            e.set_rot(vanillite_world::entity::Rotation::default());
+            e.set_rot(soulshale_world::entity::Rotation::default());
         }
         e.set_old_pos();
     }
@@ -887,11 +887,11 @@ pub fn create_portal_by(
             )
         }
     };
-    if let Some(hooks) = level.hooks_for(vanillite_abi::event::PORTAL_CREATE) {
+    if let Some(hooks) = level.hooks_for(soulshale_abi::event::PORTAL_CREATE) {
         let mut ev = crate::hooks::Event {
             pos: corner,
             entity,
-            ..crate::hooks::Event::new(vanillite_abi::event::PORTAL_CREATE)
+            ..crate::hooks::Event::new(soulshale_abi::event::PORTAL_CREATE)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {

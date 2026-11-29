@@ -1,6 +1,6 @@
-//! The proxy in front of two in-process Vanillite servers with modern forwarding: a player
+//! The proxy in front of two in-process Soulshale servers with modern forwarding: a player
 //! joins the first server, switches to the second with `/server` without reconnecting, is moved
-//! by the console's `send`, and is sent back to the first when the second stops. Both servers are Vanillite, so the proxy
+//! by the console's `send`, and is sent back to the first when the second stops. Both servers are Soulshale, so the proxy
 //! relays them over the trusted pass-through link.
 
 #![allow(
@@ -14,23 +14,23 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use vanillite_protocol::Packet;
-use vanillite_protocol::client::{ClientError, TestClient};
-use vanillite_protocol::commands::NodeKind;
-use vanillite_protocol::packets::handshake::Intent;
-use vanillite_protocol::packets::play::clientbound::StartConfiguration;
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_protocol::Packet;
+use soulshale_protocol::client::{ClientError, TestClient};
+use soulshale_protocol::commands::NodeKind;
+use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::play::clientbound::StartConfiguration;
+use soulshale_protocol::packets::play::serverbound::{
     ChatCommand, ChunkBatchReceived, CommandSuggestion, ConfigurationAcknowledged, KeepAlive,
 };
-use vanillite_protocol::sets::ClientboundPlay;
-use vanillite_proxy::{Proxy, ProxyConfig};
-use vanillite_server::{ServerBuilder, VanillaPack};
+use soulshale_protocol::sets::ClientboundPlay;
+use soulshale_proxy::{Proxy, ProxyConfig};
+use soulshale_server::{ServerBuilder, VanillaPack};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SECRET: &str = "proxy-test-secret";
 
 fn server_dir(name: &str, max_players: u32) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("vanillite-proxy-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-proxy-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -39,7 +39,7 @@ fn server_dir(name: &str, max_players: u32) -> PathBuf {
     )
     .unwrap();
     std::fs::write(
-        dir.join("vanillite.toml"),
+        dir.join("soulshale.toml"),
         format!("profile = \"vanilla\"\n[proxy]\nvelocity-secret = \"{SECRET}\"\n"),
     )
     .unwrap();
@@ -112,7 +112,7 @@ fn join_switch_and_fallback() {
         addrs[0], addrs[1]
     ))
     .unwrap();
-    config.secret = vanillite_net::velocity::Secret::new(SECRET.as_bytes());
+    config.secret = soulshale_net::velocity::Secret::new(SECRET.as_bytes());
     let proxy = Proxy::start(config).unwrap();
 
     // A direct connection to a backend is refused: forwarding is required.
@@ -220,7 +220,7 @@ fn refused_everywhere_ends_with_the_reason() {
         addrs[0], addrs[1]
     ))
     .unwrap();
-    config.secret = vanillite_net::velocity::Secret::new(SECRET.as_bytes());
+    config.secret = soulshale_net::velocity::Secret::new(SECRET.as_bytes());
     let proxy = Proxy::start(config).unwrap();
 
     let stream = TcpStream::connect(proxy.local_addr()).unwrap();
@@ -230,7 +230,7 @@ fn refused_everywhere_ends_with_the_reason() {
         .handshake("localhost", proxy.local_addr().port(), Intent::Login)
         .unwrap();
     client.login("Mallory", None).unwrap();
-    // Each Vanillite refuses in its login state: the proxy tries the other server once,
+    // Each Soulshale refuses in its login state: the proxy tries the other server once,
     // then disconnects the client (in configuration) with the last server's reason.
     match client.configure() {
         Err(ClientError::Disconnected(reason)) => {

@@ -4,8 +4,8 @@
 //!
 //! Compiles the Java harness on the pinned jar (like `golden regen`), lets
 //! `golden/WorldSweep.java` (`LightSweep.java`) generate the areas in Vanilla, then runs the
-//! ignored test `vanillite-worldgen/tests/vanilla_sweep.rs`
-//! (`vanillite-light/tests/vanilla_light_sweep.rs`), which does the same with Vanillite and
+//! ignored test `soulshale-worldgen/tests/vanilla_sweep.rs`
+//! (`soulshale-light/tests/vanilla_light_sweep.rs`), which does the same with Soulshale and
 //! compares chunk by chunk. Results go to `target/worldgen-sweep/` (`target/light-sweep/`),
 //! `summary.md`.
 
@@ -39,7 +39,7 @@ const WORLDGEN_KINDS: [&str; 7] = [
 ];
 
 /// The `minecraft:noise` generator of the `inline` kind, relative to the repository root.
-const INLINE_DIMENSION: &str = "crates/vanillite-worldgen/tests/data/inline_dimension.json";
+const INLINE_DIMENSION: &str = "crates/soulshale-worldgen/tests/data/inline_dimension.json";
 
 /// SplitMix64: the seeds and far areas from the start seed.
 fn mix(state: &mut u64) -> u64 {
@@ -54,7 +54,7 @@ fn mix(state: &mut u64) -> u64 {
 struct Sweep {
     /// Name in messages, e.g. `worldgen sweep`.
     name: &'static str,
-    /// Java class under `dev.vanillite.extractor.golden`.
+    /// Java class under `dev.soulshale.extractor.golden`.
     class: &'static str,
     /// Output under `target/`.
     out: &'static str,
@@ -78,7 +78,7 @@ pub fn sweep(root: &Path, args: &[&str]) -> Result<()> {
             name: "worldgen sweep",
             class: "WorldSweep",
             out: "worldgen-sweep",
-            package: "vanillite-worldgen",
+            package: "soulshale-worldgen",
             test: "vanilla_sweep",
             size: 16,
             kinds: &WORLDGEN_KINDS,
@@ -96,7 +96,7 @@ pub fn light_sweep(root: &Path, args: &[&str]) -> Result<()> {
             name: "light sweep",
             class: "LightSweep",
             out: "light-sweep",
-            package: "vanillite-light",
+            package: "soulshale-light",
             test: "vanilla_light_sweep",
             size: 6,
             kinds: &KINDS,
@@ -241,12 +241,12 @@ fn run_sweep(root: &Path, args: &[&str], sweep: &Sweep) -> Result<()> {
                         .current_dir(work_dir)
                         .arg("-Xmx3G")
                         .arg(format!(
-                            "-Dvanillite.inline.dimension={}",
+                            "-Dsoulshale.inline.dimension={}",
                             root.join(INLINE_DIMENSION).display()
                         ))
                         .arg("-cp")
                         .arg(classpath)
-                        .arg(format!("dev.vanillite.extractor.golden.{}", sweep.class))
+                        .arg(format!("dev.soulshale.extractor.golden.{}", sweep.class))
                         .arg(vanilla)
                         .args(part))
                 })
@@ -279,8 +279,8 @@ fn run_sweep(root: &Path, args: &[&str], sweep: &Sweep) -> Result<()> {
                 "--ignored",
                 "--nocapture",
             ])
-            .env("VANILLITE_SWEEP_DIR", &vanilla)
-            .env("VANILLITE_SWEEP_REPORT", &summary),
+            .env("SOULSHALE_SWEEP_DIR", &vanilla)
+            .env("SOULSHALE_SWEEP_REPORT", &summary),
     );
     if let Ok(text) = std::fs::read_to_string(&summary) {
         let header = format!(

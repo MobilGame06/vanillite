@@ -39,7 +39,7 @@ pub use game_args::slot_range;
 pub use game_values::*;
 pub use limits::Limits;
 pub use parse::{Args, ParseResults, Parsed, Stage};
+pub use soulshale_protocol::commands::StringKind;
 pub use source::Source;
 pub use suggestion::{Suggestion, Suggestions, SuggestionsBuilder};
 pub use tree::{Builder, Dispatcher, Node, NodeId, NodeKind, Requirement, argument, literal};
-pub use vanillite_protocol::commands::StringKind;

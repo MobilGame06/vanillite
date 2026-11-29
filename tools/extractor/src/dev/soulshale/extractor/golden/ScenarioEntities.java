@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -41,7 +41,7 @@ import net.minecraft.world.level.pathfinder.Path;
 
 /**
  * The entities of a scenario: spawned with fixed UUIDs and seeds, named for the trace, and the
- * per-entity detail the trace records (format in {@code crates/vanillite-test/src/trace.rs}).
+ * per-entity detail the trace records (format in {@code crates/soulshale-test/src/trace.rs}).
  */
 final class ScenarioEntities {
   private final ParityServer server;
@@ -93,7 +93,7 @@ final class ScenarioEntities {
       clientbound;
   /**
    * The clientbound packets the client view normalizes ({@code client_view.rs} in {@code
-   * vanillite-test}); the others are left out of the trace.
+   * soulshale-test}); the others are left out of the trace.
    */
   /** Also records {@code update_attributes} ({@code "client_attributes"}). */
   boolean clientAttributes;
@@ -143,7 +143,7 @@ final class ScenarioEntities {
   ScenarioEntities(ParityServer server, ServerLevel level) {
     this.server = server;
     this.level = level;
-    // Entity ids count from 1 in every scenario, like a fresh Vanillite world: mobs choose
+    // Entity ids count from 1 in every scenario, like a fresh Soulshale world: mobs choose
     // goals on ticks of the parity of tickCount + id.
     try {
       Field f = ServerLevel.class.getDeclaredField("ENTITY_COUNTER");
@@ -216,7 +216,7 @@ final class ScenarioEntities {
     player.setYHeadRot(rot(spec, 0));
     player.setYBodyRot(rot(spec, 0));
     // The player loads, ticks and offers for spawning no chunks: the scenario's forced chunks
-    // are the whole world, as in Vanillite's scenario world.
+    // are the whole world, as in Soulshale's scenario world.
     level.getChunkSource().move(player);
     name(spec, player);
     tickedPlayers.add(player);

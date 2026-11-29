@@ -1,11 +1,11 @@
 //! Java text components as Bedrock text: translatable parts filled in from the server's English
 //! language table, colours and formats as `§` codes that Bedrock understands.
 
-use vanillite_protocol::text::Component;
+use soulshale_protocol::text::Component;
 
 /// The language table of the Java server (`en_us`; empty without the Vanilla pack: keys are
 /// shown then).
-pub type Language = vanillite_protocol::text::Language;
+pub type Language = soulshale_protocol::text::Language;
 
 /// The Java legacy colours `§0`-`§f` as RGB, to map hex colours onto them.
 const COLOURS: [(u8, u32); 16] = [

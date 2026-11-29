@@ -3,11 +3,11 @@
 //! jukebox emits `jukebox_play` every second (allays dance) and gives a redstone signal of 15;
 //! comparators read the song's comparator output.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext};
 use crate::item::ItemStack;
@@ -104,11 +104,11 @@ fn song<R>(id: u32, f: impl FnOnce(&JukeboxSong) -> R) -> Option<R> {
 /// `JukeboxSong.fromStack` with the song itself: a registry entry, or the inline
 /// (`Holder.direct`) song of a patched `jukebox_playable`.
 pub fn song_from_stack(stack: &ItemStack) -> Option<JukeboxSong> {
-    use vanillite_protocol::components::ids::JUKEBOX_PLAYABLE;
+    use soulshale_protocol::components::ids::JUKEBOX_PLAYABLE;
     if let Some(v) = stack.patch().and_then(|p| p.get(JUKEBOX_PLAYABLE))
         && !stack.is_empty()
     {
-        let mut r = vanillite_protocol::codec::Reader::new(v);
+        let mut r = soulshale_protocol::codec::Reader::new(v);
         if r.varint().ok()? == 0 {
             return inline_song(&mut r);
         }
@@ -118,7 +118,7 @@ pub fn song_from_stack(stack: &ItemStack) -> Option<JukeboxSong> {
 
 /// `JukeboxSong.DIRECT_STREAM_CODEC`: the sound event (holder), the description (a text
 /// component), `length_in_seconds` and `comparator_output`. The name stays empty.
-fn inline_song(r: &mut vanillite_protocol::codec::Reader<'_>) -> Option<JukeboxSong> {
+fn inline_song(r: &mut soulshale_protocol::codec::Reader<'_>) -> Option<JukeboxSong> {
     // `SoundEvent.STREAM_CODEC`: a registry id + 1, or 0 with the location and the range.
     if r.varint().ok()? == 0 {
         r.string(32767).ok()?;
@@ -127,9 +127,9 @@ fn inline_song(r: &mut vanillite_protocol::codec::Reader<'_>) -> Option<JukeboxS
         }
     }
     let mut rest = r.take_rest();
-    vanillite_nbt::read::read_network(&mut rest, &mut vanillite_nbt::read::Budget::network())
+    soulshale_nbt::read::read_network(&mut rest, &mut soulshale_nbt::read::Budget::network())
         .ok()?;
-    let mut r = vanillite_protocol::codec::Reader::new(rest);
+    let mut r = soulshale_protocol::codec::Reader::new(rest);
     Some(JukeboxSong {
         name: String::new(),
         length_in_seconds: r.f32().ok()?,
@@ -152,13 +152,13 @@ fn song_id(s: &JukeboxSong) -> i32 {
 /// `JukeboxSong.fromStack`: the registry id of the stack's `jukebox_playable` song (a patched
 /// holder or the default of the music discs). Inline songs are not registered and give none.
 pub fn song_of(stack: &ItemStack) -> Option<u32> {
-    use vanillite_protocol::components::ids::JUKEBOX_PLAYABLE;
+    use soulshale_protocol::components::ids::JUKEBOX_PLAYABLE;
     if stack.is_empty() {
         return None;
     }
     if let Some(p) = stack.patch() {
         if let Some(v) = p.get(JUKEBOX_PLAYABLE) {
-            let holder = vanillite_protocol::codec::Reader::new(v).varint().ok()?;
+            let holder = soulshale_protocol::codec::Reader::new(v).varint().ok()?;
             return u32::try_from(holder.checked_sub(1)?).ok();
         }
         if p.is_removed(JUKEBOX_PLAYABLE) {
@@ -177,7 +177,7 @@ pub fn song_of(stack: &ItemStack) -> Option<u32> {
 
 /// Whether a stack has the `jukebox_playable` component.
 pub fn is_playable(stack: &ItemStack) -> bool {
-    use vanillite_protocol::components::ids::JUKEBOX_PLAYABLE;
+    use soulshale_protocol::components::ids::JUKEBOX_PLAYABLE;
     match stack.patch() {
         Some(p) if p.get(JUKEBOX_PLAYABLE).is_some() => true,
         Some(p) if p.is_removed(JUKEBOX_PLAYABLE) => false,
@@ -401,7 +401,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         // `spawnMusicParticles`: a note above the jukebox in one of four colours.
         #[allow(clippy::cast_precision_loss)]
         let color = level.random().next_int_bounded(4) as f32 / 24.0;
-        let at = vanillite_base::Vec3::new(
+        let at = soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + f64::from(1.2f32),
             f64::from(pos.z) + 0.5,
@@ -410,7 +410,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
             crate::level::particles::simple("minecraft:note"),
             at,
             0,
-            vanillite_base::Vec3::new(f64::from(color), 0.0, 0.0),
+            soulshale_base::Vec3::new(f64::from(color), 0.0, 0.0),
             1.0,
         );
     }
@@ -441,12 +441,12 @@ mod tests {
     /// jukebox keeps its length and comparator output; its level event id is -1.
     #[test]
     fn inline_song_plays() {
-        use vanillite_protocol::components::ids::JUKEBOX_PLAYABLE;
+        use soulshale_protocol::components::ids::JUKEBOX_PLAYABLE;
         let mut v = vec![0, 1, 8, 0, 1, b'x'];
         v.extend_from_slice(&10.0f32.to_be_bytes());
         v.push(7);
         let mut disc = ItemStack::new(
-            vanillite_data::registry::ITEM
+            soulshale_data::registry::ITEM
                 .id("minecraft:stick")
                 .unwrap_or(1),
             1,

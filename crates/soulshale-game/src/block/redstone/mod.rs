@@ -17,10 +17,10 @@ pub(crate) mod wire;
 #[cfg(test)]
 mod tests;
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::BlockBehaviour;
 
@@ -281,6 +281,6 @@ pub(crate) fn game_event(level: &mut Level, event: &str, pos: BlockPos, source: 
 
 /// `level.getRandom().nextFloat() * 0.1F + 0.9F`: the pitch of door and gate sounds.
 fn door_pitch(level: &mut Level) -> f32 {
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     level.random().next_float() * 0.1 + 0.9
 }

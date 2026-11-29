@@ -3,8 +3,8 @@
 //! Shared by the portal block's shape update (a broken frame removes the portal) and the live
 //! world (lighting a frame, creating exit portals).
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, ids};
 
 use super::{BlockLevel, StateExt, tags};
 

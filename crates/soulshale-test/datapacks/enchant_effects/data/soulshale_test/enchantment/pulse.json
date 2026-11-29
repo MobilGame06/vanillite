@@ -41,7 +41,7 @@
         }
       },
       {
-        "effect": {"type": "minecraft:run_function", "function": "vanillite_test:pulse"},
+        "effect": {"type": "minecraft:run_function", "function": "soulshale_test:pulse"},
         "requirements": {
           "type": "minecraft:entity_properties",
           "entity": "this",

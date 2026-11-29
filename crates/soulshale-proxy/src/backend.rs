@@ -6,16 +6,16 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::net::TcpStream;
-use vanillite_net::velocity::{self, Secret};
-use vanillite_protocol::State;
-use vanillite_protocol::packets::handshake::{Intent, Intention};
-use vanillite_protocol::packets::login::{
+use soulshale_net::velocity::{self, Secret};
+use soulshale_protocol::State;
+use soulshale_protocol::packets::handshake::{Intent, Intention};
+use soulshale_protocol::packets::login::{
     CookieResponse, CustomQueryAnswer, Hello, LoginAcknowledged,
 };
-use vanillite_protocol::sets::ClientboundLogin;
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::{GameProfile, RawBytes};
+use soulshale_protocol::sets::ClientboundLogin;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::{GameProfile, RawBytes};
+use tokio::net::TcpStream;
 
 use crate::config::Forwarding;
 use crate::link::{self, Rx, Tx};
@@ -106,7 +106,7 @@ async fn login(name: Arc<str>, address: &str, player: &Player) -> Result<Backend
         .rsplit_once(':')
         .map(|(h, p)| (h, p.parse().unwrap_or(25565)))
         .unwrap_or((address, 25565));
-    let fail = |e: vanillite_protocol::Error| format!("protocol error: {e}");
+    let fail = |e: soulshale_protocol::Error| format!("protocol error: {e}");
     let host = match player.forwarding {
         Forwarding::Legacy => legacy_host(host, player),
         Forwarding::Modern | Forwarding::None => host.to_owned(),
@@ -117,7 +117,7 @@ async fn login(name: Arc<str>, address: &str, player: &Player) -> Result<Backend
         Forwarding::Legacy | Forwarding::None => None,
     };
     tx.send(&Intention {
-        protocol_version: vanillite_protocol::PROTOCOL_VERSION,
+        protocol_version: soulshale_protocol::PROTOCOL_VERSION,
         host,
         port,
         intent: Intent::Login,
@@ -263,10 +263,10 @@ fn legacy_host(host: &str, player: &Player) -> String {
 mod tests {
     use std::io::{Read, Write};
 
-    use vanillite_protocol::frame::{FrameDecoder, FrameEncoder};
-    use vanillite_protocol::packets::login::{CustomQuery, LoginCompression, LoginFinished};
-    use vanillite_protocol::sets::ServerboundLogin;
-    use vanillite_protocol::types::{Identifier, Uuid};
+    use soulshale_protocol::frame::{FrameDecoder, FrameEncoder};
+    use soulshale_protocol::packets::login::{CustomQuery, LoginCompression, LoginFinished};
+    use soulshale_protocol::sets::ServerboundLogin;
+    use soulshale_protocol::types::{Identifier, Uuid};
 
     use super::*;
 
@@ -403,7 +403,7 @@ mod tests {
             profile: GameProfile {
                 id: Uuid(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
                 name: "Alice".to_owned(),
-                properties: vec![vanillite_protocol::types::Property {
+                properties: vec![soulshale_protocol::types::Property {
                     name: "textures".to_owned(),
                     value: "v".to_owned(),
                     signature: Some("s".to_owned()),
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn trusted_link_handshake() {
-        // A Vanillite backend accepts the signed threshold: frames pass through.
+        // A Soulshale backend accepts the signed threshold: frames pass through.
         assert_eq!(negotiate(true, 256, Some(256)), (true, Some(256)));
         // No compression towards the client: the backend sends none either.
         assert_eq!(negotiate(true, -1, Some(-1)), (true, Some(-1)));

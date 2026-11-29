@@ -96,7 +96,7 @@ impl Section {
         }
     }
 
-    /// Heap bytes of the section with its containers (`/vanillite memory`).
+    /// Heap bytes of the section with its containers (`/soulshale memory`).
     pub fn heap_bytes(&self) -> usize {
         size_of::<Section>() + self.blocks.heap_bytes() + self.biomes.heap_bytes()
     }

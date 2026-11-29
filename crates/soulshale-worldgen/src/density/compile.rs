@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
-use vanillite_base::random::RandomSource;
+use soulshale_base::random::RandomSource;
 
 use super::function::{
     ALL_AXES, AXIS_X, AXIS_Y, AXIS_Z, Axis, BinaryOp, DensityFunction, F32, Kind, ShiftKind,

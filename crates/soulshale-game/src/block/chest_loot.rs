@@ -8,10 +8,10 @@
 //! random (Vanilla takes the table's random sequence there; there are no random sequences
 //! yet). The opening player's luck is 0 (no `luck` attribute yet).
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityId;
 
 use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level};
@@ -49,14 +49,14 @@ pub fn component(table: &str, seed: i64) -> Box<[u8]> {
     }
     let mut out = Vec::new();
     // Writing a compound to a vector cannot fail.
-    let _ = vanillite_nbt::write::write_network_compound(&c, &mut out);
+    let _ = soulshale_nbt::write::write_network_compound(&c, &mut out);
     out.into_boxed_slice()
 }
 
 /// Reads a `container_loot` value: table and seed.
 pub fn read_component(bytes: &[u8]) -> Option<(String, i64)> {
     let mut input = bytes;
-    let tag = vanillite_nbt::read::read_network(&mut input, &mut vanillite_nbt::Budget::network())
+    let tag = soulshale_nbt::read::read_network(&mut input, &mut soulshale_nbt::Budget::network())
         .ok()??;
     let c = tag.as_compound()?;
     let table = c.get("loot_table")?.as_str()?.to_owned();
@@ -161,7 +161,7 @@ pub fn generated_loot(level: &mut Level, player: Option<EntityId>, table: &str) 
             .entities
             .store
             .get(*p)
-            .is_some_and(|e| e.kind() == vanillite_data::entity::ids::PLAYER)
+            .is_some_and(|e| e.kind() == soulshale_data::entity::ids::PLAYER)
     };
     if let Some(player) = player.filter(is_player) {
         let event = crate::advancements::trigger::Event::GenerateLoot(table.to_owned());

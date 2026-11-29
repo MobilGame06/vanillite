@@ -4,7 +4,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use vanillite_protocol::frame::{FrameDecoder, FrameEncoder, Limits};
+use soulshale_protocol::frame::{FrameDecoder, FrameEncoder, Limits};
 
 fuzz_target!(|data: &[u8]| {
     let [config, threshold_hi, threshold_lo, body @ ..] = data else {

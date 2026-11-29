@@ -5,9 +5,9 @@
 use crate::Result;
 use crate::io;
 use crate::table::Remap;
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::components::{Ref, registry_refs};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components::{Ref, registry_refs};
 
 /// The id tables of one step that values refer to.
 pub(crate) trait Maps {

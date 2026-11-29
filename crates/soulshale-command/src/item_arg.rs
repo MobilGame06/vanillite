@@ -3,8 +3,8 @@
 //! `[test,test|test,!test]`, parsed like Vanilla's packrat grammar: the errors and suggestions
 //! of the furthest position win).
 
-use vanillite_data::registry::{DATA_COMPONENT_PREDICATE_TYPE, DATA_COMPONENT_TYPE, ITEM};
-use vanillite_nbt::Tag;
+use soulshale_data::registry::{DATA_COMPONENT_PREDICATE_TYPE, DATA_COMPONENT_TYPE, ITEM};
+use soulshale_nbt::Tag;
 
 use crate::argument::{ArgValue, ParseCtx};
 use crate::error::{Arg, CommandError};
@@ -721,7 +721,7 @@ mod tests {
                     ItemTest::Matches(
                         "minecraft:count".into(),
                         Tag::Compound(
-                            vanillite_nbt::Compound::with_capacity(1).with("min", Tag::Int(2))
+                            soulshale_nbt::Compound::with_capacity(1).with("min", Tag::Int(2))
                         )
                     ),
                     ItemTest::Not(Box::new(ItemTest::Has("minecraft:enchantments".into())))

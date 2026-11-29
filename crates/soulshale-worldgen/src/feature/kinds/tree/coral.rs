@@ -4,8 +4,8 @@
 //! every block of the shape; there is no shared coral base class any more.
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
 
 use super::{HORIZONTAL, clockwise, counter_clockwise, random_horizontal, shuffle};
 use crate::Error;

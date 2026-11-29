@@ -15,11 +15,11 @@ pub mod polar_bear;
 pub mod rabbit;
 pub mod wolf;
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::item::{self, ItemStack};
@@ -400,7 +400,7 @@ pub fn save_attributes(m: &MobData, out: &mut Compound) {
     push("minecraft:max_health", base.max_health);
     push("minecraft:movement_speed", base.movement_speed);
     push("minecraft:jump_strength", base.jump_strength);
-    out.insert("attributes", vanillite_nbt::List(list));
+    out.insert("attributes", soulshale_nbt::List(list));
 }
 
 /// A UUID as an int array.
@@ -451,7 +451,7 @@ pub fn encode_holder(w: &mut DataWriter<'_>, id: u8, serializer: i32, v: i32) {
 /// A `LONG` item.
 pub fn encode_long(w: &mut DataWriter<'_>, id: u8, v: i64, default: i64) {
     w.raw(id, serializer::LONG, v == default, |o| {
-        vanillite_protocol::codec::write_varlong(o, v);
+        soulshale_protocol::codec::write_varlong(o, v);
     });
 }
 
@@ -1215,7 +1215,7 @@ fn climb_powder_snow_can_use(t: &Tick<'_, '_>) -> bool {
     }
     let p = t.block_pos();
     let above = t.level.block(BlockPos::new(p.x, p.y + 1, p.z));
-    above.block() == vanillite_data::block::ids::POWDER_SNOW || above.collision_shape().is_empty()
+    above.block() == soulshale_data::block::ids::POWDER_SNOW || above.collision_shape().is_empty()
 }
 
 /// `Animal.mobInteract`: feeding for love and growth.
@@ -1267,7 +1267,7 @@ pub fn nearest_player(
     test: impl Fn(&crate::player::PlayerData) -> bool,
 ) -> Option<EntityId> {
     let p = t.pos();
-    let area = vanillite_base::Aabb::new(
+    let area = soulshale_base::Aabb::new(
         p.x - range,
         p.y - range,
         p.z - range,
@@ -1284,7 +1284,7 @@ pub fn nearest_player(
             continue;
         };
         if pd.survival.is_dead_or_dying()
-            || pd.game_mode == vanillite_config::GameMode::Spectator
+            || pd.game_mode == soulshale_config::GameMode::Spectator
             || !test(pd)
         {
             continue;

@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
-use vanillite_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::random::{LegacyRandom, RandomSource};
 
 use crate::mob::fam::SpawnContext;
 
@@ -365,11 +365,11 @@ fn intern(s: &str) -> &'static str {
 /// The registry name of entry `id` of `registry` (an installed dynamic registry), else
 /// `fallback(id)`.
 pub fn entry_name(registry: &str, id: i32, fallback: impl FnOnce() -> String) -> String {
-    use vanillite_protocol::components_nbt::RegistryNames;
+    use soulshale_protocol::components_nbt::RegistryNames;
     usize::try_from(id)
         .ok()
         .and_then(|i| {
-            vanillite_protocol::item::InstalledRegistries
+            soulshale_protocol::item::InstalledRegistries
                 .entry_name(registry, i)
                 .map(str::to_owned)
         })
@@ -383,10 +383,10 @@ pub fn entry_id(
     name: &str,
     fallback: impl FnOnce(&str) -> Option<usize>,
 ) -> Option<usize> {
-    use vanillite_protocol::components::Registries;
-    use vanillite_protocol::components_nbt::RegistryNames;
+    use soulshale_protocol::components::Registries;
+    use soulshale_protocol::components_nbt::RegistryNames;
     let full = full_id(name);
-    let installed = vanillite_protocol::item::InstalledRegistries;
+    let installed = soulshale_protocol::item::InstalledRegistries;
     if installed.size(registry).is_some_and(|n| n > 0) {
         return installed.entry_id(registry, &full);
     }
@@ -427,17 +427,17 @@ mod tests {
     use crate::survival::rules::Difficulty;
 
     fn vanilla_pack() -> PathBuf {
-        let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
             PathBuf::from,
         );
-        let jar = std::env::var_os("VANILLITE_SERVER_JAR").map(PathBuf::from);
-        vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-            .expect("Vanilla data pack (set VANILLITE_SERVER_JAR for an offline copy)")
+        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
+        soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
+            .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)")
     }
 
     fn compile(packs: &[&std::path::Path]) -> (Variants, Vec<String>) {
-        let packs = vanillite_datapack::load(packs).expect("load data packs");
+        let packs = soulshale_datapack::load(packs).expect("load data packs");
         let entries = |registry: &str| -> Vec<(String, Value)> {
             packs
                 .registry(registry)
@@ -529,7 +529,7 @@ mod tests {
     fn data_pack_changes_take_effect() {
         let pack = vanilla_pack();
         let custom =
-            std::env::temp_dir().join(format!("vanillite-variants-{}", std::process::id()));
+            std::env::temp_dir().join(format!("soulshale-variants-{}", std::process::id()));
         let dir = custom.join("data/minecraft/wolf_variant");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(

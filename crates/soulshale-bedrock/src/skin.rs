@@ -59,14 +59,14 @@ fn depth(v: &Value) -> usize {
 }
 
 /// The model of player heads: the head cube and the hat layer around the origin.
-const SKULL_PATCH: &str = r#"{"geometry":{"default":"geometry.vanillite.skull"}}"#;
-const SKULL_GEOMETRY: &str = r#"{"format_version":"1.10.0","geometry.vanillite.skull":{"texturewidth":64,"textureheight":64,"visible_bounds_width":2,"visible_bounds_height":1,"visible_bounds_offset":[0,0,0],"bones":[{"name":"head","pivot":[0,24,0],"cubes":[{"origin":[-4,0,-4],"size":[8,8,8],"uv":[0,0]}]},{"name":"hat","parent":"head","pivot":[0,24,0],"cubes":[{"origin":[-4,0,-4],"size":[8,8,8],"uv":[32,0],"inflate":0.5}]}]}}"#;
+const SKULL_PATCH: &str = r#"{"geometry":{"default":"geometry.soulshale.skull"}}"#;
+const SKULL_GEOMETRY: &str = r#"{"format_version":"1.10.0","geometry.soulshale.skull":{"texturewidth":64,"textureheight":64,"visible_bounds_width":2,"visible_bounds_height":1,"visible_bounds_offset":[0,0,0],"bones":[{"name":"head","pivot":[0,24,0],"cubes":[{"origin":[-4,0,-4],"size":[8,8,8],"uv":[0,0]}]},{"name":"hat","parent":"head","pivot":[0,24,0],"cubes":[{"origin":[-4,0,-4],"size":[8,8,8],"uv":[32,0],"inflate":0.5}]}]}}"#;
 
 /// Where Java skins may be loaded from.
 const TEXTURE_HOST: &str = "http://textures.minecraft.net/texture/";
 
 /// The skin URL and model (slim) of a Java profile's `textures` property.
-pub fn java_texture(properties: &[vanillite_protocol::types::Property]) -> Option<(String, bool)> {
+pub fn java_texture(properties: &[soulshale_protocol::types::Property]) -> Option<(String, bool)> {
     let p = properties.iter().find(|p| p.name == "textures")?;
     texture_of(&p.value)
 }
@@ -132,7 +132,7 @@ impl Skin {
             }
         }
         Self {
-            id: "vanillite.plain".into(),
+            id: "soulshale.plain".into(),
             resource_patch: DEFAULT_PATCH.as_bytes().to_vec(),
             width: 64,
             height: 64,
@@ -150,7 +150,7 @@ impl Skin {
             return None;
         }
         Some(Self {
-            id: format!("vanillite.java.{id}"),
+            id: format!("soulshale.java.{id}"),
             resource_patch: if slim { SLIM_PATCH } else { DEFAULT_PATCH }
                 .as_bytes()
                 .to_vec(),

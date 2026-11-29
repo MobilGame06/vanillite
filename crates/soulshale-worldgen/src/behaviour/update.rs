@@ -4,8 +4,8 @@
 //! Each class's chain of `super.updateShape` calls is spelled out; the base
 //! (`BlockBehaviour.updateShape`) returns the state unchanged.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, INSTRUMENTS, flags, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, INSTRUMENTS, flags, ids};
 
 use super::BlockLevel;
 use super::class::{Class, class_of};

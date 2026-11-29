@@ -1,11 +1,11 @@
 //! Phantoms (`Phantom`): they circle an anchor high above and swoop down on players who have
 //! not slept, and the `PhantomSpawner` that brings them.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, State, goal, level_event, sound, state, state_mut};
 use crate::level::Level;
@@ -203,9 +203,9 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
     let mut rot = t.core().rot();
     let prev = rot.y_rot;
     #[allow(clippy::cast_possible_truncation)]
-    let angle = vanillite_base::math::atan2(tdz, tdx) as f32;
-    let a = vanillite_base::math::wrap_degrees_f(rot.y_rot + 90.0);
-    let b = vanillite_base::math::wrap_degrees_f(angle * (180.0 / std::f32::consts::PI));
+    let angle = soulshale_base::math::atan2(tdz, tdx) as f32;
+    let a = soulshale_base::math::wrap_degrees_f(rot.y_rot + 90.0);
+    let b = soulshale_base::math::wrap_degrees_f(angle * (180.0 / std::f32::consts::PI));
     rot.y_rot = approach_degrees(a, b, 4.0) - 90.0;
     t.mob().y_body_rot = rot.y_rot;
     let mut speed = ps(t.mob_ref()).speed;
@@ -221,12 +221,12 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
     t.core_mut().set_rot(rot);
     let move_angle = (rot.y_rot + 90.0) * (std::f32::consts::PI / 180.0);
     // `speed * Mth.cos(..)` is a float product; only then it widens to double.
-    let cos = vanillite_base::math::cos(f64::from(move_angle));
-    let sin = vanillite_base::math::sin(f64::from(move_angle));
+    let cos = soulshale_base::math::cos(f64::from(move_angle));
+    let sin = soulshale_base::math::sin(f64::from(move_angle));
     let txd = f64::from(speed * cos) * (tdx / sd2).abs();
     let tzd = f64::from(speed * sin) * (tdz / sd2).abs();
     let x_rad = f64::from(x_rot * (std::f32::consts::PI / 180.0));
-    let tyd = f64::from(speed * vanillite_base::math::sin(x_rad)) * (tdy / sd2).abs();
+    let tyd = f64::from(speed * soulshale_base::math::sin(x_rad)) * (tdy / sd2).abs();
     let v = t.velocity();
     let want = Vec3::new(txd, tyd, tzd);
     t.set_velocity(v + (want - v) * 0.2);
@@ -245,13 +245,13 @@ fn approach(value: f32, target: f32, step: f32) -> f32 {
 
 /// `Mth.approachDegrees`.
 fn approach_degrees(current: f32, target: f32, step: f32) -> f32 {
-    let diff = vanillite_base::math::wrap_degrees_f(target - current);
+    let diff = soulshale_base::math::wrap_degrees_f(target - current);
     approach(current, current + diff, step)
 }
 
 /// `Mth.degreesDifferenceAbs`.
 fn degrees_difference_abs(a: f32, b: f32) -> f32 {
-    vanillite_base::math::wrap_degrees_f(b - a).abs()
+    soulshale_base::math::wrap_degrees_f(b - a).abs()
 }
 
 /// `travelFlying(input, 0.2)`.
@@ -369,9 +369,9 @@ fn select_next(t: &mut Tick<'_, '_>, angle: &mut f32, distance: f32, height: f32
     *angle += clockwise * 15.0 * (std::f32::consts::PI / 180.0);
     let a = ps(t.mob_ref()).anchor.unwrap_or_default();
     let target = Vec3::new(
-        f64::from(a.x) + f64::from(distance * vanillite_base::math::cos(f64::from(*angle))),
+        f64::from(a.x) + f64::from(distance * soulshale_base::math::cos(f64::from(*angle))),
         f64::from(a.y) + f64::from(-4.0 + height),
-        f64::from(a.z) + f64::from(distance * vanillite_base::math::sin(f64::from(*angle))),
+        f64::from(a.z) + f64::from(distance * soulshale_base::math::sin(f64::from(*angle))),
     );
     ps_mut(t.mob()).move_target = target;
 }
@@ -404,7 +404,7 @@ pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                     return crate::mob::goals::set_target_why(
                         t,
                         Some(id),
-                        vanillite_abi::target_reason::CLOSEST_PLAYER,
+                        soulshale_abi::target_reason::CLOSEST_PLAYER,
                     );
                 }
             }
@@ -437,7 +437,7 @@ pub fn goal_can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             if t.ents.player(target).is_some_and(|p| {
                 matches!(
                     p.game_mode,
-                    vanillite_config::GameMode::Creative | vanillite_config::GameMode::Spectator
+                    soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
                 )
             }) {
                 return false;
@@ -511,7 +511,7 @@ pub fn goal_stop(t: &mut Tick<'_, '_>, g: &mut Goal) {
 fn surface(level: &Level, kind: HeightmapKind, x: i32, z: i32) -> i32 {
     let Some(c) = level
         .chunks
-        .chunk(vanillite_base::ChunkPos::new(x >> 4, z >> 4))
+        .chunk(soulshale_base::ChunkPos::new(x >> 4, z >> 4))
     else {
         return level.min_y();
     };
@@ -637,7 +637,7 @@ pub fn phantom_spawner_tick(
         .entities
         .players
         .iter()
-        .filter(|(_, p)| p.game_mode != vanillite_config::GameMode::Spectator)
+        .filter(|(_, p)| p.game_mode != soulshale_config::GameMode::Spectator)
         .filter_map(|(id, _)| level.entities.store.get(id).map(|e| (id, e.pos())))
         .collect();
     let mut spawned = 0;

@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-storage"
+name = "soulshale-storage"
 description = "Persistence providers: Anvil region files, entity, POI and player data, and world import."
 version.workspace = true
 edition.workspace = true
@@ -11,10 +11,10 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-base.workspace = true
-vanillite-chunk.workspace = true
-vanillite-data.workspace = true
-vanillite-nbt.workspace = true
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-data.workspace = true
+soulshale-nbt.workspace = true
 flate2.workspace = true
 libdeflater.workspace = true
 log.workspace = true

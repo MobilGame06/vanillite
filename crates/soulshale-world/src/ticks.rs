@@ -15,9 +15,9 @@ mod java;
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, VecDeque};
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::slots::SavedTick;
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::slots::SavedTick;
 
 /// `TickPriority`: lower values run first within a game tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

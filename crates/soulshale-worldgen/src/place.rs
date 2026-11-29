@@ -3,9 +3,9 @@
 //! the live chunks) and applies what it recorded to the live world.
 
 use serde_json::{Value, json};
-use vanillite_base::random::DecorationRandom;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_datapack::LoadedPacks;
+use soulshale_base::random::DecorationRandom;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 use crate::feature::{FeatureContext, FeatureEnv, FeatureId, FeatureParser, WorldGenRegion};

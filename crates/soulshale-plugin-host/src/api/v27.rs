@@ -1,7 +1,7 @@
 //! The host functions added with ABI 1.27: plugin NPCs (mobs and player NPCs a plugin
 //! controls), straight movement and melee attacks of mobs.
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use super::{arg, done, name_arg, on_world, valid_pos, write};
 use crate::NpcSpawn;

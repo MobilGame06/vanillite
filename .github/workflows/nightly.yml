@@ -44,7 +44,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NEWER: ${{ steps.check.outputs.newer }}
         run: |
-          title="Minecraft $NEWER released: switch Vanillite to it"
+          title="Minecraft $NEWER released: switch Soulshale to it"
           open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq length)
           if [ "$open" = "0" ]; then
             gh issue create --title "$title" --body "Mojang released Minecraft $NEWER (found by the nightly \`cargo xtask version check\`).
@@ -66,8 +66,8 @@ jobs:
       # extracted by the build and saved with the new key.
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
       - uses: Swatinem/rust-cache@v2
         with:
@@ -86,7 +86,7 @@ jobs:
           path: |
             target/vanilla
             target/goldens
-          key: goldens-${{ hashFiles('data/vanilla/version.toml', 'tools/extractor/**', 'crates/vanillite-test/scenarios/**') }}
+          key: goldens-${{ hashFiles('data/vanilla/version.toml', 'tools/extractor/**', 'crates/soulshale-test/scenarios/**') }}
           restore-keys: goldens-
       - name: Record missing bulk goldens
         run: cargo xtask golden regen --bulk
@@ -106,14 +106,14 @@ jobs:
       # extracted by the build and saved with the new key.
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: false
-      - run: cargo build --release --locked -p vanillite
-      - run: ls -l target/release/vanillite
+      - run: cargo build --release --locked -p soulshale
+      - run: ls -l target/release/soulshale
 
   fuzz:
     name: Fuzzing
@@ -128,8 +128,8 @@ jobs:
       # extracted by the build and saved with the new key.
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
       - uses: taiki-e/install-action@v2
         with:
@@ -167,8 +167,8 @@ jobs:
       # extracted by the build and saved with the new key.
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/vanillite/vanilla-data
-          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
       - uses: Swatinem/rust-cache@v2
         with:

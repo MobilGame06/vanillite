@@ -6,12 +6,12 @@
 //! only entity types with a [`Kind`] can be spawned, other types make the spawner wait for its
 //! next delay as if the entity could not be created.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::entity::EntityTypeId;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::entity::EntityTypeId;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::BlockBehaviour;
 use crate::item::EquipmentSlot;
@@ -303,7 +303,7 @@ impl SpawnPotentials {
 /// `range` (any distance for a negative range).
 pub fn has_nearby_alive_player(level: &Level, pos: Vec3, range: f64) -> bool {
     level.entities.players.iter().any(|(id, p)| {
-        if p.game_mode == vanillite_config::GameMode::Spectator || p.survival.is_dead_or_dying() {
+        if p.game_mode == soulshale_config::GameMode::Spectator || p.survival.is_dead_or_dying() {
             return false;
         }
         let Some(e) = level.entities.store.get(id) else {
@@ -324,7 +324,7 @@ pub fn center(pos: BlockPos) -> Vec3 {
 
 /// `Level.noCollision(type.getSpawnAABB(x, y, z))` against blocks.
 pub fn no_collision_at(level: &Level, type_id: EntityTypeId, pos: Vec3) -> bool {
-    use vanillite_data::entity::ids as types;
+    use soulshale_data::entity::ids as types;
     // `EntityType.getSpawnAABB`: the box scaled by `spawnDimensionsScale` (in float).
     let scale: f32 = if type_id == types::SLIME || type_id == types::MAGMA_CUBE {
         4.0
@@ -336,7 +336,7 @@ pub fn no_collision_at(level: &Level, type_id: EntityTypeId, pos: Vec3) -> bool 
     let d = Dimensions::of(type_id);
     let half = f64::from(scale * d.width / 2.0);
     let height = f64::from(scale * d.height);
-    let aabb = vanillite_base::Aabb::new(
+    let aabb = soulshale_base::Aabb::new(
         pos.x - half,
         pos.y,
         pos.z - half,
@@ -473,7 +473,7 @@ fn spawn_other(
         "UUID",
         Tag::IntArray(words.iter().map(|w| w.cast_signed()).collect()),
     );
-    level.add_fresh_entity(tag, seed, vanillite_abi::spawn_reason::SPAWNER)
+    level.add_fresh_entity(tag, seed, soulshale_abi::spawn_reason::SPAWNER)
 }
 
 /// `Mob.checkSpawnRules(level, SPAWNER)` (the walk target value is not negative) and
@@ -694,8 +694,8 @@ fn delay(level: &mut Level, holder: Holder) {
         Holder::Minecart(id) => {
             if let Some(e) = level.entities.store.get(id) {
                 let (at, entity_id) = (e.pos(), e.network_id().0);
-                let packet = vanillite_protocol::SharedPacket::of(
-                    &vanillite_protocol::packets::play::clientbound::EntityEvent {
+                let packet = soulshale_protocol::SharedPacket::of(
+                    &soulshale_protocol::packets::play::clientbound::EntityEvent {
                         entity_id,
                         event: 1,
                     },
@@ -862,7 +862,7 @@ fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
         }
         if let Some(mut e) = level.entities.store.get_mut(id) {
             let rot = e.as_ref().rot();
-            e.set_rot(vanillite_world::entity::Rotation {
+            e.set_rot(soulshale_world::entity::Rotation {
                 y_head_rot: 0.0,
                 y_rot: if cube_turned { 0.0 } else { rot.y_rot },
                 ..rot
@@ -934,7 +934,7 @@ pub fn fixed_pos(data: &SpawnData) -> Option<Vec3> {
 pub(crate) fn finalize_spawner_mob(
     level: &mut Level,
     mob: &mut crate::mob::MobData,
-    at: vanillite_base::Vec3,
+    at: soulshale_base::Vec3,
     reason: crate::mob::fam::SpawnReason,
 ) -> Vec<crate::mob::fam::ExtraMob> {
     let env = level.spawner_env.env;

@@ -2,11 +2,11 @@
 //! day, trading, fleeing illagers and zombies, wandering to the spawner's target), the despawn
 //! timer, sounds and NBT. The spawner (`WanderingTraderSpawner`) is [`spawner`].
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::EntityId;
 
 use super::super::{FamilyHooks, Interact, SpawnContext};
 use super::{merchant, state, state_mut};
@@ -176,17 +176,17 @@ fn invisible(m: &MobData) -> bool {
 /// The drink's stack.
 fn drink_stack(drink: Drink) -> ItemStack {
     match drink {
-        Drink::Milk => ItemStack::new(vanillite_data::item::ids::MILK_BUCKET.0, 1),
+        Drink::Milk => ItemStack::new(soulshale_data::item::ids::MILK_BUCKET.0, 1),
         Drink::Invisibility => {
-            let mut stack = ItemStack::new(vanillite_data::item::ids::POTION.0, 1);
-            let id = vanillite_data::registry::POTION
+            let mut stack = ItemStack::new(soulshale_data::item::ids::POTION.0, 1);
+            let id = soulshale_data::registry::POTION
                 .id("minecraft:invisibility")
                 .map_or(0, i32::from);
             let mut out = vec![1];
-            vanillite_protocol::codec::write_varint(&mut out, id);
+            soulshale_protocol::codec::write_varint(&mut out, id);
             out.extend_from_slice(&[0, 0, 0]);
             stack.set_component(
-                vanillite_protocol::components::ids::POTION_CONTENTS,
+                soulshale_protocol::components::ids::POTION_CONTENTS,
                 out.into_boxed_slice(),
             );
             stack
@@ -272,7 +272,7 @@ fn update_drinking(t: &mut Tick<'_, '_>) {
     state_mut(t.mob()).trader.use_remaining = remaining;
     if remaining == 0 {
         drink_sound(t, &held);
-        let milk = held.item == vanillite_data::item::ids::MILK_BUCKET.0;
+        let milk = held.item == soulshale_data::item::ids::MILK_BUCKET.0;
         if milk {
             t.mob().effects.clear();
         } else {
@@ -286,9 +286,9 @@ fn update_drinking(t: &mut Tick<'_, '_>) {
         let drink = crate::level::game_event::events().drink;
         crate::mob::living::post_game_event(t, drink, at, None);
         let rest = if milk {
-            ItemStack::new(vanillite_data::item::ids::BUCKET.0, 1)
+            ItemStack::new(soulshale_data::item::ids::BUCKET.0, 1)
         } else {
-            ItemStack::new(vanillite_data::item::ids::GLASS_BOTTLE.0, 1)
+            ItemStack::new(soulshale_data::item::ids::GLASS_BOTTLE.0, 1)
         };
         t.mob().equipment.set(EquipmentSlot::MainHand, rest);
         crate::mob::equipment::broadcast(t);
@@ -302,7 +302,7 @@ fn drink_sound(t: &mut Tick<'_, '_>, held: &ItemStack) {
     let _eat_volume = m.random.next_boolean();
     let _eat_pitch = m.random.next_float() - m.random.next_float();
     let pitch = m.random.next_float() * 0.1 + 0.9;
-    let sound = if held.item == vanillite_data::item::ids::MILK_BUCKET.0 {
+    let sound = if held.item == soulshale_data::item::ids::MILK_BUCKET.0 {
         "minecraft:entity.wandering_trader.drink_milk"
     } else {
         "minecraft:entity.wandering_trader.drink_potion"

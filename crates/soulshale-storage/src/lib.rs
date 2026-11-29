@@ -45,11 +45,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::ProtoChunk;
-use vanillite_chunk::slots::{ChunkCodec, RecordMeta, WorldInfo};
-use vanillite_data::version::DATA_VERSION;
-use vanillite_nbt::Budget;
+use soulshale_base::ChunkPos;
+use soulshale_chunk::ProtoChunk;
+use soulshale_chunk::slots::{ChunkCodec, RecordMeta, WorldInfo};
+use soulshale_data::version::DATA_VERSION;
+use soulshale_nbt::Budget;
 
 pub use crate::chunk_nbt::Codec;
 pub use crate::compression::Compression;
@@ -93,8 +93,8 @@ impl AnvilCodec {
 }
 
 /// The root compound of uncompressed named NBT.
-pub(crate) fn read_root(pos: ChunkPos, nbt: &[u8]) -> io::Result<vanillite_nbt::Compound> {
-    vanillite_nbt::read::read_named(&mut &nbt[..], &mut Budget::file())
+pub(crate) fn read_root(pos: ChunkPos, nbt: &[u8]) -> io::Result<soulshale_nbt::Compound> {
+    soulshale_nbt::read::read_named(&mut &nbt[..], &mut Budget::file())
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("chunk {pos:?}: {e:?}")))
 }
 
@@ -117,18 +117,18 @@ impl AnvilCodec {
     }
 
     /// The root compound of a record.
-    fn read_root(&self, pos: ChunkPos, record: &[u8]) -> io::Result<vanillite_nbt::Compound> {
+    fn read_root(&self, pos: ChunkPos, record: &[u8]) -> io::Result<soulshale_nbt::Compound> {
         read_root(pos, &self.read_nbt(pos, record)?)
     }
 
     /// A record of a root compound and its metadata.
     fn write_root(
         &self,
-        root: &vanillite_nbt::Compound,
+        root: &soulshale_nbt::Compound,
         status: u8,
     ) -> io::Result<(RecordMeta, Arc<[u8]>)> {
         let mut bytes = Vec::with_capacity(16 * 1024);
-        vanillite_nbt::write::write_named("", root, &mut bytes)
+        soulshale_nbt::write::write_named("", root, &mut bytes)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{e:?}")))?;
         let data = self.compression.compress(&bytes)?;
         let mut record = Vec::with_capacity(data.len() + 1);

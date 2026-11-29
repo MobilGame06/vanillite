@@ -4,9 +4,9 @@
 use std::io;
 use std::sync::Arc;
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::ProtoChunk;
-use vanillite_chunk::slots::{
+use soulshale_base::ChunkPos;
+use soulshale_chunk::ProtoChunk;
+use soulshale_chunk::slots::{
     ChunkCodec, ChunkStore, Completion, CompletionTarget, DimensionId, Priority, RecordKey,
     RecordMeta, StoreOp, StoreResult, Token,
 };

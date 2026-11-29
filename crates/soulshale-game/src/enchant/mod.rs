@@ -12,10 +12,10 @@ pub use effects::*;
 use std::collections::HashMap;
 
 use serde_json::Value;
-use vanillite_data::registry::ITEM;
-use vanillite_protocol::codec::{Reader, write_varint};
+use soulshale_data::registry::ITEM;
+use soulshale_protocol::codec::{Reader, write_varint};
 
-use vanillite_base::random::RandomSource;
+use soulshale_base::random::RandomSource;
 
 use crate::item::ItemStack;
 
@@ -42,7 +42,7 @@ pub struct Info {
     /// Its id (e.g. `minecraft:sharpness`).
     pub name: String,
     /// `description`.
-    pub description: Option<vanillite_protocol::text::Component>,
+    pub description: Option<soulshale_protocol::text::Component>,
     /// `max_level`.
     pub max_level: i32,
     /// `anvil_cost`.
@@ -389,7 +389,7 @@ impl Enchanting {
                     name: name.clone(),
                     description: json
                         .get("description")
-                        .and_then(|d| vanillite_protocol::text::Component::try_from_json(d).ok()),
+                        .and_then(|d| soulshale_protocol::text::Component::try_from_json(d).ok()),
                     max_level: int("max_level"),
                     anvil_cost: int("anvil_cost"),
                     weight: int("weight"),
@@ -541,7 +541,7 @@ impl Enchanting {
         if chosen.is_empty() {
             return;
         }
-        let id = vanillite_protocol::components::ids::ENCHANTMENTS;
+        let id = soulshale_protocol::components::ids::ENCHANTMENTS;
         let mut list = read(stack.component(id));
         for (e, level) in chosen {
             match list.iter_mut().find(|x| x.0 == e) {
@@ -574,11 +574,11 @@ impl Enchanting {
         use crate::item::{Patched, patched};
         match patched(
             stack,
-            vanillite_protocol::components::ids::PROVIDES_TRIM_MATERIAL,
+            soulshale_protocol::components::ids::PROVIDES_TRIM_MATERIAL,
         ) {
             // A registry holder (id + 1); an inline material has no registry id.
             Patched::Value(v) => {
-                let id = vanillite_protocol::codec::Reader::new(v).varint().ok()?;
+                let id = soulshale_protocol::codec::Reader::new(v).varint().ok()?;
                 u32::try_from(id.checked_sub(1)?).ok()
             }
             Patched::Removed => None,
@@ -658,7 +658,7 @@ impl Enchanting {
             cost = ((cost as f32 + cost as f32 * span).round() as i32).max(1);
         }
         // `getAvailableEnchantmentResults`.
-        let is_book = stack.item == vanillite_data::item::ids::BOOK.0;
+        let is_book = stack.item == soulshale_data::item::ids::BOOK.0;
         let mut available: Vec<(u32, i32, i32)> = Vec::new();
         for &id in source {
             if !(is_book || self.is_primary(id, stack)) {
@@ -787,7 +787,7 @@ pub fn select_enchantment(
     )]
     let rounded = (cost as f32 + cost as f32 * span + 0.5).floor() as i32;
     cost = rounded.max(1);
-    let is_book = stack.item == vanillite_data::item::ids::BOOK.0;
+    let is_book = stack.item == soulshale_data::item::ids::BOOK.0;
     // `getAvailableEnchantmentResults`.
     let mut available: Vec<(u32, i32, i32)> = Vec::new();
     for &id in candidates {
@@ -891,7 +891,7 @@ pub fn write_int(value: i32) -> Box<[u8]> {
 #[cfg(test)]
 mod provider_tests {
     use super::*;
-    use vanillite_base::random::LegacyRandom;
+    use soulshale_base::random::LegacyRandom;
 
     /// A data pack's `enchantment_provider` entry changes what raiders get (#316).
     #[test]

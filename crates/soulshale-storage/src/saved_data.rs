@@ -15,7 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use crate::files;
 use crate::writer::FileWriter;
@@ -39,7 +39,7 @@ pub fn read_saved_data(dir: &Path, id: &str) -> io::Result<Option<Compound>> {
 /// Writes saved data `id` below `dir` like Vanilla (`DataVersion` and `data`), atomically.
 pub fn write_saved_data(dir: &Path, id: &str, data: Compound) -> io::Result<()> {
     let root = Compound::with_capacity(2)
-        .with("DataVersion", vanillite_data::version::DATA_VERSION)
+        .with("DataVersion", soulshale_data::version::DATA_VERSION)
         .with("data", data);
     files::write_gzip_nbt(&saved_data_path(dir, id), &root, false)
 }
@@ -134,7 +134,7 @@ mod tests {
 
     impl SavedData for Counter {
         fn id(&self) -> &str {
-            "vanillite:counter"
+            "soulshale:counter"
         }
 
         fn save(&self) -> Option<Compound> {
@@ -144,18 +144,18 @@ mod tests {
         }
     }
 
-    /// Every saved data file of a real 26.x world (`VANILLITE_TEST_WORLD`, a copy that is only
+    /// Every saved data file of a real 26.x world (`SOULSHALE_TEST_WORLD`, a copy that is only
     /// read), world-wide and per dimension, is written back with the same contents.
     #[test]
     fn real_world_saved_data_round_trip() {
-        let Some(world) = std::env::var_os("VANILLITE_TEST_WORLD").map(PathBuf::from) else {
+        let Some(world) = std::env::var_os("SOULSHALE_TEST_WORLD").map(PathBuf::from) else {
             return;
         };
         let mut scopes = vec![world.clone()];
         for dimension in ["overworld", "the_nether", "the_end"] {
             scopes.push(world.join("dimensions/minecraft").join(dimension));
         }
-        let out = std::env::temp_dir().join(format!("vanillite-saved-rt-{}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("soulshale-saved-rt-{}", std::process::id()));
         let mut count = 0;
         for scope in scopes {
             let Ok(namespaces) = std::fs::read_dir(scope.join("data")) else {
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn registered_data_is_written_when_dirty_and_others_are_untouched() {
-        let dir = std::env::temp_dir().join(format!("vanillite-saved-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-saved-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         write_saved_data(&dir, "minecraft:raids", Compound::new().with("tick", 5)).unwrap();
         let before = std::fs::read(saved_data_path(&dir, "minecraft:raids")).unwrap();
@@ -198,10 +198,10 @@ mod tests {
         store.register(Arc::new(Counter(AtomicBool::new(true))));
         store.save();
         writer.flush();
-        let path = saved_data_path(&dir, "vanillite:counter");
-        assert_eq!(path, dir.join("data/vanillite/counter.dat"));
+        let path = saved_data_path(&dir, "soulshale:counter");
+        assert_eq!(path, dir.join("data/soulshale/counter.dat"));
         assert_eq!(
-            store.read("vanillite:counter").unwrap(),
+            store.read("soulshale:counter").unwrap(),
             Some(Compound::new().with("n", 7))
         );
         std::fs::remove_file(&path).unwrap();

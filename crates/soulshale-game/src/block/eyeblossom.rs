@@ -2,10 +2,10 @@
 //! (`EnvironmentAttributes.EYEBLOSSOM_OPEN`); a switching blossom makes the same blossoms
 //! around it follow after a delay that grows with their distance.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, sound_id};
 use crate::level::game_event::{GameEventContext, events};

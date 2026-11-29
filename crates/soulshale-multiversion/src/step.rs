@@ -21,8 +21,8 @@ use crate::portable::Items;
 use crate::recipe::{self, OldBook};
 use crate::table::{PacketTable, Tables};
 use crate::{Result, State};
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_str, write_varint, write_varlong};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_str, write_varint, write_varlong};
 
 /// 1.21 (enchantments, paintings and chat types synchronised; attribute modifiers by id).
 pub(crate) const V1_21: i32 = 767;
@@ -53,7 +53,7 @@ const SYNTHETIC_TELEPORT: i32 = -0x564c;
 /// every step's item table.
 fn newest_item_to(protocol: i32, name: &str) -> Option<i32> {
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
-    let id = vanillite_data::registry::ITEM.id(&format!("minecraft:{name}"))?;
+    let id = soulshale_data::registry::ITEM.id(&format!("minecraft:{name}"))?;
     let mut id = crate::generated::v26_2::ITEM.older(i32::from(id))?;
     for t in crate::STEPS.iter().rev().filter(|t| t.protocol >= protocol) {
         id = t.older("minecraft:item", id)?;
@@ -792,7 +792,7 @@ impl Cx<'_, '_> {
                 let menu = r.varint()?;
                 if self.at(V1_21_2) {
                     let newest = to_newest("minecraft:menu", self.next(), menu);
-                    let cutter = newest.and_then(|m| vanillite_data::registry::MENU.name(m));
+                    let cutter = newest.and_then(|m| soulshale_data::registry::MENU.name(m));
                     self.regs.cutter.container =
                         (cutter == Some("minecraft:stonecutter")).then_some(container);
                     self.regs.cutter.input = None;

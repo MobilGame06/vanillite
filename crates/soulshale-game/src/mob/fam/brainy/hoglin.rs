@@ -2,10 +2,10 @@
 //! herds that attack players, flee from repellents and outnumbering piglins, breed with
 //! crimson fungi and turn into zoglins outside the Nether.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{SpawnContext, State, convert_to, make_sound, nbt_bool, nbt_int, state, state_mut};
 use crate::level::Level;
@@ -325,7 +325,7 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
                 Kind::Zoglin,
                 true,
                 false,
-                vanillite_abi::transform_reason::PIGLIN_ZOMBIFIED,
+                soulshale_abi::transform_reason::PIGLIN_ZOMBIFIED,
             ) && let Some(m) = t.ents.mob_mut(z)
             {
                 crate::effect::living::add_to_mob(
@@ -446,8 +446,8 @@ pub fn throw_target(t: &mut Tick<'_, '_>, target: EntityId) {
     };
     let (hx, hz) = (nx * horizontal, nz * horizontal);
     let (cos, sin) = (
-        f64::from(vanillite_base::math::cos(f64::from(angle))),
-        f64::from(vanillite_base::math::sin(f64::from(angle))),
+        f64::from(soulshale_base::math::cos(f64::from(angle))),
+        f64::from(soulshale_base::math::sin(f64::from(angle))),
     );
     let px = hx * cos + hz * sin;
     let pz = hz * cos - hx * sin;

@@ -1,12 +1,12 @@
 //! `/data` and `/tag` (Vanilla's `DataCommands` with its `DataAccessor`s, `TagCommand`), and
 //! NBT as chat text (`TextComponentTagVisitor`).
 
-use vanillite_command::error::CommandError;
-use vanillite_command::nbt_path::NbtPath;
-use vanillite_command::{Arg as ErrArg, ArgValue, Args};
-use vanillite_game::commands::{DataOp, ModifyOp, ModifySource, TagOp};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::text::{Arg, Color, Component, NamedColor, java_double, java_float};
+use soulshale_command::error::CommandError;
+use soulshale_command::nbt_path::NbtPath;
+use soulshale_command::{Arg as ErrArg, ArgValue, Args};
+use soulshale_game::commands::{DataOp, ModifyOp, ModifySource, TagOp};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::text::{Arg, Color, Component, NamedColor, java_double, java_float};
 
 use super::data::{self, DataTarget};
 use super::exec::format_list;
@@ -27,7 +27,7 @@ fn error(key: &'static str, args: Vec<ErrArg>) -> CommandError {
 
 /// An error argument of a tag: its SNBT (`translatableEscape` of a `Tag`).
 fn tag_arg(tag: &Tag) -> ErrArg {
-    ErrArg::Str(vanillite_nbt::snbt::to_string(tag))
+    ErrArg::Str(soulshale_nbt::snbt::to_string(tag))
 }
 
 fn path_arg<'a>(args: &'a Args, name: &str) -> Result<&'a NbtPath, CommandError> {
@@ -337,7 +337,7 @@ fn as_text(tag: &Tag) -> Result<String, CommandError> {
         | Tag::Int(_)
         | Tag::Long(_)
         | Tag::Float(_)
-        | Tag::Double(_) => Ok(vanillite_nbt::snbt::to_string(tag)),
+        | Tag::Double(_) => Ok(soulshale_nbt::snbt::to_string(tag)),
         other => Err(error(
             "commands.data.modify.expected_value",
             vec![tag_arg(other)],

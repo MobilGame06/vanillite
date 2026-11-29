@@ -167,8 +167,8 @@ pub fn extract(
     remove_dir(&classes)?;
     let sources = extractor_sources(root, extractor)?;
     let main = match extractor {
-        Extractor::Full => "dev.vanillite.extractor.Main",
-        Extractor::Multiversion => "dev.vanillite.extractor.MultiversionMain",
+        Extractor::Full => "dev.soulshale.extractor.Main",
+        Extractor::Multiversion => "dev.soulshale.extractor.MultiversionMain",
     };
     run(Command::new(java("javac"))
         .args(["-encoding", "UTF-8", "-nowarn", "-d"])
@@ -264,16 +264,16 @@ fn remap(
     run(Command::new(java("java"))
         .arg("-cp")
         .arg(classpath.join(sep))
-        .arg("dev.vanillite.remapper.Remap")
+        .arg("dev.soulshale.remapper.Remap")
         .arg(jar)
         .arg(mappings)
         .arg(&tmp))?;
     std::fs::rename(&tmp, out).map_err(|e| format!("{}: {e}", out.display()))
 }
 
-/// `VANILLITE_JAVA_HOME`, then `JAVA_HOME`, then the tool on `PATH`.
+/// `SOULSHALE_JAVA_HOME`, then `JAVA_HOME`, then the tool on `PATH`.
 pub fn java_tool(name: &str) -> PathBuf {
-    for var in ["VANILLITE_JAVA_HOME", "JAVA_HOME"] {
+    for var in ["SOULSHALE_JAVA_HOME", "JAVA_HOME"] {
         if let Some(home) = std::env::var_os(var) {
             let tool = PathBuf::from(home).join("bin").join(exe(name));
             if tool.exists() {
@@ -289,7 +289,7 @@ fn exe(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
-/// A JDK of at least Java `major`: `VANILLITE_JAVA_HOME`, `JAVA_HOME`, GitHub's
+/// A JDK of at least Java `major`: `SOULSHALE_JAVA_HOME`, `JAVA_HOME`, GitHub's
 /// `JAVA_HOME_<major>_X64`/`_ARM64`, the `java` on `PATH` (`None`), a JDK provisioned earlier in
 /// `<cache>/jdk/<major>/`, or else Eclipse Temurin downloaded there from Adoptium (SHA-256
 /// checked), so a fresh machine needs no manual setup.
@@ -300,7 +300,7 @@ pub fn java_home(major: u64, cache: &Path) -> Result<Option<PathBuf>> {
         "X64"
     };
     let vars = [
-        "VANILLITE_JAVA_HOME".to_owned(),
+        "SOULSHALE_JAVA_HOME".to_owned(),
         "JAVA_HOME".to_owned(),
         format!("JAVA_HOME_{major}_{suffix}"),
     ];

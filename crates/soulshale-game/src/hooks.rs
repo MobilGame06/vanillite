@@ -8,12 +8,12 @@
 //! plugins: one bit of the subscription mask), builds the event only then, fires it with
 //! [`GameHooks::event`] and applies what the kind allows.
 
-use vanillite_base::BlockPos;
+use soulshale_base::BlockPos;
 
 use crate::entities::Entities;
 use crate::level::Level;
-use vanillite_data::block::BlockState;
-use vanillite_protocol::text::Component;
+use soulshale_data::block::BlockState;
+use soulshale_protocol::text::Component;
 
 /// What a player's death does that hooks may change.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,7 +39,7 @@ pub struct Place {
 
 impl Place {
     /// A position in the hooks' own world.
-    pub fn at(pos: vanillite_base::Vec3) -> Place {
+    pub fn at(pos: soulshale_base::Vec3) -> Place {
         Place {
             world: None,
             pos: [pos.x, pos.y, pos.z],
@@ -49,7 +49,7 @@ impl Place {
     }
 
     /// A position with a rotation in the hooks' own world.
-    pub fn looking(pos: vanillite_base::Vec3, yaw: f32, pitch: f32) -> Place {
+    pub fn looking(pos: soulshale_base::Vec3, yaw: f32, pitch: f32) -> Place {
         Place {
             yaw,
             pitch,
@@ -58,8 +58,8 @@ impl Place {
     }
 
     /// The position.
-    pub fn vec(&self) -> vanillite_base::Vec3 {
-        vanillite_base::Vec3::new(self.pos[0], self.pos[1], self.pos[2])
+    pub fn vec(&self) -> soulshale_base::Vec3 {
+        soulshale_base::Vec3::new(self.pos[0], self.pos[1], self.pos[2])
     }
 }
 
@@ -168,13 +168,13 @@ impl std::fmt::Debug for HookWorld<'_> {
     }
 }
 
-/// A plugin event of the kinds since ABI 1.6 (`vanillite_abi::event`, record `GameEvent`).
+/// A plugin event of the kinds since ABI 1.6 (`soulshale_abi::event`, record `GameEvent`).
 /// The hook site fills what the kind documents; after [`GameHooks::event`] the fields hold the
 /// handlers' changes (`cancelled`, `to`, `amount`, `value`, `extra`, `flags`, `item_out`,
 /// `text_out`) and the site applies what the kind allows.
 #[derive(Clone, Debug, Default)]
 pub struct Event {
-    /// The kind (`vanillite_abi::event`).
+    /// The kind (`soulshale_abi::event`).
     pub kind: u32,
     /// Cancelled.
     pub cancelled: bool,
@@ -238,7 +238,7 @@ pub fn item_snbt(stack: &crate::item::ItemStack) -> String {
     if stack.is_empty() {
         return "{}".to_owned();
     }
-    vanillite_nbt::snbt::to_string(&vanillite_nbt::Tag::Compound(
+    soulshale_nbt::snbt::to_string(&soulshale_nbt::Tag::Compound(
         crate::item_nbt::stack_to_nbt(stack),
     ))
 }
@@ -248,9 +248,9 @@ pub fn items_snbt<'a>(stacks: impl IntoIterator<Item = &'a crate::item::ItemStac
     let list = stacks
         .into_iter()
         .filter(|s| !s.is_empty())
-        .map(|s| vanillite_nbt::Tag::Compound(crate::item_nbt::stack_to_nbt(s)))
+        .map(|s| soulshale_nbt::Tag::Compound(crate::item_nbt::stack_to_nbt(s)))
         .collect();
-    vanillite_nbt::snbt::to_string(&vanillite_nbt::Tag::List(vanillite_nbt::List(list)))
+    soulshale_nbt::snbt::to_string(&soulshale_nbt::Tag::List(soulshale_nbt::List(list)))
 }
 
 /// An item stack from SNBT (`{}` and unknown items: empty); `None` for bad SNBT.
@@ -258,7 +258,7 @@ pub fn parse_item(snbt: &str) -> Option<crate::item::ItemStack> {
     if snbt.trim().is_empty() {
         return Some(crate::item::ItemStack::EMPTY);
     }
-    let c = vanillite_nbt::snbt::parse_compound(snbt).ok()?;
+    let c = soulshale_nbt::snbt::parse_compound(snbt).ok()?;
     if c.is_empty() {
         return Some(crate::item::ItemStack::EMPTY);
     }
@@ -270,12 +270,12 @@ pub fn parse_items(snbt: &str) -> Option<Vec<crate::item::ItemStack>> {
     if snbt.trim().is_empty() {
         return Some(Vec::new());
     }
-    match vanillite_nbt::snbt::parse(snbt).ok()? {
-        vanillite_nbt::Tag::List(list) => Some(
+    match soulshale_nbt::snbt::parse(snbt).ok()? {
+        soulshale_nbt::Tag::List(list) => Some(
             list.0
                 .iter()
                 .filter_map(|t| match t {
-                    vanillite_nbt::Tag::Compound(c) => Some(crate::item_nbt::stack_from_nbt(c)),
+                    soulshale_nbt::Tag::Compound(c) => Some(crate::item_nbt::stack_from_nbt(c)),
                     _ => None,
                 })
                 .filter(|s| !s.is_empty())
@@ -285,15 +285,15 @@ pub fn parse_items(snbt: &str) -> Option<Vec<crate::item::ItemStack>> {
     }
 }
 
-/// The most experience a handler may set (`value` of [`vanillite_abi::event::ENTITY_DROPS`]
-/// and [`vanillite_abi::event::ENTITY_BREED`]): a few hundred orbs at most.
+/// The most experience a handler may set (`value` of [`soulshale_abi::event::ENTITY_DROPS`]
+/// and [`soulshale_abi::event::ENTITY_BREED`]): a few hundred orbs at most.
 pub const MAX_EXPERIENCE: i64 = 1_000_000;
 
 /// The most stacks a handler may put in place of drops (`item_out`).
 pub const MAX_DROPS: usize = 256;
 
 /// The most an explosion's radius may become by a handler (`amount` of
-/// [`vanillite_abi::event::ENTITY_EXPLODE`]); Vanilla's fireballs reach 127.
+/// [`soulshale_abi::event::ENTITY_EXPLODE`]); Vanilla's fireballs reach 127.
 pub const MAX_EXPLOSION_RADIUS: f64 = 128.0;
 
 /// A handler's experience (`value`), clamped to `0..=`[`MAX_EXPERIENCE`].
@@ -309,7 +309,7 @@ pub fn drops_out(event: &Event) -> Option<Vec<crate::item::ItemStack>> {
     Some(items)
 }
 
-/// What a plugin goal sees of its mob (`vanillite_abi::GoalMob`).
+/// What a plugin goal sees of its mob (`soulshale_abi::GoalMob`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GoalMob {
     /// The mob.
@@ -334,10 +334,10 @@ pub struct GoalMob {
     pub game_time: i64,
 }
 
-/// What a plugin goal's tick makes its mob do (`vanillite_abi::GoalAction`).
+/// What a plugin goal's tick makes its mob do (`soulshale_abi::GoalAction`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GoalAction {
-    /// `vanillite_abi::goal_action` bits.
+    /// `soulshale_abi::goal_action` bits.
     pub actions: u32,
     /// Where to walk.
     pub move_to: [f64; 3],
@@ -353,7 +353,7 @@ pub struct GoalAction {
 pub trait PluginGoal: Send + Sync + std::fmt::Debug {
     /// Priority (lower runs first).
     fn priority(&self) -> i32;
-    /// `Goal.Flag` bits it controls (`vanillite_abi::goal_flag`).
+    /// `Goal.Flag` bits it controls (`soulshale_abi::goal_flag`).
     fn flags(&self) -> u32;
     /// It belongs to the target selector.
     fn is_target(&self) -> bool;
@@ -443,7 +443,7 @@ pub trait GameHooks: Sync {
                 entity: shooter,
                 entity_type: "minecraft:player".to_owned(),
                 key: projectile_type.to_owned(),
-                ..Event::new(vanillite_abi::event::PLAYER_LAUNCH_PROJECTILE)
+                ..Event::new(soulshale_abi::event::PLAYER_LAUNCH_PROJECTILE)
             },
         )
     }
@@ -456,7 +456,7 @@ pub trait GameHooks: Sync {
             Event {
                 entity,
                 entity_type: entity_type.to_owned(),
-                ..Event::new(vanillite_abi::event::ENTITY_RESURRECT)
+                ..Event::new(soulshale_abi::event::ENTITY_RESURRECT)
             },
         )
     }
@@ -465,7 +465,7 @@ pub trait GameHooks: Sync {
     /// (the cast), `caught_entity`, `caught_fish`, `in_ground` or `reel_in`. `false` cancels
     /// it: no cast, or the bobber stays without pulling or loot.
     fn player_fish(&self, world: HookWorld<'_>, player: u128, state: &str) -> bool {
-        use vanillite_abi::fish_state;
+        use soulshale_abi::fish_state;
         let cause = match state {
             "caught_entity" => fish_state::CAUGHT_ENTITY,
             "caught_fish" => fish_state::CAUGHT_FISH,
@@ -479,7 +479,7 @@ pub trait GameHooks: Sync {
                 entity: player,
                 entity_type: "minecraft:player".to_owned(),
                 cause,
-                ..Event::new(vanillite_abi::event::PLAYER_FISH)
+                ..Event::new(soulshale_abi::event::PLAYER_FISH)
             },
         )
     }
@@ -494,7 +494,7 @@ pub trait GameHooks: Sync {
                 entity_type: "minecraft:sheep".to_owned(),
                 player,
                 key: color.to_owned(),
-                ..Event::new(vanillite_abi::event::SHEEP_DYE_WOOL)
+                ..Event::new(soulshale_abi::event::SHEEP_DYE_WOOL)
             },
         )
     }
@@ -510,7 +510,7 @@ pub trait GameHooks: Sync {
         to_type: &str,
         reason: &str,
     ) -> bool {
-        use vanillite_abi::transform_reason;
+        use soulshale_abi::transform_reason;
         let cause = match reason {
             "lightning" => transform_reason::LIGHTNING,
             _ => transform_reason::UNKNOWN,
@@ -522,7 +522,7 @@ pub trait GameHooks: Sync {
                 entity_type: from_type.to_owned(),
                 key: to_type.to_owned(),
                 cause,
-                ..Event::new(vanillite_abi::event::ENTITY_TRANSFORM)
+                ..Event::new(soulshale_abi::event::ENTITY_TRANSFORM)
             },
         )
     }
@@ -542,7 +542,7 @@ pub trait GameHooks: Sync {
                 entity,
                 entity_type: entity_type.to_owned(),
                 key: item.to_owned(),
-                ..Event::new(vanillite_abi::event::ENTITY_DROP_ITEM)
+                ..Event::new(soulshale_abi::event::ENTITY_DROP_ITEM)
             },
         )
     }
@@ -586,7 +586,7 @@ pub trait GameHooks: Sync {
     }
 
     /// A player uses `item` in `hand` (0 main, 1 off) on a block (position, clicked face as
-    /// `Direction` index, state) or in the air; `action` is one of `vanillite_abi::interact`
+    /// `Direction` index, state) or in the air; `action` is one of `soulshale_abi::interact`
     /// (left clicks on blocks and in the air, steps on pressure plates, tripwire and farmland
     /// too). `false` cancels it.
     fn player_interact(

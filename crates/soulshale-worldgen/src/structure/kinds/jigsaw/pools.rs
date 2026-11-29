@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
+use soulshale_base::BlockPos;
+use soulshale_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
 
 use super::element::{self, EMPTY_ID, Jigsaw, PoolElement, shuffle};
 use crate::Error;

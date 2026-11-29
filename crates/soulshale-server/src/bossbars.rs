@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{
     BossBarColor, BossBarFlags, BossBarOverlay, BossEvent, BossEventOperation,
 };
-use vanillite_protocol::text::{Color, Component, HoverEvent, NamedColor};
-use vanillite_protocol::types::Uuid;
+use soulshale_protocol::text::{Color, Component, HoverEvent, NamedColor};
+use soulshale_protocol::types::Uuid;
 
 /// The saved data id (`CustomBossEvents.TYPE`).
 pub(crate) const SAVED_DATA: &str = "custom_boss_events";

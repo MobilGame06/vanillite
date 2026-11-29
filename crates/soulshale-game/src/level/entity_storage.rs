@@ -15,11 +15,11 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::{Budget, Compound, List, Tag};
-use vanillite_world::chunks::Visibility;
-use vanillite_world::entity::{EntityFlags, EntityId, NewEntity, Rotation};
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::{Budget, Compound, List, Tag};
+use soulshale_world::chunks::Visibility;
+use soulshale_world::entity::{EntityFlags, EntityId, NewEntity, Rotation};
 
 use super::Level;
 use crate::entities::PERSISTENT_DATA;
@@ -95,7 +95,7 @@ impl Level {
             return;
         }
         let Ok(Some(Tag::Compound(mut tags))) =
-            vanillite_nbt::read::read_network(&mut &bytes[..], &mut Budget::file())
+            soulshale_nbt::read::read_network(&mut &bytes[..], &mut Budget::file())
         else {
             return;
         };
@@ -103,7 +103,7 @@ impl Level {
             return;
         };
         let mut rest = Vec::new();
-        if vanillite_nbt::write::write_network_compound(&tags, &mut rest).is_err() {
+        if soulshale_nbt::write::write_network_compound(&tags, &mut rest).is_err() {
             return;
         }
         self.chunks.set_stored_extra(chunk, Some(rest.into()));
@@ -121,7 +121,7 @@ impl Level {
                 continue;
             }
             let mut out = Vec::new();
-            if vanillite_nbt::write::write_network_compound(&nbt, &mut out).is_ok() {
+            if soulshale_nbt::write::write_network_compound(&nbt, &mut out).is_ok() {
                 stored.push(out.into());
             }
         }
@@ -142,7 +142,7 @@ impl Level {
         for data in stored {
             let mut input = &data[..];
             let Ok(Some(Tag::Compound(nbt))) =
-                vanillite_nbt::read::read_network(&mut input, &mut Budget::file())
+                soulshale_nbt::read::read_network(&mut input, &mut Budget::file())
             else {
                 continue;
             };
@@ -174,13 +174,13 @@ impl Level {
 
     /// [`Self::load_entity`] of an entity new to the world (placed with a structure): the
     /// plugins' spawn event fires for it and its passengers with `reason`
-    /// (`vanillite_abi::spawn_reason`); the ones a plugin cancels are not added.
+    /// (`soulshale_abi::spawn_reason`); the ones a plugin cancels are not added.
     pub fn load_new_entity(&mut self, nbt: Compound, reason: u32) -> bool {
         let mut loaded = Vec::new();
         let ok = self.load_with_passengers(nbt, &mut loaded, false).is_some();
         if self
             .entities
-            .hooks_for(vanillite_abi::event::ENTITY_SPAWN)
+            .hooks_for(soulshale_abi::event::ENTITY_SPAWN)
             .is_some()
         {
             for id in loaded {
@@ -298,7 +298,7 @@ impl Level {
             let new = NewEntity::new(ids::AREA_EFFECT_CLOUD, self.network_ids().next(), uuid, pos);
             let id = self.entities.spawn_cloud(new, cloud);
             if let Some(mut e) = self.entities.store.get_mut(id) {
-                e.set_dims(vanillite_world::entity::Dimensions {
+                e.set_dims(soulshale_world::entity::Dimensions {
                     width: radius * 2.0,
                     height: 0.5,
                 });
@@ -408,7 +408,7 @@ impl Level {
             let state = nbt
                 .get("BlockState")
                 .and_then(super::block_entity::read_state_codec)
-                .unwrap_or_else(|| vanillite_data::block::ids::SAND.default_state());
+                .unwrap_or_else(|| soulshale_data::block::ids::SAND.default_state());
             let mut data = FallingBlockData::new(
                 state,
                 flag(&nbt, "DropItem").unwrap_or(true),
@@ -432,7 +432,7 @@ impl Level {
             let state = nbt
                 .get("block_state")
                 .and_then(super::block_entity::read_state_codec)
-                .unwrap_or_else(|| vanillite_data::block::ids::TNT.default_state());
+                .unwrap_or_else(|| soulshale_data::block::ids::TNT.default_state());
             let power = crate::mob::entity_nbt::get_float(&nbt, "explosion_power")
                 .map_or(4.0, |v| v.clamp(0.0, 128.0));
             let data = PrimedTntData {
@@ -442,7 +442,7 @@ impl Level {
                 explosion_power: power,
                 fall_distance: crate::mob::entity_nbt::get_double(&nbt, "fall_distance")
                     .unwrap_or(0.0),
-                stuck: vanillite_base::Vec3::ZERO,
+                stuck: soulshale_base::Vec3::ZERO,
                 used_portal: false,
             };
             self.entities.spawn_primed_tnt(new, data)
@@ -474,7 +474,7 @@ impl Level {
                 continue;
             };
             let mut bytes = Vec::new();
-            if vanillite_nbt::write::write_network_compound(&nbt, &mut bytes).is_ok() {
+            if soulshale_nbt::write::write_network_compound(&nbt, &mut bytes).is_ok() {
                 list.push(bytes.into());
             }
         }
@@ -885,7 +885,7 @@ impl Level {
             return;
         };
         let stored = c.poi.as_deref().and_then(|bytes| {
-            match vanillite_nbt::read::read_network(&mut &bytes[..], &mut Budget::file()) {
+            match soulshale_nbt::read::read_network(&mut &bytes[..], &mut Budget::file()) {
                 Ok(Some(Tag::Compound(root))) => Some(root),
                 _ => {
                     log::warn!("Unreadable POI of chunk {}, {}", chunk.x, chunk.z);
@@ -915,7 +915,7 @@ impl Level {
         }
         let bytes = self.entities.poi.save_chunk(chunk).and_then(|root| {
             let mut bytes = Vec::new();
-            vanillite_nbt::write::write_network_compound(&root, &mut bytes).ok()?;
+            soulshale_nbt::write::write_network_compound(&root, &mut bytes).ok()?;
             Some(Arc::<[u8]>::from(bytes))
         });
         self.chunks.set_stored_poi(chunk, bytes);
@@ -1065,16 +1065,16 @@ fn uuid_of(nbt: &Compound, name: &str) -> Option<u128> {
 }
 
 /// A chunk section as the POI manager scans it.
-struct SectionBlocks<'a>(&'a vanillite_chunk::Section);
+struct SectionBlocks<'a>(&'a soulshale_chunk::Section);
 
 impl crate::poi::ChunkSectionBlocks for SectionBlocks<'_> {
     fn may_have_poi(&self) -> bool {
         self.0
             .blocks()
-            .may_contain(|v| crate::poi::PoiType::has_poi(vanillite_data::block::BlockState(v)))
+            .may_contain(|v| crate::poi::PoiType::has_poi(soulshale_data::block::BlockState(v)))
     }
 
-    fn state(&self, x: u32, y: u32, z: u32) -> vanillite_data::block::BlockState {
-        vanillite_data::block::BlockState(self.0.block(x, y, z))
+    fn state(&self, x: u32, y: u32, z: u32) -> soulshale_data::block::BlockState {
+        soulshale_data::block::BlockState(self.0.block(x, y, z))
     }
 }

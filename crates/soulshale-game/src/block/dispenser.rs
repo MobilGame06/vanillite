@@ -15,13 +15,13 @@
 //! and act as in a world without that mob. Golems and the wither are not spawned by placed
 //! pumpkins and skulls: a dispenser does not place them, it only equips players.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_data::item::{ItemId, ids as items};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_data::item::{ItemId, ids as items};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::container::ContainerRef;
 use super::{BlockBehaviour, block_tags, sound_id};
@@ -107,12 +107,12 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         return;
     }
     // Bukkit's `BlockDispenseEvent`: a cancelled dispense does nothing.
-    if let Some(hooks) = level.hooks_for(vanillite_abi::event::BLOCK_DISPENSE) {
+    if let Some(hooks) = level.hooks_for(soulshale_abi::event::BLOCK_DISPENSE) {
         let mut ev = crate::hooks::Event {
             pos,
             state: Some(state),
             item: crate::hooks::item_snbt(&stack),
-            ..crate::hooks::Event::new(vanillite_abi::event::BLOCK_DISPENSE)
+            ..crate::hooks::Event::new(soulshale_abi::event::BLOCK_DISPENSE)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {
@@ -396,7 +396,7 @@ fn execute(
                 pos,
                 yaw,
                 &stack,
-                vanillite_abi::spawn_reason::DISPENSER,
+                soulshale_abi::spawn_reason::DISPENSER,
             );
             stack.shrink(1);
             stack
@@ -554,7 +554,7 @@ fn execute(
                 };
                 #[allow(clippy::cast_possible_truncation)]
                 let segment = ((y_rot / 22.5 + 0.5).floor() as i32) & 15;
-                let skull = vanillite_data::block::ids::WITHER_SKELETON_SKULL
+                let skull = soulshale_data::block::ids::WITHER_SKELETON_SKULL
                     .default_state()
                     .set_int("rotation", segment);
                 level.set_block_and_update(target, skull);
@@ -574,7 +574,7 @@ fn execute(
             if level.block(target).is_air()
                 && crate::mob::golem_build::can_spawn_golem(level, target)
             {
-                let pumpkin = vanillite_data::block::ids::CARVED_PUMPKIN.default_state();
+                let pumpkin = soulshale_data::block::ids::CARVED_PUMPKIN.default_state();
                 level.set_block_and_update(target, pumpkin);
                 level.game_event_at(None, events().block_place, target);
                 stack.shrink(1);
@@ -668,7 +668,7 @@ fn execute(
             stack
         }
         B::Potion => {
-            let water = vanillite_data::registry::POTION.id("minecraft:water");
+            let water = soulshale_data::registry::POTION.id("minecraft:water");
             if water.is_none() || crate::recipe::potion_of(&stack) != water {
                 return dispense(level, source, stack, B::Default);
             }
@@ -683,9 +683,9 @@ fn execute(
             for _ in 0..5 {
                 let x = f64::from(pos.x) + level.random().next_double();
                 let z = f64::from(pos.z) + level.random().next_double();
-                let at = vanillite_base::Vec3::new(x, f64::from(pos.y + 1), z);
+                let at = soulshale_base::Vec3::new(x, f64::from(pos.y + 1), z);
                 let splash = crate::level::particles::simple("minecraft:splash");
-                level.send_particles(splash, at, 1, vanillite_base::Vec3::ZERO, 1.0);
+                level.send_particles(splash, at, 1, soulshale_base::Vec3::ZERO, 1.0);
             }
             level.play_block_sound(
                 None,
@@ -706,9 +706,9 @@ fn execute(
 /// `BoatDispenseItemBehavior.execute`: a boat just outside the dispenser on or above the water
 /// in front (yawed like the dispenser), else the nested default dispense.
 fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> ItemStack {
-    let entity = vanillite_data::registry::ENTITY_TYPE
+    let entity = soulshale_data::registry::ENTITY_TYPE
         .id(item::item_id(&stack).name())
-        .map(vanillite_data::entity::EntityTypeId)
+        .map(soulshale_data::entity::EntityTypeId)
         .and_then(crate::vehicle::BoatKind::of);
     let Some(kind) = entity else {
         return dispense(level, source, stack, Behaviour::Default);
@@ -729,7 +729,7 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
     };
     let mut data = crate::vehicle::BoatData::new(kind, crate::mob::new_entity_seed());
     data.custom_name = stack
-        .component(vanillite_protocol::components::ids::CUSTOM_NAME)
+        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
     #[allow(clippy::cast_precision_loss)]
     let yaw = ((crate::decoration::data_2d(source.facing) & 3) * 90) as f32;
@@ -744,7 +744,7 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
         data,
     );
     crate::vehicle::apply_stack_entity_data(ents, id, &stack, false);
-    if ents.spawned(id, vanillite_abi::spawn_reason::DISPENSER, 0) {
+    if ents.spawned(id, soulshale_abi::spawn_reason::DISPENSER, 0) {
         stack.shrink(1);
     }
     stack
@@ -906,7 +906,7 @@ pub(crate) fn empty_bucket_contents_by(
                 level
                     .entities
                     .player(u)
-                    .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative)
+                    .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative)
             }));
     // `LiquidBlockContainer.canPlaceLiquid`: any water for waterloggable blocks, also when they
     // hold water already (the bucket then empties without effect); not double slabs.
@@ -1163,13 +1163,13 @@ fn shear_entity(level: &mut Level, pos: BlockPos) -> bool {
         level
             .entities
             .player(id)
-            .is_none_or(|p| p.game_mode != vanillite_config::GameMode::Spectator)
+            .is_none_or(|p| p.game_mode != soulshale_config::GameMode::Spectator)
     });
     if candidates.is_empty() {
         return false;
     }
     let sheared = crate::level::mob_env::with_mob_env(level, |level, ents, env, cx| {
-        let blocks = vanillite_protocol::packets::play::clientbound::SoundSource::Blocks;
+        let blocks = soulshale_protocol::packets::play::clientbound::SoundSource::Blocks;
         for id in candidates {
             if crate::mob::tame::shear_off_all_leash_connections(ents, env, id, None) {
                 return Some(false);
@@ -1248,9 +1248,9 @@ fn glass_bottle(
 /// `PotionContents.createItemStack(Items.POTION, Potions.WATER)`.
 pub(crate) fn water_potion() -> ItemStack {
     let mut stack = ItemStack::new(items::POTION.0, 1);
-    if let Some(water) = vanillite_data::registry::POTION.id("minecraft:water") {
+    if let Some(water) = soulshale_data::registry::POTION.id("minecraft:water") {
         stack.set_component(
-            vanillite_protocol::components::ids::POTION_CONTENTS,
+            soulshale_protocol::components::ids::POTION_CONTENTS,
             crate::recipe::potion_contents(water),
         );
     }
@@ -1319,14 +1319,14 @@ fn place_shulker_box(level: &mut Level, source: Source, stack: &mut ItemStack) -
 
 /// `Entity.blocksBuilding` of a live entity that is no spectator: living entities (not marker
 /// armor stands), minecarts, boats, end crystals, falling blocks and primed TNT.
-pub fn blocks_building(level: &Level, id: vanillite_world::entity::EntityId) -> bool {
+pub fn blocks_building(level: &Level, id: soulshale_world::entity::EntityId) -> bool {
     entity_blocks_building(&level.entities, id)
 }
 
 /// [`blocks_building`] on the entities themselves (while they are taken out of the level).
 pub fn entity_blocks_building(
     ents: &crate::entities::Entities,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
 ) -> bool {
     let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {
         return false;
@@ -1334,7 +1334,7 @@ pub fn entity_blocks_building(
     if kind == entity_ids::PLAYER {
         return ents
             .player(id)
-            .is_some_and(|p| p.game_mode != vanillite_config::GameMode::Spectator);
+            .is_some_and(|p| p.game_mode != soulshale_config::GameMode::Spectator);
     }
     if kind == entity_ids::ARMOR_STAND {
         return !ents
@@ -1379,7 +1379,7 @@ fn is_unobstructed(level: &Level, state: BlockState, pos: BlockPos) -> bool {
 /// (`canUseSlot(equippable.slot())`; body and saddle slots are for mobs).
 fn player_slot(stack: &ItemStack) -> Option<EquipmentSlot> {
     item::equippable(stack)
-        .filter(|e| e.can_be_equipped_by(vanillite_data::entity::ids::PLAYER.0))
+        .filter(|e| e.can_be_equipped_by(soulshale_data::entity::ids::PLAYER.0))
         .map(|e| e.slot)
         .filter(|s| !matches!(s, EquipmentSlot::Body | EquipmentSlot::Saddle))
 }
@@ -1409,7 +1409,7 @@ fn dispense_equipment(level: &mut Level, source: Source, stack: &mut ItemStack) 
         level.entities.player(id).is_some_and(|p| {
             player_slot(stack).is_some()
                 && !p.survival.is_dead_or_dying()
-                && p.game_mode != vanillite_config::GameMode::Spectator
+                && p.game_mode != soulshale_config::GameMode::Spectator
                 && p.inventory.equipment(slot).is_empty()
         }) || level.entities.mob(id).is_some_and(|m| {
             crate::decoration::stand::can_dispenser_equip(m, stack).is_some()
@@ -1444,8 +1444,8 @@ fn dispense_equipment(level: &mut Level, source: Source, stack: &mut ItemStack) 
                 (s.ordinal(), item.unwrap_or_default())
             })
             .collect();
-        let packet = vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::SetEquipment {
+        let packet = soulshale_protocol::SharedPacket::of(
+            &soulshale_protocol::packets::play::clientbound::SetEquipment {
                 entity_id: network_id,
                 slots,
             },
@@ -1744,9 +1744,9 @@ pub fn spawn_projectile_item(
     stack: &ItemStack,
     power: f32,
     uncertainty: f32,
-) -> Option<vanillite_world::entity::EntityId> {
+) -> Option<soulshale_world::entity::EntityId> {
     use crate::mob::missile::{self, MissileData, MissileKind};
-    use vanillite_base::random::{LegacyRandom, RandomSource};
+    use soulshale_base::random::{LegacyRandom, RandomSource};
     let [sx, sy, sz] = direction.normal();
     let (sx, sy, sz) = (f64::from(sx), f64::from(sy), f64::from(sz));
     let dir = Vec3::new(sx, sy, sz);
@@ -1835,12 +1835,12 @@ pub fn spawn_projectile_item(
 /// `Projectile.shoot` of a spawned missile with its own random.
 fn shoot_missile(
     level: &mut Level,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
     dir: Vec3,
     power: f32,
     uncertainty: f32,
 ) {
-    use vanillite_base::random::LegacyRandom;
+    use soulshale_base::random::LegacyRandom;
     let Some(state) = level.entities.missile(id).map(|d| d.random_state) else {
         return;
     };

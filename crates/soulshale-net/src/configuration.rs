@@ -2,16 +2,16 @@
 //! immutable during a server run, so they are encoded once and shared by every connection; the
 //! tags are encoded again when `/reload` changes them.
 
-use std::sync::Arc;
-use vanillite_datapack::LoadedPacks;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::frame::encode_body;
-use vanillite_protocol::packets::common::{RegistryTags, TagEntries};
-use vanillite_protocol::packets::configuration::clientbound::{
+use soulshale_datapack::LoadedPacks;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::frame::encode_body;
+use soulshale_protocol::packets::common::{RegistryTags, TagEntries};
+use soulshale_protocol::packets::configuration::clientbound::{
     RegistryData, RegistryEntry, SelectKnownPacks, UpdateEnabledFeatures, UpdateTags,
 };
-use vanillite_protocol::types::{Identifier, KnownPack, RawNbt, VarIntList};
+use soulshale_protocol::types::{Identifier, KnownPack, RawNbt, VarIntList};
+use std::sync::Arc;
 
 /// Everything the configuration phase sends besides per-connection packets.
 #[derive(Debug, Clone)]
@@ -67,7 +67,7 @@ impl ConfigurationData {
     /// are offered (`select_known_packs`); clients that have them all get the entries of those
     /// packs without contents (`RegistrySynchronization.packRegistries`).
     pub fn from_packs(packs: &LoadedPacks, features: &[&str]) -> Self {
-        use vanillite_data::dynamic_registries::SYNCHRONIZED;
+        use soulshale_data::dynamic_registries::SYNCHRONIZED;
         let mut known = Vec::new();
         let mut full = Vec::new();
         for &name in &SYNCHRONIZED {
@@ -88,7 +88,7 @@ impl ConfigurationData {
                         let mut bytes = Vec::new();
                         // Registry contents come from our own packs; a string too long for NBT
                         // degrades to an empty compound.
-                        if vanillite_nbt::write::write_network(&json_to_nbt(&v), &mut bytes)
+                        if soulshale_nbt::write::write_network(&json_to_nbt(&v), &mut bytes)
                             .is_err()
                         {
                             bytes = vec![10, 0];
@@ -117,7 +117,7 @@ impl ConfigurationData {
             .map(|id| KnownPack {
                 namespace: "minecraft".into(),
                 id: id.into(),
-                version: vanillite_protocol::VERSION_ID.into(),
+                version: soulshale_protocol::VERSION_ID.into(),
             })
             .collect();
         let features = features
@@ -139,7 +139,7 @@ impl ConfigurationData {
 /// The tags of every registry the client knows (`TagNetworkSerialization.serializeTagsToNetwork`),
 /// for `update_tags` in configuration and play.
 pub fn network_tags(packs: &LoadedPacks) -> Vec<RegistryTags> {
-    use vanillite_data::dynamic_registries::{SYNCHRONIZED, WORLD};
+    use soulshale_data::dynamic_registries::{SYNCHRONIZED, WORLD};
     let mut tags = Vec::new();
     for registry in packs.tagged_registries() {
         let networked = SYNCHRONIZED.contains(&registry) || !WORLD.contains(&registry);

@@ -5,12 +5,12 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::{GameMode, Profile};
-use vanillite_data::block::{BlockState, ids as blocks};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::serverbound::{DigAction, Hand, UseItemOn};
-use vanillite_protocol::types::BlockPos as WirePos;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::{GameMode, Profile};
+use soulshale_data::block::{BlockState, ids as blocks};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::serverbound::{DigAction, Hand, UseItemOn};
+use soulshale_protocol::types::BlockPos as WirePos;
 
 use super::{Actor, Digging, GameData, PlayContext};
 use crate::block::place::util::StateExt;
@@ -69,7 +69,7 @@ impl PlayLevel for TestLevel {
         0
     }
 
-    fn lights_portal(&self, _: BlockPos, _: vanillite_base::Direction) -> bool {
+    fn lights_portal(&self, _: BlockPos, _: soulshale_base::Direction) -> bool {
         false
     }
 
@@ -158,7 +158,7 @@ const FLOOR: BlockPos = BlockPos::new(1, -1, 0);
 
 /// `anticheat.digging.fast-break-check` of a profile.
 fn profile_rule(profile: Profile) -> bool {
-    <vanillite_config::WorldRules as vanillite_config::RuleSet>::for_profile(profile)
+    <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(profile)
         .digging
         .fast_break_check
 }
@@ -270,7 +270,7 @@ fn out_of_reach_blocks_are_untouched() {
         digging.handle_action(ctx, DigAction::StartDestroyBlock, far, 1, 1, &sink);
     });
     assert!(level.block(far).is(blocks::STONE));
-    let stone = ItemStack::new(vanillite_data::item::ids::STONE.0, 1);
+    let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 1);
     with_ctx(&mut level, GameMode::Creative, stone, |ctx| {
         digging.use_item_on(ctx, &use_on(far, 0.5), &sink);
     });
@@ -305,7 +305,7 @@ fn use_on(pos: BlockPos, cursor_y: f32) -> UseItemOn {
 /// a NaN one) is rejected; a real hit places the block and survival players lose the item.
 #[test]
 fn forged_hit_locations_are_rejected() {
-    let stone = ItemStack::new(vanillite_data::item::ids::STONE.0, 2);
+    let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 2);
     let above = BlockPos::new(1, 0, 0);
     for cursor_y in [3.0, f32::NAN, f32::INFINITY] {
         let mut level = TestLevel::default();
@@ -336,17 +336,17 @@ fn oversized_creative_stacks_are_refused() {
         digging.set_creative_slot(
             ctx,
             36,
-            ItemStack::new(vanillite_data::item::ids::STONE.0, 65),
+            ItemStack::new(soulshale_data::item::ids::STONE.0, 65),
         );
         digging.set_creative_slot(
             ctx,
             37,
-            ItemStack::new(vanillite_data::item::ids::DIAMOND_SWORD.0, 2),
+            ItemStack::new(soulshale_data::item::ids::DIAMOND_SWORD.0, 2),
         );
         digging.set_creative_slot(
             ctx,
             38,
-            ItemStack::new(vanillite_data::item::ids::STONE.0, 64),
+            ItemStack::new(soulshale_data::item::ids::STONE.0, 64),
         );
     });
     assert!(inventory.items[0].is_empty());
@@ -363,7 +363,7 @@ fn creative_slots_need_creative_mode() {
         digging.set_creative_slot(
             ctx,
             36,
-            ItemStack::new(vanillite_data::item::ids::STONE.0, 64),
+            ItemStack::new(soulshale_data::item::ids::STONE.0, 64),
         );
     });
     assert!(inventory.items[0].is_empty());
@@ -373,13 +373,13 @@ fn creative_slots_need_creative_mode() {
 /// and plays `item.bucket.empty_powder_snow`, not the block's place sound (#119).
 #[test]
 fn powder_snow_bucket_leaves_an_empty_bucket() {
-    let bucket = ItemStack::new(vanillite_data::item::ids::POWDER_SNOW_BUCKET.0, 1);
+    let bucket = ItemStack::new(soulshale_data::item::ids::POWDER_SNOW_BUCKET.0, 1);
     let above = BlockPos::new(1, 0, 0);
     for (mode, left) in [
-        (GameMode::Survival, vanillite_data::item::ids::BUCKET),
+        (GameMode::Survival, soulshale_data::item::ids::BUCKET),
         (
             GameMode::Creative,
-            vanillite_data::item::ids::POWDER_SNOW_BUCKET,
+            soulshale_data::item::ids::POWDER_SNOW_BUCKET,
         ),
     ] {
         let mut level = TestLevel::default();
@@ -403,7 +403,7 @@ fn powder_snow_bucket_leaves_an_empty_bucket() {
 /// creative players with permission level 2 (#119).
 #[test]
 fn game_master_blocks_need_creative_and_op() {
-    use vanillite_data::item::ids as items;
+    use soulshale_data::item::ids as items;
     let above = BlockPos::new(1, 0, 0);
     for item in [
         items::COMMAND_BLOCK,

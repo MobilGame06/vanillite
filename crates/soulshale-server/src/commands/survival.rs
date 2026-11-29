@@ -1,10 +1,10 @@
 //! The survival commands: `time` on the world clocks, `weather`, `gamerule` and `kill`.
 
-use vanillite_command::error::{Arg as ErrArg, CommandError};
-use vanillite_game::survival::clock::MoveResult;
-use vanillite_game::survival::rules::{Rule, RuleType};
-use vanillite_game::survival::weather::{RAIN_DELAY, RAIN_DURATION, THUNDER_DURATION, sample};
-use vanillite_protocol::text::{Arg, Component};
+use soulshale_command::error::{Arg as ErrArg, CommandError};
+use soulshale_game::survival::clock::MoveResult;
+use soulshale_game::survival::rules::{Rule, RuleType};
+use soulshale_game::survival::weather::{RAIN_DELAY, RAIN_DURATION, THUNDER_DURATION, sample};
+use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;
 use super::select::Target;
@@ -354,7 +354,7 @@ pub(crate) fn weather(
 /// `setWeatherParameters` as `/weather` sets them: `None` samples Vanilla's duration.
 pub(crate) fn set_weather(global: &Global, kind: Weather, duration: Option<i32>) {
     let mut random =
-        vanillite_base::random::LegacyRandom::new(global.level.game_time() ^ 0x5DEE_CE66);
+        soulshale_base::random::LegacyRandom::new(global.level.game_time() ^ 0x5DEE_CE66);
     let mut sampled = |range| duration.unwrap_or_else(|| sample(range, &mut random));
     let mut data = global.level.weather();
     match kind {
@@ -433,7 +433,7 @@ pub(crate) fn on_game_rule_changed(global: &Global, rule: Rule, value: i32) {
                 for (id, player) in entities.players.iter() {
                     if let Some(e) = entities.store.get(id) {
                         player.connection.sink.send(
-                            &vanillite_protocol::packets::play::clientbound::EntityEvent {
+                            &soulshale_protocol::packets::play::clientbound::EntityEvent {
                                 entity_id: e.network_id().0,
                                 event,
                             },
@@ -444,13 +444,13 @@ pub(crate) fn on_game_rule_changed(global: &Global, rule: Rule, value: i32) {
         }
     } else if rule == Rule::LIMITED_CRAFTING || rule == Rule::IMMEDIATE_RESPAWN {
         let event = if rule == Rule::LIMITED_CRAFTING {
-            vanillite_game::survival::weather::event::LIMITED_CRAFTING
+            soulshale_game::survival::weather::event::LIMITED_CRAFTING
         } else {
-            vanillite_game::survival::weather::event::IMMEDIATE_RESPAWN
+            soulshale_game::survival::weather::event::IMMEDIATE_RESPAWN
         };
         broadcast_all(
             global,
-            &vanillite_protocol::packets::play::clientbound::GameEvent {
+            &soulshale_protocol::packets::play::clientbound::GameEvent {
                 event,
                 param: if value != 0 { 1.0 } else { 0.0 },
             },
@@ -487,7 +487,7 @@ pub(crate) fn kill(source: &CommandSource, env: &mut Env<'_>, victims: &[Target]
         [one] => Component::translatable_args(
             "commands.kill.success.single",
             vec![Arg::Component(Box::new(
-                vanillite_game::player::join::display_name(&one.name, one.uuid),
+                soulshale_game::player::join::display_name(&one.name, one.uuid),
             ))],
         ),
         _ => Component::translatable_args(

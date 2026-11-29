@@ -1,4 +1,4 @@
-//! Example Vanillite anti-cheat plugin. It shows the anti-cheat interface of ABI 1.28: the
+//! Example Soulshale anti-cheat plugin. It shows the anti-cheat interface of ABI 1.28: the
 //! checks ask the server's own physics instead of rebuilding it.
 //!
 //! - **Movement** (`on_player_move`, per movement packet on the world's owner): `collide_move`
@@ -18,17 +18,17 @@
 //!
 //! `/anticheat` shows every player's client, round trip and violation levels.
 //!
-//! Build it with `cargo build -p vanillite-example-anticheat` and put `plugin.toml`,
+//! Build it with `cargo build -p soulshale-example-anticheat` and put `plugin.toml`,
 //! `config.toml` and the library into `plugins/anticheat/`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use vanillite_plugin::packet::PacketFilter;
-use vanillite_plugin::prelude::*;
-use vanillite_plugin::protocol::packets::play::clientbound::SetEntityMotion;
-use vanillite_plugin::{Aabb, GameEvent, abi, info};
+use soulshale_plugin::packet::PacketFilter;
+use soulshale_plugin::prelude::*;
+use soulshale_plugin::protocol::packets::play::clientbound::SetEntityMotion;
+use soulshale_plugin::{Aabb, GameEvent, abi, info};
 
 /// Gravity per tick and the air drag of a player (`LivingEntity.travel`).
 const GRAVITY: f64 = 0.08;
@@ -600,4 +600,4 @@ impl AntiCheat {
     }
 }
 
-vanillite_plugin::export_plugin!(AntiCheat);
+soulshale_plugin::export_plugin!(AntiCheat);

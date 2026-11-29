@@ -1,4 +1,4 @@
-//! Figures for Vanillite's own commands (#250), read only when a command asks: the process
+//! Figures for Soulshale's own commands (#250), read only when a command asks: the process
 //! (memory and CPU from `/proc`) and what each world holds (chunks, entities, block entities
 //! and their memory). The ticks keep nothing for them beyond the tick history of
 //! [`TickTimes`](crate::tick_rate::TickTimes) and the profiler's flag.
@@ -6,9 +6,9 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_data::entity::EntityTypeId;
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_data::entity::EntityTypeId;
 
 use crate::profiler::Profiler;
 use crate::world::ServerWorld;
@@ -16,11 +16,11 @@ use crate::world::ServerWorld;
 /// Server-wide state of the diagnostics (in [`Global`](crate::global::Global)).
 #[derive(Debug)]
 pub(crate) struct Diagnostics {
-    /// `/vanillite profile`.
+    /// `/soulshale profile`.
     pub(crate) profiler: Profiler,
     /// When the server started.
     pub(crate) started: Instant,
-    /// The CPU time of the process at the last `/vanillite status`.
+    /// The CPU time of the process at the last `/soulshale status`.
     cpu: Mutex<Option<(Instant, f64)>>,
 }
 
@@ -258,7 +258,7 @@ fn top(mut list: Vec<(EntityTypeId, usize)>, n: usize) -> Vec<(EntityTypeId, usi
 }
 
 /// The bytes of the entities' columns and kind data (heap data behind them not counted).
-fn entity_bytes(entities: &vanillite_game::entities::Entities) -> usize {
+fn entity_bytes(entities: &soulshale_game::entities::Entities) -> usize {
     fn vec<T>(v: &[T]) -> usize {
         std::mem::size_of_val(v)
     }
@@ -277,7 +277,7 @@ fn entity_bytes(entities: &vanillite_game::entities::Entities) -> usize {
         + vec(&c.flags)
         + vec(&c.pose)
         + vec(&c.section);
-    fn dense<T>(d: &vanillite_world::entity::Dense<T>) -> usize {
+    fn dense<T>(d: &soulshale_world::entity::Dense<T>) -> usize {
         d.len() * size_of::<T>()
     }
     columns
@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn reads_proc_status_and_stat() {
-        let status = "Name:\tvanillite\nVmHWM:\t  2048 kB\nVmRSS:\t  1024 kB\nThreads:\t17\n";
+        let status = "Name:\tsoulshale\nVmHWM:\t  2048 kB\nVmRSS:\t  1024 kB\nThreads:\t17\n";
         let s = parse_status(status);
         assert_eq!(s.rss, Some(1024 * 1024));
         assert_eq!(s.peak, Some(2048 * 1024));

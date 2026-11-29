@@ -97,7 +97,7 @@ impl WatchState {
                 ));
             }
         }
-        for (thread, plugin) in vanillite_plugin_host::crash::active_plugins() {
+        for (thread, plugin) in soulshale_plugin_host::crash::active_plugins() {
             log(&format!("  thread {thread} is inside plugin {plugin}"));
         }
     }
@@ -165,7 +165,7 @@ fn check(state: &WatchState, clock: &Clock, hard_limit: Option<u64>, last_warnin
             0.05
         );
         state.report_busy(now, |line| log::error!("{line}"));
-        let plugins = vanillite_plugin_host::crash::record_crash();
+        let plugins = soulshale_plugin_host::crash::record_crash();
         if !plugins.is_empty() {
             log::error!(
                 "The hang is attributed to plugin(s) {}; with plugins.safe-mode-after-crash \

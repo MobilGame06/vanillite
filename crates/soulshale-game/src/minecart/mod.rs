@@ -13,17 +13,17 @@
 mod improved;
 mod movement;
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockState, ids as block_ids};
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_data::item::{ItemId, ids as item_ids};
-use vanillite_nbt::Compound;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockState, ids as block_ids};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_data::item::{ItemId, ids as item_ids};
+use soulshale_nbt::Compound;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -695,7 +695,7 @@ pub fn hurt(
     let creative = source
         .cause
         .and_then(|c| ents.player(c))
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
     let source_destroys = kind == MinecartKind::Tnt && ignites_tnt(ents, env, &source);
     let Some(m) = ents.minecart_mut(id) else {
         return false;
@@ -780,7 +780,7 @@ fn destroy_minecart(
     discard(cx, id);
     let mut stack = ItemStack::new(drop.0, 1);
     if let Some(n) = name {
-        stack.set_component(vanillite_protocol::components::ids::CUSTOM_NAME, n);
+        stack.set_component(soulshale_protocol::components::ids::CUSTOM_NAME, n);
     }
     let entity_drops = env.rules.bool(Rule::ENTITY_DROPS);
     if let Some((table, seed)) = loot.filter(|_| !items.is_empty()) {
@@ -925,11 +925,11 @@ pub fn menu_request(
     };
     let title = name
         .and_then(|n| crate::mob::nbt::component_tag(&n))
-        .map(|t| vanillite_protocol::text::Component::from_nbt(&t))
+        .map(|t| soulshale_protocol::text::Component::from_nbt(&t))
         .unwrap_or_else(|| {
             let type_name = e.kind().info().name;
             let path = type_name.strip_prefix("minecraft:").unwrap_or(type_name);
-            vanillite_protocol::text::Component::translatable(
+            soulshale_protocol::text::Component::translatable(
                 format!("entity.minecraft.{path}"),
                 Vec::new(),
             )
@@ -941,7 +941,7 @@ pub fn menu_request(
         storage: Storage::Entity(id),
         title,
         pos: BlockPos::containing(p.x, p.y, p.z),
-        block: vanillite_data::block::BlockId(0),
+        block: soulshale_data::block::BlockId(0),
     })
 }
 
@@ -998,7 +998,7 @@ pub fn interact(
         MinecartKind::CommandBlock => {
             let creative = ents
                 .player(player)
-                .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+                .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
             if creative {
                 Interaction::Success
             } else {
@@ -1050,7 +1050,7 @@ pub fn use_item_on(
     );
     let mut data = MinecartData::new(kind, crate::survival::sound_seed());
     data.custom_name = stack
-        .component(vanillite_protocol::components::ids::CUSTOM_NAME)
+        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
     let id = spawn(
         ents,
@@ -1076,7 +1076,7 @@ pub fn use_item_on(
             return false;
         }
     }
-    if !ents.spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0) {
+    if !ents.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0) {
         return false;
     }
     if !infinite {
@@ -1091,10 +1091,10 @@ pub fn dispense(
     level: &mut Level,
     kind: MinecartKind,
     dispenser: BlockPos,
-    facing: vanillite_base::Direction,
+    facing: soulshale_base::Direction,
     stack: &ItemStack,
 ) -> bool {
-    use vanillite_base::Direction;
+    use soulshale_base::Direction;
     let [fx, fy, fz] = facing.normal();
     let x = f64::from(dispenser.x) + 0.5 + f64::from(fx) * 1.125;
     let y = (f64::from(dispenser.y) + 0.5).floor() + f64::from(fy);
@@ -1121,7 +1121,7 @@ pub fn dispense(
     let at = Vec3::new(x, y + offset, z);
     let mut data = MinecartData::new(kind, crate::survival::sound_seed());
     data.custom_name = stack
-        .component(vanillite_protocol::components::ids::CUSTOM_NAME)
+        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let id = spawn(
@@ -1140,7 +1140,7 @@ pub fn dispense(
     }
     level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DISPENSER, 0);
+        .spawned(id, soulshale_abi::spawn_reason::DISPENSER, 0);
     true
 }
 
@@ -1178,7 +1178,7 @@ pub fn hopper_suck(level: &mut Level, id: EntityId, pos: Vec3) {
     }
 }
 
-fn hopper_take(level: &mut Level, id: EntityId, pos: Vec3, aabb: vanillite_base::Aabb) -> bool {
+fn hopper_take(level: &mut Level, id: EntityId, pos: Vec3, aabb: soulshale_base::Aabb) -> bool {
     let level_y = pos.y + 0.5;
     if crate::block::hopper::suck_into_entity(level, id, Vec3::new(pos.x, level_y, pos.z)) {
         return true;

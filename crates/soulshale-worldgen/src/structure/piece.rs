@@ -8,11 +8,11 @@
 use std::any::Any;
 use std::fmt;
 
-use vanillite_base::random::{DecorationRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, flags, ids};
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::random::{DecorationRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, flags, ids};
+use soulshale_nbt::{Compound, Tag};
 
 use crate::behaviour;
 use crate::feature::kinds::terrain::schedule_fluid_tick;
@@ -23,7 +23,7 @@ use crate::template::{BoundingBox, Mirror, Rotation};
 
 /// `StructurePiece.SHAPE_CHECK_BLOCKS`: blocks whose position `placeBlock` marks for
 /// post-processing.
-const SHAPE_CHECK_BLOCKS: [vanillite_data::block::BlockId; 12] = [
+const SHAPE_CHECK_BLOCKS: [soulshale_data::block::BlockId; 12] = [
     ids::NETHER_BRICK_FENCE,
     ids::TORCH,
     ids::WALL_TORCH,

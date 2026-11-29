@@ -15,10 +15,10 @@
 
 use std::time::{Duration, Instant};
 
-use vanillite_protocol::codec::Reader as JReader;
-use vanillite_protocol::item::ItemStack;
-use vanillite_protocol::packets::play::clientbound as pcb;
-use vanillite_protocol::packets::play::serverbound::{self as psb, ContainerInput, HashedStack};
+use soulshale_protocol::codec::Reader as JReader;
+use soulshale_protocol::item::ItemStack;
+use soulshale_protocol::packets::play::clientbound as pcb;
+use soulshale_protocol::packets::play::serverbound::{self as psb, ContainerInput, HashedStack};
 
 use super::Session;
 use super::inventory::{Slot, Target};
@@ -227,8 +227,8 @@ fn per_slot(kind: Kind) -> bool {
 /// "Stone" or "16 Stone" or the custom name of a stack.
 fn stack_label(stack: &ItemStack) -> String {
     let custom = [
-        vanillite_protocol::components::ids::CUSTOM_NAME,
-        vanillite_protocol::components::ids::ITEM_NAME,
+        soulshale_protocol::components::ids::CUSTOM_NAME,
+        soulshale_protocol::components::ids::ITEM_NAME,
     ]
     .into_iter()
     .find_map(|c| stack.component(c))
@@ -568,7 +568,7 @@ impl Session {
 
     /// `container_set_data`: furnace and brewing stand progress.
     pub(super) fn java_container_data(&mut self, r: &mut JReader<'_>) {
-        let Ok(d) = <pcb::ContainerSetData as vanillite_protocol::codec::Decode>::decode(r) else {
+        let Ok(d) = <pcb::ContainerSetData as soulshale_protocol::codec::Decode>::decode(r) else {
             return;
         };
         let Some(open) = self
@@ -874,7 +874,7 @@ impl Session {
     /// `block_event`: chest and shulker box lids, pistons.
     pub(super) fn java_block_event(&mut self, r: &mut JReader<'_>) {
         let (Ok(pos), Ok(action), Ok(param), Ok(block)) = (
-            <vanillite_protocol::types::BlockPos as vanillite_protocol::codec::Decode>::decode(r),
+            <soulshale_protocol::types::BlockPos as soulshale_protocol::codec::Decode>::decode(r),
             r.u8(),
             r.u8(),
             r.varint(),
@@ -883,7 +883,7 @@ impl Session {
         };
         let name = u16::try_from(block)
             .ok()
-            .and_then(|b| vanillite_data::registry::BLOCK.name(b))
+            .and_then(|b| soulshale_data::registry::BLOCK.name(b))
             .unwrap_or("");
         if matches!(name, "minecraft:piston" | "minecraft:sticky_piston") {
             self.piston_event(

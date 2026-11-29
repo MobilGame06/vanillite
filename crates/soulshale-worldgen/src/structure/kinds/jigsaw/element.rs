@@ -6,11 +6,11 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::math::get_seed;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::math::get_seed;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, List, Tag};
 
 use super::pools::{PoolId, PoolsBuilder, Symbol};
 use crate::Error;
@@ -384,7 +384,7 @@ pub(super) fn element_processors(
     processors.extend(list.iter().cloned());
     if projection == Projection::TerrainMatching {
         processors.push(StructureProcessor::Gravity {
-            heightmap: vanillite_chunk::HeightmapKind::WorldSurfaceWg,
+            heightmap: soulshale_chunk::HeightmapKind::WorldSurfaceWg,
             offset: -1,
         });
     }

@@ -3,13 +3,13 @@
 //! (`/scoreboard`, `/team`, `/bossbar`, `/op`, `/whitelist`, `/ban`, `/time`, `/weather`,
 //! `/gamerule`) without its feedback.
 
-use vanillite_abi::{access_list, bossbar_prop, display_slot, status};
-use vanillite_game::scoreboard::{
+use soulshale_abi::{access_list, bossbar_prop, display_slot, status};
+use soulshale_game::scoreboard::{
     COLOR_NAMES, CollisionRule, CriteriaKind, Objective, Team, Visibility,
 };
-use vanillite_game::survival::rules::{Rule, RuleType};
-use vanillite_plugin_host::{AccessOp, BossBarOp, ScoreReply, ScoreboardOp};
-use vanillite_protocol::text::Component;
+use soulshale_game::survival::rules::{Rule, RuleType};
+use soulshale_plugin_host::{AccessOp, BossBarOp, ScoreReply, ScoreboardOp};
+use soulshale_protocol::text::Component;
 
 use super::component;
 use crate::access::{Ban, IpBan, UserBan};
@@ -239,8 +239,8 @@ pub(super) fn boss_bar_query(global: &Global, key: Option<&str>) -> Result<Strin
 
 /// A random version 4 UUID for a plugin's boss bar.
 fn new_uuid() -> u128 {
-    let hi = u64::from_le_bytes(vanillite_net::rand_bytes());
-    let lo = u64::from_le_bytes(vanillite_net::rand_bytes());
+    let hi = u64::from_le_bytes(soulshale_net::rand_bytes());
+    let lo = u64::from_le_bytes(soulshale_net::rand_bytes());
     let v = (u128::from(hi) << 64) | u128::from(lo);
     // Version 4 in bits 76..80, variant `10` in bits 62..64.
     let v = (v & !(0xf << 76)) | (0x4 << 76);
@@ -412,9 +412,9 @@ pub(super) fn set_world_time(global: &Global, world: u32, time: i64) -> Result<(
 pub(super) fn set_weather(global: &Global, weather: u32, duration: i32) -> Result<()> {
     use crate::commands::Weather;
     let kind = match weather {
-        vanillite_abi::weather::CLEAR => Weather::Clear,
-        vanillite_abi::weather::RAIN => Weather::Rain,
-        vanillite_abi::weather::THUNDER => Weather::Thunder,
+        soulshale_abi::weather::CLEAR => Weather::Clear,
+        soulshale_abi::weather::RAIN => Weather::Rain,
+        soulshale_abi::weather::THUNDER => Weather::Thunder,
         _ => return Err(status::INVALID_ARGUMENT),
     };
     crate::commands::set_weather(global, kind, (duration >= 0).then_some(duration));

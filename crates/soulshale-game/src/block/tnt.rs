@@ -6,13 +6,13 @@
 
 use std::cell::RefCell;
 
-use vanillite_base::math::{floor, lerp};
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_world::entity::{EntityFlags, EntityId, NewEntity};
-use vanillite_worldgen::behaviour::{Class, StateExt, class_of_block};
+use soulshale_base::math::{floor, lerp};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
+use soulshale_worldgen::behaviour::{Class, StateExt, class_of_block};
 
 use super::{BlockBehaviour, falling, sound_id};
 use crate::entities::PrimedTntData;
@@ -45,7 +45,7 @@ fn use_item_on(
     stack: &mut crate::item::ItemStack,
 ) -> super::ItemInteraction {
     use super::{Interaction, ItemInteraction};
-    use vanillite_data::item::ids as items;
+    use soulshale_data::item::ids as items;
     let id = crate::item::item_id(stack);
     if id != items::FLINT_AND_STEEL && id != items::FIRE_CHARGE {
         return ItemInteraction::TryWithEmptyHand;
@@ -55,7 +55,7 @@ fn use_item_on(
             crate::player::play::adventure_allows(
                 &data,
                 Some(level),
-                stack.component(vanillite_protocol::components::ids::CAN_BREAK),
+                stack.component(soulshale_protocol::components::ids::CAN_BREAK),
                 pos,
             )
         });
@@ -63,8 +63,8 @@ fn use_item_on(
         // `sendOverlayMessage(block.minecraft.tnt.disabled)`.
         if let Some(p) = level.entities.player(ctx.player) {
             p.connection.sink.send(
-                &vanillite_protocol::packets::play::clientbound::SystemChat {
-                    content: vanillite_protocol::text::Component::translatable(
+                &soulshale_protocol::packets::play::clientbound::SystemChat {
+                    content: soulshale_protocol::text::Component::translatable(
                         "block.minecraft.tnt.disabled",
                         Vec::new(),
                     ),
@@ -189,7 +189,7 @@ pub(crate) fn spawn_primed(
         .map_or(0, |e| e.uuid());
     level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DEFAULT, parent);
+        .spawned(id, soulshale_abi::spawn_reason::DEFAULT, parent);
     id
 }
 

@@ -3,8 +3,8 @@
 
 use crate::Result;
 use crate::io;
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_varint};
 
 /// One kind of paletted container.
 #[derive(Debug, Clone, Copy)]

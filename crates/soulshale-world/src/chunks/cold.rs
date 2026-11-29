@@ -9,8 +9,8 @@
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::{ChunkStatus, ColdPacking, ProtoChunk};
+use soulshale_base::ChunkPos;
+use soulshale_chunk::{ChunkStatus, ColdPacking, ProtoChunk};
 
 /// The chunks unpacked since the runtime last looked.
 #[derive(Clone, Debug, Default)]
@@ -33,7 +33,7 @@ impl ThawLog {
 /// A packed chunk.
 #[derive(Debug)]
 pub(super) struct Cold {
-    /// The chunk without its packed parts ([`vanillite_chunk::Chunk::strip_cold`]): everything
+    /// The chunk without its packed parts ([`soulshale_chunk::Chunk::strip_cold`]): everything
     /// but `chunk` is as it was.
     shell: ProtoChunk,
     packing: ColdPacking,
@@ -216,7 +216,7 @@ impl Slot {
     }
 
     /// Packs the live chunk with `packing` (made from this chunk as it is,
-    /// [`vanillite_chunk::Chunk::pack_cold`]) when nothing else holds it; returns whether it
+    /// [`soulshale_chunk::Chunk::pack_cold`]) when nothing else holds it; returns whether it
     /// did. `chunk` is the chunk the packing was made from, which must still be the live one.
     pub(super) fn freeze(
         &mut self,

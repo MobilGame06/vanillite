@@ -12,13 +12,13 @@
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use vanillite_bedrock::Version;
-use vanillite_bedrock::client::{self, AuthInput, Client, input_flag, packet_id as id};
-use vanillite_protocol::client::TestClient;
-use vanillite_protocol::packets::handshake::Intent;
-use vanillite_protocol::packets::play::serverbound::{ChunkBatchReceived, KeepAlive};
-use vanillite_protocol::sets::ClientboundPlay;
-use vanillite_server::{ServerBuilder, VanillaPack};
+use soulshale_bedrock::Version;
+use soulshale_bedrock::client::{self, AuthInput, Client, input_flag, packet_id as id};
+use soulshale_protocol::client::TestClient;
+use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::play::serverbound::{ChunkBatchReceived, KeepAlive};
+use soulshale_protocol::sets::ClientboundPlay;
+use soulshale_server::{ServerBuilder, VanillaPack};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// The server's view distance (`server.properties`).
@@ -64,7 +64,7 @@ fn newest_bedrock_version_joins_walks_and_meets_java_players() {
 
 fn joins_walks_and_meets_java_players(version: &'static Version) {
     let dir = std::env::temp_dir().join(format!(
-        "vanillite-bedrock-join-{}-{}",
+        "soulshale-bedrock-join-{}-{}",
         std::process::id(),
         version.protocol
     ));
@@ -76,7 +76,7 @@ fn joins_walks_and_meets_java_players(version: &'static Version) {
     )
     .unwrap();
     std::fs::write(
-        dir.join("vanillite.toml"),
+        dir.join("soulshale.toml"),
         "profile = \"vanilla\"\n[bedrock]\nenabled = true\nonline-mode = false\n",
     )
     .unwrap();
@@ -241,13 +241,13 @@ fn joins_walks_and_meets_java_players(version: &'static Version) {
                 }
             }
             ClientboundPlay::AddEntity(e)
-                if e.uuid.0 == vanillite_protocol::types::Uuid::offline(".Bedrock_Tester").0 =>
+                if e.uuid.0 == soulshale_protocol::types::Uuid::offline(".Bedrock_Tester").0 =>
             {
                 bedrock_entity = Some(e.entity_id);
                 start_x = Some(e.position.x);
             }
             ClientboundPlay::EntityPositionSync(s) if Some(s.entity_id) == bedrock_entity => {
-                if let vanillite_protocol::packets::play::clientbound::PositionPath::Linear(p) =
+                if let soulshale_protocol::packets::play::clientbound::PositionPath::Linear(p) =
                     s.path
                 {
                     moved |= p.x > start_x.unwrap_or(f64::MAX) + 0.5;

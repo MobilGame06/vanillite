@@ -5,13 +5,13 @@
 //! What a behaviour keeps between ticks that is not `Copy` (retry caches, the farmland list,
 //! the shown trades) lives in the villager state ([`super::villager::Villager`]).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, SectionPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_data::item::ids as items;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, SectionPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_data::item::ids as items;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::villager::{self as v, profession, vs, vs_mut};
 use super::{state, state_mut};
@@ -1241,7 +1241,7 @@ fn no_blocks_above(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     can_see_sky(t, pos)
         && f64::from(
             t.level
-                .heightmap_y(vanillite_chunk::HeightmapKind::MotionBlocking, pos),
+                .heightmap_y(soulshale_chunk::HeightmapKind::MotionBlocking, pos),
         ) <= t.pos().y
 }
 
@@ -1966,7 +1966,7 @@ pub fn behavior_tick(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
                 let flight = r.next_int_bounded(3);
                 let stack = crate::recipe::celebration_rocket(color, flight);
                 let p = t.pos();
-                let at = vanillite_base::Vec3::new(p.x, t.eye_y(), p.z);
+                let at = soulshale_base::Vec3::new(p.x, t.eye_y(), p.z);
                 let me = t.id;
                 crate::firework::spawn_rocket(
                     t.ents,
@@ -2017,7 +2017,7 @@ fn harvest_tick(
                     continue;
                 };
                 let Some(place) =
-                    vanillite_data::block::BlockId::by_name(block).map(|b| b.default_state())
+                    soulshale_data::block::BlockId::by_name(block).map(|b| b.default_state())
                 else {
                     continue;
                 };
@@ -2496,7 +2496,7 @@ pub fn behavior_trigger(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> boo
                 }
             }
             // `Collections.shuffle(list)`: a random of its own, not the mob's.
-            let mut own = vanillite_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed());
+            let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed());
             crate::poi::shuffle(&mut list, &mut own);
             let dims = t.core().dims();
             let mut scratch = Vec::new();
@@ -2641,7 +2641,7 @@ pub fn behavior_trigger(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> boo
                 .or_else(|| {
                     let mut r = std::mem::replace(
                         &mut t.mob().random,
-                        vanillite_base::random::LegacyRandom::new(0),
+                        soulshale_base::random::LegacyRandom::new(0),
                     );
                     let p = t.ents.poi.get_random(
                         |ty| ty == PoiType::Home,
@@ -2740,10 +2740,10 @@ pub fn behavior_trigger(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> boo
 /// `loadedAndEntityCanStandOn(pos, entity)`.
 fn stand_on(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let state = t.level.block(pos);
-    vanillite_worldgen::behaviour::is_face_sturdy(
+    soulshale_worldgen::behaviour::is_face_sturdy(
         state,
-        vanillite_base::Direction::Up,
-        vanillite_worldgen::behaviour::SupportType::Full,
+        soulshale_base::Direction::Up,
+        soulshale_worldgen::behaviour::SupportType::Full,
     )
 }
 
@@ -2814,7 +2814,7 @@ fn validate_poi(t: &mut Tick<'_, '_>, memory: M) -> bool {
     if occupied {
         brain(t).erase(memory);
         // `bedIsOccupiedByVillager`: a sleeping villager in the bed's block.
-        let area = vanillite_base::Aabb::new(
+        let area = soulshale_base::Aabb::new(
             f64::from(pos.x),
             f64::from(pos.y),
             f64::from(pos.z),
@@ -2871,7 +2871,7 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
         let (ty, pos) = (r.ty, r.pos);
         let pass = {
             let mut r =
-                std::mem::replace(t.env.random, vanillite_base::random::LegacyRandom::new(0));
+                std::mem::replace(t.env.random, soulshale_base::random::LegacyRandom::new(0));
             let cache = &mut vs_mut(t.mob()).acquire_cache[slot];
             let ok = match cache.iter_mut().find(|(p, _)| *p == pos) {
                 None => true,
@@ -3178,7 +3178,7 @@ mod tests {
     fn packages_build() {
         for p in [profession::NONE, profession::FARMER, profession::ARMORER] {
             for baby in [false, true] {
-                let mut r = vanillite_base::random::LegacyRandom::new(1);
+                let mut r = soulshale_base::random::LegacyRandom::new(1);
                 let b = crate::mob::brain::Brain::new(brain_spec(p, baby), &mut r);
                 assert!(b.is_registered(M::JobSite));
                 assert!(b.is_registered(M::NearestHostile));

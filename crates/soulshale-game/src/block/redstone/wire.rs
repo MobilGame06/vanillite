@@ -1,8 +1,8 @@
 //! Redstone wire (`RedstoneWireBlock` with `DefaultRedstoneWireEvaluator`).
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, flags, ids};
-use vanillite_worldgen::behaviour::{self as shared, HORIZONTAL, PosExt, StateExt};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, flags, ids};
+use soulshale_worldgen::behaviour::{self as shared, HORIZONTAL, PosExt, StateExt};
 
 use crate::block::{Interaction, UseContext, drops};
 use crate::level::signal::{DIRECTIONS, wire_power, with_power};
@@ -80,7 +80,7 @@ pub(super) fn neighbor_changed(
     level: &mut Level,
     state: BlockState,
     pos: BlockPos,
-    _: vanillite_data::block::BlockId,
+    _: soulshale_data::block::BlockId,
     _: bool,
 ) {
     let neighbourhood = Neighbourhood::of(level, pos);

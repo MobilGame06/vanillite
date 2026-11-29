@@ -2,12 +2,12 @@
 //! portal frame filled with eyes of ender (`EnderEyeItem.useOn`) and the End gateway's block
 //! entity (`TheEndGatewayBlockEntity`). Travelling through portals is [`crate::portal`].
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_chunk::ProtoChunk;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::behaviour::{HorizontalAxis, PortalShape, PosExt, StateExt};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_chunk::ProtoChunk;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::behaviour::{HorizontalAxis, PortalShape, PosExt, StateExt};
 
 use super::BlockBehaviour;
 use crate::level::block_entity::BlockEntity;
@@ -53,7 +53,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
     }
     let at = pos.above();
     let mut mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed());
-    let y_rot = vanillite_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
+    let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let env = level.spawner_env.env;
     let extra = crate::mob::spawn::with_level_random(level, |level, random| {
         crate::mob::spawn::finalize(
@@ -68,7 +68,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
             random,
         )
     });
-    let position = vanillite_base::Vec3::new(
+    let position = soulshale_base::Vec3::new(
         f64::from(at.x) + 0.5,
         f64::from(at.y),
         f64::from(at.z) + 0.5,
@@ -116,7 +116,7 @@ fn any_player_close_enough_for_spawning(level: &mut Level, chunk: ChunkPos) -> b
         return near;
     }
     level.entities.players.iter().any(|(id, p)| {
-        p.game_mode != vanillite_config::GameMode::Spectator
+        p.game_mode != soulshale_config::GameMode::Spectator
             && level.entities.store.get(id).is_some_and(|e| {
                 crate::mob::nearby::chunk_center_distance_sqr(chunk, e.pos())
                     < crate::mob::nearby::SPAWN_DISTANCE_SQR
@@ -153,7 +153,7 @@ fn fire_on_place(level: &mut Level, state: BlockState, pos: BlockPos, old: Block
 /// Whether plugins let fire light the portal `shape` (`PORTAL_CREATE` without an entity,
 /// Bukkit's `PortalCreateEvent` of `FIRE`); a cancelled portal leaves the fire.
 fn portal_may_form(level: &Level, shape: &PortalShape) -> bool {
-    let Some(hooks) = level.hooks_for(vanillite_abi::event::PORTAL_CREATE) else {
+    let Some(hooks) = level.hooks_for(soulshale_abi::event::PORTAL_CREATE) else {
         return true;
     };
     // The inside spans `width` blocks from `bottom_left` towards `right`.
@@ -168,7 +168,7 @@ fn portal_may_form(level: &Level, shape: &PortalShape) -> bool {
     );
     let mut ev = crate::hooks::Event {
         pos: corner,
-        ..crate::hooks::Event::new(vanillite_abi::event::PORTAL_CREATE)
+        ..crate::hooks::Event::new(soulshale_abi::event::PORTAL_CREATE)
     };
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     !ev.cancelled
@@ -191,7 +191,7 @@ pub fn lights_portal(level: &Level, pos: BlockPos, forward: Direction) -> bool {
     }
     let next_to_frame = Direction::ALL
         .iter()
-        .any(|&face| vanillite_worldgen::behaviour::is_frame(level.block(pos.relative(face))));
+        .any(|&face| soulshale_worldgen::behaviour::is_frame(level.block(pos.relative(face))));
     if !next_to_frame {
         return false;
     }
@@ -214,7 +214,7 @@ pub fn lights_portal_any(level: &mut Level, pos: BlockPos, forward: Direction) -
     }
     let next_to_frame = Direction::ALL
         .iter()
-        .any(|&face| vanillite_worldgen::behaviour::is_frame(level.block(pos.relative(face))));
+        .any(|&face| soulshale_worldgen::behaviour::is_frame(level.block(pos.relative(face))));
     if !next_to_frame {
         return false;
     }
@@ -434,7 +434,7 @@ pub fn find_tallest_block(
             while y > floor {
                 let pos = BlockPos::new(around.x + xd, y, around.z + zd);
                 let state = level.block(pos);
-                if vanillite_worldgen::behaviour::is_full_block(state.collision_shape())
+                if soulshale_worldgen::behaviour::is_full_block(state.collision_shape())
                     && (allow_bedrock || !state.is(ids::BEDROCK))
                 {
                     tallest = Some(pos);
@@ -763,7 +763,7 @@ fn find_valid_spawn_in_chunk(level: &Level, chunk: &ProtoChunk) -> Option<BlockP
         None => chunk.chunk.min_y(),
     } + 15;
     let full = |pos: BlockPos| {
-        vanillite_worldgen::behaviour::is_full_block(level.block(pos).collision_shape())
+        soulshale_worldgen::behaviour::is_full_block(level.block(pos).collision_shape())
     };
     let mut closest: Option<(BlockPos, f64)> = None;
     for z in min_z..=min_z + 15 {

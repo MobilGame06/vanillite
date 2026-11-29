@@ -3,13 +3,13 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_chunk::{HeightmapKind, facts};
-use vanillite_data::block::{BlockId, BlockState, ids};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_chunk::{HeightmapKind, facts};
+use soulshale_data::block::{BlockId, BlockState, ids};
 
 use super::nether_fossil::ignore_structure_and_air;
-use vanillite_nbt::Compound;
+use soulshale_nbt::Compound;
 
 use crate::Error;
 use crate::behaviour;

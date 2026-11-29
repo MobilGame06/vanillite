@@ -10,12 +10,12 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::sound_id;
 use super::spawner::{
@@ -220,7 +220,7 @@ impl TrialConfig {
                 Tag::Compound(e)
             })
             .collect();
-        c.insert("loot_tables_to_eject", Tag::List(vanillite_nbt::List(loot)));
+        c.insert("loot_tables_to_eject", Tag::List(soulshale_nbt::List(loot)));
         c.insert(
             "items_to_drop_when_ominous",
             Tag::String(self.items_to_drop_when_ominous.clone()),
@@ -964,7 +964,7 @@ fn spawn_mob(level: &mut Level, pos: BlockPos) -> Option<(u128, EntityId)> {
     }
     if let Some(mut e) = level.entities.store.get_mut(id) {
         let rot = e.as_ref().rot();
-        e.set_rot(vanillite_world::entity::Rotation {
+        e.set_rot(soulshale_world::entity::Rotation {
             y_head_rot: 0.0,
             ..rot
         });
@@ -1352,7 +1352,7 @@ fn dispensing_items(level: &mut Level, pos: BlockPos) -> Vec<(ItemStack, i32)> {
         (pos.z as f32 / 30.0).floor() as i32,
     );
     let seed = level.seed().wrapping_add(low.as_long());
-    let mut rng = vanillite_base::random::LegacyRandom::new(seed);
+    let mut rng = soulshale_base::random::LegacyRandom::new(seed);
     let mut drops = Vec::new();
     data.random_items(&table, None, &mut rng, &mut drops);
     if drops.is_empty() {
@@ -1403,8 +1403,8 @@ fn spawn_ominous_item_spawner(level: &mut Level, pos: BlockPos) {
     let _ = crate::mob::new_entity_seed();
     let after = i64::from(level.random().next_int_between_inclusive(60, 120));
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let new = vanillite_world::entity::NewEntity::new(
-        vanillite_data::entity::ids::OMINOUS_ITEM_SPAWNER,
+    let new = soulshale_world::entity::NewEntity::new(
+        soulshale_data::entity::ids::OMINOUS_ITEM_SPAWNER,
         network_ids.next(),
         crate::mob::new_uuid(),
         at,
@@ -1419,7 +1419,7 @@ fn spawn_ominous_item_spawner(level: &mut Level, pos: BlockPos) {
     );
     if !level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0)
+        .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
     {
         return;
     }
@@ -1584,7 +1584,7 @@ pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
 
 /// The synched data of an ominous item spawner: `DATA_ITEM` (8).
 pub fn item_spawner_entity_data(out: &mut Vec<u8>, s: &OminousItemSpawner, all: bool) {
-    use vanillite_protocol::codec::Encode;
+    use soulshale_protocol::codec::Encode;
     if all {
         // `EntityDataSerializers.ITEM_STACK`.
         crate::mob::boss::data::item(out, 8, 7, |o| s.item.encode(o));

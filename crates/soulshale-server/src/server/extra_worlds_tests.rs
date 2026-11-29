@@ -2,15 +2,15 @@
 //! services, players moved between worlds, folders locked while loaded, the same index and
 //! seed after loading again, in both tick modes.
 
-use vanillite_abi::{environment, status, world_flag};
-use vanillite_plugin_host::{Location, ServerAccess, WorldCreator};
+use soulshale_abi::{environment, status, world_flag};
+use soulshale_plugin_host::{Location, ServerAccess, WorldCreator};
 
 use super::*;
 use crate::dimensions::Environment;
 
 fn start(name: &str, toml: &str) -> (PathBuf, Server) {
     let dir = std::env::temp_dir().join(format!(
-        "vanillite-extra-worlds-{name}-{}",
+        "soulshale-extra-worlds-{name}-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);
@@ -22,7 +22,7 @@ fn start(name: &str, toml: &str) -> (PathBuf, Server) {
     )
     .unwrap();
     fs::write(
-        dir.join(VANILLITE_FILE),
+        dir.join(SOULSHALE_FILE),
         format!("profile = \"vanilla\"\n{toml}"),
     )
     .unwrap();
@@ -207,7 +207,7 @@ fn extra_worlds_tick_on_their_own_threads() {
     assert!(!dims.is_loaded(lobby));
     server.step_once();
     let spec =
-        crate::worlds::WorldSpec::from_config(&vanillite_config::ExtraWorld::new("lobby")).unwrap();
+        crate::worlds::WorldSpec::from_config(&soulshale_config::ExtraWorld::new("lobby")).unwrap();
     assert_eq!(server.open_world(&spec, false).unwrap(), lobby);
     server.step_once();
     assert!(dims.is_loaded(lobby));
@@ -219,7 +219,7 @@ fn extra_worlds_tick_on_their_own_threads() {
 fn folders_of_the_default_world_are_no_extra_worlds() {
     let (dir, mut server) = start("names", "");
     for name in ["world", "WORLD"] {
-        let spec = crate::worlds::WorldSpec::from_config(&vanillite_config::ExtraWorld::new(name))
+        let spec = crate::worlds::WorldSpec::from_config(&soulshale_config::ExtraWorld::new(name))
             .unwrap();
         assert!(server.open_world(&spec, true).is_err(), "{name}");
     }
@@ -272,7 +272,7 @@ fn new_worlds_prepare_off_the_server_thread() {
 
 #[test]
 fn global_callbacks_use_every_world_and_open_worlds_at_once() {
-    use vanillite_plugin_host::GlobalWorlds;
+    use soulshale_plugin_host::GlobalWorlds;
     for (name, toml) in [
         ("lend-sequential", ""),
         (

@@ -5,7 +5,7 @@
 //! (`legacy_random_source` in the noise settings). Both are wrapped in one enum so the generator is
 //! not generic over the algorithm; the match is cheap next to the noise work behind every call.
 
-use vanillite_base::random::{
+use soulshale_base::random::{
     LegacyPositionalFactory, LegacyRandom, PositionalRandomFactory, RandomSource,
     XoroshiroPositionalFactory, XoroshiroRandom,
 };

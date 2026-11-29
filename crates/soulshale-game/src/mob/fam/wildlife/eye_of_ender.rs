@@ -5,12 +5,12 @@
 //! Kind specific data: `vec` is the target, `ints[0]` is 1 while it has one, `ints[1]` is 1 when
 //! it survives (`surviveAfterDeath`).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityId, NetworkIds, Rotation};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityId, NetworkIds, Rotation};
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -30,7 +30,7 @@ pub fn use_item(
     env: &mut Env<'_>,
     network_ids: &NetworkIds,
     player: EntityId,
-    hand: vanillite_protocol::packets::play::serverbound::Hand,
+    hand: soulshale_protocol::packets::play::serverbound::Hand,
     stack: &mut ItemStack,
 ) -> Used {
     let Some(e) = ents.store.get(player) else {
@@ -51,7 +51,7 @@ pub fn use_item(
     if let Some((b, _)) = physics::clip(level as &dyn Blocks, eye, eye + view * range)
         && level
             .block(b)
-            .is(vanillite_data::block::ids::END_PORTAL_FRAME)
+            .is(soulshale_data::block::ids::END_PORTAL_FRAME)
     {
         return Used::Pass;
     }

@@ -4,8 +4,8 @@
 //! `UUID.hashCode`, then insertion), so the weighted choice of `transferFrom` draws the same
 //! entries; the types of a target are visited in declaration order.
 
-use vanillite_base::random::RandomSource;
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::random::RandomSource;
+use soulshale_nbt::{Compound, List, Tag};
 
 /// `GossipType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -328,7 +328,7 @@ impl Gossips {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_base::random::LegacyRandom;
+    use soulshale_base::random::LegacyRandom;
 
     #[test]
     fn add_caps_and_drops_small_values() {

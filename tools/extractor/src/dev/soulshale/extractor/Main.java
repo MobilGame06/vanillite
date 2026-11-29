@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor;
+package dev.soulshale.extractor;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -13,14 +13,14 @@ import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 
 /**
- * Vanillite data extractor.
+ * Soulshale data extractor.
  *
  * <p>Boots the Vanilla registries of the unobfuscated server jar it is compiled against and dumps
  * the facts that Mojang's data generator does not report (per-state facts, shapes, entity type
  * facts, fluid states, dynamic registry lists, packet fields). The output is raw JSON; {@code cargo
  * xtask vanilla update} normalises it into {@code data/vanilla/}.
  *
- * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries> dev.vanillite.extractor.Main <out>}
+ * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries> dev.soulshale.extractor.Main <out>}
  */
 public final class Main {
   private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();

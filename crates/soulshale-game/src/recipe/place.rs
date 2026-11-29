@@ -1,6 +1,6 @@
 //! Recipe book placement (`ServerPlaceRecipe`, `PlaceRecipeHelper`, `StackedContents`).
 
-use vanillite_protocol::components::ids as components;
+use soulshale_protocol::components::ids as components;
 
 use super::Ingredient;
 use crate::inventory::{Drop, PlayerInventory};
@@ -18,7 +18,7 @@ pub fn usable_for_crafting(stack: &ItemStack) -> bool {
 
 /// The default `max_stack_size` of an item.
 fn item_max_stack(item: u16) -> i32 {
-    i32::from(vanillite_data::item::ItemId(item).info().max_stack_size)
+    i32::from(soulshale_data::item::ItemId(item).info().max_stack_size)
 }
 
 /// `StackedItemContents`: item counts (by item; Vanilla iterates them in hash order, this
@@ -638,7 +638,7 @@ fn test_clear_grid<S: MenuSlots + ?Sized>(s: &mut S, grid: &Grid) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_data::item::ids as items;
+    use soulshale_data::item::ids as items;
 
     use super::*;
     use crate::recipe::book::RecipeRef;
@@ -687,7 +687,7 @@ mod tests {
         let mut id = 0;
         while let Some(e) = book.wire_entry(id) {
             let mut out = Vec::new();
-            vanillite_protocol::codec::Encode::encode(&e, &mut out);
+            soulshale_protocol::codec::Encode::encode(&e, &mut out);
             assert!(!out.is_empty());
             id += 1;
         }

@@ -4,8 +4,8 @@
 //! `MushroomBlock.canSurvive` (raw brightness below 13), `CropBlock.canSurvive` and
 //! `PitcherCropBlock.canSurvive` (raw brightness at least 8) are taken as met.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, flags, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
 
 use super::tags;
 use super::util::{self, DirExt, StateExt, Support, above, below};
@@ -536,7 +536,7 @@ mod tests {
     use super::super::tests::*;
     use super::super::util::StateExt;
     use super::super::{can_survive, placed_extra, state_for_placement};
-    use vanillite_base::{BlockPos, Direction};
+    use soulshale_base::{BlockPos, Direction};
 
     #[test]
     fn flowers_need_vegetation_support() {
@@ -600,7 +600,7 @@ mod tests {
         super::super::destroy_extra(upper, lower_pos.offset(0, 1, 0), &level, true, &mut out);
         assert_eq!(
             out,
-            vec![(lower_pos, vanillite_data::block::BlockState::AIR)]
+            vec![(lower_pos, soulshale_data::block::BlockState::AIR)]
         );
         out.clear();
         super::super::destroy_extra(upper, lower_pos.offset(0, 1, 0), &level, false, &mut out);

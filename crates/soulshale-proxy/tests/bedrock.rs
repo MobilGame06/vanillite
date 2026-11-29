@@ -1,5 +1,5 @@
 //! A headless Bedrock client joins through the proxy's Bedrock frontend: the proxy logs it in
-//! to an in-process Vanillite backend with modern forwarding, and the client gets the world.
+//! to an in-process Soulshale backend with modern forwarding, and the client gets the world.
 
 #![allow(
     clippy::unwrap_used,
@@ -10,16 +10,16 @@
 
 use std::time::Duration;
 
-use vanillite_bedrock::client::{self, Client, packet_id as id};
-use vanillite_proxy::{Proxy, ProxyConfig};
-use vanillite_server::{ServerBuilder, VanillaPack};
+use soulshale_bedrock::client::{self, Client, packet_id as id};
+use soulshale_proxy::{Proxy, ProxyConfig};
+use soulshale_server::{ServerBuilder, VanillaPack};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const SECRET: &str = "proxy-bedrock-secret";
 
 #[test]
 fn bedrock_player_joins_through_the_proxy() {
-    let dir = std::env::temp_dir().join(format!("vanillite-proxy-bedrock-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-proxy-bedrock-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -28,7 +28,7 @@ fn bedrock_player_joins_through_the_proxy() {
     )
     .unwrap();
     std::fs::write(
-        dir.join("vanillite.toml"),
+        dir.join("soulshale.toml"),
         format!("profile = \"vanilla\"\n[proxy]\nvelocity-secret = \"{SECRET}\"\n"),
     )
     .unwrap();
@@ -46,7 +46,7 @@ fn bedrock_player_joins_through_the_proxy() {
          [bedrock]\nenabled = true\nbind = \"127.0.0.1:0\"\nonline-mode = false\n"
     ))
     .unwrap();
-    config.secret = vanillite_net::velocity::Secret::new(SECRET.as_bytes());
+    config.secret = soulshale_net::velocity::Secret::new(SECRET.as_bytes());
     let proxy = Proxy::start(config).unwrap();
     let bedrock_addr = proxy.bedrock_addr().expect("Bedrock frontend runs");
 

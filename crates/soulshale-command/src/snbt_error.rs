@@ -1,7 +1,7 @@
 //! The error Vanilla reports for SNBT its grammar rejects (`SnbtGrammar` with
 //! `Grammar.parseForCommands`): the packrat parser stores every failed terminal and rule action
 //! with its position (`ErrorCollector.LongestOnly`), and the first error stored at the furthest
-//! position wins. The fast parser ([`vanillite_nbt::snbt`]) reads valid input; only when it
+//! position wins. The fast parser ([`soulshale_nbt::snbt`]) reads valid input; only when it
 //! fails, this walks Vanilla's grammar rule by rule (same alternatives, cuts, whitespace
 //! skipping and restores) to find that error. Without memoisation a rule may run twice at one
 //! position; it stores the same errors again, after the first ones, so the winner is the same.

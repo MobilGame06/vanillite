@@ -91,7 +91,7 @@ impl HotSections {
 
 impl Chunk {
     /// Heap bytes of the chunk: sections, light and heightmaps (a section shared between
-    /// chunks counts in each; `/vanillite memory`).
+    /// chunks counts in each; `/soulshale memory`).
     pub fn heap_bytes(&self) -> usize {
         self.sections.len() * size_of::<Arc<Section>>()
             + self.sections.iter().map(|s| s.heap_bytes()).sum::<usize>()
@@ -323,10 +323,10 @@ impl Chunk {
         let last = 63 - self.hot.maybe_ticking.leading_zeros().min(63) as usize;
         let sections = &self.sections[..];
         if let (Some(a), Some(b)) = (sections.get(first), sections.get(last)) {
-            vanillite_base::prefetch::read(a);
-            vanillite_base::prefetch::read(b);
+            soulshale_base::prefetch::read(a);
+            soulshale_base::prefetch::read(b);
         } else {
-            vanillite_base::prefetch::read(sections.as_ptr());
+            soulshale_base::prefetch::read(sections.as_ptr());
         }
     }
 
@@ -338,7 +338,7 @@ impl Chunk {
             let index = bits.trailing_zeros() as usize;
             bits &= bits - 1;
             if let Some(section) = self.sections.get(index) {
-                vanillite_base::prefetch::read(Arc::as_ptr(section));
+                soulshale_base::prefetch::read(Arc::as_ptr(section));
             }
         }
     }
@@ -347,7 +347,7 @@ impl Chunk {
     #[inline]
     pub fn prefetch_sections_and(&self, heightmap: HeightmapKind) {
         for section in self.sections.iter().step_by(8).chain(self.sections.last()) {
-            vanillite_base::prefetch::read(section);
+            soulshale_base::prefetch::read(section);
         }
         if let Some(map) = self.heightmaps.get(heightmap) {
             map.prefetch();
@@ -358,7 +358,7 @@ impl Chunk {
     #[inline]
     pub fn prefetch_section(&self, index: usize) {
         if let Some(section) = self.sections.get(index) {
-            vanillite_base::prefetch::read(Arc::as_ptr(section));
+            soulshale_base::prefetch::read(Arc::as_ptr(section));
         }
     }
 

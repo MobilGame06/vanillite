@@ -1,6 +1,6 @@
 {
   "type": "minecraft:chest",
-  "random_sequence": "vanillite_test:mix",
+  "random_sequence": "soulshale_test:mix",
   "pools": [
     {
       "rolls": {

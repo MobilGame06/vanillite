@@ -3,14 +3,14 @@
 //! invisibility and glowing flags, particles, attributes) and the death and hurt hooks of the
 //! effects (`onMobHurt`, `onMobRemoved`).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{
     RemoveMobEffect, SoundSource, UpdateAttributes, UpdateMobEffect,
 };
-use vanillite_world::entity::{EntityFlags, EntityId, EntityMut};
+use soulshale_world::entity::{EntityFlags, EntityId, EntityMut};
 
 use super::attribute::{self, Attribute};
 use super::potion::PotionContents;
@@ -44,7 +44,7 @@ pub struct PlayerHost<'a, 'b, 'c> {
     pub env: &'a mut Env<'c>,
     /// The players of the world by UUID, for the pvp rule of player-caused damage; `None`
     /// where effects hurt without a causing entity (ticking effects).
-    pub players: Option<&'a vanillite_base::hash::FxHashMap<u128, EntityId>>,
+    pub players: Option<&'a soulshale_base::hash::FxHashMap<u128, EntityId>>,
     /// The names of the entities that may cause the damage, resolved before the host took the
     /// player out of the entities (death messages).
     pub names: &'a [(EntityId, AttackerName)],
@@ -168,7 +168,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
         // `BadOmenMobEffect.applyEffectTick`: in a village whose raid can still grow the omen
         // becomes a Raid Omen at the player's position.
         let view = self.player.survival.raid_omen.view;
-        if self.player.game_mode != vanillite_config::GameMode::Spectator
+        if self.player.game_mode != soulshale_config::GameMode::Spectator
             && self.env.difficulty != crate::survival::rules::Difficulty::Peaceful
             && view.in_village
             && !view.raid_full
@@ -185,7 +185,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     }
     fn raid_omen_tick(&mut self, amplifier: i32) -> bool {
         // `RaidOmenMobEffect.applyEffectTick` on its last tick: the world starts the raid.
-        if self.player.game_mode == vanillite_config::GameMode::Spectator {
+        if self.player.game_mode == soulshale_config::GameMode::Spectator {
             return true;
         }
         let omen = &mut self.player.survival.raid_omen;
@@ -534,7 +534,7 @@ pub fn player_equipment_modifiers(player: &PlayerData) -> attribute::Modifiers {
         if stack.is_empty() {
             continue;
         }
-        for (i, a) in vanillite_data::entity::ATTRIBUTES.iter().enumerate() {
+        for (i, a) in soulshale_data::entity::ATTRIBUTES.iter().enumerate() {
             let Ok(id) = u8::try_from(i) else {
                 break;
             };
@@ -546,7 +546,7 @@ pub fn player_equipment_modifiers(player: &PlayerData) -> attribute::Modifiers {
                     1 => super::Operation::AddMultipliedBase,
                     _ => super::Operation::AddMultipliedTotal,
                 };
-                let key = format!("vanillite:equipment/{}/{n}", slot.ordinal());
+                let key = format!("soulshale:equipment/{}/{n}", slot.ordinal());
                 out.set(Attribute(id), &key, amount, operation);
             }
         }
@@ -1117,7 +1117,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                         &network_ids,
                         crate::mob::new_uuid(),
                         Vec3::new(pos.x, pos.y + 0.5, pos.z),
-                        vanillite_world::entity::Rotation {
+                        soulshale_world::entity::Rotation {
                             y_rot,
                             x_rot: 0.0,
                             y_head_rot: seed_yaw,
@@ -1125,7 +1125,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                         slime,
                     );
                     t.ents
-                        .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0);
+                        .spawned(id, soulshale_abi::spawn_reason::TRIGGERED, 0);
                 }
             }
             MobEffect::WEAVING if t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING) => {
@@ -1201,7 +1201,7 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                         &network_ids,
                         crate::mob::new_uuid(),
                         Vec3::new(pos.x, pos.y + 0.5, pos.z),
-                        vanillite_world::entity::Rotation {
+                        soulshale_world::entity::Rotation {
                             y_rot,
                             x_rot: 0.0,
                             y_head_rot: seed_yaw,
@@ -1210,7 +1210,7 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                     );
                     level
                         .entities
-                        .spawned(slime_id, vanillite_abi::spawn_reason::TRIGGERED, 0);
+                        .spawned(slime_id, soulshale_abi::spawn_reason::TRIGGERED, 0);
                 }
             }
             MobEffect::WEAVING => {
@@ -1236,7 +1236,7 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                         && crate::block::can_be_replaced(level.block(at))
                         && crate::block::is_face_sturdy(
                             level.block(below),
-                            vanillite_base::Direction::Up,
+                            soulshale_base::Direction::Up,
                         )
                     {
                         chosen.push(at);
@@ -1245,7 +1245,7 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                         }
                     }
                 }
-                let cobweb = vanillite_data::block::ids::COBWEB.default_state();
+                let cobweb = soulshale_data::block::ids::COBWEB.default_state();
                 for at in chosen {
                     level.set_block(at, cobweb, 3);
                     level.level_event(None, 3018, at, 0);
@@ -1309,7 +1309,7 @@ fn spread_cobwebs(t: &mut Tick<'_, '_>, pos: Vec3) {
         let below = BlockPos::new(p.x, p.y - 1, p.z);
         if !chosen.contains(&p)
             && crate::block::can_be_replaced(t.level.block(p))
-            && crate::block::is_face_sturdy(t.level.block(below), vanillite_base::Direction::Up)
+            && crate::block::is_face_sturdy(t.level.block(below), soulshale_base::Direction::Up)
         {
             chosen.push(p);
             if i32::try_from(chosen.len()).unwrap_or(i32::MAX) >= max {
@@ -1317,7 +1317,7 @@ fn spread_cobwebs(t: &mut Tick<'_, '_>, pos: Vec3) {
             }
         }
     }
-    let cobweb = vanillite_data::block::ids::COBWEB.default_state();
+    let cobweb = soulshale_data::block::ids::COBWEB.default_state();
     for p in chosen {
         t.cx.actions.push(WorldAction::SetBlock(p, cobweb, 3));
         t.cx.actions.push(WorldAction::LevelEvent(3018, p, 0));
@@ -1372,7 +1372,7 @@ pub fn on_hurt(
             None,
             at,
             "minecraft:entity.silverfish.hurt",
-            vanillite_protocol::packets::play::clientbound::SoundSource::Hostile,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Hostile,
             1.0,
             1.0,
             crate::survival::sound_seed(),
@@ -1382,7 +1382,7 @@ pub fn on_hurt(
 
 /// `Entity.calculateViewVector(xRot, yRot)`.
 pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
-    use vanillite_base::math::{cos, sin};
+    use soulshale_base::math::{cos, sin};
     let rx = f64::from(x_rot * (std::f32::consts::PI / 180.0));
     let ry = f64::from(-y_rot * (std::f32::consts::PI / 180.0));
     let (ys, yc) = (sin(ry), cos(ry));

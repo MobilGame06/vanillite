@@ -25,8 +25,8 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::store::RecordMeta;
+use soulshale_base::ChunkPos;
+use soulshale_chunk::store::RecordMeta;
 
 use crate::compression::MAX_DECOMPRESSED;
 use crate::region::{RecordRead, gate, read_at, slot, write_at};
@@ -202,7 +202,7 @@ impl VwrFile {
         read_at(&region.file, &mut head, 0)?;
         if head[..4] != MAGIC {
             return Err(invalid(format!(
-                "{}: not a Vanillite region file",
+                "{}: not a Soulshale region file",
                 region.name
             )));
         }
@@ -594,7 +594,7 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("vanillite-vwr-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-vwr-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

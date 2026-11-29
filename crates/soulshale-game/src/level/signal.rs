@@ -6,9 +6,9 @@
 //! from the data, except that redstone wire stops being a signal source while it computes its
 //! own power ([`Level::wire_signals`], `RedstoneWireBlock.shouldSignal`).
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, flags, ids};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, flags, ids};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::Level;
 
@@ -185,9 +185,9 @@ impl Level {
     pub fn update_neighbour_for_output_signal(
         &mut self,
         pos: BlockPos,
-        source: vanillite_data::block::BlockId,
+        source: soulshale_data::block::BlockId,
     ) {
-        for direction in vanillite_worldgen::behaviour::HORIZONTAL {
+        for direction in soulshale_worldgen::behaviour::HORIZONTAL {
             let mut neighbour = pos.relative(direction);
             if !self.is_loaded(neighbour) {
                 continue;
@@ -211,7 +211,7 @@ impl Level {
         &mut self,
         state: BlockState,
         pos: BlockPos,
-        source: vanillite_data::block::BlockId,
+        source: soulshale_data::block::BlockId,
     ) {
         self.add_and_run(super::neighbors::Update::Full {
             state,
@@ -226,7 +226,7 @@ impl Level {
         &mut self,
         state: BlockState,
         pos: BlockPos,
-        source: vanillite_data::block::BlockId,
+        source: soulshale_data::block::BlockId,
         moved: bool,
     ) {
         self.add_and_run(super::neighbors::Update::Full {
@@ -257,7 +257,7 @@ pub fn is_diode(state: BlockState) -> bool {
 pub fn wire_power(state: BlockState) -> i32 {
     if state.is(ids::REDSTONE_WIRE) {
         return i32::from(
-            vanillite_worldgen::behaviour::wire_properties()
+            soulshale_worldgen::behaviour::wire_properties()
                 .power
                 .index(state),
         );
@@ -276,7 +276,7 @@ pub fn power(state: BlockState) -> i32 {
 #[inline]
 pub fn with_power(state: BlockState, power: i32) -> BlockState {
     if state.is(ids::REDSTONE_WIRE) {
-        let property = vanillite_worldgen::behaviour::wire_properties().power;
+        let property = soulshale_worldgen::behaviour::wire_properties().power;
         return property.with_index(state, power.clamp(0, 15) as u16);
     }
     state

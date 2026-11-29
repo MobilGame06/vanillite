@@ -7,9 +7,9 @@
 
 use std::borrow::Cow;
 
-use vanillite_data::item::ConsumeEffectInfo;
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::components::ids;
+use soulshale_data::item::ConsumeEffectInfo;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::components::ids;
 
 use crate::effect::{EffectInstance, MobEffect};
 use crate::item::{self, ItemStack};
@@ -96,7 +96,7 @@ pub(crate) fn read_sound(r: &mut Reader<'_>) -> Option<Sound> {
         return Some(Cow::Owned(name));
     }
     let id = u16::try_from(id - 1).ok()?;
-    vanillite_data::registry::SOUND_EVENT
+    soulshale_data::registry::SOUND_EVENT
         .name(id)
         .map(Cow::Borrowed)
 }
@@ -135,7 +135,7 @@ pub(crate) fn read_holder_set(r: &mut Reader<'_>) -> Option<HolderSet> {
 /// `ConsumeEffect.STREAM_CODEC` as a list; `None` when the bytes do not parse.
 pub fn read_effects(r: &mut Reader<'_>) -> Option<Vec<ConsumeEffect>> {
     let count = usize::try_from(r.varint().ok()?).ok()?;
-    let registry = &vanillite_data::registry::CONSUME_EFFECT_TYPE;
+    let registry = &soulshale_data::registry::CONSUME_EFFECT_TYPE;
     let mut out = Vec::with_capacity(count.min(16));
     for _ in 0..count {
         let kind = registry.name(u16::try_from(r.varint().ok()?).ok()?)?;
@@ -296,7 +296,7 @@ pub fn use_remainder(stack: &ItemStack) -> Option<ItemStack> {
             if name.is_empty() {
                 return None;
             }
-            vanillite_data::registry::ITEM
+            soulshale_data::registry::ITEM
                 .id(name)
                 .map(|id| ItemStack::new(id, 1))
         }
@@ -318,7 +318,7 @@ mod tests {
     use super::*;
 
     fn stack(name: &str) -> ItemStack {
-        ItemStack::new(vanillite_data::registry::ITEM.id(name).unwrap_or(0), 1)
+        ItemStack::new(soulshale_data::registry::ITEM.id(name).unwrap_or(0), 1)
     }
 
     #[test]
@@ -348,7 +348,7 @@ mod tests {
         assert!(consumable(&stack("minecraft:stick")).is_none());
         assert_eq!(
             use_remainder(&stack("minecraft:mushroom_stew")).map(|s| s.item),
-            vanillite_data::registry::ITEM.id("minecraft:bowl")
+            soulshale_data::registry::ITEM.id("minecraft:bowl")
         );
         assert!(use_remainder(&stack("minecraft:apple")).is_none());
         assert!(use_vibrations(&stack("minecraft:apple")));
@@ -360,7 +360,7 @@ mod tests {
         let mut s = stack("minecraft:stick");
         // 0.5 s, drink, a registered sound, no particles, one `clear_all_effects`.
         let mut v = 0.5_f32.to_be_bytes().to_vec();
-        let clear = vanillite_data::registry::CONSUME_EFFECT_TYPE
+        let clear = soulshale_data::registry::CONSUME_EFFECT_TYPE
             .id("minecraft:clear_all_effects")
             .unwrap_or(0);
         v.extend_from_slice(&[2, 1, 0, 1, u8::try_from(clear).unwrap_or(0)]);
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn teleport_randomly_reads_its_particles_flag() {
-        let reg = &vanillite_data::registry::CONSUME_EFFECT_TYPE;
+        let reg = &soulshale_data::registry::CONSUME_EFFECT_TYPE;
         let id = |n: &str| u8::try_from(reg.id(n).unwrap_or(0)).unwrap_or(0);
         // `teleport_randomly` (8.0, no particles) followed by `clear_all_effects`.
         let mut v = vec![2, id("minecraft:teleport_randomly")];

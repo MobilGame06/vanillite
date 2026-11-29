@@ -9,33 +9,33 @@ use std::time::Duration;
 use toml::{Table, Value};
 
 /// The file written on first start.
-pub const DEFAULT_TOML: &str = r#"# vanillite-proxy configuration.
+pub const DEFAULT_TOML: &str = r#"# soulshale-proxy configuration.
 
 # Address the proxy listens on.
 bind = "0.0.0.0:25577"
 # Authenticate players with Mojang's session server and encrypt (strongly recommended).
 online-mode = true
 # Server list text and the maximum player count shown there.
-motd = "A Vanillite proxy"
+motd = "A Soulshale proxy"
 max-players = 500
 # Server list icon: a 64x64 PNG file (relative to this folder); missing = no icon.
 favicon = "server-icon.png"
 # Compression threshold towards clients in bytes (-1 = off) and libdeflate level (1-12).
 compression-threshold = 256
 compression-level = 4
-# Offer Vanillite backends the trusted link: they compress for the client's threshold and the
+# Offer Soulshale backends the trusted link: they compress for the client's threshold and the
 # proxy passes their packets on without inflating and deflating them. Other backends (Paper)
 # ignore the offer. Needs the forwarding secret.
 trusted-link = true
 # I/O threads (0 = number of cores).
 io-threads = 0
 # How backends learn the player's identity and address: "modern" (Velocity modern forwarding,
-# signed with the secret; Paper: proxies.velocity, Vanillite: proxy.velocity-secret), "legacy"
+# signed with the secret; Paper: proxies.velocity, Soulshale: proxy.velocity-secret), "legacy"
 # (BungeeCord forwarding in the handshake, unsigned: Spigot with bungeecord: true, only behind a
 # firewall) or "none" (offline-mode backends see offline UUIDs).
 player-info-forwarding = "modern"
 # File with the secret shared with the backends (Velocity modern forwarding). Created with a
-# random secret if missing. The environment variable VANILLITE_PROXY_SECRET overrides it.
+# random secret if missing. The environment variable SOULSHALE_PROXY_SECRET overrides it.
 forwarding-secret-file = "forwarding.secret"
 # Answer backend plugins on the BungeeCord plugin message channel (Connect, PlayerCount,
 # PlayerList, GetServers, Message, Forward, ...). Players cannot send on that channel.
@@ -51,7 +51,7 @@ try = ["lobby"]
 older-versions = "all"
 
 # Backend servers: name = "host:port". Backends must use modern forwarding with the same
-# secret (Paper: proxies.velocity; Vanillite: proxy.velocity-secret in vanillite.toml).
+# secret (Paper: proxies.velocity; Soulshale: proxy.velocity-secret in soulshale.toml).
 [servers]
 lobby = "127.0.0.1:25565"
 
@@ -90,7 +90,7 @@ connect-timeout = 5
 # older versions and the login limits. bind, online-mode, io-threads, max-connections,
 # max-pending-per-ip, max-concurrent-auth and [bedrock] need a restart.
 
-# Bedrock Edition players (vanillite-bedrock): a RakNet listener on UDP that translates Bedrock
+# Bedrock Edition players (soulshale-bedrock): a RakNet listener on UDP that translates Bedrock
 # clients into proxy connections. Backends get the Bedrock identity by forwarding.
 [bedrock]
 enabled = false
@@ -122,7 +122,7 @@ pub struct ProxyConfig {
     pub bind: SocketAddr,
     /// Authenticate with the session server and encrypt. Default true.
     pub online_mode: bool,
-    /// Server list text. Default "A Vanillite proxy".
+    /// Server list text. Default "A Soulshale proxy".
     pub motd: String,
     /// Maximum player count shown in the server list. Default 500.
     pub max_players: i32,
@@ -142,14 +142,14 @@ pub struct ProxyConfig {
     pub compression_threshold: i32,
     /// libdeflate level (1..=12). Default 4.
     pub compression_level: i32,
-    /// Offer Vanillite backends the trusted, pass-through link. Default true.
+    /// Offer Soulshale backends the trusted, pass-through link. Default true.
     pub trusted_link: bool,
     /// I/O threads; 0 = cores. Default 0.
     pub io_threads: usize,
     /// Forwarding secret file. Default `forwarding.secret`.
     pub forwarding_secret_file: String,
     /// The forwarding secret (loaded from the file or the environment).
-    pub secret: Option<vanillite_net::velocity::Secret>,
+    pub secret: Option<soulshale_net::velocity::Secret>,
     /// Try order.
     pub try_order: Vec<String>,
     /// Backends by name.
@@ -163,7 +163,7 @@ pub struct ProxyConfig {
     /// Bedrock frontend.
     pub bedrock: Bedrock,
     /// Older client versions accepted (`older-versions`). Default all supported.
-    pub multiversion: vanillite_multiversion::Accepted,
+    pub multiversion: soulshale_multiversion::Accepted,
 }
 
 /// How backends learn the player's identity (`player-info-forwarding`).
@@ -290,7 +290,7 @@ impl Default for ProxyConfig {
         Self {
             bind: SocketAddr::from(([0, 0, 0, 0], 25577)),
             online_mode: true,
-            motd: "A Vanillite proxy".to_owned(),
+            motd: "A Soulshale proxy".to_owned(),
             max_players: 500,
             favicon_file: "server-icon.png".to_owned(),
             favicon: None,
@@ -318,7 +318,7 @@ impl Default for ProxyConfig {
                 connect_timeout: Duration::from_secs(5),
             },
             bedrock: Bedrock::default(),
-            multiversion: vanillite_multiversion::Accepted::all(),
+            multiversion: soulshale_multiversion::Accepted::all(),
         }
     }
 }
@@ -452,7 +452,7 @@ impl ProxyConfig {
         no_unknown(&l, "limits")?;
         let bedrock = Bedrock::parse(&mut table(&mut t, "bedrock")?)?;
         let multiversion =
-            vanillite_multiversion::Accepted::parse(&string(&mut t, "older-versions", "all")?)
+            soulshale_multiversion::Accepted::parse(&string(&mut t, "older-versions", "all")?)
                 .map_err(|e| format!("older-versions: {e}"))?;
         let config = Self {
             bind,
@@ -530,12 +530,12 @@ impl ProxyConfig {
         let text = std::fs::read_to_string(&path)
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         let mut config = Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        let secret = match std::env::var("VANILLITE_PROXY_SECRET") {
+        let secret = match std::env::var("SOULSHALE_PROXY_SECRET") {
             Ok(s) if !s.is_empty() => s,
             _ => {
                 let file = dir.join(&config.forwarding_secret_file);
                 if !file.exists() {
-                    let random: [u8; 12] = vanillite_net::rand_bytes();
+                    let random: [u8; 12] = soulshale_net::rand_bytes();
                     let s: String = random
                         .iter()
                         .map(|b| {
@@ -557,7 +557,7 @@ impl ProxyConfig {
                     .to_owned()
             }
         };
-        config.secret = vanillite_net::velocity::Secret::new(secret.as_bytes());
+        config.secret = soulshale_net::velocity::Secret::new(secret.as_bytes());
         if config.secret.is_none() {
             return Err("the forwarding secret is empty".to_owned());
         }

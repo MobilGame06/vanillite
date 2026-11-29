@@ -1,10 +1,10 @@
 //! `Cat` and `Ocelot`: taming and trust with fish, cats lying on beds and sitting on chests
 //! and furnaces, relaxing on a sleeping owner, the ocelot's pounce attack, variants.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{EntityFlags, EntityId, Pose};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::{
     Cond, G, Goal as FamGoal, Interact, SpawnContext, TemptItems, common, consume, dirty, event,
@@ -502,7 +502,7 @@ pub fn ocelot_spawn_rules(
         return false;
     }
     let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    below.block() == vanillite_data::block::ids::GRASS_BLOCK
+    below.block() == soulshale_data::block::ids::GRASS_BLOCK
         || below.block().name().ends_with("_leaves")
 }
 
@@ -608,7 +608,7 @@ fn next_start_40(_t: &mut Tick<'_, '_>) -> i32 {
 
 fn spot_occupied(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let c = Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
-    let area = vanillite_base::Aabb::new(c.x, c.y, c.z, c.x + 1.0, c.y + 1.0, c.z + 1.0)
+    let area = soulshale_base::Aabb::new(c.x, c.y, c.z, c.x + 1.0, c.y + 1.0, c.z + 1.0)
         .inflate(2.0, 2.0, 2.0);
     let mut occupied = false;
     let me = t.id;
@@ -797,9 +797,9 @@ fn give_morning_gift(t: &mut Tick<'_, '_>) {
     let at = t.block_pos();
     let body = t.mob_ref().y_body_rot * (std::f32::consts::PI / 180.0);
     let pos = Vec3::new(
-        f64::from(at.x) - f64::from(vanillite_base::math::sin(f64::from(body))),
+        f64::from(at.x) - f64::from(soulshale_base::math::sin(f64::from(body))),
         f64::from(at.y),
-        f64::from(at.z) + f64::from(vanillite_base::math::cos(f64::from(body))),
+        f64::from(at.z) + f64::from(soulshale_base::math::cos(f64::from(body))),
     );
     for stack in crate::mob::fam::brainy::gift_loot(t, "minecraft:gameplay/cat_morning_gift") {
         let (uuid, y_rot, velocity, random) = crate::mob::new_item_entity();

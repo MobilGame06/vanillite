@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -7,9 +7,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import dev.vanillite.extractor.golden.FeatureGoldens.Dimension;
-import dev.vanillite.extractor.golden.FeatureGoldens.Region;
-import dev.vanillite.extractor.golden.FeatureGoldens.World;
+import dev.soulshale.extractor.golden.FeatureGoldens.Dimension;
+import dev.soulshale.extractor.golden.FeatureGoldens.Region;
+import dev.soulshale.extractor.golden.FeatureGoldens.World;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
@@ -76,14 +76,14 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 
 /**
  * World generation sweep (#223): Vanilla 26.3 generates whole areas of a world in-process, and
- * Vanillite's {@code vanilla_sweep} test generates the same areas and compares them chunk by
+ * Soulshale's {@code vanilla_sweep} test generates the same areas and compares them chunk by
  * chunk. Not a golden: nothing is committed, the output is written per run.
  *
- * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries> dev.vanillite.extractor.golden.WorldSweep
+ * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries> dev.soulshale.extractor.golden.WorldSweep
  * <out dir> <kind>:<seed>:<min chunk x>:<min chunk z>:<size>...}; kinds: {@code overworld},
  * {@code nether}, {@code end}, {@code amplified}, {@code large_biomes} (overworld biome source
  * with the noise settings of that name), {@code inline} (the data pack dimension of the file in the system
- * property {@code vanillite.inline.dimension}) and {@code flat} (the default flat preset, {@code
+ * property {@code soulshale.inline.dimension}) and {@code flat} (the default flat preset, {@code
  * FlatLevelGeneratorSettings.getDefault}: classic layers, villages and strongholds). Each job
  * writes {@code <out>/<kind>_<seed>_<x>_<z>_<size>.bin.gz}.
  *
@@ -180,7 +180,7 @@ public final class WorldSweep {
     private static final Dimension LARGE_BIOMES = new Dimension("minecraft:large_biomes",
         NoiseGeneratorSettings.LARGE_BIOMES, BuiltinDimensionTypes.OVERWORLD, -64, 384, new int[0]);
     /** A data pack dimension with inline noise settings and biome source (#417). */
-    private static final Dimension INLINE = new Dimension("vanillite:inline", null, BuiltinDimensionTypes.OVERWORLD,
+    private static final Dimension INLINE = new Dimension("soulshale:inline", null, BuiltinDimensionTypes.OVERWORLD,
         -64, 384, new int[0]);
     /** The flat world: a noise world's level, random state and registries with a flat generator. */
     private static final Dimension FLAT = new Dimension("minecraft:flat", NoiseGeneratorSettings.OVERWORLD,
@@ -332,7 +332,7 @@ public final class WorldSweep {
       ProtoChunk chunk = references(x, z);
       if (!reached(chunk, ChunkStatus.BIOMES)) {
         // `createBiomes` on this thread, as on a fresh worker thread: the climate search starts
-        // without the last result of another chunk (Vanillite keeps that cache per chunk;
+        // without the last result of another chunk (Soulshale keeps that cache per chunk;
         // Vanilla's is per thread, so on exact climate ties its result depends on which chunk
         // the worker thread generated before).
         clearLastResult();

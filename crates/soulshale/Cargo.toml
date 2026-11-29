@@ -1,6 +1,6 @@
 [package]
-name = "vanillite"
-description = "The Vanillite server binary."
+name = "soulshale"
+description = "The Soulshale server binary."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,11 +11,11 @@ publish = false
 homepage.workspace = true
 
 [dependencies]
-vanillite-config.workspace = true
-vanillite-data.workspace = true
-vanillite-plugin-host.workspace = true
-vanillite-server.workspace = true
-vanillite-storage.workspace = true
+soulshale-config.workspace = true
+soulshale-data.workspace = true
+soulshale-plugin-host.workspace = true
+soulshale-server.workspace = true
+soulshale-storage.workspace = true
 ctrlc.workspace = true
 log.workspace = true
 # The console line editor (prompt, history, log lines above the input line).
@@ -30,7 +30,7 @@ libc.workspace = true
 mimalloc = { version = "0.1", default-features = false, optional = true }
 
 [features]
-# vanillite-gnu (the glibc build of the release archives and the Docker image that loads
+# soulshale-gnu (the glibc build of the release archives and the Docker image that loads
 # plugins): the same allocator as the static build.
 mimalloc = ["dep:mimalloc"]
 

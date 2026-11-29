@@ -20,9 +20,9 @@ mod tick_order;
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::{Aabb, BlockPos, SectionPos, SlotMap, Vec3};
-use vanillite_data::entity::{EntityTypeId, ids};
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::{Aabb, BlockPos, SectionPos, SlotMap, Vec3};
+use soulshale_data::entity::{EntityTypeId, ids};
 
 pub use dense::Dense;
 use sections::Subset;
@@ -31,7 +31,7 @@ pub use tick_order::TickCursor;
 
 use tick_order::TickOrder;
 
-vanillite_base::define_slot_key!(
+soulshale_base::define_slot_key!(
     /// A generational entity id within one world. Stale ids fail lookups; plugin handles map to
     /// it.
     pub struct EntityId;

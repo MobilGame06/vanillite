@@ -14,14 +14,14 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use serde_json::{Value, json};
-use vanillite_base::math::java_string_hash;
-use vanillite_base::{ChunkPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::proto::ProtoTick;
-use vanillite_worldgen::structure::StructurePiece;
-use vanillite_worldgen::template::{BoundingBox, Mirror, Rotation};
-use vanillite_worldgen::{
+use soulshale_base::math::java_string_hash;
+use soulshale_base::{ChunkPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::proto::ProtoTick;
+use soulshale_worldgen::structure::StructurePiece;
+use soulshale_worldgen::template::{BoundingBox, Mirror, Rotation};
+use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, NeighbourStarts, ProtoChunk, ReferencedStarts,
     TerrainGenerator, TerrainJob,
 };
@@ -325,7 +325,7 @@ impl Snapshot {
             block_entities,
             block_ticks: tick_hash(chunk.block_ticks().ticks(), |b| b.name()),
             fluid_ticks: tick_hash(chunk.fluid_ticks().ticks(), |f| {
-                vanillite_data::registry::FLUID.name(f).unwrap_or("")
+                soulshale_data::registry::FLUID.name(f).unwrap_or("")
             }),
         }
     }

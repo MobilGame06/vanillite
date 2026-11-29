@@ -2,11 +2,11 @@
 //! hit. The instrument follows the blocks above and below (`updateShape`, shared with world
 //! generation).
 
-use vanillite_base::BlockPos;
-use vanillite_base::random::RandomSource;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::ItemStack;
@@ -37,7 +37,7 @@ fn use_item_on(
 ) -> ItemInteraction {
     let top_instrument = crate::player::play::game_data()
         .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:noteblock_top_instruments"));
-    if top_instrument && context.face == vanillite_base::Direction::Up {
+    if top_instrument && context.face == soulshale_base::Direction::Up {
         ItemInteraction::Pass
     } else {
         ItemInteraction::TryWithEmptyHand
@@ -116,7 +116,7 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, _:
             let Some(custom) = custom else {
                 return false;
             };
-            direct = vanillite_protocol::types::Identifier::new(&custom).ok();
+            direct = soulshale_protocol::types::Identifier::new(&custom).ok();
             u16::MAX
         }
         "zombie" => sound_id("block.note_block.imitate.zombie"),
@@ -136,7 +136,7 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, _:
     };
     let seed = level.random().next_long();
     if let Some(sound) = direct {
-        use vanillite_protocol::packets::play::clientbound::{SoundDirect, SoundSource};
+        use soulshale_protocol::packets::play::clientbound::{SoundDirect, SoundSource};
         // `(int)(x * 8.0)` of the block centre; the range of volume 3 is 48 blocks.
         let eighths = |v: i32| v.saturating_mul(8).saturating_add(4);
         let packet = SoundDirect {
@@ -150,7 +150,7 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, _:
             pitch,
             seed,
         };
-        let at = vanillite_base::Vec3::new(
+        let at = soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 0.5,
             f64::from(pos.z) + 0.5,
@@ -158,7 +158,7 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, _:
         level.output().nearby_packets.push((
             at,
             48.0,
-            vanillite_protocol::SharedPacket::of(&packet),
+            soulshale_protocol::SharedPacket::of(&packet),
         ));
         return true;
     }

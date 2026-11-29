@@ -1,16 +1,16 @@
 //! `cargo xtask golden check|regen|bless`: the parity goldens recorded with the Java harness in
-//! `tools/extractor/src/dev/vanillite/extractor/golden/`.
+//! `tools/extractor/src/dev/soulshale/extractor/golden/`.
 //!
-//! Golden storage (see `vanillite_test::golden`): every golden is keyed by (Minecraft version,
+//! Golden storage (see `soulshale_test::golden`): every golden is keyed by (Minecraft version,
 //! jar SHA-1, harness version, entry hash). Repository goldens live in directories with a
-//! `KEYS.toml`; bulk scenario goldens live in `$VANILLITE_GOLDENS` (default `target/goldens`)
+//! `KEYS.toml`; bulk scenario goldens live in `$SOULSHALE_GOLDENS` (default `target/goldens`)
 //! under a path that contains the whole key.
 //!
 //! Golden sets:
-//! - `worldgen`: `golden/*Goldens.java` → `crates/vanillite-worldgen/tests/goldens/`
-//! - `data`: `golden/data/*Goldens.java` → `crates/vanillite-test/goldens/data/`
-//! - `scenarios`: `crates/vanillite-test/scenarios/*.json` (tier `fast`) →
-//!   `crates/vanillite-test/goldens/scenarios/`; tier `bulk` → the bulk store.
+//! - `worldgen`: `golden/*Goldens.java` → `crates/soulshale-worldgen/tests/goldens/`
+//! - `data`: `golden/data/*Goldens.java` → `crates/soulshale-test/goldens/data/`
+//! - `scenarios`: `crates/soulshale-test/scenarios/*.json` (tier `fast`) →
+//!   `crates/soulshale-test/goldens/scenarios/`; tier `bulk` → the bulk store.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -25,7 +25,7 @@ use crate::vanilla::{
 use crate::{Result, read, write};
 
 const KEYS_FILE: &str = "KEYS.toml";
-const GOLDEN_SRC: &str = "tools/extractor/src/dev/vanillite/extractor/golden";
+const GOLDEN_SRC: &str = "tools/extractor/src/dev/soulshale/extractor/golden";
 
 /// The key parts shared by all goldens.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,7 +61,7 @@ impl Key {
     }
 
     fn bulk_dir(&self, root: &Path) -> PathBuf {
-        let base = std::env::var_os("VANILLITE_GOLDENS")
+        let base = std::env::var_os("SOULSHALE_GOLDENS")
             .map_or_else(|| root.join("target/goldens"), PathBuf::from);
         base.join(format!(
             "{}-{}-h{}",
@@ -176,8 +176,8 @@ fn part_set(root: &Path, name: &'static str, sub: &str, out: &str) -> Result<Set
 fn sets(root: &Path, key: &Key) -> Result<Vec<Set>> {
     let mut fast = Vec::new();
     let mut bulk = Vec::new();
-    let scenarios = root.join("crates/vanillite-test/scenarios");
-    let fast_dir = root.join("crates/vanillite-test/goldens/scenarios");
+    let scenarios = root.join("crates/soulshale-test/scenarios");
+    let fast_dir = root.join("crates/soulshale-test/goldens/scenarios");
     let bulk_dir = key.bulk_dir(root).join("scenarios");
     let mut files = Vec::new();
     collect_files(&scenarios, "json", &mut files)?;
@@ -220,9 +220,9 @@ fn sets(root: &Path, key: &Key) -> Result<Vec<Set>> {
             root,
             "worldgen",
             "",
-            "crates/vanillite-worldgen/tests/goldens",
+            "crates/soulshale-worldgen/tests/goldens",
         )?,
-        part_set(root, "data", "data", "crates/vanillite-test/goldens/data")?,
+        part_set(root, "data", "data", "crates/soulshale-test/goldens/data")?,
         Set {
             name: "scenarios",
             dir: Some(fast_dir),
@@ -450,7 +450,7 @@ pub fn regen(root: &Path, args: &[&str]) -> Result<()> {
             .collect();
         if !parts.is_empty() {
             let out = set.dir.as_ref().ok_or("parts need a directory")?;
-            run(java("dev.vanillite.extractor.golden.Goldens")
+            run(java("dev.soulshale.extractor.golden.Goldens")
                 .arg(out)
                 .args(&parts))?;
         }
@@ -471,7 +471,7 @@ pub fn regen(root: &Path, args: &[&str]) -> Result<()> {
                 .filter(|c| !c.is_empty())
                 .map(|chunk| {
                     s.spawn(move || {
-                        let mut cmd = java("dev.vanillite.extractor.golden.ScenarioRecorder");
+                        let mut cmd = java("dev.soulshale.extractor.golden.ScenarioRecorder");
                         for e in chunk {
                             if let Source::Scenario(p) = &e.source {
                                 cmd.arg(p).arg(&e.out);
@@ -548,7 +548,7 @@ fn record_alternatives(
     let mut kept = vec![ticks_as_sets(crate::read_json(golden)?)];
     let next = golden.with_extension("next.json");
     for recording in 2..=FRESH_RECORDINGS {
-        run(java("dev.vanillite.extractor.golden.ScenarioRecorder")
+        run(java("dev.soulshale.extractor.golden.ScenarioRecorder")
             .arg(scenario)
             .arg(&next))?;
         let trace = ticks_as_sets(crate::read_json(&next)?);
@@ -585,7 +585,7 @@ fn ticks_as_sets(mut trace: serde_json::Value) -> serde_json::Value {
 /// Packs the recorder's Java agent (`golden/ParityAgent.java`, makes Vanilla's random seeds
 /// reproducible) into a jar with its manifest.
 pub(crate) fn agent_jar(classes: &Path, work_dir: &Path) -> Result<PathBuf> {
-    let package = "dev/vanillite/extractor/golden";
+    let package = "dev/soulshale/extractor/golden";
     let dir = classes.join(package);
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
@@ -597,7 +597,7 @@ pub(crate) fn agent_jar(classes: &Path, work_dir: &Path) -> Result<PathBuf> {
     let manifest = work_dir.join("golden-agent.mf");
     write(
         &manifest,
-        "Premain-Class: dev.vanillite.extractor.golden.ParityAgent\n",
+        "Premain-Class: dev.soulshale.extractor.golden.ParityAgent\n",
     )?;
     let jar = work_dir.join("golden-agent.jar");
     let mut cmd = Command::new(java_tool("jar"));
@@ -706,7 +706,7 @@ pub(crate) fn harness(root: &Path, key: &Key) -> Result<(PathBuf, String, Broken
     }
 }
 
-/// `cargo xtask golden bless <scenario>...`: runs the scenarios in Vanillite and stores their
+/// `cargo xtask golden bless <scenario>...`: runs the scenarios in Soulshale and stores their
 /// traces as the expected ones (for intended differences, e.g. a non-`vanilla` profile).
 pub fn bless(root: &Path, names: &[&str]) -> Result<()> {
     if names.is_empty() {
@@ -715,11 +715,11 @@ pub fn bless(root: &Path, names: &[&str]) -> Result<()> {
     run(
         Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
             .current_dir(root)
-            .env("VANILLITE_BLESS", names.join(","))
+            .env("SOULSHALE_BLESS", names.join(","))
             .args([
                 "test",
                 "-p",
-                "vanillite-test",
+                "soulshale-test",
                 "--test",
                 "parity",
                 "--",

@@ -1,10 +1,10 @@
 //! The loom (`LoomMenu`), cartography table (`CartographyTableMenu`), crafter (`CrafterMenu`)
 //! and lectern (`LecternMenu`) menus.
 
-use vanillite_data::block::BlockKind;
-use vanillite_data::item::ids as items;
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::components::ids as components;
+use soulshale_data::block::BlockKind;
+use soulshale_data::item::ids as items;
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components::ids as components;
 
 use super::container::{ContainerView, MenuKind, Storage};
 use super::{ClickContext, MenuSlots};

@@ -6,8 +6,8 @@
 
 use std::time::{Duration, Instant};
 
-use vanillite_protocol::packets::play::clientbound as pcb;
-use vanillite_protocol::packets::play::serverbound as psb;
+use soulshale_protocol::packets::play::clientbound as pcb;
+use soulshale_protocol::packets::play::serverbound as psb;
 
 use super::Session;
 use super::inventory::MENU;
@@ -56,7 +56,7 @@ pub(super) fn map_pixel(packed: u8) -> u32 {
 fn decoration_image(java: i32) -> Option<(u8, u32)> {
     let name = u16::try_from(java)
         .ok()
-        .and_then(|i| vanillite_data::registry::MAP_DECORATION_TYPE.name(i))?;
+        .and_then(|i| soulshale_data::registry::MAP_DECORATION_TYPE.name(i))?;
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
     if let Some(color) = name.strip_prefix("banner_") {
         let argb: u32 = match color {
@@ -307,7 +307,7 @@ impl Session {
         let Some(stack) = self.inv.slots.get(menu).filter(|_| menu < MENU) else {
             return Ok(());
         };
-        let writable = vanillite_data::item::ids::WRITABLE_BOOK.0;
+        let writable = soulshale_data::item::ids::WRITABLE_BOOK.0;
         if stack.stack.item != writable {
             return Ok(());
         }

@@ -4,8 +4,8 @@
 //! Redstone power (`Level.hasNeighborSignal`) comes from [`super::signal`], which reads block
 //! states only.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 
 use super::signal;
 use super::tags;
@@ -1122,7 +1122,7 @@ pub(super) fn mossy_carpet_topper(
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::{BlockPos, Direction, Vec3};
+    use soulshale_base::{BlockPos, Direction, Vec3};
 
     use super::super::tests::*;
     use super::super::{can_survive, destroy_extra, placed_extra, state_for_placement};

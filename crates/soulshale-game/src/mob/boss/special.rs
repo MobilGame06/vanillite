@@ -3,9 +3,9 @@
 //! ([`crate::effect::thrown`]). Their data lives in
 //! [`Entities::specials`]; they tick in the world's entity tick like mobs.
 
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::EntityId;
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::EntityId;
 
 use super::{dragon, wither};
 use crate::entities::Entities;

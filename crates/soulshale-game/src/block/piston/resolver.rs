@@ -1,11 +1,11 @@
 //! `PistonStructureResolver`: the blocks a piston moves and the blocks it breaks.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, ids};
 
 use super::{is_pushable, push_reaction_of};
 use crate::level::Level;
-use vanillite_data::block::PushReaction;
+use soulshale_data::block::PushReaction;
 
 /// `PistonStructureResolver.MAX_PUSH_DEPTH`.
 pub const MAX_PUSH_DEPTH: usize = 12;

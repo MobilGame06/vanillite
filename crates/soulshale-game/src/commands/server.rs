@@ -1,7 +1,7 @@
 //! Syntax of the server commands: datapack, kick, op, deop, reload, save-all, save-off,
 //! save-on, stop, whitelist.
 
-use vanillite_command::{ArgumentType, Dispatcher, StringKind, argument, literal};
+use soulshale_command::{ArgumentType, Dispatcher, StringKind, argument, literal};
 
 use super::{CommandId, DataPackOp, PackPosition, level, suggest};
 

@@ -3,9 +3,9 @@
 mod common;
 
 use serde_json::Value;
-use vanillite_base::random::{RandomSource, XoroshiroRandom};
-use vanillite_chunk::BiomeId;
-use vanillite_worldgen::biome::{
+use soulshale_base::random::{RandomSource, XoroshiroRandom};
+use soulshale_chunk::BiomeId;
+use soulshale_worldgen::biome::{
     BiomeManager, BiomeRegistry, ParameterList, Preset, SearchCache, TargetPoint, obfuscate_seed,
     quantize_coord, target, unquantize_coord,
 };

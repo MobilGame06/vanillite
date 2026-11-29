@@ -1,10 +1,10 @@
-//! Plugin events of block changes (`vanillite_abi::event::BLOCK_GROW`, `BLOCK_FORM`,
+//! Plugin events of block changes (`soulshale_abi::event::BLOCK_GROW`, `BLOCK_FORM`,
 //! `BLOCK_SPREAD`, `BLOCK_FADE` and kin), Bukkit's `CraftEventFactory.handleBlock*Event`: a
 //! hook site asks before it writes the new state, and a cancelled event leaves the block as
 //! it is. Without a listening plugin every helper is one branch.
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::BlockState;
+use soulshale_base::BlockPos;
+use soulshale_data::block::BlockState;
 
 use crate::hooks::Event;
 use crate::level::Level;
@@ -62,11 +62,11 @@ pub fn set_block_and_update(level: &mut Level, kind: u32, pos: BlockPos, new: Bl
 }
 
 /// Whether plugins let fire start at `pos` (`BLOCK_IGNITE`, Bukkit's `BlockIgniteEvent`):
-/// `cause` from `vanillite_abi::ignite_cause`, `entity` and `player` the cause when known (0
+/// `cause` from `soulshale_abi::ignite_cause`, `entity` and `player` the cause when known (0
 /// otherwise). `true` when no plugin listens.
 #[inline]
 pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player: u128) -> bool {
-    match level.hooks_for(vanillite_abi::event::BLOCK_IGNITE) {
+    match level.hooks_for(soulshale_abi::event::BLOCK_IGNITE) {
         None => true,
         Some(hooks) => {
             let mut ev = Event {
@@ -75,7 +75,7 @@ pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player
                 entity,
                 player,
                 state: Some(level.block(pos)),
-                ..Event::new(vanillite_abi::event::BLOCK_IGNITE)
+                ..Event::new(soulshale_abi::event::BLOCK_IGNITE)
             };
             hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
             !ev.cancelled

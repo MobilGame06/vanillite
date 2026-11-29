@@ -3,10 +3,10 @@
 //! Vanilla reads properties through typed `Property` objects; here a property is addressed by its
 //! name, and the helpers convert between the serialized values and Rust types.
 
+use soulshale_base::{BlockPos, Direction};
 use std::sync::OnceLock;
-use vanillite_base::{BlockPos, Direction};
 
-use vanillite_data::block::{BLOCK_COUNT, BlockId, BlockState, PROPERTIES, StateProperty};
+use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, PROPERTIES, StateProperty};
 
 /// `Direction.Plane.HORIZONTAL` in Vanilla's order.
 pub const HORIZONTAL: [Direction; 4] = [
@@ -295,7 +295,7 @@ impl StateExt for BlockState {
     fn set_int(self, property: &str, value: i32) -> Self {
         // The value's position without formatting it (integer values are in ascending order).
         let Some(prop) = self.block().info().properties.iter().find_map(|&p| {
-            let prop = &vanillite_data::block::PROPERTIES[usize::from(p)];
+            let prop = &soulshale_data::block::PROPERTIES[usize::from(p)];
             (prop.name == property).then_some(prop)
         }) else {
             return self;
@@ -321,7 +321,7 @@ pub fn with_properties_of(block: BlockId, state: BlockState) -> BlockState {
 pub(crate) fn cycle(state: BlockState, property: &str) -> BlockState {
     let info = state.block().info();
     for &p in info.properties {
-        let prop = &vanillite_data::block::PROPERTIES[usize::from(p)];
+        let prop = &soulshale_data::block::PROPERTIES[usize::from(p)];
         if prop.name == property {
             let Some(current) = state.value(property) else {
                 return state;
@@ -351,9 +351,9 @@ mod tests {
 #[derive(Debug)]
 pub struct WireProperties {
     /// `power` (0..=15).
-    pub power: vanillite_data::block::StateProperty,
+    pub power: soulshale_data::block::StateProperty,
     /// The side properties in [`HORIZONTAL`] order.
-    sides: [vanillite_data::block::StateProperty; 4],
+    sides: [soulshale_data::block::StateProperty; 4],
     /// Value indices of the side values.
     pub up: u16,
     pub side: u16,
@@ -363,7 +363,7 @@ pub struct WireProperties {
 impl WireProperties {
     /// The side property facing `direction` (horizontal).
     #[inline]
-    pub fn side_of(&self, direction: Direction) -> vanillite_data::block::StateProperty {
+    pub fn side_of(&self, direction: Direction) -> soulshale_data::block::StateProperty {
         self.sides[match direction {
             Direction::North => 0,
             Direction::East => 1,
@@ -394,9 +394,9 @@ impl WireProperties {
 pub fn wire_properties() -> &'static WireProperties {
     static PROPERTIES: std::sync::OnceLock<WireProperties> = std::sync::OnceLock::new();
     PROPERTIES.get_or_init(|| {
-        let wire = vanillite_data::block::ids::REDSTONE_WIRE;
+        let wire = soulshale_data::block::ids::REDSTONE_WIRE;
         let property = |name| {
-            vanillite_data::block::StateProperty::of(wire, name)
+            soulshale_data::block::StateProperty::of(wire, name)
                 .expect("redstone wire has its properties")
         };
         let north = property("north");

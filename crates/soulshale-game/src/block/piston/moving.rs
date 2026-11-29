@@ -1,11 +1,11 @@
 //! `PistonMovingBlockEntity`: a block on its way, its progress and how it lands, plus the
 //! entities it pushes.
 
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockState, CollisionGrid, ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_world::entity::{EntityFlags, EntityId};
-use vanillite_worldgen::behaviour::{self as shared, StateExt};
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockState, CollisionGrid, ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::{EntityFlags, EntityId};
+use soulshale_worldgen::behaviour::{self as shared, StateExt};
 
 use super::{is_piston_base, resolver::axis};
 use crate::level::{BlockEntity, Level, update};
@@ -543,7 +543,7 @@ pub fn move_other(
     id: EntityId,
     wanted: Vec3,
     piston: Option<Direction>,
-) -> Option<(Vec3, Vec3, vanillite_world::entity::Dimensions)> {
+) -> Option<(Vec3, Vec3, soulshale_world::entity::Dimensions)> {
     let (pos, aabb, dims, on_ground) = ents.store.get(id).map(|e| {
         (
             e.pos(),
@@ -609,7 +609,7 @@ pub fn move_other(
 fn effects_along(
     level: &mut Level,
     id: EntityId,
-    dims: vanillite_world::entity::Dimensions,
+    dims: soulshale_world::entity::Dimensions,
     from: Vec3,
     to: Vec3,
 ) {

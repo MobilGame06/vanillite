@@ -8,10 +8,10 @@ pub(crate) mod util;
 use std::sync::LazyLock;
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, ids};
 
 pub use multiface::MultifaceGrowthFeature;
 pub use patch::{VegetationPatchFeature, WaterloggedVegetationPatchFeature};

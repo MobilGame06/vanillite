@@ -5,11 +5,11 @@
 //! and the attribute modifiers of the active `attribute` effects (Frost Walker's
 //! `replace_disk`, Soul Speed's speed, particles, sound and durability).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityMut};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityMut};
 
 use super::{EnchantContext, Enchantment, Enchantments, EntityEffect};
 use crate::effect::Operation;
@@ -267,17 +267,17 @@ fn equipment_changes(l: &mut dyn Living) -> bool {
 /// The movement block of `getBlockPosBelowThatAffectsMyMovement` (0.500001 below the feet).
 fn below_movement(pos: Vec3) -> BlockPos {
     BlockPos::new(
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(pos.y - 0.500_001),
-        vanillite_base::math::floor(pos.z),
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y - 0.500_001),
+        soulshale_base::math::floor(pos.z),
     )
 }
 
 fn block_pos(pos: Vec3) -> BlockPos {
     BlockPos::new(
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(pos.y),
-        vanillite_base::math::floor(pos.z),
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y),
+        soulshale_base::math::floor(pos.z),
     )
 }
 
@@ -560,7 +560,7 @@ pub fn base_tick(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut 
     tick_effects(&mut l);
     let before = l.player.survival.location.active.clone();
     // `ServerPlayer.onChangedBlock`: not for spectators.
-    if moved && l.player.game_mode != vanillite_config::GameMode::Spectator {
+    if moved && l.player.game_mode != soulshale_config::GameMode::Spectator {
         location_changed(&mut l);
     }
     equipment_changes(&mut l);
@@ -574,7 +574,7 @@ pub fn on_changed_block(
     player: &mut PlayerData,
     env: &mut Env<'_>,
 ) -> bool {
-    if player.game_mode == vanillite_config::GameMode::Spectator {
+    if player.game_mode == soulshale_config::GameMode::Spectator {
         return false;
     }
     let before = player.survival.location.active.clone();
@@ -595,7 +595,7 @@ pub fn location_modifiers(player: &PlayerData, out: &mut crate::effect::attribut
         return;
     }
     let mut list = Vec::new();
-    for a in &vanillite_data::entity::ATTRIBUTES {
+    for a in &soulshale_data::entity::ATTRIBUTES {
         list.clear();
         state.modifiers(a.name, &mut list);
         let Some(id) = crate::item::attribute_id(a.name).and_then(|i| u8::try_from(i).ok()) else {

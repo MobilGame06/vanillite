@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::ids;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::ids;
 
 use crate::Error;
 use crate::carver::providers::WeightedList;
@@ -216,8 +216,8 @@ impl FeatureType for TemplateFeature {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use vanillite_base::ChunkPos;
-    use vanillite_base::random::DecorationRandom;
+    use soulshale_base::ChunkPos;
+    use soulshale_base::random::DecorationRandom;
 
     use super::*;
     use crate::feature::{FeatureEnv, FeatureId};

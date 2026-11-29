@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use vanillite_data::entity::EntityTypeId;
+use soulshale_data::entity::EntityTypeId;
 
 /// The tag bits.
 pub mod bit {
@@ -79,7 +79,7 @@ impl EntityTagBits {
         let Some(tags) = tags.filter(|t| !t.is_empty()) else {
             return EntityTagBits::default();
         };
-        let mut bits = vec![0u32; vanillite_data::registry::ENTITY_TYPE.len()];
+        let mut bits = vec![0u32; soulshale_data::registry::ENTITY_TYPE.len()];
         for &(name, b) in NAMES {
             for &id in tags.get(name).into_iter().flatten() {
                 if let Some(v) = usize::try_from(id).ok().and_then(|i| bits.get_mut(i)) {
@@ -121,7 +121,7 @@ pub fn item_in_tag(item: u16, tag: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_data::entity::ids;
+    use soulshale_data::entity::ids;
 
     #[test]
     fn data_pack_tags_compile_to_bits() {

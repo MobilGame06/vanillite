@@ -2,10 +2,10 @@
 //! projectiles without gravity or drag that burst into a knockback-only explosion where they
 //! hit (radius 1.2 with 1.22 times the knockback for players' charges, 3 for breezes').
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{EntityId, Rotation};
 
 use crate::mob::missile::{MissileData, MissileKind, MissileTick};
 use crate::mob::{WindBurst, WorldAction, combat};
@@ -66,7 +66,7 @@ pub fn new_charge(kind: MissileKind) -> MissileData {
 pub fn player_throw(
     ents: &mut crate::entities::Entities,
     env: &mut crate::survival::player::Env<'_>,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     stack: &mut crate::item::ItemStack,
 ) {
@@ -90,7 +90,7 @@ pub fn player_throw(
         None,
         pos,
         "minecraft:entity.wind_charge.throw",
-        vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
         0.5,
         pitch,
         crate::survival::sound_seed(),
@@ -100,7 +100,7 @@ pub fn player_throw(
             crate::stats::Stat::of(crate::stats::StatType::Used, stack.item),
             1,
         );
-        p.game_mode == vanillite_config::GameMode::Creative
+        p.game_mode == soulshale_config::GameMode::Creative
     });
     if !infinite {
         stack.shrink(1);
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn shot_keeps_direction_without_spread() {
-        let mut r = vanillite_base::random::LegacyRandom::new(1);
+        let mut r = soulshale_base::random::LegacyRandom::new(1);
         let v = movement_to_shoot(&mut r, Vec3::new(3.0, 0.0, 4.0), 0.7, 0.0);
         assert!((v.length() - 0.7).abs() < 1e-6);
         let rot = rotation_of(Vec3::new(0.0, 0.0, 1.0));

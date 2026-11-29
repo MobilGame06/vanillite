@@ -12,21 +12,21 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::Value;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_command::Arg as ErrArg;
-use vanillite_command::error::CommandError;
-use vanillite_data::block::ids;
-use vanillite_game::block::technical::test_block;
-use vanillite_game::block::technical::test_instance::{
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_command::Arg as ErrArg;
+use soulshale_command::error::CommandError;
+use soulshale_data::block::ids;
+use soulshale_game::block::technical::test_block;
+use soulshale_game::block::technical::test_instance::{
     self, Action, BlockBox, Data, Status, TestInstance, TestShape, action,
 };
-use vanillite_game::level::{BlockEntity, Level, update};
-use vanillite_game::survival::rules::{Difficulty, Rule};
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_game::level::{BlockEntity, Level, update};
+use soulshale_game::survival::rules::{Difficulty, Rule};
+use soulshale_protocol::packets::play::clientbound::{
     GameTestHighlightPos, SystemChat, TestInstanceBlockStatus,
 };
-use vanillite_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
-use vanillite_worldgen::template::transform::Rotation;
+use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_worldgen::template::transform::Rotation;
 
 use super::Env;
 use super::source::{CommandSource, SourceKind};
@@ -647,7 +647,7 @@ impl Deferred {
             let mut source = CommandSource::new(
                 arc,
                 SourceKind::Console,
-                vanillite_game::commands::level::GAMEMASTERS,
+                soulshale_game::commands::level::GAMEMASTERS,
                 env.world,
                 env.global.systems.spawn(),
                 (0.0, 0.0),
@@ -885,7 +885,7 @@ fn template_of(
     registry: &Registry,
     level: &Level,
     test: &str,
-) -> Option<Arc<vanillite_worldgen::template::structure::StructureTemplate>> {
+) -> Option<Arc<soulshale_worldgen::template::structure::StructureTemplate>> {
     level.structure_template(&registry.get(test)?.structure)
 }
 
@@ -2069,7 +2069,7 @@ fn player_and_surface(
     let at = player.map_or(source.pos, |(p, _, _)| p);
     let pos = BlockPos::containing(at.x, at.y, at.z);
     let surface = env.level.heightmap_y(
-        vanillite_chunk::HeightmapKind::WorldSurface,
+        soulshale_chunk::HeightmapKind::WorldSurface,
         BlockPos::new(pos.x, 384, pos.z),
     );
     (player, pos, surface)
@@ -2173,7 +2173,7 @@ fn find_test_blocks(level: &Level, center: BlockPos, radius: i32) -> Vec<BlockPo
         for x in cx - r..=cx + r {
             let mut found: Vec<BlockPos> = level
                 .block_entities
-                .in_chunk(vanillite_base::ChunkPos::new(x, z))
+                .in_chunk(soulshale_base::ChunkPos::new(x, z))
                 .filter(|(_, e)| matches!(e, BlockEntity::TestInstance(_)))
                 .map(|(p, _)| p)
                 .filter(|p| {
@@ -2616,7 +2616,7 @@ pub(crate) fn locate(
         let shape = shape_of(&registry, env.level, p);
         let facing = block
             .rotation(shape)
-            .rotate(vanillite_base::Direction::North);
+            .rotate(soulshale_base::Direction::North);
         let tp = p.relative_by(facing, 3);
         #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let yaw = facing_yaw(facing.opposite()) as i32;
@@ -2674,22 +2674,22 @@ pub(crate) fn locate(
 }
 
 /// `Direction.toYRot`.
-fn facing_yaw(d: vanillite_base::Direction) -> f32 {
+fn facing_yaw(d: soulshale_base::Direction) -> f32 {
     match d {
-        vanillite_base::Direction::South => 0.0,
-        vanillite_base::Direction::West => 90.0,
-        vanillite_base::Direction::North => 180.0,
-        vanillite_base::Direction::East => 270.0,
+        soulshale_base::Direction::South => 0.0,
+        soulshale_base::Direction::West => 90.0,
+        soulshale_base::Direction::North => 180.0,
+        soulshale_base::Direction::East => 270.0,
         _ => 0.0,
     }
 }
 
 trait RelativeBy {
-    fn relative_by(self, d: vanillite_base::Direction, n: i32) -> BlockPos;
+    fn relative_by(self, d: soulshale_base::Direction, n: i32) -> BlockPos;
 }
 
 impl RelativeBy for BlockPos {
-    fn relative_by(self, d: vanillite_base::Direction, n: i32) -> BlockPos {
+    fn relative_by(self, d: soulshale_base::Direction, n: i32) -> BlockPos {
         let mut p = self;
         for _ in 0..n {
             p = p.relative(d);
@@ -2838,7 +2838,7 @@ pub(crate) fn pos(
 ) -> Result<i32, CommandError> {
     let (start, end) = eye_ray(env, source, 10.0)
         .ok_or_else(|| CommandError::new("permissions.requires.player", vec![]))?;
-    let target = vanillite_game::mob::physics::clip(&*env.level, start, end)
+    let target = soulshale_game::mob::physics::clip(&*env.level, start, end)
         .map_or_else(|| BlockPos::containing(end.x, end.y, end.z), |(p, _)| p);
     let registry = with_tests(env, |tests, step| tests.registry(step.env.global));
     let containing = |radius: i32| {
@@ -2899,7 +2899,7 @@ pub(crate) fn pos(
     if let Some(uuid) = source.uuid()
         && let Some((sink, _)) = env.global.players.connection(Uuid(uuid))
     {
-        let wire = |p: BlockPos| vanillite_protocol::types::BlockPos {
+        let wire = |p: BlockPos| soulshale_protocol::types::BlockPos {
             x: p.x,
             y: p.y,
             z: p.z,

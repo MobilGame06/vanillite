@@ -8,11 +8,11 @@
 //! as a [`PlayerBlockUse`] ([`crate::survival::sleep`]).
 
 use serde_json::Value;
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, ids};
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::{Dimensions, EntityId};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::{Dimensions, EntityId};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -453,7 +453,7 @@ fn anchor_use_item_on(
     ctx: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    let fuel = vanillite_data::item::ids::GLOWSTONE;
+    let fuel = soulshale_data::item::ids::GLOWSTONE;
     let chargeable = charges(state) < 4;
     if item::item_id(stack) == fuel && chargeable {
         charge_anchor(level, Some(ctx.player), pos, state);

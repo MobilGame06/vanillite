@@ -154,7 +154,7 @@ pub fn run(
 /// [`WORLDGEN_REGISTRIES`], in the data pack layout (`data/<namespace>/worldgen/...`).
 pub const WORLDGEN_PACK: &str = "worldgen-pack";
 
-/// The worldgen registries `vanillite-density-kernels` generates its kernels from.
+/// The worldgen registries `soulshale-density-kernels` generates its kernels from.
 const WORLDGEN_REGISTRIES: &[&str] = &[
     "density_function",
     "noise",

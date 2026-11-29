@@ -1,6 +1,6 @@
 //! Item stacks and data components.
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use super::tables::{ITEM_TO_BLOCK_ENTITY, ITEM_TO_ENTITY, MODIFIER_IDS};
 use super::{

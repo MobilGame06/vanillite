@@ -16,7 +16,7 @@ pub struct Requirement {
     /// A permission node a plugin permission system checks (hook for later).
     pub permission: Option<&'static str>,
     /// The node decides alone when a permission provider or a plugin's registered default
-    /// answers it; `level` is only the default (Vanillite's own commands).
+    /// answers it; `level` is only the default (Soulshale's own commands).
     pub node_decides: bool,
 }
 

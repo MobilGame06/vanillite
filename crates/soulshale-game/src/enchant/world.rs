@@ -8,13 +8,13 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::anchor::{VerticalAnchor, WorldGenerationContext};
-use vanillite_worldgen::carver::providers::IntProvider;
-use vanillite_worldgen::feature::state_provider::{self, BlockStateProvider as NoiseProvider};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::anchor::{VerticalAnchor, WorldGenerationContext};
+use soulshale_worldgen::carver::providers::IntProvider;
+use soulshale_worldgen::feature::state_provider::{self, BlockStateProvider as NoiseProvider};
 
 use super::{FloatRandom, LevelBased};
 use crate::level::Level;
@@ -144,7 +144,7 @@ impl Entry {
             .into_iter()
             .map(|e| match e.strip_prefix('#') {
                 Some(tag) => Some(Entry::Tag(qualify(tag))),
-                None => vanillite_data::registry::FLUID.id(&e).map(Entry::Id),
+                None => soulshale_data::registry::FLUID.id(&e).map(Entry::Id),
             })
             .collect()
     }
@@ -239,7 +239,7 @@ impl BlockTest {
             "replaceable" => BlockTest::Replaceable(off()?),
             "would_survive" => BlockTest::WouldSurvive(
                 off()?,
-                vanillite_worldgen::blocks::parse_block_state(o.get("state")?).ok()?,
+                soulshale_worldgen::blocks::parse_block_state(o.get("state")?).ok()?,
             ),
             "inside_world_bounds" => BlockTest::InsideWorldBounds(off()?),
             "matching_biomes" => BlockTest::MatchingBiomes(holder_entries(o.get("biomes")?)?),
@@ -288,7 +288,7 @@ impl BlockTest {
             BlockTest::Not(t) => !t.test(level, pos),
             BlockTest::Unobstructed => super::location::unobstructed(
                 level,
-                vanillite_data::block::ids::STONE.default_state(),
+                soulshale_data::block::ids::STONE.default_state(),
                 pos,
             ),
             BlockTest::VolumeMatch(min, max, t) => (min[0]..=max[0]).all(|x| {
@@ -306,8 +306,8 @@ impl BlockTest {
                 let Some(d) = crate::player::play::game_data() else {
                     return false;
                 };
-                use vanillite_protocol::components_nbt::RegistryNames;
-                let id = vanillite_protocol::item::InstalledRegistries
+                use soulshale_protocol::components_nbt::RegistryNames;
+                let id = soulshale_protocol::item::InstalledRegistries
                     .entry_id(BIOME, &name)
                     .and_then(|id| u32::try_from(id).ok());
                 entries.iter().any(|e| match e.strip_prefix('#') {
@@ -368,7 +368,7 @@ pub enum StateProvider {
 impl StateProvider {
     /// Parses `BlockStateProvider.CODEC`: a block state or a typed provider.
     pub fn parse(v: &Value) -> StateProvider {
-        let parse_state = |v: &Value| vanillite_worldgen::blocks::parse_block_state(v).ok();
+        let parse_state = |v: &Value| soulshale_worldgen::blocks::parse_block_state(v).ok();
         let Some(o) = v.as_object().filter(|o| o.contains_key("type")) else {
             return parse_state(v).map_or(StateProvider::Unsupported, StateProvider::Simple);
         };
@@ -618,12 +618,12 @@ pub struct Explode {
 fn particle(v: &Value) -> Option<Particle> {
     let o = v.as_object()?;
     let id = qualify(o.get("type")?.as_str()?);
-    let mut options = vanillite_nbt::Compound::new();
+    let mut options = soulshale_nbt::Compound::new();
     for (k, v) in o {
         if k != "type" {
             options.insert(
                 k.as_str(),
-                vanillite_protocol::item_defaults::json_to_nbt(v),
+                soulshale_protocol::item_defaults::json_to_nbt(v),
             );
         }
     }
@@ -910,7 +910,7 @@ fn with_entity_random<T>(
 
 /// `serverLevel.gameEvent(entity, event, pos)`.
 fn game_event(level: &mut Level, event: Option<&str>, entity: EntityId, pos: BlockPos) {
-    let Some(id) = event.and_then(|e| vanillite_data::registry::GAME_EVENT.id(e)) else {
+    let Some(id) = event.and_then(|e| soulshale_data::registry::GAME_EVENT.id(e)) else {
         return;
     };
     let context = crate::level::game_event::GameEventContext {
@@ -931,9 +931,9 @@ fn game_event(level: &mut Level, event: Option<&str>, entity: EntityId, pos: Blo
 
 fn block_of(pos: Vec3) -> BlockPos {
     BlockPos::new(
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(pos.y),
-        vanillite_base::math::floor(pos.z),
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y),
+        soulshale_base::math::floor(pos.z),
     )
 }
 
@@ -1058,7 +1058,7 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
             .iter()
             .flat_map(|e| d.holder_set("minecraft:entity_type", e))
             .filter_map(|id| u16::try_from(id).ok())
-            .filter_map(|id| vanillite_data::registry::ENTITY_TYPE.name(id))
+            .filter_map(|id| soulshale_data::registry::ENTITY_TYPE.name(id))
             .map(str::to_owned)
             .collect()
     });
@@ -1087,7 +1087,7 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
     }
     // `snapTo(..., wrapDegrees(level.getRandom().nextFloat() * 360), 0)`.
     let yaw =
-        vanillite_base::math::wrap_degrees_f(RandomSource::next_float(level.random()) * 360.0);
+        soulshale_base::math::wrap_degrees_f(RandomSource::next_float(level.random()) * 360.0);
     if kind == "minecraft:lightning_bolt" {
         let bolt = crate::lightning::spawn(level, a.pos, false);
         let cause = a.owner.filter(|&o| level.entities.player(o).is_some());
@@ -1096,21 +1096,21 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
         }
         return Some(bolt);
     }
-    let mut nbt = vanillite_nbt::Compound::new();
+    let mut nbt = soulshale_nbt::Compound::new();
     nbt.insert("id", kind.as_str());
     nbt.insert(
         "Pos",
-        vanillite_nbt::Tag::List(vanillite_nbt::List(vec![
-            vanillite_nbt::Tag::Double(a.pos.x),
-            vanillite_nbt::Tag::Double(a.pos.y),
-            vanillite_nbt::Tag::Double(a.pos.z),
+        soulshale_nbt::Tag::List(soulshale_nbt::List(vec![
+            soulshale_nbt::Tag::Double(a.pos.x),
+            soulshale_nbt::Tag::Double(a.pos.y),
+            soulshale_nbt::Tag::Double(a.pos.z),
         ])),
     );
     nbt.insert(
         "Rotation",
-        vanillite_nbt::Tag::List(vanillite_nbt::List(vec![
-            vanillite_nbt::Tag::Float(yaw),
-            vanillite_nbt::Tag::Float(0.0),
+        soulshale_nbt::Tag::List(soulshale_nbt::List(vec![
+            soulshale_nbt::Tag::Float(yaw),
+            soulshale_nbt::Tag::Float(0.0),
         ])),
     );
     // `EntityType.create`: the constructor takes its seed and UUID like `/summon`'s.
@@ -1233,11 +1233,11 @@ pub fn sound(
     entity: EntityId,
 ) -> Option<(
     String,
-    vanillite_protocol::packets::play::clientbound::SoundSource,
+    soulshale_protocol::packets::play::clientbound::SoundSource,
     f32,
     f32,
 )> {
-    use vanillite_protocol::packets::play::clientbound::SoundSource;
+    use soulshale_protocol::packets::play::clientbound::SoundSource;
     if ents.mob(entity).is_some_and(|m| m.silent) {
         return None;
     }

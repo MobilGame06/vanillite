@@ -1,11 +1,11 @@
 //! `OreFeature` and `ScatteredOreFeature` with their shared `AbstractOreFeature` configuration.
 
 use serde_json::Value;
-use vanillite_base::math::{ceil_f, floor, lerp, sin};
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BLOCK_COUNT, BlockId, BlockState};
+use soulshale_base::math::{ceil_f, floor, lerp, sin};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState};
 
 use super::rule_test::BlockReplacement;
 use crate::Error;

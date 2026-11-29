@@ -12,11 +12,11 @@ pub mod skeletons;
 pub mod trident;
 pub mod zombies;
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{Dimensions, EntityId, Rotation};
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{Dimensions, EntityId, Rotation};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::level::Level;
@@ -325,7 +325,7 @@ pub fn level_event(cx: &mut crate::mob::MobContext, event: i32, pos: BlockPos, d
 /// `Mob.convertTo(type, ConversionParams.single(mob, keepEquipment, preserveCanPickUpLoot))`:
 /// replaces the ticking mob by a new mob of `kind` at the same place with its equipment,
 /// effects, age, name and flags. The old mob is removed; returns the new one. `reason` is the
-/// plugins' `vanillite_abi::transform_reason`; `None` when a plugin cancelled the conversion
+/// plugins' `soulshale_abi::transform_reason`; `None` when a plugin cancelled the conversion
 /// (the old mob stays).
 pub fn convert_to(
     t: &mut Tick<'_, '_>,
@@ -362,7 +362,7 @@ pub fn convert_to(
     let old_uuid = t.core().uuid();
     if !t
         .ents
-        .spawned(id, vanillite_abi::spawn_reason::CONVERSION, old_uuid)
+        .spawned(id, soulshale_abi::spawn_reason::CONVERSION, old_uuid)
     {
         return None;
     }
@@ -454,7 +454,7 @@ pub fn simple_table_loot(
     let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let empty = crate::item::ItemStack::default();
     let ctx = crate::loot::BlockLootContext {
-        state: vanillite_data::block::BlockState::AIR,
+        state: soulshale_data::block::BlockState::AIR,
         tool: &empty,
         enchantment_level: &none,
         item_in_tag: &in_tag,

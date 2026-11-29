@@ -1,6 +1,6 @@
 //! Parity scenarios: a world, a region to observe, a setup and actions per tick.
 //!
-//! A scenario is a JSON file in `crates/vanillite-test/scenarios/`; its file name is its name.
+//! A scenario is a JSON file in `crates/soulshale-test/scenarios/`; its file name is its name.
 //! The Java recorder (`ScenarioRecorder.java`) reads the same file.
 //!
 //! ```json
@@ -175,7 +175,7 @@
 //!
 //! Packet-level players (`"client": true` on a player entity) are driven by the serverbound
 //! play packets a real client sends, handled by the real packet handlers on both sides
-//! (Vanilla: `ServerGamePacketListenerImpl`; Vanillite: `Connection::handle_packets`, then the
+//! (Vanilla: `ServerGamePacketListenerImpl`; Soulshale: `Connection::handle_packets`, then the
 //! moves and entity actions like the server world). The harness plays the client's part of the
 //! protocol that does not depend on the scenario: the join (the server teleports the player to
 //! `pos`; the client accepts and sends `player_loaded`), accepting every later server teleport
@@ -232,7 +232,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::Value;
-use vanillite_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos};
 
 /// The traced state of a position in a chunk that is not accessible.
 pub const UNLOADED: &str = "<unloaded>";
@@ -413,7 +413,7 @@ impl PacketOp {
             .filter(|&i| i < 5)
             .ok_or("a packet with a target starts with a VarInt")?;
         let mut out = Vec::with_capacity(self.data.len() + 4);
-        vanillite_protocol::codec::write_varint(&mut out, id);
+        soulshale_protocol::codec::write_varint(&mut out, id);
         out.extend_from_slice(&self.data[skip + 1..]);
         Ok(out)
     }

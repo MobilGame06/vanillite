@@ -1,14 +1,14 @@
 //! `cargo xtask parity coverage` (#257): which of Vanilla's code the parity scenarios exercise.
 //!
 //! The scenario recorder plays every Vanilla-recorded scenario of
-//! `crates/vanillite-test/scenarios/` (fast and bulk tier) on the pinned jar with the JaCoCo
+//! `crates/soulshale-test/scenarios/` (fast and bulk tier) on the pinned jar with the JaCoCo
 //! agent (a tool only, downloaded from Maven Central into `target/vanilla/jacoco/`);
 //! `--fuzz-minutes N` adds a `parity fuzz` run under the same agent. JaCoCo's report (HTML per
 //! package, class and method, and XML) is summarised per gameplay system into `summary.md` and
 //! `coverage.json` in `target/parity-coverage/` (never committed, #213). `cargo xtask parity
 //! fuzz` reads that `coverage.json` and weights its generated scenarios towards what is
 //! least exercised. `--history <file>` appends the run's per-system figures as one JSON line
-//! (the nightly on vanillite-test2 does, #267); `--trend [<file>]` prints that history.
+//! (the nightly on soulshale-test2 does, #267); `--trend [<file>]` prints that history.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
@@ -136,7 +136,7 @@ pub fn run_coverage(root: &Path, args: &[&str]) -> Result<()> {
                 .arg(format!("-Xmx{heap}"))
                 .arg("-cp")
                 .arg(&classpath)
-                .arg("dev.vanillite.extractor.golden.ScenarioRecorder");
+                .arg("dev.soulshale.extractor.golden.ScenarioRecorder");
             cmd
         };
         let failed = record_all(&java, &scenarios, &out, jobs)?;
@@ -680,7 +680,7 @@ fn exclude(classes: Vec<Class>) -> (Vec<Class>, Counts) {
 
 /// The systems in summary order: name and whether it counts as gameplay code. World generation
 /// has its own sweeps against Vanilla (`worldgen sweep`, `light sweep`); storage, network and
-/// infrastructure are no in-game behaviour. `crates/vanillite-test/src/fuzz.rs` weights its
+/// infrastructure are no in-game behaviour. `crates/soulshale-test/src/fuzz.rs` weights its
 /// behaviours by these names.
 const SYSTEMS: &[(&str, bool)] = &[
     ("entity AI", true),

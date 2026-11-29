@@ -1,9 +1,9 @@
 //! Sniffers (`Sniffer`, `SnifferAi`): they sniff out, walk to and dig up ancient seeds, keep
 //! the last 20 dug positions and lay eggs when bred.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::EntityId;
 
 use super::{make_sound, spec, state, state_mut};
 use crate::mob::animal::Interaction;
@@ -369,7 +369,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             None,
             ix.target,
             "minecraft:entity.sniffer.eat",
-            vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             1.0,
             pitch,
         );

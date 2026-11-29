@@ -1,11 +1,25 @@
 # Changelog
 
-The changes of each Vanillite release for players and server owners; the GitHub release of a
+The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
 ## 0.1.0-beta.6
 
 Minecraft Java Edition 26.3.
+
+### New name: Soulshale
+
+- The project is now called Soulshale (formerly Vanillite): binary `soulshale` (`soulshale.exe`),
+  Docker image `thoenehannes/soulshale`, website https://soulshale.org, docs
+  https://docs.soulshale.org, source https://github.com/hthoene/soulshale. This is the first
+  Soulshale release.
+- Existing servers keep working without any change: `vanillite.toml` is renamed to
+  `soulshale.toml` on the first start, `VANILLITE_<KEY>` environment variables (also
+  `VANILLITE_EULA`) still work next to the new `SOULSHALE_<KEY>`, worlds, `level.dat` and
+  session recordings of the old name are read and moved to the new names, `/vanillite` and
+  `/vl` stay aliases of `/soulshale` (`/ss`), `vanillite.command.*` permissions are still
+  honoured, and plugins built with the old SDK still load. Plugin developers use the new SDK
+  crates `soulshale-plugin` and `soulshale-abi`.
 
 ### Downloads
 
@@ -13,7 +27,7 @@ Minecraft Java Edition 26.3.
   and the Linux and macOS binaries download and start without unpacking.
 - The Windows `.exe` is code-signed (publisher: Open Source Developer Hannes Thöne).
 - Every release archive, binary and the Docker image (`/licenses/`) carry THIRD-PARTY-LICENSES;
-  `vanillite license --third-party` prints it, and the first start writes `LICENSE`, `NOTICE`,
+  `soulshale license --third-party` prints it, and the first start writes `LICENSE`, `NOTICE`,
   `THIRD-PARTY-LICENSES` and `README.txt` into the server folder.
 
 ### Clients
@@ -126,8 +140,8 @@ Minecraft Java Edition 26.3.
   Simple Voice Chat, InvSee++ (offline players), NBT-API and Multiverse.
 - The first start in a Paper or Spigot server folder takes over its settings, worlds and plugins.
 - Operator tools: session recording saves what players did, and the replay viewer
-  (`/vanillite replay`) plays a recording again in a world of its own. Both are off by default;
-  see [Operator tools](https://docs.vanillite.org/guides/operator-tools).
+  (`/soulshale replay`) plays a recording again in a world of its own. Both are off by default;
+  see [Operator tools](https://docs.soulshale.org/guides/operator-tools).
 
 ## 0.1.0-beta.4
 
@@ -136,8 +150,8 @@ Minecraft Java Edition 26.3.
 ### Profiles
 
 - New servers now start with the `paper` profile: they behave like a default Paper server.
-  Set `profile = "vanilla"` in `vanillite.toml` (or `VANILLITE_PROFILE=vanilla`) for behaviour
-  that aims to match Vanilla as exactly as possible. An existing `vanillite.toml` without a
+  Set `profile = "vanilla"` in `soulshale.toml` (or `SOULSHALE_PROFILE=vanilla`) for behaviour
+  that aims to match Vanilla as exactly as possible. An existing `soulshale.toml` without a
   `profile` gets `profile = "vanilla"` written into it once, so existing servers keep their
   behaviour.
 - New `crowd` profile for thousands of players in one place: the `performance` profile plus
@@ -230,7 +244,7 @@ Minecraft Java Edition 26.3.
 
 - Paper and Spigot plugins: drop the jars into `plugins/` and start. The server installs the
   Bukkit layer and, if needed, a Java runtime by itself, also in Docker, on Windows and macOS.
-- New `/vanillite` (`/vl`) admin command: status, TPS, MSPT, profiler, chunks, entities,
+- New `/soulshale` (`/vl`) admin command: status, TPS, MSPT, profiler, chunks, entities,
   memory, config reload and connection debug; `/plugins` and `/version` like Paper.
 - Console with a line editor, prompt and colours on every terminal; a clear message and a
   console prompt when the EULA is not yet accepted (the Windows window stays open).

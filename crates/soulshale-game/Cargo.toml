@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-game"
+name = "soulshale-game"
 description = "Gameplay: the Vanilla level tick, block behaviours, entities, physics, items, inventories, players and commands."
 version.workspace = true
 edition.workspace = true
@@ -11,22 +11,22 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-abi.workspace = true
-vanillite-base.workspace = true
-vanillite-chunk.workspace = true
-vanillite-config.workspace = true
-vanillite-data.workspace = true
-vanillite-world.workspace = true
-vanillite-worldgen.workspace = true
-vanillite-command.workspace = true
-vanillite-protocol.workspace = true
-vanillite-nbt.workspace = true
+soulshale-abi.workspace = true
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-config.workspace = true
+soulshale-data.workspace = true
+soulshale-world.workspace = true
+soulshale-worldgen.workspace = true
+soulshale-command.workspace = true
+soulshale-protocol.workspace = true
+soulshale-nbt.workspace = true
 log.workspace = true
 rsa.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 serde_json.workspace = true
-vanillite-datapack.workspace = true
+soulshale-datapack.workspace = true
 
 [dev-dependencies]
 getrandom.workspace = true

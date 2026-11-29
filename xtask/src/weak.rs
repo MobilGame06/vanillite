@@ -2,7 +2,7 @@
 //!
 //! The server (built from this checkout) runs in its own directory with a fresh world under a
 //! limit of one CPU and 1 GiB: `systemd-run --scope` with `CPUQuota` and `MemoryMax` (as root,
-//! or through the `vanillite-limited` sudo helper of vanillite-test2), pinned to one CPU with
+//! or through the `soulshale-limited` sudo helper of soulshale-test2), pinned to one CPU with
 //! `taskset`; without systemd only the pinning applies and the result says so. Bots of
 //! `tools/loadbot` on the other CPUs play like a small survival server: explorers fly through
 //! new terrain, survival players walk, build, break and fight mobs near the spawn (difficulty
@@ -10,7 +10,7 @@
 //! redstone contraption (93 observer clocks). Records MSPT, TPS, RSS (also per minute, to see
 //! the allocator return memory or not), CPU, chunk delivery to the bots and the bots' actions.
 //! Output: `target/loadtest-weak/<time>/result.json` and the server log next to it. Run it on
-//! vanillite-test2 with `cargo xtask testserver run --fetch target/loadtest-weak -- loadtest
+//! soulshale-test2 with `cargo xtask testserver run --fetch target/loadtest-weak -- loadtest
 //! weak`.
 
 use std::io::{BufRead, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
@@ -30,7 +30,7 @@ const SEED: &str = "-578941029922802438";
 /// terrain, so they do not depend on the world.
 const FARM: (i32, i32, i32) = (320, 240, 320);
 const REDSTONE: (i32, i32, i32) = (-384, 240, 320);
-/// Length of the phase profile (`/vanillite profile`) taken in the middle of the run.
+/// Length of the phase profile (`/soulshale profile`) taken in the middle of the run.
 const PROFILE_SECONDS: u64 = 120;
 /// Chunks a watcher receives after its teleport before the builds start (most of its view).
 const WATCHER_CHUNKS: u64 = 300;
@@ -45,7 +45,7 @@ fn thread_group(name: &str) -> usize {
     match name {
         "Server thread" => 0,
         n if n.starts_with("Compute") => 1,
-        n if n.starts_with("vanillite-net") => 2,
+        n if n.starts_with("soulshale-net") => 2,
         _ => 3,
     }
 }
@@ -93,7 +93,7 @@ const GROUPS: &[Group] = &[
 struct Options {
     minutes: f64,
     binary: Option<PathBuf>,
-    /// A directory with `vanillite` and `loadbot`: nothing is built, results go below it.
+    /// A directory with `soulshale` and `loadbot`: nothing is built, results go below it.
     prebuilt: Option<PathBuf>,
     profile: &'static str,
     cpu: Option<u32>,
@@ -165,7 +165,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
             let mut build = vec!["build", "--locked", "--profile", o.profile, "-p", "loadbot"];
             if o.binary.is_none() {
-                build.extend(["-p", "vanillite"]);
+                build.extend(["-p", "soulshale"]);
             }
             crate::devenv::run(Command::new(&cargo).current_dir(root).args(&build))?;
             (
@@ -177,7 +177,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let server_bin = o
         .binary
         .clone()
-        .unwrap_or_else(|| bin_dir.join("vanillite"));
+        .unwrap_or_else(|| bin_dir.join("soulshale"));
     let server_bin =
         std::fs::canonicalize(&server_bin).map_err(|e| format!("{}: {e}", server_bin.display()))?;
     let loadbot = bin_dir.join("loadbot");
@@ -209,10 +209,10 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         .join(",");
 
     let (mut cmd, limiter) = limited(server_cpu, o.memory_mib);
-    cmd.arg("env").arg("VANILLITE_TICK_LOG=tick.log");
+    cmd.arg("env").arg("SOULSHALE_TICK_LOG=tick.log");
     for (key, value) in &o.rules {
         let name = key.to_uppercase().replace('.', "__").replace('-', "_");
-        cmd.arg(format!("VANILLITE_{name}={value}"));
+        cmd.arg(format!("SOULSHALE_{name}={value}"));
     }
     cmd.arg(&server_bin)
         .current_dir(&dir)
@@ -347,17 +347,17 @@ fn limited(cpu: u32, memory_mib: u64) -> (Command, &'static str) {
         cmd.args(&scope).args(pin);
         return (cmd, "systemd scope: CPUQuota 100 %, MemoryMax, pinned");
     }
-    // vanillite-test2: the helper starts the scope as the calling user.
-    if works(Command::new("sudo").args(["-n", "vanillite-limited", &cpu.to_string(), "64", "true"]))
+    // soulshale-test2: the helper starts the scope as the calling user.
+    if works(Command::new("sudo").args(["-n", "soulshale-limited", &cpu.to_string(), "64", "true"]))
     {
         let mut cmd = Command::new("sudo");
         cmd.args([
             "-n",
-            "vanillite-limited",
+            "soulshale-limited",
             &cpu.to_string(),
             &memory_mib.to_string(),
         ]);
-        return (cmd, "vanillite-limited: CPUQuota 100 %, MemoryMax, pinned");
+        return (cmd, "soulshale-limited: CPUQuota 100 %, MemoryMax, pinned");
     }
     let mut cmd = Command::new(&pin[0]);
     cmd.args(&pin[1..]);
@@ -567,7 +567,7 @@ impl Run {
             }
             if profile_at.is_some_and(|t| self.now() >= t) {
                 profile_at = None;
-                self.console(&[format!("vanillite profile {PROFILE_SECONDS}")])?;
+                self.console(&[format!("soulshale profile {PROFILE_SECONDS}")])?;
             }
             if self.now() >= next_give {
                 next_give += GIVE_EVERY as f64;
@@ -575,7 +575,7 @@ impl Run {
             }
             if self.now() - minute_start >= 60.0 {
                 // The memory breakdown (chunks, entities, other) goes to the server log.
-                self.console(&["vanillite memory".to_owned()])?;
+                self.console(&["soulshale memory".to_owned()])?;
                 let end = self.now();
                 let w = self.window(minute_start, end);
                 println!(
@@ -794,13 +794,13 @@ fn clock_ticks() -> f64 {
         .unwrap_or(100.0)
 }
 
-/// The server process: `child` itself or its newest descendant named `vanillite` (the
+/// The server process: `child` itself or its newest descendant named `soulshale` (the
 /// child may be `sudo`).
 fn server_pid(child: u32) -> Option<u32> {
     let comm = |pid: u32| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok();
     let mut todo = vec![child];
     while let Some(pid) = todo.pop() {
-        if comm(pid).is_some_and(|c| c.trim() == "vanillite") {
+        if comm(pid).is_some_and(|c| c.trim() == "soulshale") {
             return Some(pid);
         }
         let children = std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"));

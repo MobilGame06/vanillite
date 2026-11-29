@@ -13,7 +13,7 @@
 
 use std::ffi::c_void;
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use crate::ffi::{guard, str};
 

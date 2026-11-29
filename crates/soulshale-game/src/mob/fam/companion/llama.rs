@@ -1,10 +1,10 @@
 //! `Llama` and `TraderLlama`: caravans, spitting (`LlamaSpit`), wolf hostility, strength and
 //! the trader llama's despawning.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::entity::ids;
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::entity::ids;
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{G, Goal as FamGoal, SpawnContext, TemptItems, common, fam, st, st_mut};
 use crate::entities::Entities;

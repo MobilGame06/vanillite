@@ -6,8 +6,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use vanillite_plugin::packet::PacketFilter;
-use vanillite_plugin::prelude::*;
+use soulshale_plugin::packet::PacketFilter;
+use soulshale_plugin::prelude::*;
 
 /// What the entity tracker sends for moving entities.
 const MOVEMENT: [&str; 5] = [
@@ -55,12 +55,12 @@ impl Plugin for PacketBench {
                 }
             });
         }
-        vanillite_plugin::info!("packet bench: mode {mode}");
+        soulshale_plugin::info!("packet bench: mode {mode}");
         Ok(PacketBench { calls, bytes })
     }
 
     fn disable(&mut self, _ctx: &mut Ctx<'_>) {
-        vanillite_plugin::info!(
+        soulshale_plugin::info!(
             "packet bench: {} listener calls, {} bytes seen",
             self.calls.load(Ordering::Relaxed),
             self.bytes.load(Ordering::Relaxed)
@@ -68,4 +68,4 @@ impl Plugin for PacketBench {
     }
 }
 
-vanillite_plugin::export_plugin!(PacketBench);
+soulshale_plugin::export_plugin!(PacketBench);

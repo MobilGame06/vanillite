@@ -3,9 +3,9 @@
 //! dispatch. Some boss hooks are called directly by the mob tick (`filter_hurt`,
 //! `tick_death`, `ai_step_override`, `move_control`) and are not repeated here.
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
 
 use super::{FamilyHooks, Hurt, SpawnReason};
 use crate::level::Level;

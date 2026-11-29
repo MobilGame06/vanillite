@@ -23,10 +23,10 @@ mod update;
 #[cfg(test)]
 mod tests;
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, flags, ids};
-use vanillite_data::fluid::FluidState;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, flags, ids};
+use soulshale_data::fluid::FluidState;
 
 use crate::feature::region::WorldGenRegion;
 
@@ -141,7 +141,7 @@ impl BlockLevel for WorldGenRegion<'_> {
             .block_entity(pos)
             .and_then(|tag| tag.get("OutputSignal"))
         {
-            Some(vanillite_nbt::Tag::Int(value)) => *value,
+            Some(soulshale_nbt::Tag::Int(value)) => *value,
             _ => 0,
         }
     }

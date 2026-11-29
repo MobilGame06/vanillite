@@ -5,11 +5,11 @@
 //! and Z); every walk visits the blocks at its start, the blocks the leading corner of the box
 //! enters on the way, then the rest of the box at its end. A block acts once per tick.
 
-use vanillite_base::math::floor;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockKind, BlockState};
-use vanillite_world::entity::Dimensions;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::math::floor;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockKind, BlockState};
+use soulshale_world::entity::Dimensions;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::blocks::{BlockAccess, BlockFacts, fluid_height};
 
@@ -646,7 +646,7 @@ mod tests {
 
     impl BlockAccess for Blocks {
         fn block_state(&self, pos: BlockPos) -> Option<BlockState> {
-            let air = vanillite_data::block::ids::AIR.default_state();
+            let air = soulshale_data::block::ids::AIR.default_state();
             Some(self.0.iter().find(|(p, _)| *p == pos).map_or(air, |b| b.1))
         }
     }
@@ -673,7 +673,7 @@ mod tests {
     /// acts, once, and not when the entity stands still beside it (#180).
     #[test]
     fn a_block_on_the_way_acts_once() {
-        let bush = vanillite_data::block::ids::SWEET_BERRY_BUSH.default_state();
+        let bush = soulshale_data::block::ids::SWEET_BERRY_BUSH.default_state();
         let pos = BlockPos::new(2, -60, 8);
         let blocks = Blocks(vec![(pos, bush)]);
         let (from, to) = (Vec3::new(3.5, -57.0, 8.5), Vec3::new(1.19, -59.69, 8.56));
@@ -691,7 +691,7 @@ mod tests {
     /// the longer horizontal axis, so a block beside the end of a diagonal fall acts.
     #[test]
     fn a_recorded_movement_is_walked_axis_by_axis() {
-        let web = vanillite_data::block::ids::COBWEB.default_state();
+        let web = soulshale_data::block::ids::COBWEB.default_state();
         let pos = BlockPos::new(11, -60, 6);
         let blocks = Blocks(vec![(pos, web)]);
         let (from, to) = (Vec3::new(12.25, -58.2, 6.5), Vec3::new(12.4, -59.2, 6.5));
@@ -722,7 +722,7 @@ mod tests {
     #[test]
     fn a_walk_worked_out_ahead_stands_only_for_the_same_walk() {
         use super::super::blocks::{BlockFacts, InsideAhead, inside_blocks, inside_blocks_ahead};
-        let bush = vanillite_data::block::ids::SWEET_BERRY_BUSH.default_state();
+        let bush = soulshale_data::block::ids::SWEET_BERRY_BUSH.default_state();
         let blocks = Stamped(
             Blocks(vec![(BlockPos::new(2, -60, 8), bush)]),
             std::cell::Cell::new(0),

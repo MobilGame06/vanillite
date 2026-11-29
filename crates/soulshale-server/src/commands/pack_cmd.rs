@@ -9,11 +9,11 @@
     clippy::as_conversions
 )]
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, GameValue, Parsed};
-use vanillite_datapack::repository::{self, Pack, PackSource, Position};
-use vanillite_game::commands::{CommandId, DataPackOp, PackPosition};
-use vanillite_protocol::text::{Arg, Color, Component, HoverEvent, NamedColor};
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, GameValue, Parsed};
+use soulshale_datapack::repository::{self, Pack, PackSource, Position};
+use soulshale_game::commands::{CommandId, DataPackOp, PackPosition};
+use soulshale_protocol::text::{Arg, Color, Component, HoverEvent, NamedColor};
 
 use super::Env;
 use super::exec::format_list;
@@ -40,7 +40,7 @@ fn count(n: usize) -> i32 {
 pub(super) fn escape_if_required(text: &str) -> String {
     if text
         .chars()
-        .all(vanillite_command::reader::is_allowed_in_unquoted_string)
+        .all(soulshale_command::reader::is_allowed_in_unquoted_string)
     {
         return text.to_owned();
     }
@@ -309,7 +309,7 @@ fn portable_path_part(name: &str) -> bool {
 /// `pack.mcmeta` of a new pack: `PackMetadataSection` of this version's format, as Gson writes
 /// it with a two-space indent.
 fn pack_mcmeta(description: &Component) -> String {
-    let (major, minor) = vanillite_data::version::DATA_PACK_VERSION;
+    let (major, minor) = soulshale_data::version::DATA_PACK_VERSION;
     // `PackFormat.BOTTOM_CODEC`: just the major version when the minor one is 0.
     let min = if minor == 0 {
         major.to_string()

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use rustc_hash::FxHashMap;
-use vanillite_datapack::LoadedPacks;
+use soulshale_datapack::LoadedPacks;
 
 use super::structure::StructureTemplate;
 use crate::Error;

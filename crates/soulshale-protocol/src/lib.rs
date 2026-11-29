@@ -10,7 +10,7 @@
 //! - [`text`]: text components; [`client`]: a test client over any `Read + Write`.
 
 // Lets `#[derive(Packet)]` refer to this crate by name from inside it.
-extern crate self as vanillite_protocol;
+extern crate self as soulshale_protocol;
 
 pub mod chat;
 pub mod cipher;
@@ -34,8 +34,8 @@ pub mod types;
 
 pub use codec::{Decode, DecodeLimited, Encode, Error, Reader, Result};
 pub use shared::{Inbound, InboundReceiver, InboundSender, SharedPacket, inbound_queue};
-pub use vanillite_data::version::{PROTOCOL_VERSION, VERSION_ID};
-pub use vanillite_macros::Packet;
+pub use soulshale_data::version::{PROTOCOL_VERSION, VERSION_ID};
+pub use soulshale_macros::Packet;
 
 /// Connection state; each has its own packet set and limits (SEC-05).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

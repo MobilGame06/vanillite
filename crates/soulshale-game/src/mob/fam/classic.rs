@@ -3,7 +3,7 @@
 //! lives in the mob's [`Ext`](super::Ext) like a family's state, so it does not grow the
 //! record every mob carries.
 
-use vanillite_data::block::BlockState;
+use soulshale_data::block::BlockState;
 
 use super::Ext;
 use crate::mob::MobData;

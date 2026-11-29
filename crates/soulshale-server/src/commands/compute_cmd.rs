@@ -2,11 +2,11 @@
 //! provider (`context_int_provider`, `context_float_provider`) evaluated in the loot context
 //! of the command (`LootContextSources`).
 
-use vanillite_command::Arg as ErrArg;
-use vanillite_command::Args;
-use vanillite_command::error::CommandError;
-use vanillite_game::commands::ComputeType;
-use vanillite_protocol::text::{Arg, Component};
+use soulshale_command::Arg as ErrArg;
+use soulshale_command::Args;
+use soulshale_command::error::CommandError;
+use soulshale_game::commands::ComputeType;
+use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;
 use super::loot_cmd::{self, Params};

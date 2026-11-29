@@ -1,8 +1,8 @@
 //! Offers as NBT (`MerchantOffers.CODEC`: `{Recipes: [...]}`) and on the wire
 //! (`MerchantOffer.STREAM_CODEC`).
 
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::packets::play::clientbound::{TradeCost, TradeOffer};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::packets::play::clientbound::{TradeCost, TradeOffer};
 
 use super::{ItemCost, MerchantOffer, MerchantOffers};
 use crate::item_nbt;
@@ -12,7 +12,7 @@ fn cost_to_nbt(cost: &ItemCost) -> Compound {
     let mut c = Compound::new();
     c.insert(
         "id",
-        vanillite_data::registry::ITEM
+        soulshale_data::registry::ITEM
             .name(cost.item)
             .unwrap_or("minecraft:air"),
     );
@@ -21,7 +21,7 @@ fn cost_to_nbt(cost: &ItemCost) -> Compound {
         let mut components = Compound::new();
         for (t, value) in &cost.components {
             if let (Some(name), Some(tag)) = (
-                vanillite_protocol::components_nbt::type_name(*t),
+                soulshale_protocol::components_nbt::type_name(*t),
                 item_nbt::component_to_nbt(*t, value),
             ) {
                 components.insert(name, tag);
@@ -36,7 +36,7 @@ fn cost_from_nbt(c: &Compound) -> Option<ItemCost> {
     let item = c
         .get("id")
         .and_then(Tag::as_str)
-        .and_then(|n| vanillite_data::registry::ITEM.id(n))?;
+        .and_then(|n| soulshale_data::registry::ITEM.id(n))?;
     let count = c
         .get("count")
         .and_then(Tag::as_i64)
@@ -45,7 +45,7 @@ fn cost_from_nbt(c: &Compound) -> Option<ItemCost> {
     let mut components = Vec::new();
     if let Some(Tag::Compound(map)) = c.get("components") {
         for (name, tag) in map.iter() {
-            if let Some(t) = vanillite_protocol::components_nbt::type_by_name(name)
+            if let Some(t) = soulshale_protocol::components_nbt::type_by_name(name)
                 && let Some(value) = item_nbt::component_from_nbt(t, tag)
             {
                 components.push((t, value));

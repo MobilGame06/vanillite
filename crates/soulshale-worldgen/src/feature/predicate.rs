@@ -5,10 +5,10 @@
 //! part of the predicates that have one and are applied before the state is read.
 
 use serde_json::Value;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::BiomeId;
-use vanillite_data::block::BlockState;
-use vanillite_data::registry::FLUID;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::BiomeId;
+use soulshale_data::block::BlockState;
+use soulshale_data::registry::FLUID;
 
 use super::FeatureParser;
 use super::region::WorldGenRegion;
@@ -315,7 +315,7 @@ pub fn ordered_blocks(json: &Value, parser: &FeatureParser<'_>) -> Result<Vec<Bl
         .resolve_set(json, "minecraft:block")?
         .iter()
         .map(|name| {
-            vanillite_data::block::BlockId::by_name(&qualify(name))
+            soulshale_data::block::BlockId::by_name(&qualify(name))
                 .map(|block| block.default_state())
                 .ok_or_else(|| Error::new(format!("unknown block {name}")))
         })

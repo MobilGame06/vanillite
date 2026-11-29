@@ -265,7 +265,7 @@ impl ItemStack {
         let item = r.varint()?;
         let item = u16::try_from(item)
             .ok()
-            .filter(|&i| i != 0 && usize::from(i) < vanillite_data::item::ITEMS.len())
+            .filter(|&i| i != 0 && usize::from(i) < soulshale_data::item::ITEMS.len())
             .ok_or(Error::Invalid("item id"))?;
         let added = r.len_prefix("added components", MAX_COMPONENTS, 2)?;
         let removed = r.len_prefix("removed components", MAX_COMPONENTS, 1)?;
@@ -510,7 +510,7 @@ static INSTALLED: OnceLock<Installed> = OnceLock::new();
 
 /// The name of entry `id` of a static or installed dynamic registry.
 pub fn registry_entry_name(registry: &str, id: usize) -> Option<&'static str> {
-    if let Some(r) = vanillite_data::registry::Registry::by_name(registry) {
+    if let Some(r) = soulshale_data::registry::Registry::by_name(registry) {
         return r.name(u16::try_from(id).ok()?);
     }
     INSTALLED
@@ -551,7 +551,7 @@ pub struct InstalledRegistries;
 
 impl Registries for InstalledRegistries {
     fn size(&self, registry: &str) -> Option<usize> {
-        vanillite_data::registry::Registry::by_name(registry)
+        soulshale_data::registry::Registry::by_name(registry)
             .map(|r| r.len())
             .or_else(|| INSTALLED.get()?.info.sizes.get(registry).copied())
     }

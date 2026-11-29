@@ -1,8 +1,8 @@
 //! The world border of one dimension (`WorldBorder`): centre, size with its lerp, damage,
 //! warnings; saved as the dimension's saved data `minecraft:world_border`.
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, Tag};
 
 /// `WorldBorder.MAX_SIZE` (`5.999997E7F`).
 pub const MAX_SIZE: f64 = 59_999_968.0;
@@ -346,7 +346,7 @@ impl WorldBorder {
     }
 
     /// `isWithinBounds(ChunkPos)`: both corner blocks of the chunk.
-    pub fn is_chunk_within_bounds(&self, pos: vanillite_base::ChunkPos) -> bool {
+    pub fn is_chunk_within_bounds(&self, pos: soulshale_base::ChunkPos) -> bool {
         let (x, z) = (f64::from(pos.x * 16), f64::from(pos.z * 16));
         self.is_within_bounds(x, z) && self.is_within_bounds(x + 15.0, z + 15.0)
     }
@@ -491,7 +491,7 @@ impl WorldBorder {
         if distance >= 0.0 || self.damage_per_block <= 0.0 {
             return None;
         }
-        let damage = vanillite_base::math::floor(-distance * self.damage_per_block).max(1);
+        let damage = soulshale_base::math::floor(-distance * self.damage_per_block).max(1);
         #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         Some(damage as f32)
     }

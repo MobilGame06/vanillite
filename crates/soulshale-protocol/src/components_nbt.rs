@@ -3,7 +3,7 @@
 //! (`ItemStack.CODEC`: `{id, count, components: {"minecraft:<type>": …, "!minecraft:<type>": {}}}`).
 //!
 //! The server keeps component values as their wire bytes (see [`crate::item`]); saved data must
-//! be what Vanilla writes so that worlds move between Vanilla and Vanillite without losing item
+//! be what Vanilla writes so that worlds move between Vanilla and Soulshale without losing item
 //! data. Every component type is described once as a [`S`] schema that is walked in both
 //! directions, so the two conversions cannot drift apart:
 //!
@@ -22,8 +22,8 @@
 //! can send but not save) fail to convert; callers keep such values in their own form. Values
 //! read from NBT are checked with [`crate::components::validate`] before they are used.
 
-use vanillite_data::registry::{DATA_COMPONENT_TYPE, Registry};
-use vanillite_nbt::{Budget, Compound, List, Tag};
+use soulshale_data::registry::{DATA_COMPONENT_TYPE, Registry};
+use soulshale_nbt::{Budget, Compound, List, Tag};
 
 use crate::codec::{Error, Reader, Result, write_len, write_str, write_varint};
 use crate::components::{MAX_NESTING, Registries};
@@ -35,7 +35,7 @@ fn snbt_or_compound(tag: &Tag) -> Result<Compound> {
     match tag {
         Tag::Compound(c) => Ok(c.clone()),
         Tag::String(s) => {
-            vanillite_nbt::snbt::parse_compound(s).map_err(|_| Error::Invalid("bad SNBT compound"))
+            soulshale_nbt::snbt::parse_compound(s).map_err(|_| Error::Invalid("bad SNBT compound"))
         }
         _ => Err(Error::Invalid("expected compound tag")),
     }
@@ -43,7 +43,7 @@ fn snbt_or_compound(tag: &Tag) -> Result<Compound> {
 
 /// Names of registry entries by id and back, for registries that are not static (the dynamic
 /// registries of the data packs, e.g. `minecraft:enchantment`). Static registries are looked up
-/// in [`vanillite_data::registry`] first.
+/// in [`soulshale_data::registry`] first.
 pub trait RegistryNames: Registries {
     /// The name of entry `id` of `registry`.
     fn entry_name(&self, registry: &str, id: usize) -> Option<&str>;
@@ -54,8 +54,8 @@ pub trait RegistryNames: Registries {
 /// Most elements of one list (also bounds the tags of holder sets).
 const MAX_ELEMENTS: usize = 1 << 16;
 /// NBT limits of one embedded tag.
-const NBT_QUOTA: u64 = vanillite_nbt::read::NETWORK_QUOTA;
-const NBT_DEPTH: u32 = vanillite_nbt::read::MAX_DEPTH;
+const NBT_QUOTA: u64 = soulshale_nbt::read::NETWORK_QUOTA;
+const NBT_DEPTH: u32 = soulshale_nbt::read::MAX_DEPTH;
 
 /// Whether a component type has no persistent codec (`DataComponentType.isTransient`).
 pub fn is_transient(type_id: u16) -> bool {
@@ -1012,14 +1012,14 @@ fn write_bool(out: &mut Vec<u8>, v: bool) {
 }
 
 fn write_tag(tag: &Tag, out: &mut Vec<u8>) -> Result<()> {
-    vanillite_nbt::write::write_network(tag, out).map_err(Error::from)
+    soulshale_nbt::write::write_network(tag, out).map_err(Error::from)
 }
 
 fn read_tag(r: &mut Reader<'_>) -> Result<Tag> {
     let mut input = r.rest();
     let before = input.len();
     let mut budget = Budget::new(NBT_QUOTA, NBT_DEPTH);
-    let tag = vanillite_nbt::read::read_network(&mut input, &mut budget)?;
+    let tag = soulshale_nbt::read::read_network(&mut input, &mut budget)?;
     r.skip(before.saturating_sub(input.len()))?;
     tag.ok_or(Error::Invalid("expected non-empty tag"))
 }
@@ -1163,7 +1163,7 @@ impl<'n> Conv<'n> {
                 tag @ Tag::Compound(_) => tag,
                 _ => return Err(Error::Invalid("expected compound tag")),
             },
-            S::Uuid => Tag::IntArray(vanillite_nbt::snbt::uuid_to_ints(r.u128()?).to_vec()),
+            S::Uuid => Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(r.u128()?).to_vec()),
             S::BlockPos => Tag::IntArray(unpack_pos(r.i64()?).to_vec()),
             S::Enum(names) => {
                 let id = usize::try_from(r.varint()?).map_err(|_| Error::Invalid("enum id"))?;
@@ -1362,7 +1362,7 @@ impl<'n> Conv<'n> {
                 Tag::List(List(items))
             }
             S::NbtPredicate => match read_tag(r)? {
-                tag @ Tag::Compound(_) => Tag::String(vanillite_nbt::snbt::to_string(&tag)),
+                tag @ Tag::Compound(_) => Tag::String(soulshale_nbt::snbt::to_string(&tag)),
                 _ => return Err(Error::Invalid("expected compound tag")),
             },
         })
@@ -1762,7 +1762,7 @@ impl<'n> Conv<'n> {
             }
             S::NbtPredicate => match tag {
                 Tag::String(s) => {
-                    let c = vanillite_nbt::snbt::parse_compound(s)
+                    let c = soulshale_nbt::snbt::parse_compound(s)
                         .map_err(|_| Error::Invalid("nbt predicate"))?;
                     write_tag(&Tag::Compound(c), out)?;
                 }

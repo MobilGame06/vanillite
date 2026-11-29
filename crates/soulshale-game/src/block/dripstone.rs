@@ -5,10 +5,10 @@
 //! from; it drips water or lava from above its root into a cauldron below its tip (a scheduled
 //! cauldron tick fills it); an unsupported stalactite falls as `falling_block` entities.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_worldgen::behaviour::{PosExt, StateExt, is_solid_render, tags};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_worldgen::behaviour::{PosExt, StateExt, is_solid_render, tags};
 
 use super::{falling, fluid};
 use crate::level::Level;

@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-chunk"
+name = "soulshale-chunk"
 description = "In-memory chunk format: paletted containers, sections, light, heightmaps and chunk packet encoding."
 version.workspace = true
 edition.workspace = true
@@ -11,8 +11,8 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-base.workspace = true
-vanillite-data.workspace = true
+soulshale-base.workspace = true
+soulshale-data.workspace = true
 lz4_flex.workspace = true
 zstd.workspace = true
 

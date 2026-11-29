@@ -18,11 +18,11 @@
 //!   nearest section with an occupied village POI, at most 7 (what the fixed point of
 //!   `DistanceTracker` computes).
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, ChunkPos, SectionPos};
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, ChunkPos, SectionPos};
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, List, Tag};
 
 /// Declares the POI types with their name, maximum tickets and valid range.
 macro_rules! poi_types {
@@ -131,8 +131,8 @@ const NONE: u8 = u8::MAX;
 fn by_state() -> &'static [u8] {
     static TABLE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     TABLE.get_or_init(|| {
-        let mut table = vec![NONE; vanillite_data::block::STATE_COUNT];
-        for info in vanillite_data::block::BLOCKS.iter() {
+        let mut table = vec![NONE; soulshale_data::block::STATE_COUNT];
+        for info in soulshale_data::block::BLOCKS.iter() {
             let name = info.name.strip_prefix("minecraft:").unwrap_or(info.name);
             let ty = match name {
                 "blast_furnace" => PoiType::Armorer,
@@ -969,7 +969,7 @@ mod tests {
     }
 
     fn state(name: &str) -> BlockState {
-        vanillite_data::block::BlockId::by_name(&format!("minecraft:{name}"))
+        soulshale_data::block::BlockId::by_name(&format!("minecraft:{name}"))
             .expect("block")
             .default_state()
     }

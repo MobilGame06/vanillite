@@ -82,7 +82,7 @@ pub fn prefetch(data: &[Word], bits: u8, index: usize) {
         return;
     }
     let (word, _) = locate(index, bits);
-    vanillite_base::prefetch::read(data.as_ptr().wrapping_add(word));
+    soulshale_base::prefetch::read(data.as_ptr().wrapping_add(word));
 }
 
 /// Writes entry `index` and returns the previous value.

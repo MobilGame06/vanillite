@@ -6,7 +6,7 @@
 //! - **Repository tier** (small goldens): a directory with the golden files and a `KEYS.toml`
 //!   holding the first three key parts once and the entry hash per golden. A golden whose key
 //!   differs from the current one is stale.
-//! - **Bulk tier**: `$VANILLITE_GOLDENS` (default `<workspace>/target/goldens`), cached by CI.
+//! - **Bulk tier**: `$SOULSHALE_GOLDENS` (default `<workspace>/target/goldens`), cached by CI.
 //!   The whole key is in the path, so a stale entry is simply missing.
 //!
 //! A missing or stale golden fails its test with the command that regenerates it; it is never
@@ -52,8 +52,8 @@ impl Key {
     /// The key goldens must have for the pinned Vanilla version and this harness.
     pub fn current() -> Self {
         Self {
-            minecraft: vanillite_data::version::VERSION_ID.to_owned(),
-            jar_sha1: vanillite_data::version::SERVER_JAR_SHA1.to_owned(),
+            minecraft: soulshale_data::version::VERSION_ID.to_owned(),
+            jar_sha1: soulshale_data::version::SERVER_JAR_SHA1.to_owned(),
             harness: harness_version(),
         }
     }
@@ -78,7 +78,7 @@ pub fn text_sha1(text: &str) -> String {
 
 /// The bulk golden store for the current key.
 pub fn bulk_dir() -> PathBuf {
-    let base = std::env::var_os("VANILLITE_GOLDENS")
+    let base = std::env::var_os("SOULSHALE_GOLDENS")
         .map_or_else(|| workspace_root().join("target/goldens"), PathBuf::from);
     base.join(Key::current().dir_name())
 }
@@ -171,7 +171,7 @@ pub fn data(name: &str) -> Result<serde_json::Value, String> {
         })
         .collect();
     let source = workspace_root().join(format!(
-        "tools/extractor/src/dev/vanillite/extractor/golden/data/{class}Goldens.java"
+        "tools/extractor/src/dev/soulshale/extractor/golden/data/{class}Goldens.java"
     ));
     let source =
         std::fs::read_to_string(&source).map_err(|e| format!("{}: {e}", source.display()))?;

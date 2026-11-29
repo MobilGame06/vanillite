@@ -1,5 +1,5 @@
 {
-  "type": "vanillite_test:low_sky",
+  "type": "soulshale_test:low_sky",
   "generator": {
     "type": "minecraft:flat",
     "settings": {

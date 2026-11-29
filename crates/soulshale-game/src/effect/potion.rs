@@ -1,8 +1,8 @@
 //! Potions (`Potions`, the `minecraft:potion` registry) and the item components that carry
 //! effects: `potion_contents`, `potion_duration_scale` and `suspicious_stew_effects`.
 
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::components::ids;
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components::ids;
 
 use super::{EffectInstance, MobEffect};
 use crate::item::ItemStack;
@@ -104,12 +104,12 @@ impl PotionContents {
     }
 
     /// `PotionContents.CODEC` as NBT (the `potion_contents` of a saved cloud).
-    pub fn to_nbt(&self) -> vanillite_nbt::Compound {
-        use vanillite_nbt::Tag;
-        let mut c = vanillite_nbt::Compound::new();
+    pub fn to_nbt(&self) -> soulshale_nbt::Compound {
+        use soulshale_nbt::Tag;
+        let mut c = soulshale_nbt::Compound::new();
         if let Some(name) = self
             .potion
-            .and_then(|p| vanillite_data::registry::POTION.name(p))
+            .and_then(|p| soulshale_data::registry::POTION.name(p))
         {
             c.insert("potion", Tag::String(name.into()));
         }
@@ -129,10 +129,10 @@ impl PotionContents {
     }
 
     /// Reads `PotionContents.CODEC` NBT; unknown potions and effects are dropped.
-    pub fn from_nbt(c: &vanillite_nbt::Compound) -> PotionContents {
-        use vanillite_nbt::Tag;
+    pub fn from_nbt(c: &soulshale_nbt::Compound) -> PotionContents {
+        use soulshale_nbt::Tag;
         let potion = match c.get("potion") {
-            Some(Tag::String(name)) => vanillite_data::registry::POTION.id(name),
+            Some(Tag::String(name)) => soulshale_data::registry::POTION.id(name),
             _ => None,
         };
         let custom_color = match c.get("custom_color") {
@@ -277,7 +277,7 @@ impl PotionContents {
 
 /// The registry id of `minecraft:water`.
 pub fn water_id() -> Option<u16> {
-    vanillite_data::registry::POTION.id("minecraft:water")
+    soulshale_data::registry::POTION.id("minecraft:water")
 }
 
 /// `PotionContents.getColorOptional`: the amplifier-weighted mix of the visible effects.
@@ -312,7 +312,7 @@ pub fn duration_scale(stack: &ItemStack) -> f32 {
     {
         return f32::from_be_bytes(bytes);
     }
-    match vanillite_data::registry::ITEM.name(stack.item) {
+    match soulshale_data::registry::ITEM.name(stack.item) {
         Some("minecraft:lingering_potion") => 0.25,
         Some("minecraft:tipped_arrow") => 0.125,
         _ => 1.0,
@@ -347,8 +347,8 @@ mod tests {
 
     #[test]
     fn table_follows_the_registry() {
-        assert_eq!(vanillite_data::registry::POTION.len(), POTIONS.len());
-        let id = |n| vanillite_data::registry::POTION.id(n).unwrap_or(0);
+        assert_eq!(soulshale_data::registry::POTION.len(), POTIONS.len());
+        let id = |n| soulshale_data::registry::POTION.id(n).unwrap_or(0);
         assert_eq!(
             potion_effects(id("minecraft:strong_turtle_master")),
             vec![

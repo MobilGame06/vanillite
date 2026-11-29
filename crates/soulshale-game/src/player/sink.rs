@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use vanillite_protocol::frame::{encode_body, for_each_body};
-use vanillite_protocol::packets::play::clientbound::Disconnect;
-use vanillite_protocol::tap::BatchMark;
-use vanillite_protocol::text::Component;
-use vanillite_protocol::{Packet, SharedPacket};
+use soulshale_protocol::frame::{encode_body, for_each_body};
+use soulshale_protocol::packets::play::clientbound::Disconnect;
+use soulshale_protocol::tap::BatchMark;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::{Packet, SharedPacket};
 
 /// Where a player's clientbound packets go. The network layer implements it for its connections
 /// (the game never depends on the network crate); tests implement it in memory. Sends never
@@ -17,12 +17,12 @@ pub trait PacketSink: Send + Sync {
     /// Queues a packet encoded once for many receivers.
     fn send_shared(&self, packet: &Arc<SharedPacket>) -> bool;
     /// Queues many packets as one entry: frames built with
-    /// [`vanillite_protocol::frame::encode_frame`] for `threshold`, best the one of
+    /// [`soulshale_protocol::frame::encode_frame`] for `threshold`, best the one of
     /// [`PacketSink::frame_threshold`]. The default queues the bodies one by one. Packet
     /// listeners of plugins see a batch's packets per receiver only: whoever encodes them for
-    /// many receivers runs the broadcast stage ([`vanillite_protocol::tap::PacketTap::shared`]).
+    /// many receivers runs the broadcast stage ([`soulshale_protocol::tap::PacketTap::shared`]).
     /// `mark` tells the receiver stage whether it has to look into the batch
-    /// ([`vanillite_protocol::tap::PacketTap::batch_mark`]).
+    /// ([`soulshale_protocol::tap::PacketTap::batch_mark`]).
     fn send_batch(&self, frames: Vec<u8>, threshold: Option<usize>, mark: BatchMark) -> bool {
         let _ = mark;
         let mut open = true;

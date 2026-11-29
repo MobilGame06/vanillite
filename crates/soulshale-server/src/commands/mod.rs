@@ -33,6 +33,7 @@ mod schedule;
 mod scores;
 mod select;
 mod slot_source;
+mod soulshale_cmd;
 mod sound;
 mod source;
 mod survival;
@@ -40,20 +41,19 @@ pub(crate) mod system_cmd;
 pub(crate) mod teams;
 mod text;
 mod tracker;
-mod vanillite_cmd;
 pub(crate) mod world_cmd;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use vanillite_command::error::CommandError;
-use vanillite_game::commands::CommandId;
-use vanillite_game::entities::Entities;
-use vanillite_game::player::chat::{ChainError, ChatMessage, MessageBody};
-use vanillite_game::player::{PacketSink, SignedCommand};
-use vanillite_protocol::packets::play::clientbound::{Commands, SystemChat};
-use vanillite_protocol::text::{Arg, ClickEvent, Color, Component, NamedColor};
-use vanillite_world::entity::EntityId;
+use soulshale_command::error::CommandError;
+use soulshale_game::commands::CommandId;
+use soulshale_game::entities::Entities;
+use soulshale_game::player::chat::{ChainError, ChatMessage, MessageBody};
+use soulshale_game::player::{PacketSink, SignedCommand};
+use soulshale_protocol::packets::play::clientbound::{Commands, SystemChat};
+use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, NamedColor};
+use soulshale_world::entity::EntityId;
 
 pub(crate) use advancement_cmd::perform_on as perform_advancement;
 pub(crate) use bans::ban_reason;
@@ -67,32 +67,32 @@ pub(crate) use operator::handle as handle_admin;
 pub(crate) use particle::particle;
 pub(crate) use player_data::add_experience;
 pub(crate) use select::{find_uuid, local as local_target};
+pub(crate) use soulshale_cmd::profile_finished;
 pub(crate) use sound::{send_post_effects, sound_source};
 pub(crate) use source::{CommandSource, SourceKind};
 pub(crate) use survival::{Weather, clock_changed, on_game_rule_changed, set_weather};
-pub(crate) use vanillite_cmd::profile_finished;
 pub(crate) use world_cmd::sprint_finished;
 
 use crate::global::Global;
 use crate::world::{ServerWorld, WorldId};
 
 /// The command tree of the server: built once, shared by all worlds.
-pub(crate) type CommandDispatcher = vanillite_command::Dispatcher<CommandId>;
+pub(crate) type CommandDispatcher = soulshale_command::Dispatcher<CommandId>;
 
 /// Builds the dispatcher with the configured limits.
 pub(crate) fn build_dispatcher(
-    limits: vanillite_command::limits::Limits,
+    limits: soulshale_command::limits::Limits,
     bukkit_commands: bool,
 ) -> CommandDispatcher {
     let mut dispatcher = CommandDispatcher::new();
     dispatcher.set_limits(limits);
-    vanillite_game::commands::register_server(&mut dispatcher, bukkit_commands);
+    soulshale_game::commands::register_server(&mut dispatcher, bukkit_commands);
     dispatcher
 }
 
 /// What a command execution may touch: the world it runs on and the server.
 pub(crate) struct Env<'a> {
-    pub(crate) level: &'a mut vanillite_game::level::Level,
+    pub(crate) level: &'a mut soulshale_game::level::Level,
     pub(crate) global: &'a Global,
     /// The world of `level`.
     pub(crate) world: WorldId,
@@ -104,7 +104,7 @@ pub(crate) struct Env<'a> {
 /// a world's tick sees of the others when the dimensions tick one after another (Vanilla's
 /// order). Empty when they are not at hand (parallel dimensions, work between the ticks):
 /// what leaves the world then runs there later.
-pub(crate) type OtherLevels<'a> = Vec<Option<&'a mut vanillite_game::level::Level>>;
+pub(crate) type OtherLevels<'a> = Vec<Option<&'a mut soulshale_game::level::Level>>;
 
 impl<'a> Env<'a> {
     /// Whether `world` is this execution's world or one at hand.
@@ -113,7 +113,7 @@ impl<'a> Env<'a> {
     }
 
     /// The level of `world`, when it is this one or at hand.
-    pub(crate) fn level_of(&mut self, world: WorldId) -> Option<&mut vanillite_game::level::Level> {
+    pub(crate) fn level_of(&mut self, world: WorldId) -> Option<&mut soulshale_game::level::Level> {
         if world == self.world {
             return Some(&mut *self.level);
         }
@@ -121,7 +121,7 @@ impl<'a> Env<'a> {
     }
 
     /// [`Self::level_of`] for reading.
-    pub(crate) fn level_ref(&self, world: WorldId) -> Option<&vanillite_game::level::Level> {
+    pub(crate) fn level_ref(&self, world: WorldId) -> Option<&soulshale_game::level::Level> {
         if world == self.world {
             return Some(&*self.level);
         }
@@ -131,7 +131,7 @@ impl<'a> Env<'a> {
     /// The other levels at hand with their worlds.
     pub(crate) fn other_levels(
         &self,
-    ) -> impl Iterator<Item = (WorldId, &vanillite_game::level::Level)> {
+    ) -> impl Iterator<Item = (WorldId, &soulshale_game::level::Level)> {
         self.others.iter().enumerate().filter_map(|(index, level)| {
             Some((WorldId(u16::try_from(index).ok()?), &**level.as_ref()?))
         })
@@ -174,7 +174,7 @@ impl<'a> Env<'a> {
 #[derive(Default)]
 pub(crate) struct LentLevels(std::sync::Mutex<Vec<Option<LevelPtr>>>);
 
-struct LevelPtr(std::ptr::NonNull<vanillite_game::level::Level>);
+struct LevelPtr(std::ptr::NonNull<soulshale_game::level::Level>);
 
 // SAFETY: a `LevelPtr` stands for a `&mut Level` (see `LentLevels::with`), which is `Send`.
 unsafe impl Send for LevelPtr {}
@@ -189,7 +189,7 @@ impl LentLevels {
     /// Lends `levels` (as [`OtherLevels`]) to the command blocks that run inside `f`.
     pub(crate) fn with<'a, R>(
         &self,
-        levels: impl Iterator<Item = Option<&'a mut vanillite_game::level::Level>>,
+        levels: impl Iterator<Item = Option<&'a mut soulshale_game::level::Level>>,
         f: impl FnOnce() -> R,
     ) -> R {
         struct TakeBack<'s>(&'s LentLevels);
@@ -223,7 +223,7 @@ impl LentLevels {
 
 /// Loads the functions and advancements of the selected data packs once the server exists
 /// (`ServerFunctionLibrary.reload`, `ServerAdvancementManager`).
-pub(crate) fn load_game_systems(global: &Global, packs: &[vanillite_datapack::OpenedPack]) {
+pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::OpenedPack]) {
     global.systems.set_functions(functions::load(global, packs));
     global
         .systems
@@ -236,8 +236,8 @@ pub(crate) fn load_game_systems(global: &Global, packs: &[vanillite_datapack::Op
 
 /// The advancements of the packs (`ServerAdvancementManager.apply`).
 pub(crate) fn load_advancements(
-    packs: &[vanillite_datapack::OpenedPack],
-) -> vanillite_game::advancements::Advancements {
+    packs: &[soulshale_datapack::OpenedPack],
+) -> soulshale_game::advancements::Advancements {
     let roots: Vec<std::path::PathBuf> = packs.iter().flat_map(|p| p.layers.clone()).collect();
     load_advancements_from(&roots)
 }
@@ -245,7 +245,7 @@ pub(crate) fn load_advancements(
 /// The advancements of the pack directories `roots`, in load order.
 pub(crate) fn load_advancements_from(
     roots: &[std::path::PathBuf],
-) -> vanillite_game::advancements::Advancements {
+) -> soulshale_game::advancements::Advancements {
     let files = functions::list(roots, "advancement", ".json")
         .into_iter()
         .filter_map(|(id, file)| match std::fs::read_to_string(&file) {
@@ -256,12 +256,12 @@ pub(crate) fn load_advancements_from(
             }
         })
         .collect::<std::collections::BTreeMap<_, _>>();
-    vanillite_game::advancements::Advancements::load(&files)
+    soulshale_game::advancements::Advancements::load(&files)
 }
 
 /// `ServerFunctionManager.tick` on the overworld.
 pub(crate) fn tick_functions<'a>(
-    level: &'a mut vanillite_game::level::Level,
+    level: &'a mut soulshale_game::level::Level,
     global: &'a Global,
     world: WorldId,
     others: OtherLevels<'a>,
@@ -277,7 +277,7 @@ pub(crate) fn tick_functions<'a>(
 
 /// The scheduled functions due now (`TimerQueue.tick` in the overworld's `tickTime`).
 pub(crate) fn tick_scheduled<'a>(
-    level: &'a mut vanillite_game::level::Level,
+    level: &'a mut soulshale_game::level::Level,
     global: &'a Global,
     world: WorldId,
     others: OtherLevels<'a>,
@@ -300,7 +300,7 @@ fn run_line(env: &mut Env<'_>, line: engine::Line, source: CommandSource) {
 
 /// Installs the structure search of exploration maps with the current registry tags.
 pub(crate) fn install_map_explorer(global: &Global) {
-    vanillite_game::map::install_explorer(Box::new(locate::MapExplorer {
+    soulshale_game::map::install_explorer(Box::new(locate::MapExplorer {
         tags: global.systems.tags(),
     }));
 }
@@ -328,42 +328,42 @@ fn local_offset(secs: i64) -> i64 {
 /// Installs the local time zone of the command block output stamps.
 pub(crate) fn install_local_time() {
     #[cfg(unix)]
-    vanillite_game::block::technical::command_block::install_local_offset(local_offset);
+    soulshale_game::block::technical::command_block::install_local_offset(local_offset);
 }
 
 /// Where a written book to resolve is.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum BookAt {
     /// In a hand of the player; it opens afterwards (`openItemGui`).
-    Hand(vanillite_protocol::packets::play::serverbound::Hand),
+    Hand(soulshale_protocol::packets::play::serverbound::Hand),
     /// On the lectern at the position (`LecternBlockEntity.resolveBook`).
-    Lectern(vanillite_base::BlockPos),
+    Lectern(soulshale_base::BlockPos),
     /// On the lectern at the position, loaded from its block entity data: resolved by the
     /// lectern itself (`Lectern` at its centre, game master permissions, no entity).
-    PlacedLectern(vanillite_base::BlockPos),
+    PlacedLectern(soulshale_base::BlockPos),
 }
 
 /// `WrittenBookContent.resolveForItem` with the player's command source.
 pub(crate) fn resolve_book(
-    level: &mut vanillite_game::level::Level,
+    level: &mut soulshale_game::level::Level,
     global: &Global,
     id: EntityId,
     world: WorldId,
     at: BookAt,
 ) {
-    use vanillite_protocol::packets::play::serverbound::Hand;
+    use soulshale_protocol::packets::play::serverbound::Hand;
     let source = match at {
         BookAt::PlacedLectern(pos) => {
             let Some(arc) = global.arc() else {
                 return;
             };
-            let name = vanillite_protocol::text::Component::text("Lectern");
+            let name = soulshale_protocol::text::Component::text("Lectern");
             CommandSource::new(
                 arc,
                 SourceKind::CommandBlock(Arc::new(source::BlockOutput::new(false, name))),
                 2,
                 world,
-                vanillite_base::Vec3::new(
+                soulshale_base::Vec3::new(
                     f64::from(pos.x) + 0.5,
                     f64::from(pos.y) + 0.5,
                     f64::from(pos.z) + 0.5,
@@ -377,12 +377,12 @@ pub(crate) fn resolve_book(
             None => return,
         },
     };
-    let slot = |level: &vanillite_game::level::Level, hand: Hand| match hand {
+    let slot = |level: &soulshale_game::level::Level, hand: Hand| match hand {
         Hand::MainHand => level
             .entities
             .player(id)
             .map_or(0, |p| p.inventory.selected),
-        Hand::OffHand => vanillite_game::inventory::OFFHAND,
+        Hand::OffHand => soulshale_game::inventory::OFFHAND,
     };
     let mut stack = match at {
         BookAt::Hand(hand) => {
@@ -393,18 +393,18 @@ pub(crate) fn resolve_book(
             }
         }
         BookAt::Lectern(pos) | BookAt::PlacedLectern(pos) => match level.block_entity(pos) {
-            Some(vanillite_game::level::BlockEntity::Lectern(l)) => l.book.clone(),
+            Some(soulshale_game::level::BlockEntity::Lectern(l)) => l.book.clone(),
             _ => return,
         },
     };
-    if vanillite_game::book::needs_resolving(&stack) {
+    if soulshale_game::book::needs_resolving(&stack) {
         let env = Env {
             level: &mut *level,
             global,
             world,
             others: Vec::new(),
         };
-        vanillite_game::book::resolve_for_item(&mut stack, &mut |c| {
+        soulshale_game::book::resolve_for_item(&mut stack, &mut |c| {
             text::resolve(&env, &source, c, None).ok()
         });
         match at {
@@ -415,7 +415,7 @@ pub(crate) fn resolve_book(
                 }
             }
             BookAt::Lectern(pos) | BookAt::PlacedLectern(pos) => {
-                if let Some(vanillite_game::level::BlockEntity::Lectern(l)) =
+                if let Some(soulshale_game::level::BlockEntity::Lectern(l)) =
                     level.block_entity_mut(pos)
                 {
                     l.book = stack;
@@ -432,7 +432,7 @@ pub(crate) fn resolve_book(
         if p.inventory.container.is_none() {
             p.inventory.broadcast_changes(sink.as_ref());
         }
-        sink.send(&vanillite_protocol::packets::play::clientbound::OpenBook { hand });
+        sink.send(&soulshale_protocol::packets::play::clientbound::OpenBook { hand });
     }
 }
 
@@ -543,7 +543,7 @@ fn send_error(source: &CommandSource, global: &Global, error: &CommandError, com
 
 /// The error message with Vanilla's primitive translation arguments.
 pub(crate) fn error_message(error: &CommandError) -> Component {
-    use vanillite_command::error::Arg as E;
+    use soulshale_command::error::Arg as E;
     let args = error
         .args
         .iter()
@@ -565,7 +565,7 @@ pub(crate) type SignedArguments = HashMap<String, ChatMessage>;
 /// A player runs a command line (without the slash): `performUnsignedChatCommand` or
 /// `performSignedChatCommand`, then the spam check. Returns a kick reason.
 pub(crate) fn run_player_command(
-    level: &mut vanillite_game::level::Level,
+    level: &mut soulshale_game::level::Level,
     global: &Global,
     id: EntityId,
     world: WorldId,
@@ -617,7 +617,7 @@ pub(crate) fn run_player_command(
         return None;
     }
     let replaced = decision.text.map(|t| match t {
-        vanillite_plugin_host::NewText::Plain(s) | vanillite_plugin_host::NewText::Json(s) => s,
+        soulshale_plugin_host::NewText::Plain(s) | soulshale_plugin_host::NewText::Json(s) => s,
     });
     let command = replaced.as_deref().unwrap_or(command);
     log::info!("{name} issued server command: /{command}");
@@ -648,7 +648,7 @@ pub(crate) fn run_player_command(
 /// `collectSignedArguments`: every signed argument must be one the command has, and every
 /// signable argument must be signed.
 fn collect_signed_arguments(
-    chain: &mut vanillite_game::player::chat::MessageChain,
+    chain: &mut soulshale_game::player::chat::MessageChain,
     uuid: u128,
     signed: &SignedCommand,
     signable: &[(String, String)],
@@ -696,8 +696,8 @@ fn collect_signed_arguments(
 /// `result <success> <value>` per result, in order.
 pub fn run_command_on_level(
     global: &Global,
-    level: &mut vanillite_game::level::Level,
-    pos: vanillite_base::Vec3,
+    level: &mut soulshale_game::level::Level,
+    pos: soulshale_base::Vec3,
     line: &str,
     errors_as_feedback: bool,
 ) -> Result<Vec<String>, String> {
@@ -743,7 +743,7 @@ pub fn run_command_on_level(
 
 /// Installs the overworld's command block dispatcher on `level`, outside a running server
 /// (parity scenarios).
-pub fn install_command_runner(global: &Global, level: &mut vanillite_game::level::Level) {
+pub fn install_command_runner(global: &Global, level: &mut soulshale_game::level::Level) {
     if let Some(arc) = global.arc() {
         level.set_command_runner(Arc::new(BlockCommands::new(&arc, WorldId(0))));
         level.set_loot_access(Arc::new(crate::progress::ServerLootAccess::new(&arc)));
@@ -816,12 +816,12 @@ impl BlockCommands {
     }
 }
 
-impl vanillite_game::block::technical::command_block::CommandRunner for BlockCommands {
+impl soulshale_game::block::technical::command_block::CommandRunner for BlockCommands {
     fn run(
         &self,
-        level: &mut vanillite_game::level::Level,
-        run: &vanillite_game::block::technical::command_block::CommandRun<'_>,
-    ) -> vanillite_game::block::technical::command_block::CommandOutcome {
+        level: &mut soulshale_game::level::Level,
+        run: &soulshale_game::block::technical::command_block::CommandRun<'_>,
+    ) -> soulshale_game::block::technical::command_block::CommandOutcome {
         let Some(global) = self.global.upgrade() else {
             return Default::default();
         };
@@ -876,7 +876,7 @@ impl vanillite_game::block::technical::command_block::CommandRunner for BlockCom
         }
         drop(env);
         drop(lent);
-        vanillite_game::block::technical::command_block::CommandOutcome {
+        soulshale_game::block::technical::command_block::CommandOutcome {
             successes: successes.load(std::sync::atomic::Ordering::Relaxed),
             last_message: output.take(),
         }
@@ -884,16 +884,16 @@ impl vanillite_game::block::technical::command_block::CommandRunner for BlockCom
 
     fn resolve(
         &self,
-        level: &mut vanillite_game::level::Level,
-        component: &vanillite_protocol::text::Component,
-        pos: vanillite_base::Vec3,
-    ) -> Option<vanillite_protocol::text::Component> {
+        level: &mut soulshale_game::level::Level,
+        component: &soulshale_protocol::text::Component,
+        pos: soulshale_base::Vec3,
+    ) -> Option<soulshale_protocol::text::Component> {
         let global = self.global.upgrade()?;
-        let name = vanillite_protocol::text::Component::text("Sign");
+        let name = soulshale_protocol::text::Component::text("Sign");
         let source = CommandSource::new(
             Arc::clone(&global),
             SourceKind::CommandBlock(Arc::new(source::BlockOutput::new(false, name))),
-            vanillite_game::commands::level::GAMEMASTERS,
+            soulshale_game::commands::level::GAMEMASTERS,
             self.world,
             pos,
             (0.0, 0.0),
@@ -923,10 +923,10 @@ impl vanillite_game::block::technical::command_block::CommandRunner for BlockCom
 
     fn run_function(
         &self,
-        level: &mut vanillite_game::level::Level,
+        level: &mut soulshale_game::level::Level,
         id: &str,
-        entity: vanillite_world::entity::EntityId,
-        pos: vanillite_base::Vec3,
+        entity: soulshale_world::entity::EntityId,
+        pos: soulshale_base::Vec3,
         rot: (f32, f32),
     ) -> bool {
         let Some(global) = self.global.upgrade() else {
@@ -943,7 +943,7 @@ impl vanillite_game::block::technical::command_block::CommandRunner for BlockCom
         let mut source = CommandSource::new(
             Arc::clone(&global),
             SourceKind::Server,
-            vanillite_game::commands::level::GAMEMASTERS,
+            soulshale_game::commands::level::GAMEMASTERS,
             self.world,
             pos,
             rot,
@@ -975,7 +975,7 @@ impl vanillite_game::block::technical::command_block::CommandRunner for BlockCom
 
 /// A command of the console or RCON with the owner permission level.
 /// A command whose feedback goes to `buffer`, also when it arrives after the command
-/// (`/vanillite` answers between the ticks).
+/// (`/soulshale` answers between the ticks).
 #[cfg(test)]
 pub(crate) fn run_collected(
     world: &mut ServerWorld,
@@ -1000,7 +1000,7 @@ pub(crate) fn run_console_command_at(
     others: OtherLevels<'_>,
     global: &Global,
     line: &str,
-    pos: vanillite_base::Vec3,
+    pos: soulshale_base::Vec3,
     feedback: Arc<std::sync::Mutex<Vec<String>>>,
 ) {
     run_server_command_at(
@@ -1020,7 +1020,7 @@ fn run_server_command_at(
     global: &Global,
     line: &str,
     kind: SourceKind,
-    pos: vanillite_base::Vec3,
+    pos: soulshale_base::Vec3,
     feedback: Option<Arc<std::sync::Mutex<Vec<String>>>>,
 ) {
     let command = line.trim().trim_start_matches('/');

@@ -1,5 +1,5 @@
 //! Java-exact `float` maths for world generation (the `float` overloads of Vanilla's `Mth` and
-//! `java.lang.Math`). The `double` helpers live in `vanillite_base::math`.
+//! `java.lang.Math`). The `double` helpers live in `soulshale_base::math`.
 //!
 //! Keep Vanilla's operation order, never use `mul_add`, and convert with the helpers below.
 
@@ -132,7 +132,7 @@ pub fn round_f(x: f32) -> i32 {
 /// `Mth.roundToward(input, multiple)`: rounds `input` up to a multiple of `multiple`.
 #[inline]
 pub fn round_toward(input: i32, multiple: i32) -> i32 {
-    vanillite_base::math::floor_div(input.wrapping_neg(), multiple).wrapping_neg() * multiple
+    soulshale_base::math::floor_div(input.wrapping_neg(), multiple).wrapping_neg() * multiple
 }
 
 /// A 1-ulp probe for the known sin/cos limit (#300): [`math_sin`] and [`math_cos`] add `sin`
@@ -155,7 +155,7 @@ thread_local! {
 /// Java `Math.sin(double)`.
 ///
 /// Known limit (#300): HotSpot computes `Math.sin`/`Math.cos` with an intrinsic based on Intel's
-/// LIBM, Vanillite with the platform libm (glibc). For about 0.23 % of the angles the two
+/// LIBM, Soulshale with the platform libm (glibc). For about 0.23 % of the angles the two
 /// results differ by 1 ulp. Where a world generation decision sits exactly on that ulp (seen:
 /// iceberg ellipses, see [`sin_cos_ulp_sensitive`]) a feature comes out differently. HotSpot's
 /// code is GPLv2 with Classpath Exception, so it is not ported; the sweep reports such areas as

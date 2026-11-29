@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-pub(crate) use vanillite_base::date::{parse_date, utc};
+pub(crate) use soulshale_base::date::{parse_date, utc};
 
 use crate::player_list::Uuid;
 
@@ -42,7 +42,7 @@ impl Ban {
     /// A ban from now on, forever.
     pub fn now(source: &str, reason: Option<String>) -> Ban {
         Ban {
-            created: vanillite_base::date::format_date(unix_now()),
+            created: soulshale_base::date::format_date(unix_now()),
             source: source.to_owned(),
             expires: None,
             reason,
@@ -176,10 +176,10 @@ impl Access {
             bans: read_list(&dir.join(BANNED_PLAYERS_FILE), parse_user_ban),
             ip_bans: read_list(&dir.join(BANNED_IPS_FILE), parse_ip_ban),
         };
-        let idle_timeout = std::fs::read_to_string(dir.join(vanillite_config::PROPERTIES_FILE))
+        let idle_timeout = std::fs::read_to_string(dir.join(soulshale_config::PROPERTIES_FILE))
             .ok()
             .and_then(|t| {
-                vanillite_config::properties::parse(&t)
+                soulshale_config::properties::parse(&t)
                     .get("player-idle-timeout")
                     .and_then(|v| v.trim().parse().ok())
             })
@@ -260,12 +260,12 @@ impl Access {
 
     /// Writes one setting into `server.properties`.
     fn write_property(&self, key: &str, value: &str) {
-        let path = self.dir.join(vanillite_config::PROPERTIES_FILE);
+        let path = self.dir.join(soulshale_config::PROPERTIES_FILE);
         let mut map = std::fs::read_to_string(&path)
-            .map(|t| vanillite_config::properties::parse(&t))
+            .map(|t| soulshale_config::properties::parse(&t))
             .unwrap_or_default();
         map.insert(key.to_owned(), value.to_owned());
-        if let Err(e) = std::fs::write(&path, vanillite_config::properties::render(&map)) {
+        if let Err(e) = std::fs::write(&path, soulshale_config::properties::render(&map)) {
             log::error!("Failed to write {}: {e}", path.display());
         }
     }

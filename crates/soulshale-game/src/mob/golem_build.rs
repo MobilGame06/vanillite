@@ -2,10 +2,10 @@
 //! o'lantern on two snow blocks makes a snow golem, on a T of iron blocks an iron golem, on a
 //! copper block a copper golem (the copper block turns into a copper chest).
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids as block_ids};
-use vanillite_world::entity::{EntityId, Rotation};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids as block_ids};
+use soulshale_world::entity::{EntityId, Rotation};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{Kind, MobData};
 use crate::level::{Level, update};
@@ -269,7 +269,7 @@ fn spawn_golem(level: &mut Level, m: &Match, golem: MobData, spawn: BlockPos) ->
     );
     let spawned = level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0);
+        .spawned(id, soulshale_abi::spawn_reason::TRIGGERED, 0);
     // `SUMMONED_ENTITY` for the players within 5 blocks of the golem's box.
     if spawned && let Some(b) = level.entities.store.get(id).map(|e| e.aabb()) {
         let near = super::animal::players_in(&level.entities, &b.inflate(5.0, 5.0, 5.0));

@@ -1,8 +1,8 @@
 //! `BlockState.canSurvive(level, pos)`: the `canSurvive` and `mayPlaceOn` overrides of every
 //! block class, read from a [`WorldGenRegion`].
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, ids};
 
 use super::BlockLevel;
 use super::class::{Class, class_of};
@@ -348,7 +348,7 @@ pub(crate) fn may_place_on(
 }
 
 /// `fluidState.isSourceOfType(Fluids.WATER)`.
-pub(crate) fn is_water_source(fluid: vanillite_data::fluid::FluidState) -> bool {
+pub(crate) fn is_water_source(fluid: soulshale_data::fluid::FluidState) -> bool {
     fluid.block_state().is(ids::WATER) && fluid.info().source
 }
 
@@ -418,7 +418,7 @@ fn cactus_can_survive(level: &impl BlockLevel, pos: BlockPos) -> bool {
     (below.is(ids::CACTUS) || tags().blocks.supports_cactus.contains(below))
         && !level
             .block(pos.above())
-            .has(vanillite_data::block::flags::LIQUID)
+            .has(soulshale_data::block::flags::LIQUID)
 }
 
 /// `ChorusFlowerBlock.canSurvive`.
@@ -477,8 +477,8 @@ pub(crate) fn growing_plant(
     class: Class,
 ) -> Option<(
     Direction,
-    vanillite_data::block::BlockId,
-    vanillite_data::block::BlockId,
+    soulshale_data::block::BlockId,
+    soulshale_data::block::BlockId,
 )> {
     Some(match class {
         Class::Kelp | Class::KelpPlant => (Direction::Up, ids::KELP, ids::KELP_PLANT),

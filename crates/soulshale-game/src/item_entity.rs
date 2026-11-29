@@ -1,12 +1,12 @@
 //! Item entities (`ItemEntity`): movement with block collisions, merging, despawning and
 //! pickup.
 
-use vanillite_base::math::floor;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockState, flags as block_flags};
+use soulshale_base::math::floor;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockState, flags as block_flags};
 
-use vanillite_world::entity::EntityId;
+use soulshale_world::entity::EntityId;
 
 use crate::item::{self, ItemStack};
 use crate::survival::damage::{DamageKind, DamageTypes};
@@ -296,7 +296,7 @@ fn inside_blocks_fire(
     burn: &mut Burn,
     v: &mut Vec3,
 ) {
-    let dims = vanillite_world::entity::Dimensions {
+    let dims = soulshale_world::entity::Dimensions {
         width: 0.25,
         height: 0.25,
     };
@@ -309,13 +309,13 @@ fn inside_blocks_fire(
         false,
         &[movement],
         |cell| {
-            if cell.state.block() == vanillite_data::block::ids::CACTUS {
+            if cell.state.block() == soulshale_data::block::ids::CACTUS {
                 cacti = cacti.saturating_add(1);
-            } else if cell.state.block() == vanillite_data::block::ids::BUBBLE_COLUMN {
+            } else if cell.state.block() == soulshale_data::block::ids::BUBBLE_COLUMN {
                 if cell.in_block && cell.precise {
                     bubble_column(data, cell, world, burn, v);
                 }
-            } else if cell.state.block() == vanillite_data::block::ids::HONEY_BLOCK {
+            } else if cell.state.block() == soulshale_data::block::ids::HONEY_BLOCK {
                 // `HoneyBlock.entityInside`: the slide down its side (no slide effects).
                 if cell.in_block
                     && crate::block::contact::honey_slide(cell.pos, pos, on_ground, 0.25, v)
@@ -422,7 +422,7 @@ fn bubble_column(
     let above = world
         .blocks
         .block_state(above)
-        .unwrap_or(vanillite_data::block::BlockState::AIR);
+        .unwrap_or(soulshale_data::block::BlockState::AIR);
     let (top, y) = crate::block::bubble::drag(above, cell.state, v.y);
     v.y = y;
     if top {
@@ -463,7 +463,7 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: Burn) {
     };
     let pos = e.pos();
     if let Some(snow) = burn.snowflake {
-        use vanillite_base::random::RandomSource;
+        use soulshale_base::random::RandomSource;
         let r = level.random();
         if r.next_boolean() {
             let vx = f64::from((r.next_float() * 2.0 - 1.0) * 0.083_333_336);
@@ -533,9 +533,9 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: Burn) {
         let on_state = level.block(on);
         // `Block.fallOn`: only farmland draws for an item (`nextFloat() < fallDistance - 0.5`
         // comes before its `LivingEntity` check).
-        if on_state.block() == vanillite_data::block::ids::FARMLAND {
-            let _ = vanillite_base::random::RandomSource::next_float(level.random());
-        } else if on_state.block() == vanillite_data::block::ids::HONEY_BLOCK {
+        if on_state.block() == soulshale_data::block::ids::FARMLAND {
+            let _ = soulshale_base::random::RandomSource::next_float(level.random());
+        } else if on_state.block() == soulshale_data::block::ids::HONEY_BLOCK {
             crate::block::contact::honey_fall_on(level, id, crate::level::SOUND_AMBIENT);
         }
         level.game_event(
@@ -584,7 +584,7 @@ pub fn take_destroyed_contents(stack: &mut ItemStack) -> Vec<ItemStack> {
         return Vec::new();
     }
     let Some(value) = stack
-        .component(vanillite_protocol::components::ids::CONTAINER)
+        .component(soulshale_protocol::components::ids::CONTAINER)
         .map(<[u8]>::to_vec)
     else {
         return Vec::new();
@@ -592,8 +592,8 @@ pub fn take_destroyed_contents(stack: &mut ItemStack) -> Vec<ItemStack> {
     // `set(CONTAINER, EMPTY)`: the empty contents are the default.
     stack
         .patch_mut()
-        .unset(vanillite_protocol::components::ids::CONTAINER);
-    vanillite_protocol::item::decode_container_contents(&value)
+        .unset(soulshale_protocol::components::ids::CONTAINER);
+    soulshale_protocol::item::decode_container_contents(&value)
         .map(|items| items.into_iter().filter(|s| !s.is_empty()).collect())
         .unwrap_or_default()
 }
@@ -849,8 +849,8 @@ fn on_pos(
     let tags = crate::block::block_tags();
     let keeps = (f64::from(offset) <= 0.5 && tags.fences.contains(state))
         || tags.walls.contains(state)
-        || vanillite_worldgen::behaviour::class_of_block(state.block())
-            == vanillite_worldgen::behaviour::Class::FenceGate;
+        || soulshale_worldgen::behaviour::class_of_block(state.block())
+            == soulshale_worldgen::behaviour::Class::FenceGate;
     if keeps { s } else { BlockPos::new(s.x, y, s.z) }
 }
 
@@ -1070,7 +1070,7 @@ pub fn tick(
             && block
                 .state(on_pos(block, out.pos, data.supporting, 0.2))
                 .block()
-                == vanillite_data::block::ids::SLIME_BLOCK
+                == soulshale_data::block::ids::SLIME_BLOCK
         {
             v = crate::block::contact::slime_step_on(v);
         }
@@ -1107,7 +1107,7 @@ pub fn tick(
             && block
                 .state(on_pos(block, out.pos, data.supporting, 0.2))
                 .block()
-                == vanillite_data::block::ids::SLIME_BLOCK
+                == soulshale_data::block::ids::SLIME_BLOCK
         {
             v = crate::block::contact::slime_step_on(v);
         }

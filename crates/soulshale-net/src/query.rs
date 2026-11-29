@@ -206,7 +206,7 @@ impl QueryState {
             ("hostname", c.motd.clone()),
             ("gametype", GAME_TYPE.to_owned()),
             ("game_id", GAME_ID.to_owned()),
-            ("version", vanillite_protocol::VERSION_ID.to_owned()),
+            ("version", soulshale_protocol::VERSION_ID.to_owned()),
             ("plugins", self.players.plugins()),
             ("map", c.level_name.clone()),
             ("numplayers", players.len().to_string()),
@@ -272,7 +272,7 @@ mod tests {
     fn state() -> QueryState {
         let players = Arc::new(QueryPlayers::default());
         players.set(vec!["Alice".into(), "Bob".into()]);
-        players.set_plugins("Vanillite 1: A 1.0; B\x002.0".into());
+        players.set_plugins("Soulshale 1: A 1.0; B\x002.0".into());
         QueryState::new(
             QueryConfig {
                 bind: SocketAddr::from(([127, 0, 0, 1], 0)),
@@ -321,7 +321,7 @@ mod tests {
         let answer = s.handle(&full, from, now).unwrap_or_default();
         let text = String::from_utf8_lossy(&answer);
         assert!(text.contains("splitnum\0\u{fffd}\0hostname\0A Minecraft Server\0"));
-        assert!(text.contains("\0plugins\0Vanillite 1: A 1.0; B2.0\0map\0"));
+        assert!(text.contains("\0plugins\0Soulshale 1: A 1.0; B2.0\0map\0"));
         assert!(text.ends_with("\0\u{1}player_\0\0Alice\0Bob\0\0"));
 
         // A wrong token or an unknown address gets nothing.

@@ -23,8 +23,8 @@ pub use source::{BiomeResolver, BiomeSource, fill_biomes_from_noise};
 pub use temperature::biome_info_noise;
 
 use serde_json::Value;
-use vanillite_chunk::BiomeId;
-use vanillite_datapack::LoadedPacks;
+use soulshale_chunk::BiomeId;
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 

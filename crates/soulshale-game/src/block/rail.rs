@@ -5,10 +5,10 @@
 //! Detector rails sense minecart entities of every kind and give the fill level of a container
 //! minecart to comparators.
 
-use vanillite_base::{Aabb, BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_worldgen::behaviour::{self as shared, PosExt, StateExt};
+use soulshale_base::{Aabb, BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_worldgen::behaviour::{self as shared, PosExt, StateExt};
 
 use super::{BlockBehaviour, drops, is_rail};
 use crate::level::Level;
@@ -673,7 +673,7 @@ fn detector_entity_inside(
     level: &mut Level,
     state: BlockState,
     pos: BlockPos,
-    _entity: vanillite_world::entity::EntityId,
+    _entity: soulshale_world::entity::EntityId,
 ) {
     if !powered(state) {
         detector_check_pressed(level, pos, state);
@@ -745,7 +745,7 @@ fn detector_search_box(pos: BlockPos) -> Aabb {
 }
 
 /// `entity instanceof AbstractMinecart`.
-pub fn is_minecart(kind: vanillite_data::entity::EntityTypeId) -> bool {
+pub fn is_minecart(kind: soulshale_data::entity::EntityTypeId) -> bool {
     kind == entity_ids::MINECART
         || kind == entity_ids::CHEST_MINECART
         || kind == entity_ids::COMMAND_BLOCK_MINECART

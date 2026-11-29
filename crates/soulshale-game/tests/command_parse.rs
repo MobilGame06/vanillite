@@ -1,8 +1,8 @@
 //! Parsing of our commands: Vanilla's results and errors (from captures of a 26.3 server),
 //! `/help` output and abuse cases (SEC-04, SEC-11).
 
-use vanillite_command::{CommandError, Dispatcher, Parsed, Source};
-use vanillite_game::commands::{self, CommandId};
+use soulshale_command::{CommandError, Dispatcher, Parsed, Source};
+use soulshale_game::commands::{self, CommandId};
 
 struct Level(u8);
 
@@ -78,7 +78,7 @@ fn commands_resolve_like_vanilla() {
     assert_eq!(command("kick Bob Bye bye"), Some(CommandId::Kick));
     assert_eq!(command("list uuids"), Some(CommandId::ListUuids));
     assert_eq!(command("help gamemode"), Some(CommandId::HelpCommand));
-    use vanillite_game::commands::{DataPackOp, PackPosition};
+    use soulshale_game::commands::{DataPackOp, PackPosition};
     assert_eq!(
         command("datapack enable \"file/a b\" before vanilla"),
         Some(CommandId::DataPack(DataPackOp::Enable(

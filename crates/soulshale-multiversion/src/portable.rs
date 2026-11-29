@@ -13,8 +13,8 @@ use crate::io;
 use crate::legacy::V1_20_5;
 use crate::step::{V1_21, V1_21_2, V1_21_4, V1_21_5, V26_1};
 use crate::table::Tables;
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_varint};
 
 /// The components older clients get, sorted.
 pub(crate) const PORTABLE: &[&str] = &[

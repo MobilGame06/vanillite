@@ -1,11 +1,11 @@
 //! Score holders, objectives and `/scoreboard` (Vanilla's `ScoreHolderArgument`,
 //! `ObjectiveArgument`, `ScoreboardCommand` with its `CommandResponseTracker` feedback).
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args, GameValue, ScoreHolderArg, ScoreOperation};
-use vanillite_game::commands::ScoreboardOp;
-use vanillite_game::scoreboard::{CriteriaKind, NumberFormat, Objective, RenderType};
-use vanillite_protocol::text::{Arg, Component, HoverEvent};
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args, GameValue, ScoreHolderArg, ScoreOperation};
+use soulshale_game::commands::ScoreboardOp;
+use soulshale_game::scoreboard::{CriteriaKind, NumberFormat, Objective, RenderType};
+use soulshale_protocol::text::{Arg, Component, HoverEvent};
 
 use super::Env;
 use super::exec::format_list;
@@ -111,7 +111,7 @@ fn named(env: &Env<'_>, source: &CommandSource, text: &str) -> Holder {
     if text.starts_with('#') {
         return Holder::name_only(text);
     }
-    if let Some(uuid) = vanillite_protocol::types::Uuid::parse(text) {
+    if let Some(uuid) = soulshale_protocol::types::Uuid::parse(text) {
         if let Some(t) = select::find_uuid(&env.level.entities, uuid.0)
             .and_then(|id| select::local(&env.level.entities, env.world, id))
         {
@@ -213,15 +213,15 @@ fn component(args: &Args, name: &str) -> Option<Component> {
 }
 
 /// `DisplaySlot.getSerializedName`.
-fn slot_name(slot: vanillite_command::DisplaySlot) -> String {
-    use vanillite_command::DisplaySlot as D;
+fn slot_name(slot: soulshale_command::DisplaySlot) -> String {
+    use soulshale_command::DisplaySlot as D;
     match slot {
         D::List => "list".into(),
         D::Sidebar => "sidebar".into(),
         D::BelowName => "below_name".into(),
         D::SidebarTeam(color) => format!(
             "sidebar.team.{}",
-            vanillite_game::scoreboard::COLOR_NAMES
+            soulshale_game::scoreboard::COLOR_NAMES
                 .get(usize::from(color))
                 .copied()
                 .unwrap_or("white")

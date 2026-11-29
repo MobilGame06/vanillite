@@ -1,11 +1,11 @@
 //! Bats (`Bat`): they hang upside down under solid blocks until a player comes close, then
 //! flutter towards random nearby spots.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::flags;
-use vanillite_world::entity::Rotation;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::flags;
+use soulshale_world::entity::Rotation;
 
 use super::{block_tags, closer_to_center, mob_spawn_rules, st, st_mut};
 use crate::level::Level;
@@ -105,7 +105,7 @@ pub(super) fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
     #[allow(clippy::cast_possible_truncation)]
     let y_rot_d = crate::mob::atan2_deg(nv.z, nv.x) as f32 - 90.0;
     let rot = t.core().rot();
-    let diff = vanillite_base::math::wrap_degrees_f(y_rot_d - rot.y_rot);
+    let diff = soulshale_base::math::wrap_degrees_f(y_rot_d - rot.y_rot);
     t.mob().zza = 0.5;
     t.core_mut().set_rot(Rotation {
         y_rot: rot.y_rot + diff,
@@ -123,7 +123,7 @@ pub(super) fn after_tick(t: &mut Tick<'_, '_>) {
         t.set_velocity(Vec3::ZERO);
         let p = t.pos();
         let height = f64::from(t.core().dims().height);
-        let y = vanillite_base::math::floor(p.y);
+        let y = soulshale_base::math::floor(p.y);
         t.core_mut()
             .set_pos(Vec3::new(p.x, f64::from(y) + 1.0 - height, p.z));
     } else {

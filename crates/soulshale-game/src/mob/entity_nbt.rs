@@ -4,11 +4,11 @@
 //! Vanilla's `ValueInput` getters and the `Codec` number codecs take every numeric tag type
 //! (`NumericTag`); a floating point value read as an integer is floored.
 
-use vanillite_base::Vec3;
-use vanillite_config::GameMode;
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::Vec3;
+use soulshale_config::GameMode;
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{Kind, MobData};
 use crate::effect::attribute::{Attribute, Modifier};
@@ -280,7 +280,7 @@ pub fn invulnerable_to(
         && !source
             .cause
             .and_then(|c| ents.player(c))
-            .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative)
+            .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative)
 }
 
 /// `Entity.isInvulnerable`: the `Invulnerable` tag or a mob's `invulnerable_time`.
@@ -336,7 +336,7 @@ fn namespaced(id: &str) -> String {
 }
 
 fn attribute_of(kind: EntityTypeId, name: &str) -> Option<Attribute> {
-    let id = vanillite_data::registry::ATTRIBUTE.id(&namespaced(name))?;
+    let id = soulshale_data::registry::ATTRIBUTE.id(&namespaced(name))?;
     // `AttributeMap.apply`: only the attributes the type has.
     kind.info()
         .attributes
@@ -513,7 +513,7 @@ fn modifier_tag(x: &Modifier) -> Tag {
 
 /// A UUID as Vanilla's int array.
 fn uuid_tag(uuid: u128) -> Tag {
-    Tag::IntArray(vanillite_nbt::snbt::uuid_to_ints(uuid).to_vec())
+    Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec())
 }
 
 fn vec3_list(v: Vec3) -> Tag {

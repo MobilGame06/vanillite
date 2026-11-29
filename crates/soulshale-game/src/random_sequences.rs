@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use vanillite_base::random::{Seed128, XoroshiroRandom};
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::random::{Seed128, XoroshiroRandom};
+use soulshale_nbt::{Compound, Tag};
 
 /// The saved data id (`RandomSequences.TYPE`).
 pub const SAVED_DATA: &str = "minecraft:random_sequences";
@@ -185,7 +185,7 @@ impl RandomSequences {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
 
     use super::*;
 

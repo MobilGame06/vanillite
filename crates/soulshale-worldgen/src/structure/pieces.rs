@@ -1,6 +1,6 @@
 //! `StructurePiecesBuilder`: collects the pieces of a start while it is generated.
 
-use vanillite_base::random::RandomSource;
+use soulshale_base::random::RandomSource;
 
 use super::piece::{StructurePiece, create_bounding_box, find_collision_piece};
 use crate::template::BoundingBox;

@@ -11,10 +11,10 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
-use vanillite_abi as abi;
+use soulshale_abi as abi;
 
 /// The target triple of this server; libraries for other targets are refused.
-pub const TARGET: &str = env!("VANILLITE_TARGET");
+pub const TARGET: &str = env!("SOULSHALE_TARGET");
 
 /// Largest `plugin.toml` accepted.
 const MAX_MANIFEST: u64 = 64 * 1024;

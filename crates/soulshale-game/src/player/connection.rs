@@ -3,21 +3,21 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use vanillite_base::Vec3;
-use vanillite_protocol::chat::{
+use soulshale_base::Vec3;
+use soulshale_protocol::chat::{
     ArgumentSignature, ChatSessionData, LastSeenUpdate, MessageSignature,
 };
-use vanillite_protocol::packets::common::ChatVisibility;
-use vanillite_protocol::packets::common::{ClientInfo, MainHand as WireMainHand};
-use vanillite_protocol::packets::play::clientbound::{SystemChat, debug_subscription};
-use vanillite_protocol::{Inbound, InboundReceiver};
+use soulshale_protocol::packets::common::ChatVisibility;
+use soulshale_protocol::packets::common::{ClientInfo, MainHand as WireMainHand};
+use soulshale_protocol::packets::play::clientbound::{SystemChat, debug_subscription};
+use soulshale_protocol::{Inbound, InboundReceiver};
 
 use crate::block::technical;
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_protocol::packets::play::serverbound::{
     ClientCommandAction, PlayerAction, SeenAdvancementsAction,
 };
-use vanillite_protocol::sets::ServerboundPlay;
-use vanillite_protocol::text::{Color, Component, NamedColor};
+use soulshale_protocol::sets::ServerboundPlay;
+use soulshale_protocol::text::{Color, Component, NamedColor};
 
 use super::chat::{
     ChatInbox, ChatSession, ChatSettings, MessageChain, TickThrottler, is_chat_message_illegal,
@@ -28,9 +28,9 @@ use super::play::{Digging, PlayContext};
 use super::sink::PacketSink;
 use super::{ClientInformation, MainHand};
 use crate::inventory::ClickContext;
-use vanillite_base::BlockPos;
-use vanillite_protocol::packets::play::clientbound::SetHeldSlot;
-use vanillite_protocol::packets::play::serverbound::{DigAction, Hand};
+use soulshale_base::BlockPos;
+use soulshale_protocol::packets::play::clientbound::SetHeldSlot;
+use soulshale_protocol::packets::play::serverbound::{DigAction, Hand};
 
 /// The state of a player that its packets change. The caller copies it from the entity store
 /// and player data before handling packets and writes changed values back.
@@ -92,15 +92,15 @@ pub enum EntityAction {
     /// `use_item_on` with an item that acts on entities (spawn eggs, leads on fences).
     UseItemOn {
         hand: Hand,
-        pos: vanillite_base::BlockPos,
-        face: vanillite_base::Direction,
+        pos: soulshale_base::BlockPos,
+        face: soulshale_base::Direction,
         /// The clicked point (`BlockHitResult.getLocation`).
         location: Vec3,
         /// The player is an operator (`entity_data` of op-only entity types).
         op: bool,
     },
     /// `FenceBlock.useWithoutItem`: the player's leashed mobs get tied to the fence.
-    BindToFence(vanillite_base::BlockPos),
+    BindToFence(soulshale_base::BlockPos),
     /// `BlockItem.useOn` falling back to `Item.use`: the consumable in this hand is used
     /// (`startUsingItem`).
     StartUsing(Hand),
@@ -119,7 +119,7 @@ pub enum EntityAction {
     StartFallFlying,
     /// `player_action` `START_DESTROY_BLOCK` of a survival player: the `hit_block` effects
     /// of its main hand on the block and the state it hit.
-    HitBlock(vanillite_base::BlockPos, vanillite_data::block::BlockState),
+    HitBlock(soulshale_base::BlockPos, soulshale_data::block::BlockState),
     /// `punch`: the swing resets the attack strength (`resetAttackStrengthTicker`).
     Punch,
     /// `stopUsingItem` (a new hotbar slot while the main hand is in use: `main_hand_only`; a
@@ -131,7 +131,7 @@ pub enum EntityAction {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct VehicleInput {
     /// The last `player_input`.
-    pub input: vanillite_protocol::packets::play::serverbound::Input,
+    pub input: soulshale_protocol::packets::play::serverbound::Input,
     /// `paddle_boat`: left and right paddle.
     pub paddles: (bool, bool),
     /// The last `move_vehicle` since the world took it: position, yaw, pitch, on ground.
@@ -307,7 +307,7 @@ pub struct Connection {
     /// `STOP_SLEEPING` (leave bed) arrived; the world wakes the player after its packets.
     pub leave_bed: bool,
     /// `ServerPlayer.camera`: the entity a spectator watches through (`None`: itself).
-    pub camera: Option<vanillite_world::entity::EntityId>,
+    pub camera: Option<soulshale_world::entity::EntityId>,
     /// Vehicle input: the last `player_input`, `paddle_boat` and `move_vehicle`.
     pub vehicle: VehicleInput,
     /// Digging, placing and item handling.
@@ -481,7 +481,7 @@ impl Connection {
             | ServerboundPlay::ContainerButtonClick(_)
             | ServerboundPlay::SignUpdate(_) => true,
             ServerboundPlay::SpectatorAction(_) => {
-                loaded && play.actor.game_mode == vanillite_config::GameMode::Spectator
+                loaded && play.actor.game_mode == soulshale_config::GameMode::Spectator
             }
             _ => false,
         };
@@ -529,7 +529,7 @@ impl Connection {
         body: &mut super::movement::Body,
         play: &PlayContext<'_>,
     ) {
-        use vanillite_abi::{event, move_flag as event_move};
+        use soulshale_abi::{event, move_flag as event_move};
         if !play.hooks.wants(event::PLAYER_MOVE)
             || self.movement.passenger
             || self.movement.awaiting_teleport()
@@ -589,7 +589,7 @@ impl Connection {
         let mv =
             |pos: Option<(f64, f64, f64)>,
              rot,
-             flags: vanillite_protocol::packets::play::serverbound::MoveFlags| {
+             flags: soulshale_protocol::packets::play::serverbound::MoveFlags| {
                 MoveRequest {
                     pos: pos.map(|(x, y, z)| Vec3::new(x, y, z)),
                     rot,
@@ -711,7 +711,7 @@ impl Connection {
                         super::player_event(
                             play.hooks,
                             play.level.hook_world(),
-                            vanillite_abi::event::PLAYER_TOGGLE_SNEAK,
+                            soulshale_abi::event::PLAYER_TOGGLE_SNEAK,
                             play.actor.uuid,
                             |e| e.flags = u32::from(p.0.shift),
                         );
@@ -722,7 +722,7 @@ impl Connection {
             }
             ServerboundPlay::SpectatorAction(p) => {
                 // `handleSpectatorAction`: only loaded spectators, bounded like attacks.
-                let spectator = play.actor.game_mode == vanillite_config::GameMode::Spectator;
+                let spectator = play.actor.game_mode == soulshale_config::GameMode::Spectator;
                 if let Some(id) = p.spectate_entity_id
                     && spectator
                     && self.movement.has_client_loaded()
@@ -789,7 +789,7 @@ impl Connection {
                                 super::player_event(
                                     play.hooks,
                                     play.level.hook_world(),
-                                    vanillite_abi::event::PLAYER_TOGGLE_SPRINT,
+                                    soulshale_abi::event::PLAYER_TOGGLE_SPRINT,
                                     play.actor.uuid,
                                     |e| e.flags = u32::from(sprinting),
                                 );
@@ -869,7 +869,7 @@ impl Connection {
                         self.entity_actions.push(EntityAction::StartUsing(hand));
                     }
                     if entity_item && self.play.entity_item_use && self.entity_actions.len() < 16 {
-                        let pos = vanillite_base::BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+                        let pos = soulshale_base::BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
                         self.entity_actions.push(EntityAction::UseItemOn {
                             hand: p.hand,
                             pos,
@@ -913,12 +913,12 @@ impl Connection {
             ServerboundPlay::Punch(_) => {
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_AIR`: cancelled, nobody sees the
                 // swing.
-                let swing = !play.hooks.wants(vanillite_abi::event::PLAYER_INTERACT)
+                let swing = !play.hooks.wants(soulshale_abi::event::PLAYER_INTERACT)
                     || play.hooks.player_interact(
                         play.level.hook_world(),
                         play.actor.uuid,
-                        vanillite_abi::interact::LEFT_CLICK_AIR,
-                        vanillite_abi::hand::MAIN,
+                        soulshale_abi::interact::LEFT_CLICK_AIR,
+                        soulshale_abi::hand::MAIN,
                         crate::item::item_id(play.inventory.selected_item()).name(),
                         None,
                     );
@@ -938,7 +938,7 @@ impl Connection {
                     let cancelled = super::player_event(
                         play.hooks,
                         play.level.hook_world(),
-                        vanillite_abi::event::PLAYER_ITEM_HELD,
+                        soulshale_abi::event::PLAYER_ITEM_HELD,
                         play.actor.uuid,
                         |e| {
                             e.value = i64::try_from(slot).unwrap_or(0);
@@ -980,10 +980,10 @@ impl Connection {
             }
             ServerboundPlay::ContainerClose(_) => {
                 // `doCloseContainer`: whatever menu is open (Vanilla does not check the id).
-                let infinite = play.actor.game_mode == vanillite_config::GameMode::Creative;
+                let infinite = play.actor.game_mode == soulshale_config::GameMode::Creative;
                 if play.inventory.container.is_some() {
                     let who = crate::menu::container::Opener {
-                        spectator: play.actor.game_mode == vanillite_config::GameMode::Spectator,
+                        spectator: play.actor.game_mode == soulshale_config::GameMode::Spectator,
                         infinite,
                         disconnected: false,
                     };
@@ -1077,7 +1077,7 @@ impl Connection {
                     && super::player_event(
                         play.hooks,
                         play.level.hook_world(),
-                        vanillite_abi::event::PLAYER_TOGGLE_FLIGHT,
+                        soulshale_abi::event::PLAYER_TOGGLE_FLIGHT,
                         play.actor.uuid,
                         |e| e.flags = u32::from(flying),
                     )
@@ -1146,7 +1146,7 @@ impl Connection {
                 super::player_event(
                     play.hooks,
                     play.level.hook_world(),
-                    vanillite_abi::event::PLAYER_RESOURCE_PACK,
+                    soulshale_abi::event::PLAYER_RESOURCE_PACK,
                     play.actor.uuid,
                     |e| {
                         e.key = p.id.to_string();
@@ -1191,7 +1191,7 @@ impl Connection {
             player: actor.entity,
             uuid: actor.uuid,
             allowed: technical::can_use_game_master_blocks(
-                actor.game_mode == vanillite_config::GameMode::Creative,
+                actor.game_mode == soulshale_config::GameMode::Creative,
                 actor.permission_level,
             ),
             permission_level: actor.permission_level,
@@ -1213,10 +1213,10 @@ impl Connection {
     /// `handlePlayerAction`.
     fn handle_player_action(
         &mut self,
-        p: vanillite_protocol::packets::play::serverbound::PlayerActionPacket,
+        p: soulshale_protocol::packets::play::serverbound::PlayerActionPacket,
         play: &mut PlayContext<'_>,
     ) {
-        let spectator = play.actor.game_mode == vanillite_config::GameMode::Spectator;
+        let spectator = play.actor.game_mode == soulshale_config::GameMode::Spectator;
         match p.action {
             DigAction::SwapItemWithOffhand => {
                 // Bukkit's `PlayerSwapHandItemsEvent`: cancelled, the hands stay.
@@ -1224,7 +1224,7 @@ impl Connection {
                     && !super::player_event(
                         play.hooks,
                         play.level.hook_world(),
-                        vanillite_abi::event::PLAYER_SWAP_HANDS,
+                        soulshale_abi::event::PLAYER_SWAP_HANDS,
                         play.actor.uuid,
                         |e| {
                             e.item = crate::hooks::item_snbt(play.inventory.selected_item());
@@ -1244,7 +1244,7 @@ impl Connection {
             DigAction::DropItem | DigAction::DropAllItems => {
                 // `ServerPlayer.drop(all)`: the swing comes with a dropped stack
                 // (`LivingEntity.drop`), then `resetAttackStrengthTicker`.
-                let spectator = play.actor.game_mode == vanillite_config::GameMode::Spectator;
+                let spectator = play.actor.game_mode == soulshale_config::GameMode::Spectator;
                 self.play
                     .drop_selected(play, p.action == DigAction::DropAllItems);
                 if !spectator && self.entity_actions.len() < 16 {
@@ -1286,7 +1286,7 @@ impl Connection {
     /// `handleContainerClick` for the open container menu.
     fn container_menu_click(
         &mut self,
-        p: vanillite_protocol::packets::play::serverbound::ContainerClick,
+        p: soulshale_protocol::packets::play::serverbound::ContainerClick,
         play: &mut PlayContext<'_>,
     ) {
         let sink = self.sink.as_ref();
@@ -1304,7 +1304,7 @@ impl Connection {
         let Some(level) = level.level_mut() else {
             return;
         };
-        if actor.game_mode == vanillite_config::GameMode::Spectator {
+        if actor.game_mode == soulshale_config::GameMode::Spectator {
             crate::menu::container::with_view(inventory, level, actor.pos, None, None, |view| {
                 crate::menu::send_all(view, sink);
             });
@@ -1318,7 +1318,7 @@ impl Connection {
             return;
         }
         let ctx = ClickContext {
-            infinite: actor.game_mode == vanillite_config::GameMode::Creative,
+            infinite: actor.game_mode == soulshale_config::GameMode::Creative,
         };
         crate::menu::container::with_view(
             inventory,
@@ -1356,7 +1356,7 @@ impl Connection {
     /// furnace; a ghost recipe when items are missing.
     fn place_recipe(
         &mut self,
-        p: &vanillite_protocol::packets::play::serverbound::PlaceRecipe,
+        p: &soulshale_protocol::packets::play::serverbound::PlaceRecipe,
         play: &mut PlayContext<'_>,
     ) {
         use crate::menu::container::MenuKind;
@@ -1364,7 +1364,7 @@ impl Connection {
         use crate::recipe::place::{self, Grid};
         let sink = self.sink.as_ref();
         let actor = play.actor;
-        if actor.game_mode == vanillite_config::GameMode::Spectator {
+        if actor.game_mode == soulshale_config::GameMode::Spectator {
             return;
         }
         let recipes = &play.data.recipes;
@@ -1382,7 +1382,7 @@ impl Connection {
             log::debug!("A player tried to place impossible recipe {}", entry.id);
             return;
         };
-        let creative = actor.game_mode == vanillite_config::GameMode::Creative;
+        let creative = actor.game_mode == soulshale_config::GameMode::Creative;
         let open_id = play
             .inventory
             .container
@@ -1503,7 +1503,7 @@ impl Connection {
         };
         if ghost && let Some(display) = recipes.book.display(p.recipe) {
             sink.send(
-                &vanillite_protocol::packets::play::clientbound::PlaceGhostRecipe {
+                &soulshale_protocol::packets::play::clientbound::PlaceGhostRecipe {
                     container_id: p.container_id,
                     display,
                 },
@@ -1515,7 +1515,7 @@ impl Connection {
     fn container_button(&mut self, container_id: i32, button: i32, play: &mut PlayContext<'_>) {
         let sink = self.sink.as_ref();
         let actor = play.actor;
-        if actor.game_mode == vanillite_config::GameMode::Spectator
+        if actor.game_mode == soulshale_config::GameMode::Spectator
             || play
                 .inventory
                 .container
@@ -1542,7 +1542,7 @@ impl Connection {
             log::debug!("A player interacted with an invalid menu");
             return;
         }
-        let may_build = actor.game_mode != vanillite_config::GameMode::Adventure;
+        let may_build = actor.game_mode != soulshale_config::GameMode::Adventure;
         crate::menu::container::with_view(
             inventory,
             level,
@@ -1567,7 +1567,7 @@ impl Connection {
         play: &mut PlayContext<'_>,
     ) {
         let actor = play.actor;
-        if actor.game_mode == vanillite_config::GameMode::Spectator
+        if actor.game_mode == soulshale_config::GameMode::Spectator
             || play
                 .inventory
                 .container
@@ -1685,7 +1685,7 @@ impl Connection {
             xp.as_deref_mut(),
             random.as_deref_mut(),
             |view| {
-                view.menu.state.creative = actor.game_mode == vanillite_config::GameMode::Creative;
+                view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
                 view.rename(name);
             },
         );
@@ -1694,7 +1694,7 @@ impl Connection {
     /// `handleContainerClick`: clicks go to the open menu with that id.
     fn container_click(
         &mut self,
-        p: vanillite_protocol::packets::play::serverbound::ContainerClick,
+        p: soulshale_protocol::packets::play::serverbound::ContainerClick,
         play: &mut PlayContext<'_>,
     ) {
         if let Some(open) = &play.inventory.container {
@@ -1714,7 +1714,7 @@ impl Connection {
             return;
         }
         let sink = self.sink.as_ref();
-        if play.actor.game_mode == vanillite_config::GameMode::Spectator {
+        if play.actor.game_mode == soulshale_config::GameMode::Spectator {
             play.inventory.send_all(sink);
             return;
         }
@@ -1736,7 +1736,7 @@ impl Connection {
         }
         let full_resync = p.state_id != play.inventory.state_id();
         let ctx = ClickContext {
-            infinite: play.actor.game_mode == vanillite_config::GameMode::Creative,
+            infinite: play.actor.game_mode == soulshale_config::GameMode::Creative,
         };
         play.inventory.menu.suppress_remote = true;
         play.inventory
@@ -1789,7 +1789,7 @@ impl Connection {
     /// `handlePickItemFromBlock` (middle click).
     fn pick_item_from_block(
         &mut self,
-        pos: vanillite_protocol::types::BlockPos,
+        pos: soulshale_protocol::types::BlockPos,
         include_data: bool,
         play: &mut PlayContext<'_>,
     ) {
@@ -1802,7 +1802,7 @@ impl Connection {
         if item == u16::MAX || item == 0 {
             return;
         }
-        let infinite = play.actor.game_mode == vanillite_config::GameMode::Creative;
+        let infinite = play.actor.game_mode == soulshale_config::GameMode::Creative;
         // `includeData` only for players with infinite materials.
         let stack = match play.level.level() {
             Some(level) => {
@@ -1896,10 +1896,10 @@ impl Connection {
 }
 
 /// `multiplayer.disconnect.chat_validation_failed`.
-/// A resource pack status as plugins number it (`vanillite_abi::resource_pack_status`).
-fn resource_pack_status(action: vanillite_protocol::packets::common::ResourcePackAction) -> u32 {
-    use vanillite_abi::resource_pack_status as status;
-    use vanillite_protocol::packets::common::ResourcePackAction as A;
+/// A resource pack status as plugins number it (`soulshale_abi::resource_pack_status`).
+fn resource_pack_status(action: soulshale_protocol::packets::common::ResourcePackAction) -> u32 {
+    use soulshale_abi::resource_pack_status as status;
+    use soulshale_protocol::packets::common::ResourcePackAction as A;
     match action {
         A::SuccessfullyLoaded => status::SUCCESSFULLY_LOADED,
         A::Declined => status::DECLINED,
@@ -1944,7 +1944,7 @@ fn play_bundle_sounds(play: &mut PlayContext<'_>, sounds: Vec<crate::bundle::Sou
 /// `Block.getCloneItemStack` of blocks without an item of their own: stems give their seeds,
 /// bamboo shoots bamboo, plant bodies their head's item, cave vines glow berries, tall
 /// seagrass seagrass and potted plants the plant.
-fn clone_item(block: vanillite_data::block::BlockId) -> u16 {
+fn clone_item(block: soulshale_data::block::BlockId) -> u16 {
     let own = block.info().item;
     if own != u16::MAX && own != 0 {
         return own;
@@ -1963,11 +1963,11 @@ fn clone_item(block: vanillite_data::block::BlockId) -> u16 {
         "minecraft:potted_flowering_azalea_bush" => "minecraft:flowering_azalea",
         _ => match name.strip_prefix("minecraft:potted_") {
             Some(plant) => {
-                return vanillite_data::block::BlockId::by_name(&format!("minecraft:{plant}"))
+                return soulshale_data::block::BlockId::by_name(&format!("minecraft:{plant}"))
                     .map_or(u16::MAX, |b| b.info().item);
             }
             None => return own,
         },
     };
-    vanillite_data::item::ItemId::by_name(mapped).map_or(u16::MAX, |i| i.0)
+    soulshale_data::item::ItemId::by_name(mapped).map_or(u16::MAX, |i| i.0)
 }

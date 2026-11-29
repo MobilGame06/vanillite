@@ -1,13 +1,13 @@
 //! `/experience`, `/recipe` and `/attribute` (Vanilla's `ExperienceCommand`, `RecipeCommand`,
 //! `AttributeCommand`).
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args};
-use vanillite_data::registry::ATTRIBUTE;
-use vanillite_game::commands::{AttributeOp, ExperienceOp};
-use vanillite_game::level::Level;
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_world::entity::EntityId;
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args};
+use soulshale_data::registry::ATTRIBUTE;
+use soulshale_game::commands::{AttributeOp, ExperienceOp};
+use soulshale_game::level::Level;
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_world::entity::EntityId;
 
 use super::Env;
 use super::items::on_player;
@@ -87,8 +87,8 @@ pub(crate) fn add_experience(level: &mut Level, id: EntityId, amount: i32, level
             pos.x,
             pos.y,
             pos.z,
-            vanillite_game::block::sound_id("entity.player.levelup"),
-            vanillite_game::level::SOUND_PLAYERS,
+            soulshale_game::block::sound_id("entity.player.levelup"),
+            soulshale_game::level::SOUND_PLAYERS,
             volume,
             1.0,
         );
@@ -284,10 +284,10 @@ pub(crate) fn recipe(
 // --- attribute ----------------------------------------------------------------------------------
 
 /// An attribute change run in the world of a target in another world.
-type RemoteChange = Box<dyn FnOnce(&mut vanillite_game::entities::Entities, EntityId) + Send>;
+type RemoteChange = Box<dyn FnOnce(&mut soulshale_game::entities::Entities, EntityId) + Send>;
 
 /// `/attribute <target> <attribute> ...` (`AttributeCommand`) over the entity's attribute map
-/// ([`vanillite_game::effect::attribute_map`]). A target in another world is changed there;
+/// ([`soulshale_game::effect::attribute_map`]). A target in another world is changed there;
 /// its values read as the type's defaults.
 #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 pub(crate) fn attribute(
@@ -296,9 +296,9 @@ pub(crate) fn attribute(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
-    use vanillite_game::effect::Operation;
-    use vanillite_game::effect::attribute::Attribute;
-    use vanillite_game::effect::attribute_map::{self as map, AttributeError};
+    use soulshale_game::effect::Operation;
+    use soulshale_game::effect::attribute::Attribute;
+    use soulshale_game::effect::attribute_map::{self as map, AttributeError};
     let target = single(args, "target", source, env)?;
     let name = args
         .identifier("attribute")
@@ -421,11 +421,11 @@ pub(crate) fn attribute(
                 .copied()
                 .ok_or_else(|| missing("value"))?;
             let operation = match operation {
-                vanillite_game::commands::ModifierOperation::AddValue => Operation::AddValue,
-                vanillite_game::commands::ModifierOperation::AddMultipliedBase => {
+                soulshale_game::commands::ModifierOperation::AddValue => Operation::AddValue,
+                soulshale_game::commands::ModifierOperation::AddMultipliedBase => {
                     Operation::AddMultipliedBase
                 }
-                vanillite_game::commands::ModifierOperation::AddMultipliedTotal => {
+                soulshale_game::commands::ModifierOperation::AddMultipliedTotal => {
                     Operation::AddMultipliedTotal
                 }
             };

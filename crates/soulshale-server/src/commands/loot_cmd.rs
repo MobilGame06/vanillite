@@ -1,17 +1,17 @@
 //! `/loot` (Vanilla's `LootCommand`) and the loot context commands share: loot tables,
 //! predicates and item modifiers by id or inline.
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_command::Args;
-use vanillite_command::error::{Arg as ErrArg, CommandError};
-use vanillite_command::game_values::{GameValue, InlineOrId};
-use vanillite_command::nbt_path::NbtPath;
-use vanillite_game::commands::{LootSource, LootTarget, LootTool};
-use vanillite_game::item::ItemStack;
-use vanillite_game::loot::{BlockLootContext, EntityLootContext, LootContext, LootRandom};
-use vanillite_nbt::Tag;
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_world::entity::EntityId;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_command::Args;
+use soulshale_command::error::{Arg as ErrArg, CommandError};
+use soulshale_command::game_values::{GameValue, InlineOrId};
+use soulshale_command::nbt_path::NbtPath;
+use soulshale_game::commands::{LootSource, LootTarget, LootTool};
+use soulshale_game::item::ItemStack;
+use soulshale_game::loot::{BlockLootContext, EntityLootContext, LootContext, LootRandom};
+use soulshale_nbt::Tag;
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_world::entity::EntityId;
 
 use super::Env;
 use super::exec::resolve_position;
@@ -49,7 +49,7 @@ pub(crate) struct Params<'a> {
     pub(crate) tool: Option<&'a ItemStack>,
     pub(crate) entity: Option<&'a EntityLootContext<'a>>,
     /// `BLOCK_STATE` (`compute block`).
-    pub(crate) block_state: Option<vanillite_data::block::BlockState>,
+    pub(crate) block_state: Option<soulshale_data::block::BlockState>,
     /// `TARGET_ENTITY` (`compute entity`).
     pub(crate) target_entity: Option<EntityId>,
     /// The loot table's `random_sequence`: its random instead of the level's
@@ -62,7 +62,7 @@ pub(crate) struct Params<'a> {
 pub(crate) fn with_context<R>(
     env: &mut Env<'_>,
     params: Params<'_>,
-    f: impl FnOnce(&vanillite_game::player::play::GameData, &LootContext<'_>, &mut dyn LootRandom) -> R,
+    f: impl FnOnce(&soulshale_game::player::play::GameData, &LootContext<'_>, &mut dyn LootRandom) -> R,
 ) -> R {
     let data = env.global.game();
     let global = env.global;
@@ -96,7 +96,7 @@ pub(crate) fn with_context<R>(
         let clock_ticks = |clock: usize| clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
         data.environment.float_value(
             attribute,
-            &vanillite_game::environment::Sample {
+            &soulshale_game::environment::Sample {
                 dimension_type,
                 biome: origin.and(noise_biome.as_deref()),
                 clock_ticks: &clock_ticks,
@@ -185,7 +185,7 @@ pub(crate) fn apply_modifier(
         )
     })
     .map_err(|e| CommandError::new("command.exception", vec![ErrArg::Str(e)]))?;
-    let max = vanillite_game::item::max_stack_size(&out);
+    let max = soulshale_game::item::max_stack_size(&out);
     if out.count > max {
         out.count = max;
     }
@@ -196,13 +196,13 @@ pub(crate) fn apply_modifier(
 /// by UUID) in `objective`.
 pub(crate) fn score_of(
     global: &crate::global::Global,
-    entities: &vanillite_game::entities::Entities,
+    entities: &soulshale_game::entities::Entities,
     id: EntityId,
     objective: &str,
 ) -> Option<i32> {
     let holder = match entities.player(id) {
         Some(p) => p.profile.name.clone(),
-        None => vanillite_protocol::types::Uuid(entities.store.get(id)?.uuid()).to_string(),
+        None => soulshale_protocol::types::Uuid(entities.store.get(id)?.uuid()).to_string(),
     };
     global
         .systems
@@ -233,8 +233,8 @@ fn stored_number(global: &crate::global::Global, id: &str, path: &NbtPath) -> Op
 /// `location_check` (without them a block predicate holds).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn test_predicate(
-    entities: &vanillite_game::entities::Entities,
-    level: Option<&vanillite_game::level::Level>,
+    entities: &soulshale_game::entities::Entities,
+    level: Option<&soulshale_game::level::Level>,
     global: &crate::global::Global,
     this: Option<EntityId>,
     origin: Vec3,
@@ -245,7 +245,7 @@ pub(crate) fn test_predicate(
     let data = &*global.game();
     let no_level = |_: &str| 0;
     let entity = this
-        .and_then(|id| vanillite_game::mob::attack::facts(entities, id))
+        .and_then(|id| soulshale_game::mob::attack::facts(entities, id))
         .map(|facts| EntityLootContext {
             this: facts,
             attacker: None,
@@ -255,7 +255,7 @@ pub(crate) fn test_predicate(
             types: &global.level.damage_types,
             tags: data,
             attacker_enchantment_level: &no_level,
-            ids: vanillite_game::loot::LootEntities::default(),
+            ids: soulshale_game::loot::LootEntities::default(),
         });
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
@@ -268,9 +268,9 @@ pub(crate) fn test_predicate(
     let neighbour = |dx: i32, dy: i32, dz: i32| {
         chunks
             .and_then(|c| c.block(at.offset(dx, dy, dz)))
-            .map(vanillite_data::block::BlockState)
+            .map(soulshale_data::block::BlockState)
     };
-    let neighbour: &dyn Fn(i32, i32, i32) -> Option<vanillite_data::block::BlockState> = &neighbour;
+    let neighbour: &dyn Fn(i32, i32, i32) -> Option<soulshale_data::block::BlockState> = &neighbour;
     let ctx = LootContext {
         origin: Some(origin),
         this_entity: this,
@@ -426,7 +426,7 @@ fn drops(
             let kept = env.level.block_entities.kept_components(pos).cloned();
             let components = |id: u16| {
                 entity.as_ref().and_then(|e| {
-                    vanillite_game::level::block_entity::collect_component_with(
+                    soulshale_game::level::block_entity::collect_component_with(
                         e,
                         kept.as_ref(),
                         id,
@@ -435,7 +435,7 @@ fn drops(
             };
             let block_entity_nbt = || {
                 entity.as_ref().map(|e| {
-                    vanillite_game::level::block_entity::save_full(e, kept.as_ref(), state, pos)
+                    soulshale_game::level::block_entity::save_full(e, kept.as_ref(), state, pos)
                 })
             };
             let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
@@ -493,16 +493,16 @@ fn drops(
                 ));
             };
             let ents = &env.level.entities;
-            let Some(this_facts) = vanillite_game::mob::attack::facts(ents, id) else {
+            let Some(this_facts) = soulshale_game::mob::attack::facts(ents, id) else {
                 return Err(CommandError::new(
                     "commands.drop.no_loot_table.entity",
                     vec![ErrArg::Component(Box::new(target.display(env.global)))],
                 ));
             };
-            let killer = this.and_then(|k| vanillite_game::mob::attack::facts(ents, k));
+            let killer = this.and_then(|k| soulshale_game::mob::attack::facts(ents, k));
             let player = this
                 .filter(|&k| ents.player(k).is_some())
-                .and_then(|k| vanillite_game::mob::attack::facts(ents, k));
+                .and_then(|k| soulshale_game::mob::attack::facts(ents, k));
             let types = &env.global.level.damage_types;
             let no_level = |_: &str| 0;
             let entity = EntityLootContext {
@@ -510,7 +510,7 @@ fn drops(
                 attacker: killer,
                 direct_attacker: killer,
                 last_damage_player: player,
-                source: Some(vanillite_game::predicate::SourceFacts {
+                source: Some(soulshale_game::predicate::SourceFacts {
                     kind: types.magic,
                     is_direct: true,
                     direct: None,
@@ -519,7 +519,7 @@ fn drops(
                 types,
                 tags: &*data,
                 attacker_enchantment_level: &no_level,
-                ids: vanillite_game::loot::LootEntities {
+                ids: soulshale_game::loot::LootEntities {
                     attacker: this,
                     direct_attacker: this,
                     attacking_player: this.filter(|&k| ents.player(k).is_some()),
@@ -560,19 +560,19 @@ fn center(pos: BlockPos) -> Vec3 {
 fn container(
     env: &Env<'_>,
     pos: BlockPos,
-) -> Result<vanillite_game::block::container::ContainerRef, CommandError> {
-    if vanillite_game::block::container::ContainerRef::at(env.level, pos).is_none() {
+) -> Result<soulshale_game::block::container::ContainerRef, CommandError> {
+    if soulshale_game::block::container::ContainerRef::at(env.level, pos).is_none() {
         return Err(CommandError::new(
             "commands.item.target.not_a_container",
             vec![ErrArg::Int(pos.x), ErrArg::Int(pos.y), ErrArg::Int(pos.z)],
         ));
     }
-    Ok(vanillite_game::block::container::ContainerRef::Block(pos))
+    Ok(soulshale_game::block::container::ContainerRef::Block(pos))
 }
 
 /// `canMergeItems`.
 fn can_merge(a: &ItemStack, b: &ItemStack) -> bool {
-    a.count <= vanillite_game::item::max_stack_size(a) && a.same_item_same_components(b)
+    a.count <= soulshale_game::item::max_stack_size(a) && a.same_item_same_components(b)
 }
 
 /// Puts the drops where the target says; tracks the used drops.
@@ -600,7 +600,7 @@ fn output(
                             let Some(p) = env.level.entities.player_mut(id) else {
                                 continue;
                             };
-                            let infinite = p.game_mode == vanillite_config::GameMode::Creative;
+                            let infinite = p.game_mode == soulshale_config::GameMode::Creative;
                             let mut s = stack;
                             let added = p.inventory.add(None, &mut s, infinite);
                             items::send_inventory(&mut env.level.entities, id);
@@ -610,7 +610,7 @@ fn output(
                             items::on_player(env, player, move |level, id| {
                                 if let Some(p) = level.entities.player_mut(id) {
                                     let infinite =
-                                        p.game_mode == vanillite_config::GameMode::Creative;
+                                        p.game_mode == soulshale_config::GameMode::Creative;
                                     let mut s = stack;
                                     p.inventory.add(None, &mut s, infinite);
                                     items::send_inventory(&mut level.entities, id);
@@ -633,13 +633,13 @@ fn output(
             for drop in drops {
                 if drop.is_empty() {
                     // An empty item entity takes its seed and is gone on its first tick.
-                    vanillite_game::mob::new_entity_uuid();
+                    soulshale_game::mob::new_entity_uuid();
                     used.track(drop, 1);
                     continue;
                 }
                 // `new ItemEntity(level, x, y, z, stack)`: the motion comes from the item's own
                 // random, not the level's.
-                vanillite_game::block::drops::spawn_item_moving(
+                soulshale_game::block::drops::spawn_item_moving(
                     env.level,
                     pos,
                     drop.clone(),
@@ -672,7 +672,7 @@ fn output(
                         break;
                     }
                     if can_merge(&current, &stack) {
-                        let space = vanillite_game::item::max_stack_size(&stack) - current.count;
+                        let space = soulshale_game::item::max_stack_size(&stack) - current.count;
                         let n = stack.count.min(space);
                         if let Some(cur) = c.get_mut(env.level, slot) {
                             cur.count += n;

@@ -2,9 +2,9 @@
 //! one slot inventory and bring them to the player (or a liked note block), heal over time,
 //! dance and duplicate with amethyst shards. Their brain is in [`super::ai`].
 
-use vanillite_base::{BlockPos, SectionPos, Vec3};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::{BlockPos, SectionPos, Vec3};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::State;
 use crate::block::sculk_vibration::{self, Listenable, Vibration, VibrationData};
@@ -162,7 +162,7 @@ fn tick_vibrations(t: &mut Tick<'_, '_>) {
     let a = allay_mut(t.mob());
     let selected = a.vibration.try_select(time);
     let mut data = a.vibration;
-    let eye = vanillite_data::entity::ids::ALLAY.info().eye_height;
+    let eye = soulshale_data::entity::ids::ALLAY.info().eye_height;
     let id = t.id;
     crate::block::sculk_vibration::entity_listener_particles(
         t.ents, t.cx, id, &mut data, selected, eye,
@@ -422,7 +422,7 @@ pub fn throw_item(
 
 /// `allayConsidersItemEqual`: the same item and the same potion contents.
 pub fn considers_equal(a: &ItemStack, b: &ItemStack) -> bool {
-    let id = vanillite_protocol::components::ids::POTION_CONTENTS;
+    let id = soulshale_protocol::components::ids::POTION_CONTENTS;
     a.item == b.item && a.component(id) == b.component(id)
 }
 
@@ -515,7 +515,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     let main = matches!(
         ix.hand,
-        vanillite_protocol::packets::play::serverbound::Hand::MainHand
+        soulshale_protocol::packets::play::serverbound::Hand::MainHand
     );
     if !held.is_empty() && main && ix.stack.is_empty() {
         let inv = ix.ents.mob_mut(ix.target).map(|m| {
@@ -530,7 +530,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             ix.ents,
             ix.env.out,
             ix.target,
-            vanillite_protocol::packets::play::serverbound::Hand::MainHand,
+            soulshale_protocol::packets::play::serverbound::Hand::MainHand,
         );
         // `BehaviorUtils.throwItem(this, item, position())`: towards itself, so without motion.
         let own = ix.ents.store.get(ix.target).map(|e| e.pos());
@@ -567,7 +567,7 @@ fn sound_for_player(ix: &mut Interact<'_, '_>, sound: &str) {
         Some(ix.player),
         ix.target,
         sound,
-        vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
         2.0,
         1.0,
     );
@@ -585,8 +585,8 @@ fn broadcast_equipment(ents: &Entities, env: &mut Env<'_>, id: EntityId) {
     env.out.push(Effect::Tracking {
         entity: id,
         with_self: false,
-        packet: vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::SetEquipment {
+        packet: soulshale_protocol::SharedPacket::of(
+            &soulshale_protocol::packets::play::clientbound::SetEquipment {
                 entity_id: e.network_id().0,
                 slots,
             },
@@ -615,12 +615,12 @@ fn duplicate(ix: &mut Interact<'_, '_>) {
         ix.level.network_ids(),
         uuid,
         pos,
-        vanillite_world::entity::Rotation::default(),
+        soulshale_world::entity::Rotation::default(),
         child,
     );
     let parent = ix.ents.store.get(ix.target).map_or(0, |e| e.uuid());
     ix.ents
-        .spawned(id, vanillite_abi::spawn_reason::BREEDING, parent);
+        .spawned(id, soulshale_abi::spawn_reason::BREEDING, parent);
 }
 
 /// The synched data: dancing 16, can duplicate 17.
@@ -674,7 +674,7 @@ mod tests {
     use super::*;
 
     fn stack(name: &str, n: i32) -> ItemStack {
-        ItemStack::new(vanillite_data::registry::ITEM.id(name).expect("item"), n)
+        ItemStack::new(soulshale_data::registry::ITEM.id(name).expect("item"), n)
     }
 
     #[test]

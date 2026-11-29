@@ -1,10 +1,10 @@
-//! Plugin SDK: a safe Rust API over the Vanillite plugin C ABI.
+//! Plugin SDK: a safe Rust API over the Soulshale plugin C ABI.
 //!
 //! A plugin is a `cdylib` with a `plugin.toml` next to it. Its main type implements [`Plugin`]
 //! and is exported with [`export_plugin!`]:
 //!
 //! ```no_run
-//! use vanillite_plugin::prelude::*;
+//! use soulshale_plugin::prelude::*;
 //!
 //! struct Hello;
 //!
@@ -23,7 +23,7 @@
 //!     }
 //! }
 //!
-//! vanillite_plugin::export_plugin!(Hello);
+//! soulshale_plugin::export_plugin!(Hello);
 //! ```
 //!
 //! # Model
@@ -49,7 +49,7 @@
 //!   so plugins keep working across Minecraft updates. Providers are the exception: they work
 //!   with numeric block state ids resolved through [`Server::block_state_id`].
 //! - **Packets**: [`packet`] lets a plugin observe, cancel, rewrite and send packets, as raw
-//!   bodies or, with the feature `packets`, as the typed packets of `vanillite-protocol`.
+//!   bodies or, with the feature `packets`, as the typed packets of `soulshale-protocol`.
 
 mod command;
 mod events;
@@ -77,16 +77,16 @@ pub use server::{
     Edition, Environment, Input, InputMode, Npc, Owner, PlayerDetails, PlayerState, RayHit, Server,
     TaskId, Transaction, TransactionHandler, WorldBorder, WorldCreator, WorldDetails,
 };
+pub use soulshale_abi as abi;
+pub use soulshale_abi::priority;
+/// The protocol library behind typed packets (feature `packets`): packet types, codecs and
+/// text components of the Minecraft version this plugin is built for.
+#[cfg(feature = "packets")]
+pub use soulshale_protocol as protocol;
 pub use types::{
     AccessList, BlockBox, BlockPos, DataValue, Effect, Error, GameMode, Hand, Location, NO_BLOCK,
     Particle, PlayerInfo, ServerStats, SetMode, Sound, Text, Uuid, Vec3, Weather, World,
 };
-pub use vanillite_abi as abi;
-pub use vanillite_abi::priority;
-/// The protocol library behind typed packets (feature `packets`): packet types, codecs and
-/// text components of the Minecraft version this plugin is built for.
-#[cfg(feature = "packets")]
-pub use vanillite_protocol as protocol;
 
 /// The usual imports of a plugin.
 pub mod prelude {
@@ -119,13 +119,13 @@ pub trait Plugin: Send + Sized + 'static {
     fn restore_state(&mut self, _state: &[u8]) {}
 }
 
-/// Exports a [`Plugin`] type as the library's entry point (`vanillite_plugin_abi`).
+/// Exports a [`Plugin`] type as the library's entry point (`soulshale_plugin_abi`).
 #[macro_export]
 macro_rules! export_plugin {
     ($plugin:ty) => {
         /// The plugin's entry point.
         #[unsafe(no_mangle)]
-        pub extern "C" fn vanillite_plugin_abi() -> *const $crate::abi::PluginInfo {
+        pub extern "C" fn soulshale_plugin_abi() -> *const $crate::abi::PluginInfo {
             $crate::__private::info::<$plugin>()
         }
     };

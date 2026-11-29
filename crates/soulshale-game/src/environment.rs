@@ -331,7 +331,7 @@ impl Discrete {
                 );
                 if let Some(m) = o.get("error_message") {
                     // Components compare by value: one JSON form for each.
-                    let c = vanillite_protocol::text::Component::from_json(m);
+                    let c = soulshale_protocol::text::Component::from_json(m);
                     rule_record.insert("error_message".into(), c.to_json());
                 }
                 Discrete::Record(Value::Object(rule_record))
@@ -665,12 +665,12 @@ impl Easing {
 
 /// `Mth.sin(double)`.
 fn msin(x: f32) -> f32 {
-    vanillite_base::math::sin(f64::from(x))
+    soulshale_base::math::sin(f64::from(x))
 }
 
 /// `Mth.cos(double)`.
 fn mcos(x: f32) -> f32 {
-    vanillite_base::math::cos(f64::from(x))
+    soulshale_base::math::cos(f64::from(x))
 }
 
 fn pow(base: f64, exponent: f64) -> f64 {

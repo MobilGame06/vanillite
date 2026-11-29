@@ -3,23 +3,23 @@
 
 use std::collections::{HashMap, HashSet};
 
-use vanillite_base::hash::FxHashSet;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_datapack::LoadedPacks;
-use vanillite_game::entities::Entities;
-use vanillite_game::item::{ItemStack, ToolTable};
-use vanillite_game::item_entity;
-use vanillite_game::level::Level;
-use vanillite_game::loot::LootTables;
-use vanillite_game::player::play::GameData;
-use vanillite_game::player::world::{PlayLevel, SoundSource};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{BlockDestruction, Sound, SoundEvent};
-use vanillite_protocol::types::BlockPos as WirePos;
-use vanillite_world::entity::{EntityFlags, EntityId, EntityStore};
+use soulshale_base::hash::FxHashSet;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_datapack::LoadedPacks;
+use soulshale_game::entities::Entities;
+use soulshale_game::item::{ItemStack, ToolTable};
+use soulshale_game::item_entity;
+use soulshale_game::level::Level;
+use soulshale_game::loot::LootTables;
+use soulshale_game::player::play::GameData;
+use soulshale_game::player::world::{PlayLevel, SoundSource};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{BlockDestruction, Sound, SoundEvent};
+use soulshale_protocol::types::BlockPos as WirePos;
+use soulshale_world::entity::{EntityFlags, EntityId, EntityStore};
 
 /// Builds the gameplay data from the loaded data packs and installs the registry sizes and
 /// tags the protocol needs to validate client item stacks.
@@ -66,7 +66,7 @@ fn game_data_of<'scope, 'env>(
         .unwrap_or_default();
     let recipe_tags = item_tags.clone();
     let recipes = scope.spawn(move || {
-        vanillite_game::recipe::Recipes::load(packs.roots(), &|tag| {
+        soulshale_game::recipe::Recipes::load(packs.roots(), &|tag| {
             recipe_tags.get(tag).cloned().unwrap_or_default()
         })
     });
@@ -93,7 +93,7 @@ fn game_data_of<'scope, 'env>(
                 .collect()
         })
         .unwrap_or_default();
-    let enchants = vanillite_game::enchant::Enchantments {
+    let enchants = soulshale_game::enchant::Enchantments {
         list: packs
             .registry("minecraft:enchantment")
             .map(|r| {
@@ -101,13 +101,13 @@ fn game_data_of<'scope, 'env>(
                     .iter()
                     .map(|e| {
                         let json = serde_json::from_str(e.json.get()).unwrap_or_default();
-                        vanillite_game::enchant::Enchantment::parse(&e.id, &json)
+                        soulshale_game::enchant::Enchantment::parse(&e.id, &json)
                     })
                     .collect()
             })
             .unwrap_or_default(),
     };
-    let mut info = vanillite_protocol::item::RegistryInfo::default();
+    let mut info = soulshale_protocol::item::RegistryInfo::default();
     for r in packs.registries() {
         info.sizes.insert(r.name.to_owned(), r.entries().len());
         info.names.insert(
@@ -122,7 +122,7 @@ fn game_data_of<'scope, 'env>(
             .unwrap_or_default();
         info.tags.insert(registry.to_owned(), tags);
     }
-    vanillite_protocol::item::install_registries(info);
+    soulshale_protocol::item::install_registries(info);
     let block_transformers = {
         let providers = packs.registry("minecraft:worldgen/block_state_provider");
         let resolve = |id: &str| -> Option<serde_json::Value> {
@@ -134,7 +134,7 @@ fn game_data_of<'scope, 'env>(
             let e = providers?.entries().iter().find(|e| e.id == id)?;
             serde_json::from_str(e.json.get()).ok()
         };
-        vanillite_game::block::transformer::BlockTransformers::parse(
+        soulshale_game::block::transformer::BlockTransformers::parse(
             packs
                 .registry("minecraft:block_transformer")
                 .into_iter()
@@ -152,7 +152,7 @@ fn game_data_of<'scope, 'env>(
                     let json = serde_json::from_str::<serde_json::Value>(e.json.get()).ok()?;
                     Some((
                         e.id.clone(),
-                        vanillite_game::block::trial_spawner::TrialConfig::from_json(&json),
+                        soulshale_game::block::trial_spawner::TrialConfig::from_json(&json),
                     ))
                 })
                 .collect()
@@ -167,9 +167,9 @@ fn game_data_of<'scope, 'env>(
                     serde_json::from_str::<serde_json::Value>(e.json.get())
                         .ok()
                         .and_then(|json| {
-                            vanillite_game::player::items::Instrument::from_json(&json)
+                            soulshale_game::player::items::Instrument::from_json(&json)
                         })
-                        .unwrap_or(vanillite_game::player::items::Instrument {
+                        .unwrap_or(soulshale_game::player::items::Instrument {
                             sound: String::new(),
                             use_duration: 0.0,
                             range: 0.0,
@@ -220,7 +220,7 @@ fn game_data_of<'scope, 'env>(
                 .collect()
         })
         .unwrap_or_default();
-    let mut enchanting = vanillite_game::enchant::Enchanting::load(
+    let mut enchanting = soulshale_game::enchant::Enchanting::load(
         &entries,
         &|tag| item_tags.get(tag).cloned().unwrap_or_default(),
         &|tag| {
@@ -247,12 +247,12 @@ fn game_data_of<'scope, 'env>(
                 .map(|e| {
                     let json =
                         serde_json::from_str::<serde_json::Value>(e.json.get()).unwrap_or_default();
-                    vanillite_game::block::jukebox::JukeboxSong::from_json(&e.id, &json)
+                    soulshale_game::block::jukebox::JukeboxSong::from_json(&e.id, &json)
                 })
                 .collect()
         })
         .unwrap_or_default();
-    let banner_patterns = vanillite_game::menu::BannerPatterns {
+    let banner_patterns = soulshale_game::menu::BannerPatterns {
         names: names("minecraft:banner_pattern"),
         tags: packs
             .tags("minecraft:banner_pattern")
@@ -301,11 +301,11 @@ fn game_data_of<'scope, 'env>(
             .tag_ids("minecraft:enchantment", tag)
             .unwrap_or_default()
     });
-    let entity_tag_bits = vanillite_game::entity_tags::EntityTagBits::from_tags(
+    let entity_tag_bits = soulshale_game::entity_tags::EntityTagBits::from_tags(
         registry_tags.get("minecraft:entity_type"),
     );
-    let place_tags = vanillite_game::block::place::tags::PlaceTags::from_tags(&block_tags);
-    let variants = vanillite_game::mob::variants::Variants::load(&json_entries, &|tag| {
+    let place_tags = soulshale_game::block::place::tags::PlaceTags::from_tags(&block_tags);
+    let variants = soulshale_game::mob::variants::Variants::load(&json_entries, &|tag| {
         packs
             .tags("minecraft:worldgen/structure")
             .and_then(|t| t.get(tag))
@@ -318,7 +318,7 @@ fn game_data_of<'scope, 'env>(
         json_entries("minecraft:worldgen/biome"),
         json_entries("minecraft:timeline"),
     );
-    let environment = vanillite_game::environment::EnvironmentAttributes::load(
+    let environment = soulshale_game::environment::EnvironmentAttributes::load(
         dimension_types.iter().map(|(id, v)| (id.as_str(), v)),
         biomes.iter().map(|(id, v)| (id.as_str(), v)),
         timelines.iter().filter_map(|(id, v)| {
@@ -337,7 +337,7 @@ fn game_data_of<'scope, 'env>(
     let mut loot = loot.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
     log::info!("Loaded {} loot tables", loot.len());
     loot.set_block_tags(std::sync::Arc::clone(&block_tags));
-    let trades = vanillite_game::trading::data::TradeData::load(
+    let trades = soulshale_game::trading::data::TradeData::load(
         &json_entries("minecraft:villager_trade"),
         &json_entries("minecraft:trade_set"),
         &|tag| {
@@ -376,7 +376,7 @@ fn game_data_of<'scope, 'env>(
         registry_tags,
         instruments,
         painting_variants,
-        compostables: vanillite_game::block::composter::load_providers(packs.roots()),
+        compostables: soulshale_game::block::composter::load_providers(packs.roots()),
         jukebox_songs,
         variants,
         entity_tag_bits,
@@ -427,8 +427,8 @@ impl PlayLevel for WorldLevel<'_> {
         Some(self.level)
     }
 
-    fn hook_world(&self) -> vanillite_game::hooks::HookWorld<'_> {
-        vanillite_game::hooks::HookWorld::of(self.level)
+    fn hook_world(&self) -> soulshale_game::hooks::HookWorld<'_> {
+        soulshale_game::hooks::HookWorld::of(self.level)
     }
 
     fn level(&self) -> Option<&Level> {
@@ -443,14 +443,14 @@ impl PlayLevel for WorldLevel<'_> {
         self.level.block(pos)
     }
 
-    fn lights_portal(&self, pos: BlockPos, forward: vanillite_base::Direction) -> bool {
-        vanillite_game::block::portal::lights_portal(self.level, pos, forward)
+    fn lights_portal(&self, pos: BlockPos, forward: soulshale_base::Direction) -> bool {
+        soulshale_game::block::portal::lights_portal(self.level, pos, forward)
     }
 
     fn end_portal_frame_filled(&mut self, pos: BlockPos) {
-        use vanillite_game::block::portal;
+        use soulshale_game::block::portal;
         self.level
-            .update_neighbour_for_output_signal(pos, vanillite_data::block::ids::END_PORTAL_FRAME);
+            .update_neighbour_for_output_signal(pos, soulshale_data::block::ids::END_PORTAL_FRAME);
         self.level.level_event(None, 1503, pos, 0);
         if let Some(corner) = portal::find_end_portal(self.level, pos) {
             portal::open_end_portal(self.level, corner);
@@ -497,7 +497,7 @@ impl PlayLevel for WorldLevel<'_> {
         pitch: f32,
     ) {
         // `Level.playSound` seeds from `threadSafeRandom`, never from the level random.
-        let seed = vanillite_game::survival::sound_seed();
+        let seed = soulshale_game::survival::sound_seed();
         self.effects.sounds.push(SoundEffect {
             except,
             pos,
@@ -517,7 +517,7 @@ impl PlayLevel for WorldLevel<'_> {
         pickup_delay: i16,
         thrower: Option<u128>,
     ) {
-        vanillite_game::block::drops::spawn_item(
+        soulshale_game::block::drops::spawn_item(
             self.level,
             pos,
             stack,
@@ -528,7 +528,7 @@ impl PlayLevel for WorldLevel<'_> {
     }
 
     fn placed_by(&mut self, pos: BlockPos, state: BlockState) {
-        if vanillite_game::mob::boss::wither::is_wither_skull(state) {
+        if soulshale_game::mob::boss::wither::is_wither_skull(state) {
             self.level.output().summon_checks.push(pos);
         }
     }
@@ -537,10 +537,10 @@ impl PlayLevel for WorldLevel<'_> {
         &mut self,
         event: u16,
         pos: BlockPos,
-        source: Option<vanillite_world::entity::EntityId>,
+        source: Option<soulshale_world::entity::EntityId>,
         affected: Option<BlockState>,
     ) {
-        let context = vanillite_game::level::game_event::GameEventContext {
+        let context = soulshale_game::level::game_event::GameEventContext {
             source,
             affected,
             owner: None,
@@ -551,17 +551,17 @@ impl PlayLevel for WorldLevel<'_> {
     fn use_end_crystal(
         &mut self,
         on: BlockPos,
-        player: Option<vanillite_world::entity::EntityId>,
+        player: Option<soulshale_world::entity::EntityId>,
     ) -> bool {
         let seed = self.level.random().next_long();
         let uuid =
-            vanillite_game::mob::random_uuid(&mut vanillite_base::random::LegacyRandom::new(seed));
-        vanillite_game::mob::boss::dragon::fight::use_end_crystal(self.level, uuid, on, player)
+            soulshale_game::mob::random_uuid(&mut soulshale_base::random::LegacyRandom::new(seed));
+        soulshale_game::mob::boss::dragon::fight::use_end_crystal(self.level, uuid, on, player)
     }
 
     fn is_unobstructed(&self, state: BlockState, pos: BlockPos) -> bool {
         // `ScaffoldingBlock.getCollisionShape` of a placement context is empty.
-        if state.block() == vanillite_data::block::ids::SCAFFOLDING {
+        if state.block() == soulshale_data::block::ids::SCAFFOLDING {
             return true;
         }
         let (dx, dy, dz) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
@@ -586,7 +586,7 @@ impl PlayLevel for WorldLevel<'_> {
                 let is_actor = self.actor.is_some_and(|(a, _)| a == id);
                 if !is_actor
                     && !self.spectators.contains(&id)
-                    && vanillite_game::block::dispenser::blocks_building(self.level, id)
+                    && soulshale_game::block::dispenser::blocks_building(self.level, id)
                 {
                     blocked = true;
                 }
@@ -620,7 +620,7 @@ impl PlayLevel for WorldLevel<'_> {
 
     fn random_sequences(
         &self,
-    ) -> Option<std::sync::Arc<std::sync::Mutex<vanillite_game::random_sequences::RandomSequences>>>
+    ) -> Option<std::sync::Arc<std::sync::Mutex<soulshale_game::random_sequences::RandomSequences>>>
     {
         Some(std::sync::Arc::clone(self.level.random_sequences()))
     }
@@ -733,7 +733,7 @@ pub struct ItemSettings {
 /// Reused buffers of [`tick_item`].
 #[derive(Debug, Default)]
 pub struct ItemScratch {
-    boxes: Vec<vanillite_base::Aabb>,
+    boxes: Vec<soulshale_base::Aabb>,
     near: Vec<EntityId>,
     gone: Vec<EntityId>,
 }
@@ -762,7 +762,7 @@ pub fn tick_item(
             aabb.min_y + f64::from(0.2125_f32),
             (aabb.min_z + aabb.max_z) / 2.0,
         );
-        vanillite_game::mob::living::fluid_currents(level, fire.facts, aabb, eye)
+        soulshale_game::mob::living::fluid_currents(level, fire.facts, aabb, eye)
     };
     scratch.gone.clear();
     let Entities { store, items, .. } = entities;

@@ -1,9 +1,9 @@
 //! Ghasts: floating around, shooting large fireballs, dying to reflected ones.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_world::entity::Rotation;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_world::entity::Rotation;
 
 use super::super::super::common::{self, CommonGoal};
 use super::super::super::goals::Goal as MobGoal;
@@ -69,11 +69,11 @@ pub fn face_movement_direction(t: &mut Tick<'_, '_>) {
     let y_rot = match t.mob_ref().target.and_then(|id| t.other(id)) {
         None => {
             let v = t.velocity();
-            Some(-(vanillite_base::math::atan2(v.x, v.z) as f32) * (180.0 / std::f32::consts::PI))
+            Some(-(soulshale_base::math::atan2(v.x, v.z) as f32) * (180.0 / std::f32::consts::PI))
         }
         Some(o) if o.pos.distance_to_sqr(p) < 4096.0 => {
             let (xd, zd) = (o.pos.x - p.x, o.pos.z - p.z);
-            Some(-(vanillite_base::math::atan2(xd, zd) as f32) * (180.0 / std::f32::consts::PI))
+            Some(-(soulshale_base::math::atan2(xd, zd) as f32) * (180.0 / std::f32::consts::PI))
         }
         Some(_) => None,
     };
@@ -255,12 +255,12 @@ pub fn view_vector(rot: Rotation) -> Vec3 {
     let pitch = f64::from(rot.x_rot) * std::f64::consts::PI / 180.0;
     let yaw = f64::from(-rot.y_rot) * std::f64::consts::PI / 180.0;
     let (yc, ys) = (
-        f64::from(vanillite_base::math::cos(yaw)),
-        f64::from(vanillite_base::math::sin(yaw)),
+        f64::from(soulshale_base::math::cos(yaw)),
+        f64::from(soulshale_base::math::sin(yaw)),
     );
     let (xc, xs) = (
-        f64::from(vanillite_base::math::cos(pitch)),
-        f64::from(vanillite_base::math::sin(pitch)),
+        f64::from(soulshale_base::math::cos(pitch)),
+        f64::from(soulshale_base::math::sin(pitch)),
     );
     Vec3::new(ys * xc, -xs, yc * xc)
 }

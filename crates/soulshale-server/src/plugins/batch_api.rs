@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
-use vanillite_abi::{limits, status};
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::SectionBlocks;
-use vanillite_data::block::BlockState;
-use vanillite_game::level::{Level, update};
-use vanillite_nbt::Tag;
-use vanillite_plugin_host::{ChunkRead, ChunkWrite, WorldTask};
+use soulshale_abi::{limits, status};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::SectionBlocks;
+use soulshale_data::block::BlockState;
+use soulshale_game::level::{Level, update};
+use soulshale_nbt::Tag;
+use soulshale_plugin_host::{ChunkRead, ChunkWrite, WorldTask};
 
 use super::PluginWorld;
 use crate::global::Global;

@@ -13,18 +13,18 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use std::{fmt, io};
 
-use vanillite_chunk::slots::{
+use soulshale_chunk::slots::{
     ChunkGeneratorProvider, ChunkStoreProvider, DimensionId, LightEngineProvider,
 };
-use vanillite_config::{Config, ConfigError, Profile, RuleSet, VANILLITE_FILE, VanillaOr};
-use vanillite_light::BfsLightEngineProvider;
-use vanillite_storage::backup::BackupSettings;
-use vanillite_storage::player_data::{JsonFile, PlayerDataStore};
-use vanillite_storage::writer::FileWriter;
-use vanillite_storage::{IoPool, RegionStoreProvider, StoreSettings, WorldFormat, WorldLayout};
-use vanillite_world::chunks::SaveSettings;
-use vanillite_world::entity::NetworkIds;
-use vanillite_world::tracking::{ChunkTrackerProvider, EntityTrackerProvider};
+use soulshale_config::{Config, ConfigError, Profile, RuleSet, SOULSHALE_FILE, VanillaOr};
+use soulshale_light::BfsLightEngineProvider;
+use soulshale_storage::backup::BackupSettings;
+use soulshale_storage::player_data::{JsonFile, PlayerDataStore};
+use soulshale_storage::writer::FileWriter;
+use soulshale_storage::{IoPool, RegionStoreProvider, StoreSettings, WorldFormat, WorldLayout};
+use soulshale_world::chunks::SaveSettings;
+use soulshale_world::entity::NetworkIds;
+use soulshale_world::tracking::{ChunkTrackerProvider, EntityTrackerProvider};
 
 use crate::budget::{Budget, Limits};
 use crate::clock::Clock;
@@ -36,7 +36,7 @@ use crate::slot::{Origin, Slot, SlotError};
 use crate::tick_rate::{NANOS_PER_SECOND, TickRateManager};
 use crate::watchdog::{Heartbeat, WatchState, Watchdog};
 use crate::world::{ServerWorld, TickContext, WorldId, WorldTask};
-use vanillite_net::VirtualOpener;
+use soulshale_net::VirtualOpener;
 
 /// Vanilla's built-in dimensions, in tick order; every server has them, data packs add more
 /// ([`crate::dimensions::Dimensions`]).
@@ -251,9 +251,9 @@ impl ServerBuilder {
             memory_release: None,
             thread_memory_release: None,
             version: format!(
-                "Vanillite {} (Minecraft {})",
+                "Soulshale {} (Minecraft {})",
                 env!("CARGO_PKG_VERSION"),
-                vanillite_data::version::VERSION_ID
+                soulshale_data::version::VERSION_ID
             ),
         }
     }
@@ -273,7 +273,7 @@ impl ServerBuilder {
         self
     }
 
-    /// The version shown in the startup log (default: `Vanillite <version> (Minecraft <id>)`);
+    /// The version shown in the startup log (default: `Soulshale <version> (Minecraft <id>)`);
     /// the server binary adds its commit.
     pub fn version(&mut self, version: impl Into<String>) -> &mut Self {
         self.version = version.into();
@@ -431,7 +431,7 @@ impl ServerBuilder {
         // Mojang's profile key signers are fetched while the data packs load.
         let services_keys = (config.properties.online_mode && self.network).then(|| {
             std::thread::spawn(|| {
-                vanillite_net::services::fetch_profile_keys(Duration::from_secs(10))
+                soulshale_net::services::fetch_profile_keys(Duration::from_secs(10))
             })
         });
         let prepared = crate::net::prepare(
@@ -446,7 +446,7 @@ impl ServerBuilder {
         // the format are settled for all of them before a chunk is read.
         let dimensions = prepared.world_gen.dimensions(prepared.packs.as_ref());
         let names: Vec<&str> = dimensions.names().collect();
-        let moved = vanillite_storage::layout::adopt_layout(&dir, &level_name, layout, &names)
+        let moved = soulshale_storage::layout::adopt_layout(&dir, &level_name, layout, &names)
             .map_err(|e| StartError::Io(format!("world layout of \"{level_name}\": {e}")))?;
         for line in moved {
             log::warn!("storage.layout = {layout:?}: {line}");
@@ -461,7 +461,7 @@ impl ServerBuilder {
             spawn: prepared
                 .worlds
                 .first()
-                .map_or((vanillite_base::Vec3::ZERO, 0.0), |w| w.level.spawn),
+                .map_or((soulshale_base::Vec3::ZERO, 0.0), |w| w.level.spawn),
         };
         let mut world_players = prepared.worlds.into_iter();
         let packs = prepared.packs.map(Arc::new);
@@ -472,23 +472,23 @@ impl ServerBuilder {
         } = prepared.selected;
         // Block behaviour reads its tags in every world, also without the noise generator.
         if let Some(packs) = packs.as_deref() {
-            vanillite_worldgen::behaviour::init(packs);
+            soulshale_worldgen::behaviour::init(packs);
         }
         phases.lap("behaviour tags");
         let spawn_known = prepared.spawn_known;
         let seed = prepared.world_gen.seed;
         let world_gen = prepared.world_gen.clone();
-        let mut behaviours = vanillite_game::block::Behaviours::vanilla();
+        let mut behaviours = soulshale_game::block::Behaviours::vanilla();
         if config.server.redstone.implementation
-            == vanillite_config::RedstoneImplementation::AlternateCurrent
+            == soulshale_config::RedstoneImplementation::AlternateCurrent
         {
-            vanillite_game::block::redstone::alternate_current::install(&mut behaviours);
+            soulshale_game::block::redstone::alternate_current::install(&mut behaviours);
         }
         let behaviours = Arc::new(behaviours);
         phases.lap("block behaviours");
         let spawn_table = crate::world_setup::spawn_table(packs.as_deref()).map(Arc::new);
         if let Some(t) = &spawn_table {
-            vanillite_game::mob::spawn::install_table(Arc::clone(t));
+            soulshale_game::mob::spawn::install_table(Arc::clone(t));
         }
         phases.lap("spawn table");
         let slot = |name: &str, origin: &Origin| log::info!("Slot {name}: {origin}");
@@ -519,11 +519,11 @@ impl ServerBuilder {
         };
         let own_level = i32::from(config.server.storage.compression_level);
         let upgrades = match world_format {
-            WorldFormat::Vanillite => {
-                vanillite_storage::upgrade::Upgrades::load(&dir.join(&level_name))
+            WorldFormat::Soulshale => {
+                soulshale_storage::upgrade::Upgrades::load(&dir.join(&level_name))
                     .map_err(|e| StartError::Io(format!("world \"{level_name}\": {e}")))?
             }
-            WorldFormat::Anvil => vanillite_storage::upgrade::Upgrades::none(),
+            WorldFormat::Anvil => soulshale_storage::upgrade::Upgrades::none(),
         };
         phases.lap("world format");
         let storage_rules = &config.server.storage;
@@ -580,7 +580,7 @@ impl ServerBuilder {
         // `StructureTemplateManager`: one cache for world generation, structure blocks and
         // commands, like Vanilla's.
         let templates = Arc::new(
-            vanillite_worldgen::template::StructureTemplateManager::for_world(
+            soulshale_worldgen::template::StructureTemplateManager::for_world(
                 packs
                     .as_deref()
                     .map(|p| p.roots().to_vec())
@@ -649,12 +649,12 @@ impl ServerBuilder {
             command_limits(&config),
             config.server.commands.bukkit_commands,
         );
-        plugins.register_commands(&mut commands, vanillite_game::commands::CommandId::Plugin);
+        plugins.register_commands(&mut commands, soulshale_game::commands::CommandId::Plugin);
         phases.lap("commands");
         let game = Arc::new(crate::blocks::game_data(packs.as_deref()));
-        vanillite_game::player::play::install_game_data(Arc::clone(&game));
+        soulshale_game::player::play::install_game_data(Arc::clone(&game));
         phases.lap("game data");
-        let recipes_packet = vanillite_protocol::SharedPacket::of(&game.recipes.update_packet());
+        let recipes_packet = soulshale_protocol::SharedPacket::of(&game.recipes.update_packet());
         phases.lap("recipe packet");
         let level = crate::level::LevelState::load(
             &level_dir,
@@ -668,7 +668,7 @@ impl ServerBuilder {
         // `MinecraftServer.randomSequences`: shared by all worlds and `/random`, restored from
         // the saved data with the game systems before the first tick.
         let random_sequences = Arc::new(std::sync::Mutex::new(
-            vanillite_game::random_sequences::RandomSequences::new(seed),
+            soulshale_game::random_sequences::RandomSequences::new(seed),
         ));
         let server_icon = crate::admin::server_icon_png(&dir, &config.properties.level_name);
         let global = Arc::new_cyclic(|this| Global {
@@ -714,7 +714,7 @@ impl ServerBuilder {
             version: self.version.clone(),
             motd: std::sync::Mutex::new(None),
             server_data: std::sync::RwLock::new(crate::admin::server_data(
-                vanillite_protocol::text::Component::text(config.properties.motd.clone()),
+                soulshale_protocol::text::Component::text(config.properties.motd.clone()),
                 server_icon.clone(),
             )),
             server_icon,
@@ -765,7 +765,7 @@ impl ServerBuilder {
             built_in_storage,
             generator: generator_provider,
             light: light_provider,
-            executor: executor as Arc<dyn vanillite_world::chunks::Executor>,
+            executor: executor as Arc<dyn soulshale_world::chunks::Executor>,
             compression,
             own_level,
             save: save_settings,
@@ -855,7 +855,7 @@ impl ServerBuilder {
             },
             budget.thread_release().is_some().then(|| {
                 let budget = Arc::clone(&budget);
-                vanillite_net::IdleHook(Arc::new(move || budget.release_thread_memory()))
+                soulshale_net::IdleHook(Arc::new(move || budget.release_thread_memory()))
             }),
         )?;
         if budget.thread_release().is_some() {
@@ -913,8 +913,8 @@ impl ServerBuilder {
             layout,
             player_store,
             factory,
-            extra_locks: vanillite_base::hash::FxHashMap::default(),
-            preparing: vanillite_base::hash::FxHashMap::default(),
+            extra_locks: soulshale_base::hash::FxHashMap::default(),
+            preparing: soulshale_base::hash::FxHashMap::default(),
             world_gen,
             next_backup: Instant::now(),
             backup: None,
@@ -969,14 +969,14 @@ fn level_seed(text: &str) -> i64 {
         return 0;
     }
     text.parse::<i64>()
-        .unwrap_or_else(|_| i64::from(vanillite_base::math::java_string_hash(text)))
+        .unwrap_or_else(|_| i64::from(soulshale_base::math::java_string_hash(text)))
 }
 
-/// The command parser limits from `vanillite.toml` (`commands.*`).
-fn command_limits(config: &Config) -> vanillite_command::limits::Limits {
+/// The command parser limits from `soulshale.toml` (`commands.*`).
+fn command_limits(config: &Config) -> soulshale_command::limits::Limits {
     let c = &config.server.commands;
     let size = |v: u32| usize::try_from(v).unwrap_or(usize::MAX);
-    vanillite_command::limits::Limits {
+    soulshale_command::limits::Limits {
         max_command_length: size(c.max_command_length),
         max_suggestion_input: size(c.max_suggestion_input),
         max_suggestions: size(c.max_suggestions),
@@ -994,8 +994,8 @@ fn command_limits(config: &Config) -> vanillite_command::limits::Limits {
 fn chat_settings(
     config: &Config,
     services_keys: Option<JoinHandle<Result<Vec<Vec<u8>>, String>>>,
-) -> vanillite_game::player::chat::ChatSettings {
-    use vanillite_game::player::chat::{ChatSettings, ServicesKeys};
+) -> soulshale_game::player::chat::ChatSettings {
+    use soulshale_game::player::chat::{ChatSettings, ServicesKeys};
     let keys = match services_keys.map(JoinHandle::join) {
         Some(Ok(Ok(keys))) => ServicesKeys::from_der(keys.iter().map(Vec::as_slice)),
         Some(Ok(Err(e))) => {
@@ -1205,7 +1205,7 @@ pub struct Server {
     average_tick_nanos: f64,
     /// `lastTickNanos`: when the last full tick (tick and wait) ended.
     last_tick_nanos: u64,
-    /// Load test tick log (`VANILLITE_TICK_LOG`): one line with the duration in nanoseconds per
+    /// Load test tick log (`SOULSHALE_TICK_LOG`): one line with the duration in nanoseconds per
     /// tick. A stand-in for the metrics endpoint of architecture 3.8.
     tick_log: Option<io::BufWriter<File>>,
     running: bool,
@@ -1219,7 +1219,7 @@ pub struct Server {
     replay: replay::Viewer,
     /// Joins whose UUID was still online, with the tick they arrived in: they wait until the
     /// kicked older session has left (Vanilla's `WAITING_FOR_DUPE_DISCONNECT`).
-    dupe_waiting: Vec<(vanillite_net::Joined, u64)>,
+    dupe_waiting: Vec<(soulshale_net::Joined, u64)>,
     /// Joins taken into the game since the tick started (`security.max-joins-per-tick`
     /// counts the tick and the time after it).
     joins_this_tick: u32,
@@ -1229,10 +1229,10 @@ pub struct Server {
     /// Builds the worlds that load while the server runs.
     factory: crate::worlds::WorldFactory,
     /// The `session.lock` of each loaded extra world's folder.
-    extra_locks: vanillite_base::hash::FxHashMap<WorldId, File>,
+    extra_locks: soulshale_base::hash::FxHashMap<WorldId, File>,
     /// The extra worlds being prepared on their own threads, by dimension key
     /// ([`Server::open_world_in_background`]).
-    preparing: vanillite_base::hash::FxHashMap<String, WorldId>,
+    preparing: soulshale_base::hash::FxHashMap<String, WorldId>,
     /// The default world's generator settings (extra worlds may take a dimension's generator).
     world_gen: crate::world_setup::WorldGen,
     /// When the next automatic backup is due.
@@ -1262,7 +1262,7 @@ impl Server {
     }
 
     /// The network, while it runs.
-    pub(crate) fn network(&self) -> Option<&vanillite_net::Network> {
+    pub(crate) fn network(&self) -> Option<&soulshale_net::Network> {
         self.net.as_ref().map(|n| &n.network)
     }
 
@@ -1433,7 +1433,7 @@ impl Server {
 
         self.tick_count += 1;
         self.global.tick_rate().tick();
-        // `/vanillite profile`: the laps are taken only while a profile runs.
+        // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.profiler.is_active();
         self.global_pre_phase();
         self.tick_replay();
@@ -1555,7 +1555,7 @@ impl Server {
         let Some(next) = self
             .global
             .plugins
-            .add_late_commands(&current, vanillite_game::commands::CommandId::Plugin)
+            .add_late_commands(&current, soulshale_game::commands::CommandId::Plugin)
         else {
             return;
         };
@@ -1575,7 +1575,7 @@ impl Server {
         if self.global.tick_rate().runs_normally() {
             let advance = level
                 .rules()
-                .bool(vanillite_game::survival::rules::Rule::ADVANCE_TIME);
+                .bool(soulshale_game::survival::rules::Rule::ADVANCE_TIME);
             level.clocks().tick(advance);
         }
         let interval = u64::from(self.config.server.survival.time_sync_interval.max(1));
@@ -1630,7 +1630,7 @@ impl Server {
             if self.global.players.contains(Uuid(joined.profile.id.0)) {
                 // `disconnectAllPlayersWithProfile`: the older session goes, the new one waits.
                 if let Some((sink, _)) = self.global.players.connection(Uuid(joined.profile.id.0)) {
-                    sink.kick(vanillite_protocol::text::Component::translatable(
+                    sink.kick(soulshale_protocol::text::Component::translatable(
                         "multiplayer.disconnect.duplicate_login",
                         vec![],
                     ));
@@ -1644,14 +1644,14 @@ impl Server {
 
     /// A join waiting for its older session to leave: accepted once it has left, refused with
     /// `slow_login` after Vanilla's login limit of 600 ticks.
-    fn accept_waiting(&mut self, joined: vanillite_net::Joined, since: u64) {
+    fn accept_waiting(&mut self, joined: soulshale_net::Joined, since: u64) {
         if !self.global.players.contains(Uuid(joined.profile.id.0)) {
             self.accept(joined);
         } else if self.tick_count.saturating_sub(since) >= 600 {
             let properties = &self.config.properties;
             let (_, sink) =
                 crate::net::arrival(joined, None, properties.gamemode, properties.force_gamemode);
-            sink.kick(vanillite_protocol::text::Component::translatable(
+            sink.kick(soulshale_protocol::text::Component::translatable(
                 "multiplayer.disconnect.slow_login",
                 vec![],
             ));
@@ -1662,7 +1662,7 @@ impl Server {
 
     /// `PlayerList.placeNewPlayer`, global part: checks, player data, the player list; the
     /// world part runs on the player's world.
-    fn accept(&mut self, joined: vanillite_net::Joined) {
+    fn accept(&mut self, joined: soulshale_net::Joined) {
         let uuid = joined.profile.id.0;
         // Until the player is online, plugins cannot change its saved data.
         let _joining = self.player_store.joining(uuid);
@@ -1706,7 +1706,7 @@ impl Server {
 
     /// `ServerLoginPacketListenerImpl.verifyLoginAndFinishConnectionSetup`: refuses the login
     /// (a login disconnect) or lets it finish; `PLAYER_LOGIN` plugins may change the result.
-    fn verify_login(&mut self, check: vanillite_net::LoginCheck) {
+    fn verify_login(&mut self, check: soulshale_net::LoginCheck) {
         crate::systems::GameSystems::prefetch_advancements(&self.global, &self.compute);
         let uuid = check.profile.id.0;
         let connection = check.connection.clone();
@@ -1715,7 +1715,7 @@ impl Server {
         let decided = if self
             .global
             .plugins
-            .wants(vanillite_abi::event::PLAYER_LOGIN)
+            .wants(soulshale_abi::event::PLAYER_LOGIN)
         {
             let name = check.profile.name.clone();
             crate::plugins::login(&self.global, uuid, &name, &ip, reason, refusal.clone())
@@ -1737,7 +1737,7 @@ impl Server {
     fn prepare_spawn(
         &mut self,
         uuid: u128,
-        connection: std::sync::Weak<vanillite_net::ClientDetails>,
+        connection: std::sync::Weak<soulshale_net::ClientDetails>,
     ) {
         if self.global.players.contains(Uuid(uuid)) {
             return;
@@ -1758,15 +1758,15 @@ impl Server {
     /// `PlayerList.canPlayerLogin`: why the player may not log in (a [`login_reason`] and the
     /// message), checked in Vanilla's order.
     ///
-    /// [`login_reason`]: vanillite_abi::login_reason
+    /// [`login_reason`]: soulshale_abi::login_reason
     fn can_player_login(
         &self,
         uuid: u128,
         ip: &str,
         memory: bool,
-    ) -> (u32, Option<vanillite_protocol::text::Component>) {
-        use vanillite_abi::login_reason;
-        use vanillite_protocol::text::Component;
+    ) -> (u32, Option<soulshale_protocol::text::Component>) {
+        use soulshale_abi::login_reason;
+        use soulshale_protocol::text::Component;
         let players = &self.global.players;
         let access = &self.global.access;
         // The server's own test bots come over virtual connections it opened itself.
@@ -2006,7 +2006,7 @@ impl Server {
     /// time of the wait) goes to the operators that subscribed to
     /// `dedicated_server_tick_time` (the F3 tick time chart).
     fn log_full_tick_time(&mut self, [tick, tasks, idle]: [u64; 3]) {
-        use vanillite_protocol::packets::play::clientbound::{
+        use soulshale_protocol::packets::play::clientbound::{
             DebugSample, DebugSampleType, debug_subscription,
         };
         let now = self.global.clock.now();
@@ -2020,7 +2020,7 @@ impl Server {
             return;
         }
         let nanos = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
-        let packet = vanillite_protocol::SharedPacket::of(&DebugSample {
+        let packet = soulshale_protocol::SharedPacket::of(&DebugSample {
             sample: vec![nanos(full), nanos(tick), nanos(tasks), nanos(idle)],
             kind: DebugSampleType::TickTime,
         });
@@ -2074,19 +2074,19 @@ impl Server {
         }
     }
 
-    /// A console command: `vanillite plugins` and `vanillite plugin reload <id>` here,
-    /// everything else (also `vanillite reload config`) through the command tree on the
+    /// A console command: `soulshale plugins` and `soulshale plugin reload <id>` here,
+    /// everything else (also `soulshale reload config`) through the command tree on the
     /// overworld.
     fn run_console_command(&mut self, line: &str) {
         let command = line.trim().trim_start_matches('/');
-        if let Some(id) = command.strip_prefix("vanillite plugin reload ") {
+        if let Some(id) = command.strip_prefix("soulshale plugin reload ") {
             match self.global.plugins.reload(id.trim()) {
                 Ok(()) => {}
                 Err(e) => log::warn!("Reloading plugin {} failed: {e}", id.trim()),
             }
             return;
         }
-        if command == "vanillite plugins" {
+        if command == "soulshale plugins" {
             let plugins = self.global.plugins.plugins();
             log::info!("Plugins ({}): {}", plugins.len(), plugins.join(", "));
             return;
@@ -2139,7 +2139,7 @@ impl Server {
                 }
             }
             Worlds::Parallel(_) => {
-                use vanillite_plugin_host::GlobalWorlds;
+                use soulshale_plugin_host::GlobalWorlds;
                 let mut lent = lent::LentWorlds::new(self);
                 lent.lend();
                 if let Some((overworld, others)) = lent.overworld_and_others() {
@@ -2154,7 +2154,7 @@ impl Server {
         );
     }
 
-    /// Reloads `vanillite.toml` and swaps the rules at this tick boundary (`/vanillite reload
+    /// Reloads `soulshale.toml` and swaps the rules at this tick boundary (`/soulshale reload
     /// config`); `server.properties` is read at startup only, like Vanilla. Returns the keys
     /// that take effect now and those that need a restart, or the error that kept the old
     /// values.
@@ -2162,7 +2162,7 @@ impl Server {
         let mut new = match Config::load(&self.dir) {
             Ok(config) => config,
             Err(e) => {
-                log::error!("Reloading {VANILLITE_FILE} failed, keeping the old values: {e}");
+                log::error!("Reloading {SOULSHALE_FILE} failed, keeping the old values: {e}");
                 return Err(e.to_string());
             }
         };
@@ -2191,7 +2191,7 @@ impl Server {
             self.run_in_world(world, Box::new(move |w| w.set_rules(rules, max_chained)));
         }
         self.config = new;
-        log::info!("Reloaded {VANILLITE_FILE}");
+        log::info!("Reloaded {SOULSHALE_FILE}");
         Ok(report)
     }
 
@@ -2376,7 +2376,7 @@ impl Server {
                 writer.flush();
                 log::info!("Backing up level '{level_name}'");
                 let started = Instant::now();
-                match vanillite_storage::backup::create_backup(&level_name, &sources, &settings) {
+                match soulshale_storage::backup::create_backup(&level_name, &sources, &settings) {
                     Ok(path) => log::info!(
                         "Backup saved to {} ({:.1}s)",
                         path.display(),
@@ -2411,7 +2411,7 @@ impl Server {
         Ok(id)
     }
 
-    /// [`Server::open_world`] without its [`vanillite_abi::event::WORLD_LOAD`] (a loaded world
+    /// [`Server::open_world`] without its [`soulshale_abi::event::WORLD_LOAD`] (a loaded world
     /// is returned as it is).
     pub(crate) fn open_world_unannounced(
         &mut self,
@@ -2611,16 +2611,16 @@ impl Server {
         Ok(id)
     }
 
-    /// Tells plugins that an extra world was loaded ([`vanillite_abi::event::WORLD_LOAD`]).
+    /// Tells plugins that an extra world was loaded ([`soulshale_abi::event::WORLD_LOAD`]).
     pub(crate) fn announce_world(&self, id: WorldId) {
         let dims = &self.global.dimensions;
         let (Some(key), Some(name)) = (dims.name(id), dims.folder(id)) else {
             return;
         };
-        let mut ev = vanillite_game::hooks::Event {
+        let mut ev = soulshale_game::hooks::Event {
             key: key.to_owned(),
             text: name.to_owned(),
-            ..vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_LOAD)
+            ..soulshale_game::hooks::Event::new(soulshale_abi::event::WORLD_LOAD)
         };
         crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
     }
@@ -2671,15 +2671,15 @@ impl Server {
             plan.format
         };
         let upgrades = match format {
-            WorldFormat::Vanillite => vanillite_storage::upgrade::Upgrades::load(folder)
+            WorldFormat::Soulshale => soulshale_storage::upgrade::Upgrades::load(folder)
                 .map_err(|e| StartError::Io(format!("world \"{name}\": {e}")))?,
-            WorldFormat::Anvil => vanillite_storage::upgrade::Upgrades::none(),
+            WorldFormat::Anvil => soulshale_storage::upgrade::Upgrades::none(),
         };
-        let mut level_data = match vanillite_storage::level_dat::LevelData::read(folder) {
+        let mut level_data = match soulshale_storage::level_dat::LevelData::read(folder) {
             // Paper keeps the spawn of the worlds it creates in `data/paper/level_overrides.dat`.
             Ok(None) if place.in_default => {
-                vanillite_storage::read_saved_data(folder, "paper:level_overrides")
-                    .map(|data| data.map(vanillite_storage::level_dat::LevelData::from_nbt))
+                soulshale_storage::read_saved_data(folder, "paper:level_overrides")
+                    .map(|data| data.map(soulshale_storage::level_dat::LevelData::from_nbt))
             }
             other => other,
         }
@@ -2700,7 +2700,7 @@ impl Server {
         .map_err(StartError::Io)?;
         if store {
             let data = level_data
-                .get_or_insert_with(|| vanillite_storage::level_dat::LevelData::new(&name));
+                .get_or_insert_with(|| soulshale_storage::level_dat::LevelData::new(&name));
             data.set_generator(key, &generator);
             // A new world is written with its spawn below.
             if saved_spawn.is_some() {
@@ -2709,9 +2709,9 @@ impl Server {
         }
         let spawn = saved_spawn
             .as_ref()
-            .map_or((vanillite_base::Vec3::ZERO, 0.0), |s| {
+            .map_or((soulshale_base::Vec3::ZERO, 0.0), |s| {
                 (
-                    vanillite_base::Vec3::new(
+                    soulshale_base::Vec3::new(
                         f64::from(s.pos[0]) + 0.5,
                         f64::from(s.pos[1]),
                         f64::from(s.pos[2]) + 0.5,
@@ -2724,7 +2724,7 @@ impl Server {
             .dimensions
             .names()
             .chain(std::iter::once(key))
-            .filter_map(|d| vanillite_protocol::types::Identifier::new(d).ok())
+            .filter_map(|d| soulshale_protocol::types::Identifier::new(d).ok())
             .collect();
         let level = crate::net::level_info(
             &self.config,
@@ -2753,7 +2753,7 @@ impl Server {
                 flat_height: world_gen.flat_spawn_height_of(key),
                 key: key.to_owned(),
                 level_data: level_data
-                    .unwrap_or_else(|| vanillite_storage::level_dat::LevelData::new(&name)),
+                    .unwrap_or_else(|| soulshale_storage::level_dat::LevelData::new(&name)),
                 folder: folder.to_owned(),
             }),
         };
@@ -2775,11 +2775,11 @@ impl Server {
             return Err(format!("players are in world {name}"));
         }
         let key = dims.name_or_overworld(id).to_owned();
-        let mut ev = vanillite_game::hooks::Event {
+        let mut ev = soulshale_game::hooks::Event {
             key: key.clone(),
             text: name.clone(),
             flags: u32::from(save),
-            ..vanillite_game::hooks::Event::new(vanillite_abi::event::WORLD_UNLOAD)
+            ..soulshale_game::hooks::Event::new(soulshale_abi::event::WORLD_UNLOAD)
         };
         crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
         if ev.cancelled {
@@ -2832,7 +2832,7 @@ impl Server {
         for player in self.global.players.snapshot() {
             player
                 .sink
-                .kick(vanillite_protocol::text::Component::translatable(
+                .kick(soulshale_protocol::text::Component::translatable(
                     "multiplayer.disconnect.server_shutdown",
                     vec![],
                 ));
@@ -2885,7 +2885,7 @@ impl Server {
     }
 }
 
-/// What a config reload changed (`/vanillite reload config`).
+/// What a config reload changed (`/soulshale reload config`).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct ReloadReport {
     /// Keys that take effect now (`world/key` for a world's rules).
@@ -2954,7 +2954,7 @@ impl fmt::Display for StartError {
                  more info.\n\
                  \x20 Read the Minecraft EULA: https://aka.ms/MinecraftEULA\n\
                  \x20 To accept it, open {} and change eula=false to eula=true,\n\
-                 \x20 or set the environment variable VANILLITE_EULA=true. Then start the server \
+                 \x20 or set the environment variable SOULSHALE_EULA=true. Then start the server \
                  again.",
                 file.display()
             ),
@@ -2976,9 +2976,9 @@ impl From<SlotError> for StartError {
     }
 }
 
-/// Opens the tick log named by `VANILLITE_TICK_LOG` (relative to the working directory), if set.
+/// Opens the tick log named by `SOULSHALE_TICK_LOG` (relative to the working directory), if set.
 fn open_tick_log() -> Option<io::BufWriter<File>> {
-    let path = std::env::var_os("VANILLITE_TICK_LOG")?;
+    let path = std::env::var_os("SOULSHALE_TICK_LOG")?;
     match File::create(&path) {
         Ok(file) => Some(io::BufWriter::new(file)),
         Err(e) => {
@@ -3005,7 +3005,7 @@ struct NewSpawn {
     /// The dimension key the spawn is stored for.
     key: String,
     /// Its `level.dat`, written with the spawn into `folder`.
-    level_data: vanillite_storage::level_dat::LevelData,
+    level_data: soulshale_storage::level_dat::LevelData,
     folder: PathBuf,
 }
 
@@ -3019,7 +3019,7 @@ impl WorldPrep {
         if let Some(new) = self.spawn {
             let pos = world.search_initial_spawn(new.flat_height);
             world.players.level.spawn = (
-                vanillite_base::Vec3::new(
+                soulshale_base::Vec3::new(
                     f64::from(pos.x) + 0.5,
                     f64::from(pos.y),
                     f64::from(pos.z) + 0.5,
@@ -3027,13 +3027,13 @@ impl WorldPrep {
                 0.0,
             );
             let mut data = new.level_data;
-            data.spawn = Some(vanillite_storage::level_dat::Spawn {
+            data.spawn = Some(soulshale_storage::level_dat::Spawn {
                 dimension: new.key,
                 pos: [pos.x, pos.y, pos.z],
                 yaw: 0.0,
                 pitch: 0.0,
             });
-            data.add_brand("vanillite", true);
+            data.add_brand("soulshale", true);
             data.write(&new.folder)
                 .map_err(|e| StartError::io(&new.folder, e))?;
         }
@@ -3056,13 +3056,13 @@ fn initial_spawn(worlds: &mut [ServerWorld], global: &Global, flat_height: Optio
         spawn.y,
         spawn.z
     );
-    global.level.set_spawn(vanillite_storage::level_dat::Spawn {
+    global.level.set_spawn(soulshale_storage::level_dat::Spawn {
         dimension: "minecraft:overworld".to_owned(),
         pos: [spawn.x, spawn.y, spawn.z],
         yaw: 0.0,
         pitch: 0.0,
     });
-    let at = vanillite_base::Vec3::new(
+    let at = soulshale_base::Vec3::new(
         f64::from(spawn.x) + 0.5,
         f64::from(spawn.y),
         f64::from(spawn.z) + 0.5,
@@ -3106,7 +3106,7 @@ fn prepare_levels(worlds: &mut [ServerWorld]) {
 #[cfg(feature = "test-support")]
 pub type ScoreLine = (String, String, i32, bool);
 
-/// What the parity harness of `vanillite-test` drives (feature `test-support`): the tick loop
+/// What the parity harness of `soulshale-test` drives (feature `test-support`): the tick loop
 /// without its clock, the worlds, and players without a network.
 #[cfg(feature = "test-support")]
 impl ServerBuilder {
@@ -3159,7 +3159,7 @@ impl Server {
     /// # Panics
     ///
     /// If the dimensions tick in parallel or the world does not exist.
-    pub fn move_player(&mut self, world: WorldId, id: vanillite_world::entity::EntityId) {
+    pub fn move_player(&mut self, world: WorldId, id: soulshale_world::entity::EntityId) {
         let global = &self.global;
         match &mut self.worlds {
             Worlds::Sequential(worlds) => worlds[world.index()]
@@ -3190,7 +3190,7 @@ impl Server {
     /// Runs a command as the console at `pos` of the overworld now (parity scenarios) and
     /// returns what the console got (`msg <network JSON>`, `result <success> <value>`;
     /// sequential worlds only: a world thread runs it later).
-    pub fn command_at(&mut self, line: &str, pos: vanillite_base::Vec3) -> Vec<String> {
+    pub fn command_at(&mut self, line: &str, pos: soulshale_base::Vec3) -> Vec<String> {
         let global = Arc::clone(&self.global);
         let line = line.to_owned();
         let feedback = Arc::new(Mutex::new(Vec::new()));
@@ -3203,7 +3203,7 @@ impl Server {
 
     /// The scoreboard's scores (objective, holder, value, locked) and the command storage
     /// (id, contents), for the parity harness's `"scores"` frames.
-    pub fn scores_and_storage(&self) -> (Vec<ScoreLine>, Vec<(String, vanillite_nbt::Compound)>) {
+    pub fn scores_and_storage(&self) -> (Vec<ScoreLine>, Vec<(String, soulshale_nbt::Compound)>) {
         let scores = {
             let board = self.global.systems.scoreboard();
             board
@@ -3252,7 +3252,7 @@ impl Server {
         &mut self,
         name: &str,
         uuid: u128,
-    ) -> vanillite_protocol::InboundSender {
+    ) -> soulshale_protocol::InboundSender {
         self.join_unread(name, uuid, None)
     }
 
@@ -3262,8 +3262,8 @@ impl Server {
         &mut self,
         name: &str,
         uuid: u128,
-        sink: Arc<dyn vanillite_game::player::sink::PacketSink>,
-    ) -> vanillite_protocol::InboundSender {
+        sink: Arc<dyn soulshale_game::player::sink::PacketSink>,
+    ) -> soulshale_protocol::InboundSender {
         self.join_unread(name, uuid, Some(sink))
     }
 }
@@ -3275,15 +3275,15 @@ impl Server {
         &mut self,
         name: &str,
         uuid: u128,
-        sink: Option<Arc<dyn vanillite_game::player::sink::PacketSink>>,
-    ) -> vanillite_protocol::InboundSender {
+        sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>>,
+    ) -> soulshale_protocol::InboundSender {
         /// A connection nobody reads.
         struct Unread;
-        impl vanillite_game::player::sink::PacketSink for Unread {
+        impl soulshale_game::player::sink::PacketSink for Unread {
             fn send_body(&self, _: Vec<u8>) -> bool {
                 true
             }
-            fn send_shared(&self, _: &Arc<vanillite_protocol::SharedPacket>) -> bool {
+            fn send_shared(&self, _: &Arc<soulshale_protocol::SharedPacket>) -> bool {
                 true
             }
             fn close(&self) {}
@@ -3294,15 +3294,15 @@ impl Server {
                 0
             }
         }
-        let (tx, inbound) = vanillite_protocol::inbound_queue(64);
+        let (tx, inbound) = soulshale_protocol::inbound_queue(64);
         let arrival = crate::players::Arrival {
             uuid,
-            profile: vanillite_game::player::GameProfile {
+            profile: soulshale_game::player::GameProfile {
                 name: name.to_owned(),
                 properties: Vec::new(),
             },
-            client: vanillite_game::player::ClientInformation::default(),
-            game_mode: vanillite_config::GameMode::Survival,
+            client: soulshale_game::player::ClientInformation::default(),
+            game_mode: soulshale_config::GameMode::Survival,
             sink: sink.unwrap_or_else(|| Arc::new(Unread)),
             inbound,
             memory_connection: true,
@@ -3312,7 +3312,7 @@ impl Server {
             advancements: None,
             address: "harness".to_owned(),
             inbox: Arc::new(Mutex::new(
-                vanillite_game::player::chat::ChatInbox::default(),
+                soulshale_game::player::chat::ChatInbox::default(),
             )),
             transferred: false,
             details: None,
@@ -3334,5 +3334,5 @@ pub(crate) use replay::is_control_item;
 mod extra_worlds_tests;
 
 #[cfg(test)]
-#[path = "server/vanillite_cmd_tests.rs"]
-mod vanillite_cmd_tests;
+#[path = "server/soulshale_cmd_tests.rs"]
+mod soulshale_cmd_tests;

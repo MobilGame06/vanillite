@@ -1,7 +1,7 @@
 //! `Column` (`world.level.levelgen.Column`): the free space between a floor and a ceiling.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::BlockState;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::BlockState;
 
 use crate::feature::region::WorldGenRegion;
 

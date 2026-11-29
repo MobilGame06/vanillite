@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use super::{Ctx, compound_mut, get_str, item, list_mut, rename};
 

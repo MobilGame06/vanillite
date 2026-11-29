@@ -5,8 +5,8 @@
 //! `overrideOtherStackedOnMe`) and `bundle_item_selected` for the item a right click takes out.
 //! Bedrock lists the contents in reverse order (its slot 0 is the last Java item).
 
-use vanillite_protocol::item::ItemStack;
-use vanillite_protocol::packets::play::serverbound::{self as psb, ContainerInput};
+use soulshale_protocol::item::ItemStack;
+use soulshale_protocol::packets::play::serverbound::{self as psb, ContainerInput};
 
 use super::Session;
 use super::inventory::{MENU, Refused, Target, max_stack, same};
@@ -21,10 +21,10 @@ const KEEP: usize = 16;
 
 /// The items of a bundle, Java order (index 0 is what a right click takes out first).
 fn contents(stack: &ItemStack) -> Vec<ItemStack> {
-    let Some(raw) = stack.component(vanillite_protocol::components::ids::BUNDLE_CONTENTS) else {
+    let Some(raw) = stack.component(soulshale_protocol::components::ids::BUNDLE_CONTENTS) else {
         return Vec::new();
     };
-    let mut r = vanillite_protocol::codec::Reader::new(raw);
+    let mut r = soulshale_protocol::codec::Reader::new(raw);
     let n = r.varint().unwrap_or(0).clamp(0, 64);
     let mut items = Vec::new();
     for _ in 0..n {
@@ -40,13 +40,13 @@ fn contents(stack: &ItemStack) -> Vec<ItemStack> {
 /// The bundle with other contents.
 fn with_contents(bundle: &ItemStack, items: &[ItemStack]) -> ItemStack {
     let mut value = Vec::with_capacity(items.len().saturating_mul(8).saturating_add(2));
-    vanillite_protocol::codec::write_varint(&mut value, i32::try_from(items.len()).unwrap_or(0));
+    soulshale_protocol::codec::write_varint(&mut value, i32::try_from(items.len()).unwrap_or(0));
     for s in items {
         s.encode_template(&mut value);
     }
     let mut out = bundle.clone();
     out.set_component(
-        vanillite_protocol::components::ids::BUNDLE_CONTENTS,
+        soulshale_protocol::components::ids::BUNDLE_CONTENTS,
         value.into_boxed_slice(),
     );
     out

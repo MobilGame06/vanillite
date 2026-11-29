@@ -6,13 +6,13 @@
 
 use std::collections::BTreeSet;
 
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_game::mob::boss::special::is_special_kind;
-use vanillite_game::mob::missile::is_missile_kind;
-use vanillite_game::mob::projectile::is_arrow_kind;
-use vanillite_test::game_world::GameWorld;
-use vanillite_test::scenario::Scenario;
-use vanillite_test::world::ScenarioWorld;
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_game::mob::boss::special::is_special_kind;
+use soulshale_game::mob::missile::is_missile_kind;
+use soulshale_game::mob::projectile::is_arrow_kind;
+use soulshale_test::game_world::GameWorld;
+use soulshale_test::scenario::Scenario;
+use soulshale_test::world::ScenarioWorld;
 
 const KINDS: &[(&str, &str)] = &[
     ("oak_boat", ""),
@@ -49,9 +49,9 @@ const KINDS: &[(&str, &str)] = &[
 
 /// The kind store an entity type keeps its data in.
 fn store(kind: EntityTypeId) -> &'static str {
-    if vanillite_game::vehicle::BoatKind::of(kind).is_some() {
+    if soulshale_game::vehicle::BoatKind::of(kind).is_some() {
         "boats"
-    } else if vanillite_game::minecart::MinecartKind::of(kind).is_some() {
+    } else if soulshale_game::minecart::MinecartKind::of(kind).is_some() {
         "minecarts"
     } else if is_arrow_kind(kind) {
         "arrows"

@@ -2,7 +2,7 @@
 //! (`TreeFeature.updateLeaves`) and the blocks at the tree's outer faces update their shapes
 //! (`StructureTemplate.updateShapeAtEdge`).
 
-use vanillite_base::{BlockPos, Direction};
+use soulshale_base::{BlockPos, Direction};
 
 use super::{JavaHashSet, TREE_UPDATE_FLAGS, TreeBlocks};
 use crate::behaviour::{self, IntProperty};
@@ -141,7 +141,7 @@ impl VoxelShape {
 /// `LeavesBlock.getOptionalDistanceAt(state)`.
 fn optional_distance(
     blocks: &TreeBlocks,
-    state: vanillite_data::block::BlockState,
+    state: soulshale_data::block::BlockState,
 ) -> Option<usize> {
     if blocks.prevents_nearby_leaf_decay.contains(state) {
         return Some(0);

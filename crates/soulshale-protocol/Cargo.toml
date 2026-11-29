@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-protocol"
+name = "soulshale-protocol"
 description = "Pure Minecraft Java protocol library without I/O: primitives, framing, codecs, packet sets and text components."
 version.workspace = true
 edition.workspace = true
@@ -11,9 +11,9 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-data.workspace = true
-vanillite-nbt.workspace = true
-vanillite-macros.workspace = true
+soulshale-data.workspace = true
+soulshale-nbt.workspace = true
+soulshale-macros.workspace = true
 aes.workspace = true
 libdeflater.workspace = true
 serde_json.workspace = true

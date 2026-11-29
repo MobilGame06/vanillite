@@ -2,9 +2,9 @@
 //! without panicking, and the common trees actually grow.
 
 use serde_json::Value;
-use vanillite_base::random::DecorationRandom;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::random::DecorationRandom;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_data::block::{BlockState, ids};
 
 use crate::anchor::WorldGenerationContext;
 use crate::biome::BiomeRegistry;
@@ -16,7 +16,7 @@ use crate::random_state::RandomState;
 use crate::test_support::packs;
 
 use super::{FLUID_FLOWING_WATER, FLUID_WATER, shuffle};
-use vanillite_base::random::RandomSource;
+use soulshale_base::random::RandomSource;
 
 const TREE_LIKE: [&str; 7] = [
     "minecraft:tree",
@@ -136,7 +136,7 @@ fn shuffle_matches_util_shuffle() {
 
 #[test]
 fn fluid_ids_match_registry() {
-    let fluids = vanillite_data::registry::Registry::by_name("minecraft:fluid").unwrap();
+    let fluids = soulshale_data::registry::Registry::by_name("minecraft:fluid").unwrap();
     assert_eq!(fluids.id("minecraft:water"), Some(FLUID_WATER));
     assert_eq!(
         fluids.id("minecraft:flowing_water"),

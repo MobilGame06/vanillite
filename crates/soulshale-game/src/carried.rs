@@ -2,9 +2,9 @@
 //! maps (`MapItem.inventoryTick`) and lodestone compasses (`CompassItem.inventoryTick`), then
 //! the map updates for the client (`ServerPlayer.synchronizeSpecialItemUpdates`).
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::components::ids;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::components::ids;
 
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::level::Level;
@@ -79,7 +79,7 @@ fn tick_lodestone(
     // loaded, else whether the lodestone was removed.
     let gone = !in_world
         || if level.is_loaded(pos) {
-            level.block(pos).block() != vanillite_data::block::ids::LODESTONE
+            level.block(pos).block() != soulshale_data::block::ids::LODESTONE
         } else {
             poi.lodestone_removed(pos)
         };
@@ -97,7 +97,7 @@ pub fn tick_mob_compasses(
     m: &mut crate::mob::MobData,
 ) {
     for stack in &mut m.equipment.items {
-        if stack.item == vanillite_data::item::ids::COMPASS.0
+        if stack.item == soulshale_data::item::ids::COMPASS.0
             && !stack.is_empty()
             && stack.component(ids::LODESTONE_TRACKER).is_some()
         {
@@ -114,7 +114,7 @@ pub fn bind_lodestone(
     pos: BlockPos,
     infinite: bool,
 ) -> Option<ItemStack> {
-    use vanillite_protocol::codec::Encode;
+    use soulshale_protocol::codec::Encode;
     let mut value = vec![1];
     dimension.encode(&mut value);
     pos.as_long().encode(&mut value);
@@ -125,7 +125,7 @@ pub fn bind_lodestone(
     }
     // `transmuteCopy(COMPASS, 1)`.
     let mut compass = stack.with_count(1);
-    compass.item = vanillite_data::item::ids::COMPASS.0;
+    compass.item = soulshale_data::item::ids::COMPASS.0;
     if !infinite {
         stack.shrink(1);
     }
@@ -153,7 +153,7 @@ pub fn tick(level: &mut Level, owner: Owner<'_>, player: &mut PlayerData) {
             continue;
         }
         // `CompassItem.inventoryTick`: only compasses tick their tracker.
-        if stack.item == vanillite_data::item::ids::COMPASS.0
+        if stack.item == soulshale_data::item::ids::COMPASS.0
             && stack.component(ids::LODESTONE_TRACKER).is_some()
         {
             tick_lodestone(level, &level.entities.poi, owner.dimension, stack);

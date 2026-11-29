@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
 
 use super::piece::{PieceBase, PieceContext};
 use crate::template::{

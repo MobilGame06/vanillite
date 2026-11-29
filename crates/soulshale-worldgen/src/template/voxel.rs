@@ -1,7 +1,7 @@
 //! `BitSetDiscreteVoxelShape` with `DiscreteVoxelShape.forAllFaces`, as
 //! `StructureTemplate.updateShapeAtEdge` uses it.
 
-use vanillite_base::Direction;
+use soulshale_base::Direction;
 
 /// A box of voxels, each full or empty.
 #[derive(Clone, Debug)]

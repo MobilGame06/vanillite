@@ -1,8 +1,8 @@
 //! Damage types (the `minecraft:damage_type` registry of the data packs and its tags) and damage
 //! sources.
 
-use vanillite_base::Vec3;
-use vanillite_world::entity::EntityId;
+use soulshale_base::Vec3;
+use soulshale_world::entity::EntityId;
 
 /// `DamageScaling`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

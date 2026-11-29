@@ -1,10 +1,10 @@
 //! `Wolf`: taming with bones, sitting, collars, wolf armour, anger (`NeutralMob`), begging,
 //! hunting prey, variants by biome and sound variants.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::EntityId;
 
 use super::{
     Cond, G, Goal as FamGoal, Interact, MeleeKind, SpawnContext, common, consume, dirty, event,
@@ -286,7 +286,7 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
         if anim > 0.4 {
             #[allow(clippy::cast_possible_truncation)]
             let count =
-                (vanillite_base::math::sin(f64::from((anim - 0.4) * std::f64::consts::PI as f32))
+                (soulshale_base::math::sin(f64::from((anim - 0.4) * std::f64::consts::PI as f32))
                     * 7.0) as i32;
             let r = &mut t.mob().random;
             for _ in 0..count {
@@ -366,7 +366,7 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
             h.env,
             h.target,
             "minecraft:entity.wolf.armor_crack",
-            vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             1.0,
         );
     }

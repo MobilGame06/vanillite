@@ -1,19 +1,19 @@
-//! Compares Vanillite's generation of an area with a world a Vanilla server generated from the
+//! Compares Soulshale's generation of an area with a world a Vanilla server generated from the
 //! same seed (ignored by default; it needs that world).
 //!
-//! `VANILLITE_COMPARE_WORLD=<world>/dimensions/minecraft/overworld` (the folder with `region/`),
-//! `VANILLITE_COMPARE_SEED=<seed>`, `VANILLITE_COMPARE_AREA=x0,z0,x1,z1` (chunk coordinates,
+//! `SOULSHALE_COMPARE_WORLD=<world>/dimensions/minecraft/overworld` (the folder with `region/`),
+//! `SOULSHALE_COMPARE_SEED=<seed>`, `SOULSHALE_COMPARE_AREA=x0,z0,x1,z1` (chunk coordinates,
 //! inclusive; every chunk of the area and one ring around it must be full in the Vanilla world),
-//! `VANILLITE_COMPARE_DIMENSION=overworld|the_nether|the_end` (default overworld; the folder must
-//! be that dimension's), `VANILLITE_COMPARE_AGREE=<the same dimension of a second Vanilla world>`
+//! `SOULSHALE_COMPARE_DIMENSION=overworld|the_nether|the_end` (default overworld; the folder must
+//! be that dimension's), `SOULSHALE_COMPARE_AGREE=<the same dimension of a second Vanilla world>`
 //! (compare only blocks where both Vanilla worlds agree: Vanilla decorates neighbouring chunks in
 //! a run-dependent order, which shows where features overlap, e.g. in basalt deltas),
-//! `VANILLITE_COMPARE_VERBOSE=<n>` (print the first n differing blocks of each chunk).
+//! `SOULSHALE_COMPARE_VERBOSE=<n>` (print the first n differing blocks of each chunk).
 //! The compared chunks are post-processed like chunks that become ticking (shape updates of the
 //! marked blocks; fluid ticks are not run).
-//! Structures are generated unless `VANILLITE_COMPARE_STRUCTURES=0`; then chunks within one
+//! Structures are generated unless `SOULSHALE_COMPARE_STRUCTURES=0`; then chunks within one
 //! chunk of a structure start or reference in the Vanilla world are skipped. Run with
-//! `cargo test --release -p vanillite-worldgen --test vanilla_world_compare -- --ignored --nocapture`.
+//! `cargo test --release -p soulshale-worldgen --test vanilla_world_compare -- --ignored --nocapture`.
 
 mod common;
 
@@ -21,14 +21,14 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::slots::{self, ChunkGenerator, ChunkStatus, Neighbours, WorldInfo};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Budget, Tag};
-use vanillite_storage::region::RegionFile;
-use vanillite_storage::{AnvilCodec, Compression};
-use vanillite_worldgen::behaviour::{self, BlockLevel};
-use vanillite_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::slots::{self, ChunkGenerator, ChunkStatus, Neighbours, WorldInfo};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Budget, Tag};
+use soulshale_storage::region::RegionFile;
+use soulshale_storage::{AnvilCodec, Compression};
+use soulshale_worldgen::behaviour::{self, BlockLevel};
+use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok()
@@ -46,7 +46,7 @@ fn has_structures(dir: &std::path::Path, pos: ChunkPos) -> bool {
     };
     let bytes = compression.decompress(&data).expect("decompress");
     let root =
-        vanillite_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file()).expect("nbt");
+        soulshale_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file()).expect("nbt");
     let Some(structures) = root.get("structures").and_then(Tag::as_compound) else {
         return false;
     };
@@ -92,16 +92,16 @@ impl BlockLevel for Grid<'_> {
 }
 
 #[test]
-#[ignore = "needs a Vanilla world (VANILLITE_COMPARE_WORLD)"]
+#[ignore = "needs a Vanilla world (SOULSHALE_COMPARE_WORLD)"]
 fn compare_with_vanilla_world() {
-    let Some(dir) = env("VANILLITE_COMPARE_WORLD").map(PathBuf::from) else {
+    let Some(dir) = env("SOULSHALE_COMPARE_WORLD").map(PathBuf::from) else {
         return;
     };
-    let seed: i64 = env("VANILLITE_COMPARE_SEED")
-        .expect("VANILLITE_COMPARE_SEED")
+    let seed: i64 = env("SOULSHALE_COMPARE_SEED")
+        .expect("SOULSHALE_COMPARE_SEED")
         .parse()
         .unwrap();
-    let area: Vec<i32> = env("VANILLITE_COMPARE_AREA")
+    let area: Vec<i32> = env("SOULSHALE_COMPARE_AREA")
         .unwrap_or_else(|| "-8,-8,7,7".to_owned())
         .split(',')
         .map(|v| v.trim().parse().unwrap())
@@ -111,7 +111,7 @@ fn compare_with_vanilla_world() {
     let packs = common::packs();
     let dimension = format!(
         "minecraft:{}",
-        env("VANILLITE_COMPARE_DIMENSION").unwrap_or_else(|| "overworld".to_owned())
+        env("SOULSHALE_COMPARE_DIMENSION").unwrap_or_else(|| "overworld".to_owned())
     );
     let (noise_settings, source, min_y, height, has_sky_light) = match dimension.as_str() {
         "minecraft:the_nether" => (
@@ -161,7 +161,7 @@ fn compare_with_vanilla_world() {
         biomes,
         air: 0,
     };
-    let structures = env("VANILLITE_COMPARE_STRUCTURES").as_deref() != Some("0");
+    let structures = env("SOULSHALE_COMPARE_STRUCTURES").as_deref() != Some("0");
     let generator = VanillaChunkGenerator::new(terrain, world.clone()).with_structures(structures);
 
     // Generated area: features for the compared area plus one ring, terrain one more,
@@ -231,7 +231,7 @@ fn compare_with_vanilla_world() {
             chunks[i] = Arc::new(chunk);
         }
     };
-    let generate = env("VANILLITE_COMPARE_OTHER").is_none();
+    let generate = env("SOULSHALE_COMPARE_OTHER").is_none();
     if generate {
         step(&mut chunks, ChunkStatus::StructureStarts, 0);
         step(&mut chunks, ChunkStatus::StructureReferences, 8);
@@ -294,8 +294,8 @@ fn compare_with_vanilla_world() {
         world.dir.clone(),
         AnvilCodec::new(&world, Compression::Deflate),
     );
-    // A second Vanilla world instead of Vanillite's generation (how much two Vanilla runs differ).
-    let other = env("VANILLITE_COMPARE_OTHER").map(|dir| {
+    // A second Vanilla world instead of Soulshale's generation (how much two Vanilla runs differ).
+    let other = env("SOULSHALE_COMPARE_OTHER").map(|dir| {
         let info = WorldInfo {
             dir: PathBuf::from(dir),
             ..world.clone()
@@ -306,7 +306,7 @@ fn compare_with_vanilla_world() {
         )
     });
     let load = |(dir, codec): &(PathBuf, AnvilCodec), pos: ChunkPos| -> Option<slots::ProtoChunk> {
-        use vanillite_chunk::slots::{ChunkCodec, RecordMeta};
+        use soulshale_chunk::slots::{ChunkCodec, RecordMeta};
         let (rx, rz) = pos.region();
         let path = dir.join(format!("region/r.{rx}.{rz}.mca"));
         let region = RegionFile::open(&path, false).expect("open")?;
@@ -317,7 +317,7 @@ fn compare_with_vanilla_world() {
                 .expect("decode"),
         )
     };
-    let agree = env("VANILLITE_COMPARE_AGREE").map(|dir| {
+    let agree = env("SOULSHALE_COMPARE_AGREE").map(|dir| {
         let info = WorldInfo {
             dir: PathBuf::from(dir),
             ..world.clone()
@@ -389,7 +389,7 @@ fn compare_with_vanilla_world() {
                                 format!("{}[{}]", st.block().name(), props.join(","))
                             };
                             *pairs.entry((name(sa), name(sb))).or_default() += 1;
-                            if env("VANILLITE_COMPARE_VERBOSE")
+                            if env("SOULSHALE_COMPARE_VERBOSE")
                                 .is_some_and(|n| diff <= n.parse().unwrap_or(3))
                             {
                                 println!(
@@ -424,7 +424,7 @@ fn compare_with_vanilla_world() {
     let mut pairs: Vec<_> = pairs.into_iter().collect();
     pairs.sort_by_key(|a| std::cmp::Reverse(a.1));
     for ((ours, vanilla), n) in pairs.iter().take(
-        env("VANILLITE_COMPARE_PAIRS").map_or(40, |n| n.parse().expect("VANILLITE_COMPARE_PAIRS")),
+        env("SOULSHALE_COMPARE_PAIRS").map_or(40, |n| n.parse().expect("SOULSHALE_COMPARE_PAIRS")),
     ) {
         println!("{n:8}  ours {ours}  vanilla {vanilla}");
     }

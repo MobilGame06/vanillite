@@ -14,14 +14,14 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::slots::{
+use soulshale_base::ChunkPos;
+use soulshale_chunk::slots::{
     ChunkGeneratorProvider, ChunkStatus, FlatGeneratorProvider, Neighbours, WorldInfo,
 };
-use vanillite_command::Dispatcher;
-use vanillite_data::block::BlockId;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_plugin_host::{
+use soulshale_command::Dispatcher;
+use soulshale_data::block::BlockId;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_plugin_host::{
     Arg, ArgValue, BlockBox, BossBarOp, GameEvent, InteractTarget, Location, Menu, NewText,
     Particles, PluginGoal, PluginHost, ScoreReply, ScoreboardOp, Sender, ServerAccess, SetMode,
     Settings, Sound, Text, WorldAccess, loader,
@@ -97,7 +97,7 @@ impl ServerAccess for FakeServer {
     fn scoreboard(&self, op: ScoreboardOp<'_>) -> Result<ScoreReply, i32> {
         self.record(format!("scoreboard {op:?}"));
         match op {
-            ScoreboardOp::GetScore { .. } => Err(vanillite_abi::status::NOT_FOUND),
+            ScoreboardOp::GetScore { .. } => Err(soulshale_abi::status::NOT_FOUND),
             _ => Ok(ScoreReply::Done),
         }
     }
@@ -151,7 +151,7 @@ impl ServerAccess for FakeServer {
         Some(u32::from(BlockId::by_name(name)?.default_state().0))
     }
     fn block_state_name(&self, state: u32) -> Option<String> {
-        let state = vanillite_data::block::BlockState(u16::try_from(state).ok()?);
+        let state = soulshale_data::block::BlockState(u16::try_from(state).ok()?);
         state.is_valid().then(|| state.block().name().to_owned())
     }
     fn rule(&self, _: &str) -> Option<String> {
@@ -219,21 +219,21 @@ impl WorldAccess for FakeWorld {
         to: [f64; 3],
         flags: u32,
         ignore: Option<u128>,
-    ) -> Result<vanillite_abi::RayHit, i32> {
+    ) -> Result<soulshale_abi::RayHit, i32> {
         assert_eq!(ignore, Some(PLAYER));
-        assert!(flags & vanillite_abi::raytrace_flag::BLOCKS != 0);
+        assert!(flags & soulshale_abi::raytrace_flag::BLOCKS != 0);
         assert!((to[2] - from[2] - 50.0).abs() < 1e-9, "{from:?} {to:?}");
-        Ok(vanillite_abi::RayHit {
+        Ok(soulshale_abi::RayHit {
             size: 0,
-            kind: vanillite_abi::ray_hit::BLOCK,
-            pos: vanillite_abi::Vec3 {
+            kind: soulshale_abi::ray_hit::BLOCK,
+            pos: soulshale_abi::Vec3 {
                 x: 1.0,
                 y: 65.0,
                 z: 9.0,
             },
-            block: vanillite_abi::BlockPos { x: 1, y: 65, z: 9 },
+            block: soulshale_abi::BlockPos { x: 1, y: 65, z: 9 },
             face: 2,
-            entity: vanillite_abi::Uuid::NIL,
+            entity: soulshale_abi::Uuid::NIL,
         })
     }
     fn id(&self) -> u32 {
@@ -250,7 +250,7 @@ impl WorldAccess for FakeWorld {
     }
     fn entity_location(&self, entity: u128) -> Result<Location, i32> {
         if entity != PLAYER {
-            return Err(vanillite_abi::status::NOT_FOUND);
+            return Err(soulshale_abi::status::NOT_FOUND);
         }
         Ok(Location {
             world: 0,
@@ -277,7 +277,7 @@ impl WorldAccess for FakeWorld {
     fn give_item(&mut self, _: u128, item: &Compound) -> Result<(), i32> {
         self.changes.push(format!(
             "give {}",
-            vanillite_nbt::snbt::to_string(&Tag::Compound(item.clone()))
+            soulshale_nbt::snbt::to_string(&Tag::Compound(item.clone()))
         ));
         Ok(())
     }
@@ -301,13 +301,13 @@ impl WorldAccess for FakeWorld {
     }
     fn entity_data(&self, entity: u128) -> Result<Option<&Compound>, i32> {
         if entity != PLAYER {
-            return Err(vanillite_abi::status::NOT_FOUND);
+            return Err(soulshale_abi::status::NOT_FOUND);
         }
         Ok((!self.data.is_empty()).then_some(&self.data))
     }
     fn entity_data_mut(&mut self, entity: u128) -> Result<&mut Compound, i32> {
         if entity != PLAYER {
-            return Err(vanillite_abi::status::NOT_FOUND);
+            return Err(soulshale_abi::status::NOT_FOUND);
         }
         Ok(&mut self.data)
     }
@@ -329,7 +329,7 @@ fn build_example() -> PathBuf {
             "build",
             "-q",
             "-p",
-            "vanillite-example-hello",
+            "soulshale-example-hello",
             "--target-dir",
         ])
         .arg(&target)
@@ -338,7 +338,7 @@ fn build_example() -> PathBuf {
     assert!(status.success(), "building the example plugin failed");
     target
         .join("debug")
-        .join(loader::library_file("vanillite_example_hello"))
+        .join(loader::library_file("soulshale_example_hello"))
 }
 
 fn world(dimension: &str) -> WorldInfo {
@@ -357,8 +357,8 @@ fn world(dimension: &str) -> WorldInfo {
 
 /// Chunk facts: only air matters for writing blocks.
 fn install_facts() {
-    use vanillite_chunk::facts;
-    let flags: Vec<u8> = (0..vanillite_data::block::STATE_COUNT)
+    use soulshale_chunk::facts;
+    let flags: Vec<u8> = (0..soulshale_data::block::STATE_COUNT)
         .map(|i| {
             if i == 0 {
                 facts::AIR
@@ -377,7 +377,7 @@ fn install_facts() {
 fn example_plugin_runs_through_the_abi() {
     install_facts();
     let library = build_example();
-    let dir = std::env::temp_dir().join(format!("vanillite-plugin-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-plugin-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("plugins/hello");
     std::fs::create_dir_all(&package).unwrap();
@@ -416,7 +416,7 @@ fn example_plugin_runs_through_the_abi() {
     let name_node = dispatcher.node(name).unwrap();
     let (name_command, provider) = (name_node.command.unwrap(), name_node.suggests.unwrap());
 
-    host.enable_all(&mut vanillite_plugin_host::NoWorlds);
+    host.enable_all(&mut soulshale_plugin_host::NoWorlds);
     // Enabling creates the objective (shown in the player list), the boss bar and the MOTD.
     assert_eq!(
         server.called("scoreboard"),
@@ -435,7 +435,7 @@ fn example_plugin_runs_through_the_abi() {
     assert!(server.called("bossbar")[0].contains("hello:welcome"));
     assert_eq!(
         server.called("motd"),
-        ["motd Plain(\"A Vanillite server with Hello\")"]
+        ["motd Plain(\"A Soulshale server with Hello\")"]
     );
     let mut overworld = FakeWorld::default();
     let joined = host.player_join(&mut overworld, PLAYER, "Alex", "\"Alex joined the game\"");
@@ -457,7 +457,7 @@ fn example_plugin_runs_through_the_abi() {
         ["sound minecraft:entity.player.levelup"]
     );
     let sender = Sender {
-        kind: vanillite_abi::sender::CONSOLE,
+        kind: soulshale_abi::sender::CONSOLE,
         player: Some(PLAYER),
         world: Some(0),
         pos: [0.0; 3],
@@ -483,7 +483,7 @@ fn example_plugin_runs_through_the_abi() {
         .map(|(_, m)| m.clone())
         .collect();
     assert!(
-        messages[0].contains("Welcome to Vanillite, Alex!"),
+        messages[0].contains("Welcome to Soulshale, Alex!"),
         "{messages:?}"
     );
     assert!(messages[1].contains("Hello, Alex!"), "{messages:?}");
@@ -503,7 +503,7 @@ fn example_plugin_runs_through_the_abi() {
             7,
             "Herobrine",
             "127.0.0.1",
-            vanillite_abi::login_reason::ALLOWED,
+            soulshale_abi::login_reason::ALLOWED,
             "",
         )
         .expect("the example listens to logins");
@@ -517,7 +517,7 @@ fn example_plugin_runs_through_the_abi() {
             8,
             "Steve",
             "127.0.0.1",
-            vanillite_abi::login_reason::FULL,
+            soulshale_abi::login_reason::FULL,
             "\"full\"",
         )
         .unwrap();
@@ -533,7 +533,7 @@ fn example_plugin_runs_through_the_abi() {
         None,
         0,
         PLAYER,
-        vanillite_abi::interact::USE_ON_BLOCK,
+        soulshale_abi::interact::USE_ON_BLOCK,
         0,
         "minecraft:flint_and_steel",
         Some(block)
@@ -542,7 +542,7 @@ fn example_plugin_runs_through_the_abi() {
         None,
         0,
         PLAYER,
-        vanillite_abi::interact::USE_ITEM,
+        soulshale_abi::interact::USE_ITEM,
         0,
         "minecraft:stick",
         None
@@ -583,8 +583,8 @@ fn example_plugin_runs_through_the_abi() {
         Some(1)
     );
     host.run_world_tasks(&mut overworld, 0);
-    let food = vanillite_abi::player_prop::FOOD;
-    let saturation = vanillite_abi::player_prop::SATURATION;
+    let food = soulshale_abi::player_prop::FOOD;
+    let saturation = soulshale_abi::player_prop::SATURATION;
     assert_eq!(
         overworld.changes,
         [
@@ -598,17 +598,17 @@ fn example_plugin_runs_through_the_abi() {
             "modifier 42 minecraft:movement_speed hello:homebody Some((0.5, 1))".to_owned(),
             format!(
                 "goal 42 priority=1 flags={}",
-                vanillite_abi::goal_flag::MOVE
+                soulshale_abi::goal_flag::MOVE
             ),
         ]
     );
     // The pig's goal walks it home once it is more than four blocks away.
     let goal = &overworld.goals[0];
-    let mut mob = vanillite_abi::GoalMob {
-        size: vanillite_abi::size_of::<vanillite_abi::GoalMob>(),
-        mob: vanillite_abi::Uuid::from_u128(42),
+    let mut mob = soulshale_abi::GoalMob {
+        size: soulshale_abi::size_of::<soulshale_abi::GoalMob>(),
+        mob: soulshale_abi::Uuid::from_u128(42),
         world: 0,
-        pos: vanillite_abi::Vec3 {
+        pos: soulshale_abi::Vec3 {
             x: 4.5,
             y: 65.0,
             z: 5.5,
@@ -618,8 +618,8 @@ fn example_plugin_runs_through_the_abi() {
         health: 10.0,
         on_ground: 1,
         navigating: 0,
-        target: vanillite_abi::Uuid::NIL,
-        target_pos: vanillite_abi::Vec3 {
+        target: soulshale_abi::Uuid::NIL,
+        target_pos: soulshale_abi::Vec3 {
             x: 0.0,
             y: 0.0,
             z: 0.0,
@@ -633,7 +633,7 @@ fn example_plugin_runs_through_the_abi() {
     let action = goal.tick(&mob);
     assert_eq!(
         action.actions,
-        vanillite_abi::goal_action::MOVE | vanillite_abi::goal_action::LOOK
+        soulshale_abi::goal_action::MOVE | soulshale_abi::goal_action::LOOK
     );
     assert_eq!(
         (action.move_to.x, action.move_to.z, action.speed),
@@ -674,19 +674,19 @@ fn example_plugin_runs_through_the_abi() {
         .map(|i| format!("{{{i}"))
         .unwrap();
     let mut click = GameEvent {
-        kind: vanillite_abi::event::INVENTORY_CLICK,
+        kind: soulshale_abi::event::INVENTORY_CLICK,
         entity: PLAYER,
         key: "minecraft:generic_9x1",
         item: &button,
         value: 4,
-        flags: vanillite_abi::menu_flag::PLUGIN,
+        flags: soulshale_abi::menu_flag::PLUGIN,
         ..GameEvent::default()
     };
     assert!(host.game_event(Some(&mut overworld), &mut click));
     assert!(click.cancelled);
     // Clicks in other menus are left alone.
     let mut chest = GameEvent {
-        kind: vanillite_abi::event::INVENTORY_CLICK,
+        kind: soulshale_abi::event::INVENTORY_CLICK,
         entity: PLAYER,
         item: &button,
         ..GameEvent::default()
@@ -705,7 +705,7 @@ fn example_plugin_runs_through_the_abi() {
 
     // Mobs drop twice the experience; natural phantoms do not spawn.
     let mut drops = GameEvent {
-        kind: vanillite_abi::event::ENTITY_DROPS,
+        kind: soulshale_abi::event::ENTITY_DROPS,
         entity_type: "minecraft:zombie",
         item: "[]",
         value: 5,
@@ -714,16 +714,16 @@ fn example_plugin_runs_through_the_abi() {
     host.game_event(None, &mut drops);
     assert_eq!(drops.value, 10);
     let mut phantom = GameEvent {
-        kind: vanillite_abi::event::ENTITY_SPAWN,
+        kind: soulshale_abi::event::ENTITY_SPAWN,
         entity_type: "minecraft:phantom",
-        cause: vanillite_abi::spawn_reason::NATURAL,
+        cause: soulshale_abi::spawn_reason::NATURAL,
         ..GameEvent::default()
     };
     host.game_event(None, &mut phantom);
     assert!(phantom.cancelled);
     // Nobody listens to fluids: the event is not even built.
     let mut flow = GameEvent {
-        kind: vanillite_abi::event::BLOCK_FLUID_FLOW,
+        kind: soulshale_abi::event::BLOCK_FLUID_FLOW,
         ..GameEvent::default()
     };
     assert!(!host.game_event(None, &mut flow));
@@ -795,10 +795,10 @@ fn example_plugin_runs_through_the_abi() {
 
     // The periodic background task runs every 6000 ticks.
     let before = server.online_calls.load(Ordering::Relaxed);
-    host.run_global_tasks(5999, &mut vanillite_plugin_host::NoWorlds);
+    host.run_global_tasks(5999, &mut soulshale_plugin_host::NoWorlds);
     assert_eq!(server.online_calls.load(Ordering::Relaxed), before);
-    host.run_global_tasks(6000, &mut vanillite_plugin_host::NoWorlds);
-    host.run_global_tasks(12000, &mut vanillite_plugin_host::NoWorlds);
+    host.run_global_tasks(6000, &mut soulshale_plugin_host::NoWorlds);
+    host.run_global_tasks(12000, &mut soulshale_plugin_host::NoWorlds);
     assert_eq!(server.online_calls.load(Ordering::Relaxed), before + 2);
 
     let (id, provider) = host

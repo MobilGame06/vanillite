@@ -1,10 +1,10 @@
 //! The ban commands (Vanilla's `BanPlayerCommands`, `BanIpCommands`, `BanListCommands`,
 //! `PardonCommand`, `PardonIpCommand`) and the ban check at login (`canPlayerLogin`).
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Parsed};
-use vanillite_game::commands::{BanListKind, CommandId};
-use vanillite_protocol::text::{Arg, Component};
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Parsed};
+use soulshale_game::commands::{BanListKind, CommandId};
+use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;
 use super::source::CommandSource;
@@ -152,7 +152,7 @@ pub(crate) fn run(
             if !players.is_empty() {
                 let names = players
                     .iter()
-                    .map(|p| vanillite_game::player::join::display_name(&p.name, p.uuid.0))
+                    .map(|p| soulshale_game::player::join::display_name(&p.name, p.uuid.0))
                     .collect();
                 source.send_success(
                     global,

@@ -12,19 +12,19 @@
 )]
 
 use serde_json::Value;
-use vanillite_multiversion::{Accepted, ClientboundHalf, ServerboundHalf, State};
-use vanillite_protocol::codec::{Encode, write_str, write_varint};
-use vanillite_protocol::frame::encode_body;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_multiversion::{Accepted, ClientboundHalf, ServerboundHalf, State};
+use soulshale_protocol::codec::{Encode, write_str, write_varint};
+use soulshale_protocol::frame::encode_body;
+use soulshale_protocol::packets::play::clientbound::{
     EntityPositionSync, MoveEntityPos, MoveEntityRot, PlayerPosition, PositionMoveRotation,
     PositionPath, VecDelta,
 };
-use vanillite_protocol::types::Vec3;
+use soulshale_protocol::types::Vec3;
 
 const OLD: i32 = 776;
 
 fn json(path: &str) -> Value {
-    let p = vanillite_multiversion::data_paths::file(path);
+    let p = soulshale_multiversion::data_paths::file(path);
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
 
@@ -788,10 +788,10 @@ fn status_and_versions() {
     assert!(Accepted::parse("1.8").is_err());
     let json = format!(
         r#"{{"version":{{"name":"26.3","protocol":{}}}}}"#,
-        vanillite_protocol::PROTOCOL_VERSION
+        soulshale_protocol::PROTOCOL_VERSION
     );
     assert_eq!(
-        vanillite_multiversion::status_json(&json, OLD),
+        soulshale_multiversion::status_json(&json, OLD),
         r#"{"version":{"name":"26.3","protocol":776}}"#
     );
 }

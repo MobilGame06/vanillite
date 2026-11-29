@@ -4,9 +4,9 @@
 //! They stand on lava (`canStandOnFluid`): lava sources collide with their lower half in the
 //! strider's movement ([`crate::mob::physics::collide_for`]).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::EntityFlags;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::EntityFlags;
 
 use super::{Goal, block_tags, st, st_mut};
 use crate::item::EquipmentSlot;
@@ -211,7 +211,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
                 ix.env,
                 ix.target,
                 "minecraft:entity.strider.eat",
-                vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
                 pitch,
             );
         }
@@ -237,7 +237,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             ix.env,
             ix.target,
             "minecraft:entity.strider.saddle",
-            vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             1.0,
         );
         broadcast_equipment(ix);
@@ -254,7 +254,7 @@ fn broadcast_equipment(ix: &mut Interact<'_, '_>) {
     let Some(m) = ix.ents.mob(ix.target) else {
         return;
     };
-    let packet = vanillite_protocol::packets::play::clientbound::SetEquipment {
+    let packet = soulshale_protocol::packets::play::clientbound::SetEquipment {
         entity_id: e.network_id().0,
         slots: equipment::SLOTS
             .iter()
@@ -264,13 +264,13 @@ fn broadcast_equipment(ix: &mut Interact<'_, '_>) {
     ix.env.out.push(crate::survival::Effect::Tracking {
         entity: ix.target,
         with_self: false,
-        packet: vanillite_protocol::SharedPacket::of(&packet),
+        packet: soulshale_protocol::SharedPacket::of(&packet),
     });
 }
 
 /// `StriderGoToLavaGoal.isValidTarget`: lava with room to stand above.
 fn lava_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
-    t.level.block(pos).block() == vanillite_data::block::ids::LAVA
+    t.level.block(pos).block() == soulshale_data::block::ids::LAVA
         && t.level
             .block(BlockPos::new(pos.x, pos.y + 1, pos.z))
             .collision_shape()

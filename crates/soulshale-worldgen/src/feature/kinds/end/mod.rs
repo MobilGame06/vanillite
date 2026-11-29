@@ -8,11 +8,11 @@ mod spike;
 use std::sync::LazyLock;
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::Tag;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::Tag;
 
 pub use chorus::ChorusPlantFeature;
 pub use column::SteppedColumnClusterFeature;

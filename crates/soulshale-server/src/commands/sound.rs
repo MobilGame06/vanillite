@@ -1,16 +1,16 @@
 //! The client effect commands: `playsound`, `stopsound` and `posteffect` (Vanilla's
 //! `PlaySoundCommand`, `StopSoundCommand` and `PostEffectCommand`).
 
-use vanillite_base::RandomSource as _;
-use vanillite_command::Args;
-use vanillite_command::error::CommandError;
-use vanillite_game::commands::{PostEffectOp, SOUND_SOURCES};
-use vanillite_game::player::PlayerData;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::RandomSource as _;
+use soulshale_command::Args;
+use soulshale_command::error::CommandError;
+use soulshale_game::commands::{PostEffectOp, SOUND_SOURCES};
+use soulshale_game::player::PlayerData;
+use soulshale_protocol::packets::play::clientbound::{
     PostEffects, SoundDirect, SoundSource, StopSound,
 };
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_protocol::types::Identifier;
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_protocol::types::Identifier;
 
 use super::Env;
 use super::exec::resolve_position;
@@ -22,7 +22,7 @@ use crate::player_list::Uuid;
 fn missing(name: &str) -> CommandError {
     CommandError::new(
         "command.exception",
-        vec![vanillite_command::Arg::Str(format!(
+        vec![soulshale_command::Arg::Str(format!(
             "missing argument {name}"
         ))],
     )
@@ -112,7 +112,7 @@ pub(crate) fn play_sound(
                 continue;
             }
             let distance = dist_sqr.sqrt();
-            local = vanillite_base::Vec3::new(
+            local = soulshale_base::Vec3::new(
                 at.x + dx / distance * 2.0,
                 at.y + dy / distance * 2.0,
                 at.z + dz / distance * 2.0,

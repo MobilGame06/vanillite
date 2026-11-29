@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The continuous session replay on vanillite-test2 (#392). vanillite-replay-worker (timer every
+# The continuous session replay on soulshale-test2 (#392). soulshale-replay-worker (timer every
 # 20 minutes outside the nightly window) runs this file of the newest green dev commit in
-# /opt/vanillite-work/src as user vanillite-work while it holds the server's lock:
+# /opt/soulshale-work/src as user soulshale-work while it holds the server's lock:
 # `replay-worker.sh <state dir> <minutes> <end>`.
 # Replays the new recordings with replay-recordings.sh (marked first, then by activity score;
 # segments from the checkpoints, MAX_TICKS each, resync after a divergence): new ones start for
@@ -9,14 +9,14 @@
 # at most up to <end> (seconds since the epoch: the nightly window, or two hours later); one
 # stopped there counts as aborted and is given up after the second time. Each run's summary
 # goes to <state dir>/state/runs/<time>.md (the newest 200 stay), the results per recording to
-# <state dir>/state/results/ (`vanillite-replays`).
+# <state dir>/state/results/ (`soulshale-replays`).
 set -uo pipefail
 usage="usage: replay-worker.sh <state dir> <minutes> <end>"
 state=${1:?$usage}
 minutes=${2:?$usage}
 end=${3:?$usage}
-export VANILLITE_PARITY_PROFILE=release-fast
-# One Vanilla recorder and one Vanillite run at a time: two of each with a session's large
+export SOULSHALE_PARITY_PROFILE=release-fast
+# One Vanilla recorder and one Soulshale run at a time: two of each with a session's large
 # region (shrinking a divergence) went over the service's 5 GiB.
 export REPLAY_JOBS=${REPLAY_JOBS:-1} SHRINK_ROUNDS=${SHRINK_ROUNDS:-6}
 mkdir -p "$state/state/runs"
@@ -29,7 +29,7 @@ export JDK_JAVA_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
 
 rustup toolchain install --profile minimal > /dev/null 2>&1
 cargo build --locked -q -p xtask \
-    && cargo build --locked -q --profile release-fast -p vanillite-test --bin parity_fuzz \
+    && cargo build --locked -q --profile release-fast -p soulshale-test --bin parity_fuzz \
     || { echo "build failed" >&2; exit 1; }
 
 run=$state/state/runs/$(date -u +%Y%m%d-%H%M%S)

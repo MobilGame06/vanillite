@@ -1,6 +1,6 @@
 //! Syntax of the chat and team commands: dialog, me, team, teammsg, tellraw, title, trigger.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
 
 use super::{CommandId, TeamOp, TitleOp, TriggerOp, level, suggest};
 use crate::scoreboard::{CollisionRule, Visibility};

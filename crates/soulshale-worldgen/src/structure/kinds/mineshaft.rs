@@ -8,11 +8,11 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::random::{DecorationRandom, LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, List, Tag};
 
 use super::legacy::{is_falling_block, place_spawner, with_props};
 use crate::Error;
@@ -687,7 +687,7 @@ impl MineshaftPiece {
         let liquid = |x, y, z| {
             level
                 .block(BlockPos::new(x, y, z))
-                .has(vanillite_data::block::flags::LIQUID)
+                .has(soulshale_data::block::flags::LIQUID)
         };
         for x in x0..=x1 {
             for z in z0..=z1 {

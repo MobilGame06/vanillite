@@ -2,8 +2,8 @@
 //! away from the centre.
 
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_base::random::RandomSource;
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
 
 use crate::Error;
 use crate::blocks::BlockSet;

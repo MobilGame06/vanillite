@@ -9,17 +9,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use vanillite_plugin_host::{
+use soulshale_plugin_host::{
     BlockBox, PluginHost, Sender, ServerAccess, SetMode, Settings, Text, WorldAccess, loader,
 };
-use vanillite_protocol::frame::encode_body;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_protocol::frame::encode_body;
+use soulshale_protocol::packets::play::clientbound::{
     KeepAlive, SetPlayerTeam, SystemChat, TeamAction, TeamParameters,
 };
-use vanillite_protocol::packets::play::serverbound::Punch;
-use vanillite_protocol::tap::{Peer, Verdict};
-use vanillite_protocol::text::Component;
-use vanillite_protocol::{Direction, Packet, Reader, SharedPacket, State};
+use soulshale_protocol::packets::play::serverbound::Punch;
+use soulshale_protocol::tap::{Peer, Verdict};
+use soulshale_protocol::text::Component;
+use soulshale_protocol::{Direction, Packet, Reader, SharedPacket, State};
 
 const ALEX: u128 = 0x069a_79f4_44e9_4726_a5be_fca9_0e38_aaf5;
 const STEVE: u128 = 0x8667_ba71_b85a_4004_af54_457a_9734_eed7;
@@ -142,7 +142,7 @@ fn build_example() -> PathBuf {
             "build",
             "-q",
             "-p",
-            "vanillite-example-packets",
+            "soulshale-example-packets",
             "--target-dir",
         ])
         .arg(&target)
@@ -151,7 +151,7 @@ fn build_example() -> PathBuf {
     assert!(status.success(), "building the example plugin failed");
     target
         .join("debug")
-        .join(loader::library_file("vanillite_example_packets"))
+        .join(loader::library_file("soulshale_example_packets"))
 }
 
 fn decode<P: Packet>(body: &[u8]) -> P {
@@ -189,7 +189,7 @@ fn team(visibility: i32) -> SetPlayerTeam {
 #[test]
 fn packet_plugin_listens_rewrites_and_cancels() {
     let library = build_example();
-    let dir = std::env::temp_dir().join(format!("vanillite-packet-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-packet-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("plugins/packets");
     std::fs::create_dir_all(&package).unwrap();
@@ -219,7 +219,7 @@ fn packet_plugin_listens_rewrites_and_cancels() {
     assert_eq!(host.plugins(), ["packets"]);
     let server = Arc::new(FakeServer::default());
     host.set_server(Arc::clone(&server) as Arc<dyn ServerAccess>);
-    let mut dispatcher = vanillite_command::Dispatcher::<u32>::new();
+    let mut dispatcher = soulshale_command::Dispatcher::<u32>::new();
     host.register_commands(&mut dispatcher, |n| n);
     let command = |name: &str| {
         let root = dispatcher.find(&["nametags"]).expect("/nametags exists");
@@ -230,10 +230,10 @@ fn packet_plugin_listens_rewrites_and_cancels() {
         .find(&["punch"])
         .and_then(|node| dispatcher.node(node).unwrap().command)
         .expect("/punch exists");
-    host.enable_all(&mut vanillite_plugin_host::NoWorlds);
+    host.enable_all(&mut soulshale_plugin_host::NoWorlds);
     let tap = Arc::clone(host.packet_tap());
-    let sign_update = vanillite_data::packets::play::serverbound::SIGN_UPDATE;
-    let chat = vanillite_data::packets::play::serverbound::CHAT;
+    let sign_update = soulshale_data::packets::play::serverbound::SIGN_UPDATE;
+    let chat = soulshale_data::packets::play::serverbound::CHAT;
 
     // The mask holds exactly the packet types with a listener.
     assert!(tap.active(Direction::Clientbound) && tap.active(Direction::Serverbound));
@@ -254,7 +254,7 @@ fn packet_plugin_listens_rewrites_and_cancels() {
     // `/nametags off`: the listener is added at run time, and Alex alone gets a team with
     // everyone else in it.
     let alex = Sender {
-        kind: vanillite_abi::sender::PLAYER,
+        kind: soulshale_abi::sender::PLAYER,
         player: Some(ALEX),
         world: Some(0),
         pos: [0.0; 3],

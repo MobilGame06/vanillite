@@ -6,10 +6,10 @@
 //! [`potion_hit`] when a splash or lingering potion lands and [`arrow_hit`] after an arrow hurt
 //! a living entity.
 
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::entity::ids;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{Dimensions, EntityId, NetworkIds, NewEntity};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::entity::ids;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{Dimensions, EntityId, NetworkIds, NewEntity};
 
 use super::living::{add_to_entity_from, with_host_from};
 use super::potion::{self, PotionContents};
@@ -192,7 +192,7 @@ pub fn potion_hit(
         level, ents, env, cx, projectile, owner, &contents, potion_box, center,
     );
     let lingering =
-        vanillite_data::registry::ITEM.name(stack.item) == Some("minecraft:lingering_potion");
+        soulshale_data::registry::ITEM.name(stack.item) == Some("minecraft:lingering_potion");
     if contents.has_effects() {
         if lingering {
             let at = hit_entity
@@ -254,7 +254,7 @@ fn affect_entities_around(
             crate::mob::combat::hurt(level, ents, env, cx, id, source, 1.0);
         }
         // `extinguishFire`: `playEntityOnFireExtinguishedSound`, then `clearFire`.
-        use vanillite_base::random::RandomSource;
+        use soulshale_base::random::RandomSource;
         let extinguished = if !extinguishes {
             None
         } else if let Some(m) = ents.mob_mut(id)
@@ -271,7 +271,7 @@ fn affect_entities_around(
             p.survival.fire_ticks = 0;
             let r = &mut p.survival.random;
             Some((
-                vanillite_protocol::packets::play::clientbound::SoundSource::Players,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Players,
                 r.next_float() - r.next_float(),
             ))
         } else {
@@ -389,7 +389,7 @@ fn is_affected_by_potions(ents: &Entities, id: EntityId) -> bool {
         return !m.is_dead_or_dying() && m.kind != crate::mob::Kind::ArmorStand;
     }
     ents.player(id).is_some_and(|p| {
-        !p.survival.is_dead_or_dying() && p.game_mode != vanillite_config::GameMode::Spectator
+        !p.survival.is_dead_or_dying() && p.game_mode != soulshale_config::GameMode::Spectator
     })
 }
 
@@ -416,7 +416,7 @@ pub fn spawn_lingering(
         // `applyComponentsFromItemStack`: the name and the custom data of the potion.
         custom_name: crate::item_nbt::effective_component(
             stack,
-            vanillite_protocol::components::ids::CUSTOM_NAME,
+            soulshale_protocol::components::ids::CUSTOM_NAME,
         )
         .map(|v| v.into_owned().into_boxed_slice()),
         ..CloudData::default()
@@ -424,10 +424,10 @@ pub fn spawn_lingering(
     let id = spawn_cloud(ents, network_ids, pos, data);
     let custom_data = crate::item_nbt::effective_component(
         stack,
-        vanillite_protocol::components::ids::CUSTOM_DATA,
+        soulshale_protocol::components::ids::CUSTOM_DATA,
     )
     .and_then(|v| {
-        crate::item_nbt::component_to_nbt(vanillite_protocol::components::ids::CUSTOM_DATA, &v)
+        crate::item_nbt::component_to_nbt(soulshale_protocol::components::ids::CUSTOM_DATA, &v)
     })
     .and_then(|t| match t {
         Tag::Compound(c) => Some(c),
@@ -470,7 +470,7 @@ pub fn spawn_cloud(
     if let Some(mut e) = ents.store.get_mut(id) {
         e.set_dims(dims_of(radius));
     }
-    ents.spawned(id, vanillite_abi::spawn_reason::DEFAULT, parent);
+    ents.spawned(id, soulshale_abi::spawn_reason::DEFAULT, parent);
     id
 }
 

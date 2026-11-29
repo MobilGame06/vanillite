@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -57,7 +57,7 @@ import net.minecraft.world.ticks.ScheduledTick;
 /**
  * Records parity scenarios on Vanilla, tick by tick.
  *
- * <p>Each scenario (JSON, format in {@code crates/vanillite-test/src/scenario.rs}) runs in a
+ * <p>Each scenario (JSON, format in {@code crates/soulshale-test/src/scenario.rs}) runs in a
  * fresh {@link ParityServer}: its chunks are loaded and ticking, the setup is applied without
  * updates, frame 0 is recorded, then every tick applies the actions of that tick, runs one server
  * tick and records a frame: the block states of the region (frame 0 in full, later frames as
@@ -86,7 +86,7 @@ import net.minecraft.world.ticks.ScheduledTick;
  * promoted and with their entities as their ticket levels say ({@link #settlePlayers}): a joined,
  * respawned or teleported player has the same loaded chunks (and spawn candidates) in every recording.
  *
- * <p>Usage: {@code java -cp ... dev.vanillite.extractor.golden.ScenarioRecorder (<scenario.json>
+ * <p>Usage: {@code java -cp ... dev.soulshale.extractor.golden.ScenarioRecorder (<scenario.json>
  * <trace.json>)...}
  *
  * <p>{@code --stream <scenario.json> [<ticks>]} (soak runs, {@code cargo xtask parity soak}): the
@@ -148,7 +148,7 @@ public final class ScenarioRecorder {
    * The dragon fight's player scan counter is as after the first tick of a new fight (which
    * scans at once): the warm-up ticks (as many as the chunks need to load) moved it, so the scan
    * every 20 ticks (and with a player in the End the dragon it creates from the level random)
-   * came at a wall-time-dependent tick. Vanillite's scenario world settles its chunks in one
+   * came at a wall-time-dependent tick. Soulshale's scenario world settles its chunks in one
    * step, so its fight scans at scenario tick 20 too.
    */
   private static void freshDragonFights(ParityServer server) throws Exception {
@@ -336,7 +336,7 @@ public final class ScenarioRecorder {
     }
 
     ParityHooks.reset();
-    Path dir = Files.createTempDirectory("vanillite-parity");
+    Path dir = Files.createTempDirectory("soulshale-parity");
     // Across dimensions: the Nether and the End are flat too, and players load chunks.
     boolean dimensions = scenario.has("dimensions") && scenario.get("dimensions").getAsBoolean();
     if (snapshot != null) {
@@ -406,15 +406,15 @@ public final class ScenarioRecorder {
       BlockPos min = pos(region.get(0));
       BlockPos max = pos(region.get(1));
       // A soak run (`stream`) loads without warm-up ticks (see `loadRegion`); the scenario
-      // goldens keep the warm-up they were recorded with, which Vanillite's scenario world
+      // goldens keep the warm-up they were recorded with, which Soulshale's scenario world
       // matches (its first ticks have no draws of the custom spawners).
       boolean warmUp = dimensions || stream == null;
       if (snapshot != null) {
         // Without game ticks: the snapshot's scheduled ticks keep their delays from game time
-        // 0, like in Vanillite's new level (a warm-up would move them later).
+        // 0, like in Soulshale's new level (a warm-up would move them later).
         Area loading = new Area(min, max);
         if (snapshotEntities) {
-          // The entities load at game time 0, like in Vanillite's new level.
+          // The entities load at game time 0, like in Soulshale's new level.
           server.getWorldData().overworldData().setGameTime(0);
           ParityHooks.seedLoads();
         }
@@ -431,7 +431,7 @@ public final class ScenarioRecorder {
         loadRegion(server, level, min, max, warmUp);
       }
       if (snapshot != null && !snapshotEntities) {
-        // What chunk generation spawned: entity randoms and ids cannot match Vanillite's.
+        // What chunk generation spawned: entity randoms and ids cannot match Soulshale's.
         List<Entity> spawned = new ArrayList<>();
         level.getAllEntities().forEach(spawned::add);
         for (Entity e : spawned) {
@@ -453,7 +453,7 @@ public final class ScenarioRecorder {
         }
       }
       // The warm-up takes as many ticks as the chunks need to load: the scenario starts at game
-      // time 0 instead, like Vanillite's new level (camels count their pose time from it).
+      // time 0 instead, like Soulshale's new level (camels count their pose time from it).
       server.getWorldData().overworldData().setGameTime(0);
       if (dimensions) {
         freshDragonFights(server);
@@ -461,7 +461,7 @@ public final class ScenarioRecorder {
       Area area = new Area(min, max);
 
       // The setup may draw from the level random (blocks that schedule a random delay when
-      // placed): it starts from the world seed, like Vanillite's new level.
+      // placed): it starts from the world seed, like Soulshale's new level.
       seedLevels(server, level, seed, dimensions, false);
       if (scenario.has("setup")) {
         for (JsonElement op : scenario.getAsJsonArray("setup")) {
@@ -741,7 +741,7 @@ public final class ScenarioRecorder {
   /**
    * The overworld's custom spawners (phantoms, patrols, cats, wandering traders) as before their
    * first tick: the warm-up ticks of a soak run with dimensions ran them a number of times that
-   * depends on how fast the machine loads the chunks (#373); Vanillite's start fresh with the
+   * depends on how fast the machine loads the chunks (#373); Soulshale's start fresh with the
    * scenario.
    */
   private static void freshCustomSpawners(ParityServer server) throws Exception {
@@ -1063,7 +1063,7 @@ public final class ScenarioRecorder {
     return new BlockPos(a.get(0).getAsInt(), a.get(1).getAsInt(), a.get(2).getAsInt());
   }
 
-  /** {@code name[key=value,...]} with the properties sorted by name (Vanillite's state names). */
+  /** {@code name[key=value,...]} with the properties sorted by name (Soulshale's state names). */
   public static String stateName(BlockState state) {
     String name = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
     List<Property<?>> props = new ArrayList<>(state.getProperties());
@@ -1368,7 +1368,7 @@ public final class ScenarioRecorder {
       }
       net.minecraft.world.level.storage.CommandStorage storage = server.getCommandStorage();
       // Vanilla loads a namespace's storage when a command first reads it: every saved one is
-      // listed, like Vanillite's (all loaded with the world).
+      // listed, like Soulshale's (all loaded with the world).
       Path data = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("data");
       if (Files.isDirectory(data)) {
         try (Stream<Path> namespaces = Files.list(data)) {

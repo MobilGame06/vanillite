@@ -8,13 +8,13 @@
 
 use std::time::Duration;
 
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::frame::{FrameDecoder, FrameEncoder};
+use soulshale_protocol::{Packet, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::mpsc;
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::frame::{FrameDecoder, FrameEncoder};
-use vanillite_protocol::{Packet, State};
 
 /// Bytes read from the socket at once.
 const READ_CHUNK: usize = 16 * 1024;
@@ -45,13 +45,13 @@ pub(crate) struct Rx {
     pub(crate) decoder: FrameDecoder,
     buf: Box<[u8]>,
     /// Translates the packets of a client of an older version (multi-version layer).
-    pub(crate) adapter: Option<vanillite_multiversion::ServerboundHalf>,
+    pub(crate) adapter: Option<soulshale_multiversion::ServerboundHalf>,
 }
 
 impl Rx {
     /// The next complete packet body, translated for an older client; `None` if none is
     /// buffered. Packets the translation drops are skipped.
-    pub(crate) fn next_frame(&mut self) -> vanillite_protocol::Result<Option<&[u8]>> {
+    pub(crate) fn next_frame(&mut self) -> soulshale_protocol::Result<Option<&[u8]>> {
         let Some(adapter) = self.adapter.as_mut() else {
             return self.decoder.next_frame();
         };
@@ -117,20 +117,20 @@ pub(crate) struct Tx {
     pub(crate) encoder: FrameEncoder,
     out: Vec<u8>,
     /// Translates packets for a client of an older version (multi-version layer).
-    pub(crate) adapter: Option<vanillite_multiversion::ClientboundHalf>,
+    pub(crate) adapter: Option<soulshale_multiversion::ClientboundHalf>,
 }
 
 impl Tx {
     /// Queues a typed packet.
-    pub(crate) fn send<P: Packet>(&mut self, packet: &P) -> vanillite_protocol::Result<()> {
+    pub(crate) fn send<P: Packet>(&mut self, packet: &P) -> soulshale_protocol::Result<()> {
         if self.adapter.is_some() {
-            return self.body(&vanillite_protocol::frame::encode_body(packet));
+            return self.body(&soulshale_protocol::frame::encode_body(packet));
         }
         self.encoder.packet(packet, &mut self.out)
     }
 
     /// Queues an encoded packet (`id` + body).
-    pub(crate) fn body(&mut self, body: &[u8]) -> vanillite_protocol::Result<()> {
+    pub(crate) fn body(&mut self, body: &[u8]) -> soulshale_protocol::Result<()> {
         match self.adapter.as_mut() {
             None => self.encoder.body(body, &mut self.out),
             Some(adapter) => {
@@ -146,7 +146,7 @@ impl Tx {
     }
 
     /// Queues a frame of a link with the same compression threshold, unchanged.
-    pub(crate) fn raw(&mut self, frame: &[u8]) -> vanillite_protocol::Result<()> {
+    pub(crate) fn raw(&mut self, frame: &[u8]) -> soulshale_protocol::Result<()> {
         self.encoder.raw(frame, &mut self.out)
     }
 

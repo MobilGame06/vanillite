@@ -2,8 +2,8 @@
 //! conditions of their instances, and the events the game fires them with.
 
 use serde_json::{Map, Value};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::BlockState;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockState;
 
 use super::predicate::{
     Bounds, Condition, Context, DamageEvent, DamagePredicate, DamageSourcePredicate, DamageView,
@@ -733,7 +733,7 @@ impl World for WithProgress<'_> {
     fn structure_at(&self, pos: BlockPos, structures: &IdSet) -> bool {
         self.world.structure_at(pos, structures)
     }
-    fn block_entity_nbt(&self, pos: BlockPos) -> Option<vanillite_nbt::Compound> {
+    fn block_entity_nbt(&self, pos: BlockPos) -> Option<soulshale_nbt::Compound> {
         self.world.block_entity_nbt(pos)
     }
     fn block_components(&self, pos: BlockPos) -> Option<Vec<(u16, Box<[u8]>)>> {
@@ -757,7 +757,7 @@ impl World for WithProgress<'_> {
     fn loot_condition(
         &self,
         condition: &serde_json::Value,
-        origin: Option<vanillite_base::Vec3>,
+        origin: Option<soulshale_base::Vec3>,
     ) -> bool {
         self.world.loot_condition(condition, origin)
     }

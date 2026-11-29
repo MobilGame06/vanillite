@@ -5,14 +5,14 @@
 
 use std::sync::Arc;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos, SectionPos};
-use vanillite_game::entities::Entities;
-use vanillite_game::level::{Level, LevelOutput, SectionChanges};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::codec::{write_varint, write_varlong};
-use vanillite_protocol::ids::play::clientbound as ids;
-use vanillite_world::chunks::LightChange;
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos, SectionPos};
+use soulshale_game::entities::Entities;
+use soulshale_game::level::{Level, LevelOutput, SectionChanges};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::codec::{write_varint, write_varlong};
+use soulshale_protocol::ids::play::clientbound as ids;
+use soulshale_world::chunks::LightChange;
 
 /// Range of level events and block events in blocks (`PlayerList.broadcast(..., 64.0, ...)`).
 const EVENT_RANGE: f64 = 64.0;
@@ -63,7 +63,7 @@ impl WorldUpdates {
             let global_sounds = global
                 .level
                 .rules()
-                .bool(vanillite_game::survival::rules::Rule::GLOBAL_SOUND_EVENTS);
+                .bool(soulshale_game::survival::rules::Rule::GLOBAL_SOUND_EVENTS);
             for (event, pos, data) in output.global_level_events.drain(..) {
                 global_level_event(entities, global, world, global_sounds, (event, pos, data));
             }
@@ -109,14 +109,14 @@ impl WorldUpdates {
                 continue;
             }
             let mut nbt = Vec::new();
-            match vanillite_game::level::block_entity::update_tag(entity, state) {
+            match soulshale_game::level::block_entity::update_tag(entity, state) {
                 Some(tag)
-                    if vanillite_nbt::write::write_network_compound(&tag, &mut nbt).is_ok() => {}
+                    if soulshale_nbt::write::write_network_compound(&tag, &mut nbt).is_ok() => {}
                 _ => nbt = vec![0],
             }
             let packet = SharedPacket::of(
-                &vanillite_protocol::packets::play::clientbound::BlockEntityData {
-                    pos: vanillite_protocol::types::BlockPos {
+                &soulshale_protocol::packets::play::clientbound::BlockEntityData {
+                    pos: soulshale_protocol::types::BlockPos {
                         x: pos.x,
                         y: pos.y,
                         z: pos.z,
@@ -186,7 +186,7 @@ impl WorldUpdates {
             };
             let mut body = Vec::with_capacity(1024);
             write_varint(&mut body, ids::LIGHT_UPDATE);
-            vanillite_chunk::packet::encode_light_update_filtered(
+            soulshale_chunk::packet::encode_light_update_filtered(
                 &mut body,
                 pos.x,
                 pos.z,
@@ -219,7 +219,7 @@ impl WorldUpdates {
                 let state = level.block(pos);
                 if state.block().info().block_entity != u16::MAX
                     && level.block_entity(pos).is_some_and(|e| {
-                        vanillite_game::level::block_entity::update_tag(e, state).is_some()
+                        soulshale_game::level::block_entity::update_tag(e, state).is_some()
                     })
                 {
                     output.block_entity_updates.push(pos);
@@ -247,7 +247,7 @@ fn merge_changes(into: &mut Changes, from: Changes) {
 fn send_near(
     entities: &Entities,
     pos: BlockPos,
-    except: Option<vanillite_world::entity::EntityId>,
+    except: Option<soulshale_world::entity::EntityId>,
     packet: &Arc<SharedPacket>,
 ) {
     let at = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
@@ -269,7 +269,7 @@ fn global_level_event(
         send_near(entities, pos, None, &packet);
         return;
     }
-    let center = vanillite_base::Vec3::new(
+    let center = soulshale_base::Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
@@ -313,7 +313,7 @@ fn global_level_event(
 /// (512 when the packet overrides the client's limiter).
 fn send_particles(
     entities: &Entities,
-    particles: &vanillite_game::level::particles::LevelParticles,
+    particles: &soulshale_game::level::particles::LevelParticles,
 ) {
     let packet = SharedPacket::of(particles);
     let range = if particles.override_limiter {
@@ -343,7 +343,7 @@ fn send_within(
     entities: &Entities,
     (x, y, z): (f64, f64, f64),
     range: f64,
-    except: Option<vanillite_world::entity::EntityId>,
+    except: Option<soulshale_world::entity::EntityId>,
     packet: &Arc<SharedPacket>,
 ) {
     for (id, player) in entities.players.iter() {
@@ -423,7 +423,7 @@ fn block_event(pos: BlockPos, block: u16, a: i32, b: i32) -> Arc<SharedPacket> {
 /// each with its own knockback.
 fn send_explosion(
     entities: &Entities,
-    explosion: &vanillite_game::level::explosion::ExplosionEvent,
+    explosion: &soulshale_game::level::explosion::ExplosionEvent,
 ) {
     let center = explosion.center;
     for (id, player) in entities.players.iter() {
@@ -447,10 +447,10 @@ fn send_explosion(
 
 /// `explode` (`ClientboundExplodePacket`) with Vanilla's default particles and sound.
 fn explode_packet(
-    explosion: &vanillite_game::level::explosion::ExplosionEvent,
-    knockback: Option<vanillite_base::Vec3>,
+    explosion: &soulshale_game::level::explosion::ExplosionEvent,
+    knockback: Option<soulshale_base::Vec3>,
 ) -> Arc<SharedPacket> {
-    use vanillite_data::registry::{PARTICLE_TYPE, SOUND_EVENT};
+    use soulshale_data::registry::{PARTICLE_TYPE, SOUND_EVENT};
     let particle = |name: &str| i32::from(PARTICLE_TYPE.id(name).unwrap_or(0));
     let mut body = Vec::with_capacity(96);
     write_varint(&mut body, ids::EXPLODE);
@@ -535,7 +535,7 @@ fn explode_packet(
 }
 
 /// `sound`: a registry sound event at a position.
-fn sound_packet(sound: &vanillite_game::level::Sound) -> Arc<SharedPacket> {
+fn sound_packet(sound: &soulshale_game::level::Sound) -> Arc<SharedPacket> {
     let mut body = Vec::with_capacity(40);
     write_varint(&mut body, ids::SOUND);
     write_varint(&mut body, i32::from(sound.sound) + 1);

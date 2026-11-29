@@ -52,7 +52,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
-use vanillite_base::BlockPos;
+use soulshale_base::BlockPos;
 
 /// Format version the recorder writes.
 pub const FORMAT: u64 = 1;
@@ -820,8 +820,8 @@ fn block_entity_diff(t: u32, expected: &[String], actual: &[String], out: &mut V
 /// side: compound keys sorted, `attributes` lists sorted by `id`, typed numbers (`1b 2s 3 4L`), floats and doubles as `1.0f` /
 /// `1.0d` when integral and below 10^6, else as their bit pattern (`f:3fc00000`, `d:...`),
 /// strings quoted with `\` and `"` escaped.
-pub fn canonical_nbt(out: &mut String, tag: &vanillite_nbt::Tag) {
-    use vanillite_nbt::Tag;
+pub fn canonical_nbt(out: &mut String, tag: &soulshale_nbt::Tag) {
+    use soulshale_nbt::Tag;
     fn quote(out: &mut String, s: &str) {
         out.push('"');
         for c in s.chars() {
@@ -863,7 +863,7 @@ pub fn canonical_nbt(out: &mut String, tag: &vanillite_nbt::Tag) {
                         };
                         let mut sorted = l.0.clone();
                         sorted.sort_by_key(id);
-                        canonical_nbt(out, &Tag::List(vanillite_nbt::List(sorted)));
+                        canonical_nbt(out, &Tag::List(soulshale_nbt::List(sorted)));
                     }
                     _ => canonical_nbt(out, v),
                 }

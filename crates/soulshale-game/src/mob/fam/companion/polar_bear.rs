@@ -1,8 +1,8 @@
 //! `PolarBear`: neutral, defends its cubs, stands up and warns before it strikes.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::EntityId;
 
 use super::{Cond, G, Goal as FamGoal, MeleeKind, SpawnContext, common, fam, guard, st, st_mut};
 use crate::level::Level;
@@ -151,7 +151,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
 fn alert_adults(t: &mut Tick<'_, '_>, by: EntityId) {
     let range = t.mob_ref().attrs.follow_range;
     let p = t.pos();
-    let area = vanillite_base::Aabb::new(p.x, p.y, p.z, p.x + 1.0, p.y + 1.0, p.z + 1.0)
+    let area = soulshale_base::Aabb::new(p.x, p.y, p.z, p.x + 1.0, p.y + 1.0, p.z + 1.0)
         .inflate(range, 10.0, range);
     let mut ids = std::mem::take(&mut t.cx.ids);
     ids.clear();
@@ -169,7 +169,7 @@ fn alert_adults(t: &mut Tick<'_, '_>, by: EntityId) {
                 id,
                 None,
                 Some(by),
-                vanillite_abi::target_reason::RETALIATE,
+                soulshale_abi::target_reason::RETALIATE,
             )
             && let Some(m) = t.ents.mob_mut(id)
         {

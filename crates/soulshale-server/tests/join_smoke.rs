@@ -5,23 +5,23 @@
 use std::io::{self, Read, Write};
 use std::time::{Duration, Instant};
 
-use vanillite_data::entity::ids;
-use vanillite_protocol::chat::LastSeenUpdate;
-use vanillite_protocol::client::TestClient;
-use vanillite_protocol::codec::write_varint;
-use vanillite_protocol::commands::NodeKind;
-use vanillite_protocol::item::ItemStack;
-use vanillite_protocol::packets::handshake::Intent;
-use vanillite_protocol::packets::play::clientbound::GameMode;
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_data::entity::ids;
+use soulshale_protocol::chat::LastSeenUpdate;
+use soulshale_protocol::client::TestClient;
+use soulshale_protocol::codec::write_varint;
+use soulshale_protocol::commands::NodeKind;
+use soulshale_protocol::item::ItemStack;
+use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::play::clientbound::GameMode;
+use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, Chat, ChatCommand, ChunkBatchReceived, ClientCommand, ClientCommandAction,
     ClientTickEnd, CommandSuggestion, DigAction, Hand, Input, MoveFlags, MovePlayerPos,
     PlayerActionPacket, PlayerInput, PlayerLoaded, SetCreativeModeSlot, UseItemOn,
 };
-use vanillite_protocol::sets::ClientboundPlay;
-use vanillite_protocol::types::BlockPos as WirePos;
-use vanillite_protocol::types::{GameProfile, Uuid};
-use vanillite_server::{ServerBuilder, VanillaPack, VirtualConnection, VirtualOpener};
+use soulshale_protocol::sets::ClientboundPlay;
+use soulshale_protocol::types::BlockPos as WirePos;
+use soulshale_protocol::types::{GameProfile, Uuid};
+use soulshale_server::{ServerBuilder, VanillaPack, VirtualConnection, VirtualOpener};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -145,7 +145,7 @@ impl Player {
                     .unwrap(),
                 ClientboundPlay::KeepAlive(k) => self
                     .client
-                    .send(&vanillite_protocol::packets::play::serverbound::KeepAlive { id: k.id })
+                    .send(&soulshale_protocol::packets::play::serverbound::KeepAlive { id: k.id })
                     .unwrap(),
                 ClientboundPlay::Disconnect(d) => panic!("kicked: {}", d.reason.plain()),
                 ClientboundPlay::UpdateAdvancements(u) => {
@@ -160,7 +160,7 @@ impl Player {
         }
     }
 
-    fn send<P: vanillite_protocol::Packet>(&mut self, packet: &P) {
+    fn send<P: soulshale_protocol::Packet>(&mut self, packet: &P) {
         self.client.send(packet).expect("send");
     }
 }
@@ -255,7 +255,7 @@ fn system_key(packet: &ClientboundPlay, key: &str) -> Option<()> {
     };
     let mut stack = vec![&chat.content];
     while let Some(c) = stack.pop() {
-        if let vanillite_protocol::text::Content::Translatable { key: k, .. } = &c.content
+        if let soulshale_protocol::text::Content::Translatable { key: k, .. } = &c.content
             && k == key
         {
             return Some(());
@@ -275,7 +275,7 @@ fn sees_spawn(viewer: &mut Player, uuid: u128) -> i32 {
 
 #[test]
 fn two_players_join_see_each_other_and_rejoin() {
-    let dir = std::env::temp_dir().join(format!("vanillite-join-smoke-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-join-smoke-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
@@ -289,7 +289,7 @@ fn two_players_join_see_each_other_and_rejoin() {
     )
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     // A data pack with two advancement tabs: one only commands grant, one for being in the
     // overworld (the `location` trigger).
     let pack = dir.join("world/datapacks/test");
@@ -330,7 +330,7 @@ fn two_players_join_see_each_other_and_rejoin() {
     let (x, y, z) = join(&mut a);
     // The F3 debug ping is echoed with the same payload.
     let time = 0x0123_4567_89ab_cdef;
-    a.send(&vanillite_protocol::packets::play::serverbound::PingRequest { time });
+    a.send(&soulshale_protocol::packets::play::serverbound::PingRequest { time });
     a.until("pong_response", |p| match p {
         ClientboundPlay::PongResponse(r) => {
             assert_eq!(r.time, time);
@@ -625,7 +625,7 @@ fn system_keys(packet: &ClientboundPlay, keys: &[&'static str]) -> Option<&'stat
 
 #[test]
 fn data_packs_are_listed_enabled_disabled_and_created() {
-    let dir = std::env::temp_dir().join(format!("vanillite-packs-smoke-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-packs-smoke-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let pack = dir.join("world/datapacks/test");
     std::fs::create_dir_all(pack.join("data/t/function")).unwrap();
@@ -645,7 +645,7 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
     )
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     let server = builder.start().expect("server starts");
@@ -731,7 +731,7 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
     handle.stop();
     thread.join().unwrap();
     // `level.dat` keeps the selection.
-    let level = vanillite_storage::level_dat::LevelData::read(&dir.join("world"))
+    let level = soulshale_storage::level_dat::LevelData::read(&dir.join("world"))
         .unwrap()
         .unwrap();
     let (enabled, _) = level.data_packs().unwrap();
@@ -768,23 +768,23 @@ fn teleported(player: &mut Player) -> (f64, f64, f64) {
 }
 
 /// Puts an End portal block at `pos` of `world`.
-fn end_portal_at(handle: &vanillite_server::ServerHandle, world: u16, pos: (f64, f64, f64)) {
-    let pos = vanillite_base::BlockPos::containing(pos.0, pos.1, pos.2);
-    handle.run_in_world(vanillite_server::WorldId(world), move |w| {
-        let portal = vanillite_data::block::ids::END_PORTAL.default_state();
+fn end_portal_at(handle: &soulshale_server::ServerHandle, world: u16, pos: (f64, f64, f64)) {
+    let pos = soulshale_base::BlockPos::containing(pos.0, pos.1, pos.2);
+    handle.run_in_world(soulshale_server::WorldId(world), move |w| {
+        let portal = soulshale_data::block::ids::END_PORTAL.default_state();
         w.level_mut()
-            .set_block(pos, portal, vanillite_game::level::update::ALL);
+            .set_block(pos, portal, soulshale_game::level::update::ALL);
     });
 }
 
 #[test]
 fn players_travel_to_the_end_and_back_through_the_credits() {
-    let dir = std::env::temp_dir().join(format!("vanillite-end-trip-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-end-trip-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     let server = builder.start().expect("server starts");
@@ -808,9 +808,9 @@ fn players_travel_to_the_end_and_back_through_the_credits() {
         _ => None,
     });
     p.send(
-        &vanillite_protocol::packets::play::serverbound::ClientCommand {
+        &soulshale_protocol::packets::play::serverbound::ClientCommand {
             action:
-                vanillite_protocol::packets::play::serverbound::ClientCommandAction::PerformRespawn,
+                soulshale_protocol::packets::play::serverbound::ClientCommandAction::PerformRespawn,
         },
     );
     assert_eq!(respawns_in(&mut p, "minecraft:overworld"), 1);
@@ -827,13 +827,13 @@ fn players_travel_to_the_end_and_back_through_the_credits() {
 /// keeps its value, and the player rides the pig again.
 #[test]
 fn vanilla_player_data_round_trips() {
-    use vanillite_nbt::Tag;
-    let dir = std::env::temp_dir().join(format!("vanillite-player-data-{}", std::process::id()));
+    use soulshale_nbt::Tag;
+    let dir = std::env::temp_dir().join(format!("soulshale-player-data-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let original = dir.join("original.dat");
     std::fs::write(&original, include_bytes!("data/vanilla_player.dat")).unwrap();
     let uuid = Uuid::offline("bot00000");
@@ -860,12 +860,12 @@ fn vanilla_player_data_round_trips() {
     thread.join().unwrap();
 
     let read = |path: &std::path::Path| {
-        vanillite_storage::files::read_gzip_nbt(path)
+        soulshale_storage::files::read_gzip_nbt(path)
             .unwrap()
             .unwrap()
     };
     let (before, after) = (read(&original), read(&file));
-    let keys = |c: &vanillite_nbt::Compound| {
+    let keys = |c: &soulshale_nbt::Compound| {
         let mut k: Vec<String> = c.iter().map(|(k, _)| k.to_owned()).collect();
         k.sort();
         k
@@ -896,8 +896,8 @@ fn vanilla_player_data_round_trips() {
         // Without data packs there is no enchantment registry: item components that refer to
         // one cannot be read, so the stacks are compared without their components.
         let strip = |tag: Option<&Tag>| match tag {
-            Some(Tag::List(vanillite_nbt::List(items))) if key == "Inventory" => {
-                Some(Tag::List(vanillite_nbt::List(
+            Some(Tag::List(soulshale_nbt::List(items))) if key == "Inventory" => {
+                Some(Tag::List(soulshale_nbt::List(
                     items
                         .iter()
                         .map(|item| match item {
@@ -915,7 +915,7 @@ fn vanilla_player_data_round_trips() {
         };
         assert_eq!(strip(after.get(key)), strip(before.get(key)), "{key}");
     }
-    let vehicle = |c: &vanillite_nbt::Compound| match c.get("RootVehicle") {
+    let vehicle = |c: &soulshale_nbt::Compound| match c.get("RootVehicle") {
         Some(Tag::Compound(v)) => (
             v.get("Attach").cloned(),
             match v.get("Entity") {
@@ -934,8 +934,8 @@ fn vanilla_player_data_round_trips() {
 }
 
 /// A tag with the keys of its compounds sorted: the order of compound keys carries no meaning.
-fn sorted(tag: &vanillite_nbt::Tag) -> vanillite_nbt::Tag {
-    use vanillite_nbt::{Compound, List, Tag};
+fn sorted(tag: &soulshale_nbt::Tag) -> soulshale_nbt::Tag {
+    use soulshale_nbt::{Compound, List, Tag};
     match tag {
         Tag::Compound(c) => {
             let mut entries: Vec<(&str, &Tag)> = c.iter().collect();
@@ -956,7 +956,7 @@ fn sorted(tag: &vanillite_nbt::Tag) -> vanillite_nbt::Tag {
 /// every `IN_GROUND` it receives, so data sent each tick made resting arrows jitter (#198).
 #[test]
 fn resting_arrows_send_no_updates() {
-    let dir = std::env::temp_dir().join(format!("vanillite-arrows-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-arrows-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
@@ -969,7 +969,7 @@ fn resting_arrows_send_no_updates() {
     )
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     let server = builder.start().expect("server starts");

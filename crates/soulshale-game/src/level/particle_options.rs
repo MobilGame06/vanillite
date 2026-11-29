@@ -2,10 +2,10 @@
 //! types' map codecs (from NBT, the `/particle` argument and data pack JSON converted to NBT)
 //! and written like their stream codecs.
 
-use vanillite_data::block::BlockId;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::codec::{Encode, write_varint};
-use vanillite_protocol::packets::play::clientbound::Particle;
+use soulshale_data::block::BlockId;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::codec::{Encode, write_varint};
+use soulshale_protocol::packets::play::clientbound::Particle;
 
 /// Why particle options do not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ struct Options<'a> {
 
 impl Options<'_> {
     fn snbt(&self) -> String {
-        vanillite_nbt::snbt::to_string(&Tag::Compound(self.map.clone()))
+        soulshale_nbt::snbt::to_string(&Tag::Compound(self.map.clone()))
     }
 
     /// `fieldOf(key)`.
@@ -50,7 +50,7 @@ fn number(tag: &Tag) -> Result<f64, OptionsError> {
         Tag::Double(v) => Ok(v),
         _ => Err(invalid(format!(
             "Not a number: {}",
-            vanillite_nbt::snbt::to_string(tag)
+            soulshale_nbt::snbt::to_string(tag)
         ))),
     }
 }
@@ -73,7 +73,7 @@ fn int(tag: &Tag) -> Result<i32, OptionsError> {
         Tag::Double(v) => Ok(v as i32),
         _ => Err(invalid(format!(
             "Not a number: {}",
-            vanillite_nbt::snbt::to_string(tag)
+            soulshale_nbt::snbt::to_string(tag)
         ))),
     }
 }
@@ -95,14 +95,14 @@ fn numbers(tag: &Tag, n: usize) -> Result<Vec<f64>, OptionsError> {
         _ => {
             return Err(invalid(format!(
                 "Not a list: {}",
-                vanillite_nbt::snbt::to_string(tag)
+                soulshale_nbt::snbt::to_string(tag)
             )));
         }
     };
     if items.len() != n {
         return Err(invalid(format!(
             "Input is not a list of {n} elements: {}",
-            vanillite_nbt::snbt::to_string(tag)
+            soulshale_nbt::snbt::to_string(tag)
         )));
     }
     items.into_iter().map(number).collect()
@@ -187,7 +187,7 @@ fn block_state(tag: &Tag) -> Result<u16, OptionsError> {
         }
         _ => Err(invalid(format!(
             "Not a block state: {}",
-            vanillite_nbt::snbt::to_string(tag)
+            soulshale_nbt::snbt::to_string(tag)
         ))),
     }
 }
@@ -213,11 +213,11 @@ fn item(tag: &Tag, out: &mut Vec<u8>) -> Result<(), OptionsError> {
         _ => {
             return Err(invalid(format!(
                 "Not an item: {}",
-                vanillite_nbt::snbt::to_string(tag)
+                soulshale_nbt::snbt::to_string(tag)
             )));
         }
     };
-    let item = vanillite_data::registry::ITEM
+    let item = soulshale_data::registry::ITEM
         .id(&with_namespace(&id))
         .ok_or_else(|| {
             invalid(format!(
@@ -278,7 +278,7 @@ fn vibration(options: &Options<'_>, out: &mut Vec<u8>) -> Result<(), OptionsErro
 /// `ParticleArgument.readParticle`: the type's map codec over the options (an empty compound
 /// when none are given), written by its stream codec.
 pub fn from_options(id: &str, given: Option<&Compound>) -> Result<Particle, OptionsError> {
-    let kind = vanillite_data::registry::PARTICLE_TYPE
+    let kind = soulshale_data::registry::PARTICLE_TYPE
         .id(id)
         .ok_or(OptionsError::NotFound)?;
     let empty = Compound::new();

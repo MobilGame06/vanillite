@@ -1,6 +1,6 @@
 //! Tests of the brain AI mobs: brains, spawn setup, NBT and synched data.
 
-use vanillite_nbt::Compound;
+use soulshale_nbt::Compound;
 
 use super::{state, state_mut};
 use crate::mob::brain::{Activity, MemValue, MemoryType as M};
@@ -28,7 +28,7 @@ fn spawned(kind: Kind, seed: i64) -> MobData {
     kinds::finalize_spawn(
         &mut m,
         &mut ctx,
-        &mut vanillite_base::random::LegacyRandom::new(seed),
+        &mut soulshale_base::random::LegacyRandom::new(seed),
     );
     m
 }

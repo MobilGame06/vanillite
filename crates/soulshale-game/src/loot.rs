@@ -43,13 +43,13 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_data::block::{BLOCKS, BlockId, BlockState, PROPERTIES};
-use vanillite_data::item::{ITEMS, ItemId, ids as items};
-use vanillite_protocol::codec::{Reader, write_len, write_str};
-use vanillite_protocol::components::ids;
-use vanillite_protocol::item::ItemStack;
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_data::block::{BLOCKS, BlockId, BlockState, PROPERTIES};
+use soulshale_data::item::{ITEMS, ItemId, ids as items};
+use soulshale_protocol::codec::{Reader, write_len, write_str};
+use soulshale_protocol::components::ids;
+use soulshale_protocol::item::ItemStack;
 
 /// Most nested tables, predicate and modifier references one evaluation follows (Vanilla
 /// detects reference cycles; this bounds them).
@@ -100,7 +100,7 @@ pub struct LootContext<'a> {
     /// `origin`.
     pub origin: Option<Vec3>,
     /// `this_entity` (the player opening a container, the brushing player, …).
-    pub this_entity: Option<vanillite_world::entity::EntityId>,
+    pub this_entity: Option<soulshale_world::entity::EntityId>,
     /// `block_state`.
     pub block_state: Option<BlockState>,
     /// `tool` (may be an empty stack).
@@ -150,7 +150,7 @@ pub struct LootContext<'a> {
     /// (`StoredNumberAccess.getNumericTag`); without it storage providers take their fallback.
     pub storage: Option<&'a StorageFn<'a>>,
     /// `target_entity` (`compute entity`).
-    pub target_entity: Option<vanillite_world::entity::EntityId>,
+    pub target_entity: Option<soulshale_world::entity::EntityId>,
     /// `enchantment_level`.
     pub enchantment_param: Option<i32>,
     /// The level's value of a float environment attribute
@@ -161,16 +161,16 @@ pub struct LootContext<'a> {
     /// without it those conditions fail.
     pub world: Option<&'a dyn LootWorld>,
     /// `attacking_entity`.
-    pub attacker: Option<vanillite_world::entity::EntityId>,
+    pub attacker: Option<soulshale_world::entity::EntityId>,
     /// `direct_attacking_entity`.
-    pub direct_attacker: Option<vanillite_world::entity::EntityId>,
+    pub direct_attacker: Option<soulshale_world::entity::EntityId>,
     /// `last_damage_player`.
-    pub attacking_player: Option<vanillite_world::entity::EntityId>,
+    pub attacking_player: Option<soulshale_world::entity::EntityId>,
     /// `interacting_entity`.
-    pub interacting_entity: Option<vanillite_world::entity::EntityId>,
+    pub interacting_entity: Option<soulshale_world::entity::EntityId>,
     /// The full data of the block entity (`saveWithFullMetadata`): `match_block` with `nbt`,
     /// `copy_custom_data` from `block_entity`.
-    pub block_entity_nbt: Option<&'a dyn Fn() -> Option<vanillite_nbt::Compound>>,
+    pub block_entity_nbt: Option<&'a dyn Fn() -> Option<soulshale_nbt::Compound>>,
 }
 
 /// What data pack conditions and functions read of the level beyond the closures of a
@@ -181,7 +181,7 @@ pub trait LootWorld {
     /// `EntityPredicate.matches(level, origin, entity)`.
     fn entity_matches(
         &self,
-        entity: vanillite_world::entity::EntityId,
+        entity: soulshale_world::entity::EntityId,
         predicate: &crate::advancements::predicate::EntityPredicate,
         origin: Option<Vec3>,
     ) -> bool;
@@ -201,11 +201,11 @@ pub trait LootWorld {
     fn clock_ticks(&self, clock: &str) -> Option<i64>;
     /// The `minecraft:profile` component (persistent form) of a player entity
     /// (`ResolvableProfile.createResolved(getGameProfile())`); `None` for other entities.
-    fn profile(&self, entity: vanillite_world::entity::EntityId) -> Option<vanillite_nbt::Tag>;
+    fn profile(&self, entity: soulshale_world::entity::EntityId) -> Option<soulshale_nbt::Tag>;
     /// `Entity.get(type)`: the wire value of a component of the entity.
     fn entity_component(
         &self,
-        _entity: vanillite_world::entity::EntityId,
+        _entity: soulshale_world::entity::EntityId,
         _component: u16,
     ) -> Option<Box<[u8]>> {
         None
@@ -214,34 +214,34 @@ pub trait LootWorld {
     /// `SelectedItem`).
     fn entity_nbt(
         &self,
-        _entity: vanillite_world::entity::EntityId,
-    ) -> Option<vanillite_nbt::Compound> {
+        _entity: soulshale_world::entity::EntityId,
+    ) -> Option<soulshale_nbt::Compound> {
         None
     }
     /// The command storage `id`.
-    fn storage(&self, _id: &str) -> Option<vanillite_nbt::Compound> {
+    fn storage(&self, _id: &str) -> Option<soulshale_nbt::Compound> {
         None
     }
     /// `NbtPath.get`: the tags `path` selects in `root` (none if it selects nothing).
     fn nbt_get(
         &self,
-        _path: &vanillite_command::nbt_path::NbtPath,
-        _root: &vanillite_nbt::Tag,
-    ) -> Vec<vanillite_nbt::Tag> {
+        _path: &soulshale_command::nbt_path::NbtPath,
+        _root: &soulshale_nbt::Tag,
+    ) -> Vec<soulshale_nbt::Tag> {
         Vec::new()
     }
     /// `CopyCustomDataFunction.MergeStrategy.merge` of `sources` into `target` at `path`
     /// (a failing path changes nothing).
     fn nbt_merge(
         &self,
-        _path: &vanillite_command::nbt_path::NbtPath,
+        _path: &soulshale_command::nbt_path::NbtPath,
         _op: NbtMerge,
-        _sources: &[vanillite_nbt::Tag],
-        _target: &mut vanillite_nbt::Tag,
+        _sources: &[soulshale_nbt::Tag],
+        _target: &mut soulshale_nbt::Tag,
     ) {
     }
     /// The score of an entity in an objective (`entity_scores`, `score` providers).
-    fn score(&self, _entity: vanillite_world::entity::EntityId, _objective: &str) -> Option<i32> {
+    fn score(&self, _entity: soulshale_world::entity::EntityId, _objective: &str) -> Option<i32> {
         None
     }
     /// `BlockPredicate.matchesState` and `matchesBlockEntity` of a block state with the data
@@ -250,7 +250,7 @@ pub trait LootWorld {
         &self,
         _predicate: &crate::advancements::predicate::BlockPredicate,
         _state: BlockState,
-        _nbt: Option<&vanillite_nbt::Compound>,
+        _nbt: Option<&soulshale_nbt::Compound>,
         _components: Option<&ComponentList>,
     ) -> bool {
         false
@@ -277,7 +277,7 @@ pub trait LootAccess: Send + Sync {
         &self,
         level: &crate::level::Level,
         entities: &crate::entities::Entities,
-        this: Option<vanillite_world::entity::EntityId>,
+        this: Option<soulshale_world::entity::EntityId>,
         f: &mut dyn FnMut(&dyn LootWorld),
     );
 }
@@ -289,7 +289,7 @@ pub struct LevelLootWorld<'a> {
     access: &'a dyn LootAccess,
     level: &'a crate::level::Level,
     entities: &'a crate::entities::Entities,
-    this: Option<vanillite_world::entity::EntityId>,
+    this: Option<soulshale_world::entity::EntityId>,
 }
 
 /// The collected components of a block entity: component type ids with their wire values.
@@ -305,7 +305,7 @@ impl<'a> LevelLootWorld<'a> {
     pub fn of(
         level: &'a crate::level::Level,
         entities: &'a crate::entities::Entities,
-        this: Option<vanillite_world::entity::EntityId>,
+        this: Option<soulshale_world::entity::EntityId>,
     ) -> Option<LevelLootWorld<'a>> {
         Some(LevelLootWorld {
             access: level.loot_access()?,
@@ -331,7 +331,7 @@ impl<'a> LevelLootWorld<'a> {
 impl LootWorld for LevelLootWorld<'_> {
     fn entity_matches(
         &self,
-        entity: vanillite_world::entity::EntityId,
+        entity: soulshale_world::entity::EntityId,
         predicate: &crate::advancements::predicate::EntityPredicate,
         origin: Option<Vec3>,
     ) -> bool {
@@ -358,13 +358,13 @@ impl LootWorld for LevelLootWorld<'_> {
         self.with(|w| w.clock_ticks(clock))
     }
 
-    fn profile(&self, entity: vanillite_world::entity::EntityId) -> Option<vanillite_nbt::Tag> {
+    fn profile(&self, entity: soulshale_world::entity::EntityId) -> Option<soulshale_nbt::Tag> {
         self.with(|w| w.profile(entity))
     }
 
     fn entity_component(
         &self,
-        entity: vanillite_world::entity::EntityId,
+        entity: soulshale_world::entity::EntityId,
         component: u16,
     ) -> Option<Box<[u8]>> {
         crate::mob::item_components::entity_component(self.entities, entity, component)
@@ -372,34 +372,34 @@ impl LootWorld for LevelLootWorld<'_> {
 
     fn entity_nbt(
         &self,
-        entity: vanillite_world::entity::EntityId,
-    ) -> Option<vanillite_nbt::Compound> {
+        entity: soulshale_world::entity::EntityId,
+    ) -> Option<soulshale_nbt::Compound> {
         crate::mob::entity_nbt::save_full(self.entities, entity)
     }
 
-    fn storage(&self, id: &str) -> Option<vanillite_nbt::Compound> {
+    fn storage(&self, id: &str) -> Option<soulshale_nbt::Compound> {
         self.with(|w| w.storage(id))
     }
 
     fn nbt_get(
         &self,
-        path: &vanillite_command::nbt_path::NbtPath,
-        root: &vanillite_nbt::Tag,
-    ) -> Vec<vanillite_nbt::Tag> {
+        path: &soulshale_command::nbt_path::NbtPath,
+        root: &soulshale_nbt::Tag,
+    ) -> Vec<soulshale_nbt::Tag> {
         self.with(|w| w.nbt_get(path, root))
     }
 
     fn nbt_merge(
         &self,
-        path: &vanillite_command::nbt_path::NbtPath,
+        path: &soulshale_command::nbt_path::NbtPath,
         op: NbtMerge,
-        sources: &[vanillite_nbt::Tag],
-        target: &mut vanillite_nbt::Tag,
+        sources: &[soulshale_nbt::Tag],
+        target: &mut soulshale_nbt::Tag,
     ) {
         self.with(|w| w.nbt_merge(path, op, sources, target));
     }
 
-    fn score(&self, entity: vanillite_world::entity::EntityId, objective: &str) -> Option<i32> {
+    fn score(&self, entity: soulshale_world::entity::EntityId, objective: &str) -> Option<i32> {
         self.with(|w| w.score(entity, objective))
     }
 
@@ -407,7 +407,7 @@ impl LootWorld for LevelLootWorld<'_> {
         &self,
         predicate: &crate::advancements::predicate::BlockPredicate,
         state: BlockState,
-        nbt: Option<&vanillite_nbt::Compound>,
+        nbt: Option<&soulshale_nbt::Compound>,
         components: Option<&ComponentList>,
     ) -> bool {
         self.with(|w| w.block_matches(predicate, state, nbt, components))
@@ -430,10 +430,10 @@ pub type NamedScoreFn<'a> = dyn Fn(&str, &str) -> Option<i32> + 'a;
 
 /// The numeric tag at a path of a command storage (see [`LootContext`]).
 pub type StorageFn<'a> =
-    dyn Fn(&str, &vanillite_command::nbt_path::NbtPath) -> Option<vanillite_nbt::Tag> + 'a;
+    dyn Fn(&str, &soulshale_command::nbt_path::NbtPath) -> Option<soulshale_nbt::Tag> + 'a;
 
 /// The score of an entity in an objective (see [`LootContext`]).
-pub type ScoreFn<'a> = dyn Fn(vanillite_world::entity::EntityId, &str) -> Option<i32> + 'a;
+pub type ScoreFn<'a> = dyn Fn(soulshale_world::entity::EntityId, &str) -> Option<i32> + 'a;
 
 /// Makes the map of an `exploration_map` request at an origin (see [`LootContext`]).
 pub type ExploreFn<'a> = dyn Fn(&ExplorationMap, Vec3) -> Option<ItemStack> + 'a;
@@ -515,7 +515,7 @@ impl LootContext<'_> {
     }
 
     /// The entity of a target (`LootContext.getOptionalParameter(target.param())`).
-    fn entity_of(&self, target: EntityTarget) -> Option<vanillite_world::entity::EntityId> {
+    fn entity_of(&self, target: EntityTarget) -> Option<soulshale_world::entity::EntityId> {
         match target {
             EntityTarget::This => self.this_entity,
             EntityTarget::Attacker => self.attacker,
@@ -549,11 +549,11 @@ pub struct BlockLootContext<'a> {
     /// block loot.
     pub entity: Option<&'a EntityLootContext<'a>>,
     /// `THIS_ENTITY`: the breaker, the explosion source or the dying entity, if known.
-    pub this_entity: Option<vanillite_world::entity::EntityId>,
+    pub this_entity: Option<soulshale_world::entity::EntityId>,
     /// `ORIGIN`: the block's centre or the entity's position.
     pub origin: Option<Vec3>,
     /// The full data of the block entity (see [`LootContext::block_entity_nbt`]).
-    pub block_entity_nbt: Option<&'a dyn Fn() -> Option<vanillite_nbt::Compound>>,
+    pub block_entity_nbt: Option<&'a dyn Fn() -> Option<soulshale_nbt::Compound>>,
     /// The level for data pack conditions ([`LevelLootWorld`]).
     pub world: Option<&'a dyn LootWorld>,
 }
@@ -602,9 +602,9 @@ pub struct EntityLootContext<'a> {
 /// The entities of `ATTACKING_ENTITY`, `DIRECT_ATTACKING_ENTITY` and `LAST_DAMAGE_PLAYER`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LootEntities {
-    pub attacker: Option<vanillite_world::entity::EntityId>,
-    pub direct_attacker: Option<vanillite_world::entity::EntityId>,
-    pub attacking_player: Option<vanillite_world::entity::EntityId>,
+    pub attacker: Option<soulshale_world::entity::EntityId>,
+    pub direct_attacker: Option<soulshale_world::entity::EntityId>,
+    pub attacking_player: Option<soulshale_world::entity::EntityId>,
 }
 
 impl fmt::Debug for EntityLootContext<'_> {
@@ -682,7 +682,7 @@ impl LootTables {
         let mut slot_files = BTreeMap::new();
         for root in roots {
             // `pack.mcmeta`'s filter hides what the packs below have.
-            if let Some(filter) = vanillite_datapack::filter::PackFilter::of(root) {
+            if let Some(filter) = soulshale_datapack::filter::PackFilter::of(root) {
                 filter.retain(&mut table_files, "loot_table", ".json");
                 filter.retain(&mut predicate_files, "predicate", ".json");
                 filter.retain(&mut modifier_files, "item_modifier", ".json");
@@ -736,7 +736,7 @@ impl LootTables {
         }
         let tag_of = |registry: &str, files: &BTreeMap<String, PathBuf>| {
             let (tags, warnings) =
-                vanillite_datapack::load_tags_of(roots, registry, |e| files.contains_key(e));
+                soulshale_datapack::load_tags_of(roots, registry, |e| files.contains_key(e));
             for w in warnings {
                 log::warn!("loot tables: {w}");
             }
@@ -1231,7 +1231,7 @@ impl LootTables {
     pub fn roll_block(
         &self,
         level: &crate::level::Level,
-        pos: vanillite_base::BlockPos,
+        pos: soulshale_base::BlockPos,
         ctx: &BlockLootContext<'_>,
         fallback: &mut dyn LootRandom,
         out: &mut Vec<ItemStack>,
@@ -1913,12 +1913,12 @@ enum FuncKind {
     SetOminousBottleAmplifier(IntProvider),
     /// `set_components`: component type ids with their persistent value (`None` removes
     /// the component). Encoded when applied, as the dynamic registries are known then.
-    SetComponents(Box<[(u16, Option<vanillite_nbt::Tag>)]>),
+    SetComponents(Box<[(u16, Option<soulshale_nbt::Tag>)]>),
     /// `set_custom_data`: merged into the stack's custom data.
-    SetCustomData(Box<vanillite_nbt::Compound>),
+    SetCustomData(Box<soulshale_nbt::Compound>),
     /// `set_lore`: the lines (component NBT) put into the lore list by `mode`.
     SetLore {
-        lore: Box<[vanillite_nbt::Tag]>,
+        lore: Box<[soulshale_nbt::Tag]>,
         mode: ListOperation,
     },
     /// `set_item` (`transmuteCopy`): the new item.
@@ -1939,7 +1939,7 @@ enum FuncKind {
         modifier: Box<Func>,
     },
     /// `set_loot_table`: the `container_loot` value.
-    SetLootTable(Box<vanillite_nbt::Tag>),
+    SetLootTable(Box<soulshale_nbt::Tag>),
     /// `fill_player_head`.
     FillPlayerHead(EntityTarget),
     /// `ItemStack.update(component, default, edit)` on the persistent form of a component:
@@ -1947,7 +1947,7 @@ enum FuncKind {
     /// toggles and custom model data.
     Edit {
         component: u16,
-        default: Box<vanillite_nbt::Tag>,
+        default: Box<soulshale_nbt::Tag>,
         edit: Box<ComponentEdit>,
     },
     /// `filtered`.
@@ -1989,8 +1989,8 @@ pub enum NbtMerge {
 /// `CopyCustomDataFunction.CopyOperation`.
 #[derive(Debug)]
 struct CopyOp {
-    source: vanillite_command::nbt_path::NbtPath,
-    target: vanillite_command::nbt_path::NbtPath,
+    source: soulshale_command::nbt_path::NbtPath,
+    target: soulshale_command::nbt_path::NbtPath,
     op: NbtMerge,
 }
 
@@ -2009,19 +2009,19 @@ struct AttributeEntry {
 #[derive(Debug)]
 enum ComponentEdit {
     /// Sets the fields present (`set_book_cover`, `set_firework_explosion`).
-    Fields(vanillite_nbt::Compound),
+    Fields(soulshale_nbt::Compound),
     /// A list operation on the list field `key` (`set_written_book_pages`,
     /// `set_writable_book_pages`, `set_fireworks`), at most `max` long, then `fields` set.
     List {
         key: &'static str,
-        values: Box<[vanillite_nbt::Tag]>,
+        values: Box<[soulshale_nbt::Tag]>,
         op: ListOperation,
         max: usize,
-        fields: vanillite_nbt::Compound,
+        fields: soulshale_nbt::Compound,
     },
     /// `set_banner_pattern`: the layers, appended to the current ones or replacing them.
     Layers {
-        patterns: Box<[vanillite_nbt::Tag]>,
+        patterns: Box<[soulshale_nbt::Tag]>,
         append: bool,
     },
     /// `toggle_tooltips`: component names and whether they are shown.
@@ -2030,8 +2030,8 @@ enum ComponentEdit {
     /// operation.
     ModelData {
         floats: Option<(Box<[FloatProvider]>, ListOperation)>,
-        flags: Option<(Box<[vanillite_nbt::Tag]>, ListOperation)>,
-        strings: Option<(Box<[vanillite_nbt::Tag]>, ListOperation)>,
+        flags: Option<(Box<[soulshale_nbt::Tag]>, ListOperation)>,
+        strings: Option<(Box<[soulshale_nbt::Tag]>, ListOperation)>,
         colors: Option<(Box<[IntProvider]>, ListOperation)>,
     },
 }
@@ -2152,7 +2152,7 @@ enum ScoreTarget {
 #[derive(Debug)]
 struct StoredNumber {
     storage: Box<str>,
-    path: vanillite_command::nbt_path::NbtPath,
+    path: soulshale_command::nbt_path::NbtPath,
 }
 
 /// An arithmetic failure of a provider (`ArithmeticException` with its message): `getInt` and
@@ -2236,7 +2236,7 @@ fn smelted(item: u16) -> Option<u16> {
     ];
     let name = ITEMS.get(usize::from(item))?.name;
     let cooked = PAIRS.iter().find(|(raw, _)| *raw == name)?.1;
-    vanillite_data::registry::ITEM.id(cooked)
+    soulshale_data::registry::ITEM.id(cooked)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2342,10 +2342,10 @@ fn item_set(v: &Value) -> Res<ItemSet> {
 
 /// `MinMaxBounds.Ints`: a number or `{min, max}`.
 /// `CompoundTag.merge`: compounds merge, other values replace.
-fn merge_compound(into: &mut vanillite_nbt::Compound, from: &vanillite_nbt::Compound) {
+fn merge_compound(into: &mut soulshale_nbt::Compound, from: &soulshale_nbt::Compound) {
     for (k, v) in from.iter() {
         match (into.get_mut(k), v) {
-            (Some(vanillite_nbt::Tag::Compound(a)), vanillite_nbt::Tag::Compound(b)) => {
+            (Some(soulshale_nbt::Tag::Compound(a)), soulshale_nbt::Tag::Compound(b)) => {
                 merge_compound(a, b);
             }
             _ => into.insert(k, v.clone()),
@@ -2906,7 +2906,7 @@ impl Parser<'_> {
                     &mut stored_enchantments
                 } else {
                     // A component type that is no predicate type: `AnyValue`.
-                    match vanillite_data::registry::DATA_COMPONENT_TYPE.id(&name) {
+                    match soulshale_data::registry::DATA_COMPONENT_TYPE.id(&name) {
                         Some(id) if !COMPONENT_PREDICATE_TYPES.contains(&name.as_str()) => {
                             present.push(id);
                             continue;
@@ -3111,7 +3111,7 @@ impl Parser<'_> {
                                 .iter()
                                 .map(|n| {
                                     let name = qualify(string(n)?);
-                                    vanillite_data::registry::DATA_COMPONENT_TYPE
+                                    soulshale_data::registry::DATA_COMPONENT_TYPE
                                         .id(&name)
                                         .ok_or_else(|| format!("unknown component {name}"))
                                 })
@@ -3142,12 +3142,12 @@ impl Parser<'_> {
                         }
                     }
                 };
-                let path = |v: &Value| -> Res<vanillite_command::nbt_path::NbtPath> {
+                let path = |v: &Value| -> Res<soulshale_command::nbt_path::NbtPath> {
                     let text = string(v)?;
-                    let mut reader = vanillite_command::reader::StringReader::new(text);
-                    vanillite_command::nbt_path::parse(
+                    let mut reader = soulshale_command::reader::StringReader::new(text);
+                    soulshale_command::nbt_path::parse(
                         &mut reader,
-                        &vanillite_command::limits::Limits::default(),
+                        &soulshale_command::limits::Limits::default(),
                     )
                     .map_err(|e| format!("invalid path {text}: {e:?}"))
                 };
@@ -3218,8 +3218,8 @@ impl Parser<'_> {
                 };
                 let name = o.get("name").map(|n| {
                     let mut out = Vec::new();
-                    vanillite_protocol::codec::Encode::encode(
-                        &vanillite_protocol::text::Component::from_json(n),
+                    soulshale_protocol::codec::Encode::encode(
+                        &soulshale_protocol::text::Component::from_json(n),
                         &mut out,
                     );
                     out.into_boxed_slice()
@@ -3228,7 +3228,7 @@ impl Parser<'_> {
             }
             "minecraft:set_potion" => {
                 let name = qualify(string(field(o, "id")?)?);
-                let id = vanillite_data::registry::POTION
+                let id = soulshale_data::registry::POTION
                     .id(&name)
                     .ok_or_else(|| format!("unknown potion {name}"))?;
                 FuncKind::SetPotion(u32::from(id))
@@ -3243,7 +3243,7 @@ impl Parser<'_> {
                 {
                     let e = object(e)?;
                     let name = qualify(string(field(e, "type")?)?);
-                    let id = vanillite_data::registry::MOB_EFFECT
+                    let id = soulshale_data::registry::MOB_EFFECT
                         .id(&name)
                         .ok_or_else(|| format!("unknown mob effect {name}"))?;
                     // `MobEffect.isInstantaneous`: `InstantenousMobEffect` subclasses.
@@ -3339,7 +3339,7 @@ impl Parser<'_> {
                         Some(name) => (name, true),
                         None => (key.as_str(), false),
                     };
-                    let id = vanillite_protocol::components_nbt::type_by_name(name)
+                    let id = soulshale_protocol::components_nbt::type_by_name(name)
                         .ok_or_else(|| format!("unknown component {name}"))?;
                     let value = (!removed).then(|| crate::trading::data::json_to_nbt(value));
                     components.push((id, value));
@@ -3349,10 +3349,10 @@ impl Parser<'_> {
             "minecraft:set_custom_data" => {
                 let tag = match field(o, "tag")? {
                     Value::String(snbt) => {
-                        vanillite_nbt::snbt::parse_compound(snbt).map_err(|e| e.to_string())?
+                        soulshale_nbt::snbt::parse_compound(snbt).map_err(|e| e.to_string())?
                     }
                     other => match crate::trading::data::json_to_nbt(other) {
-                        vanillite_nbt::Tag::Compound(c) => c,
+                        soulshale_nbt::Tag::Compound(c) => c,
                         _ => return Err("`tag` is not a compound".into()),
                     },
                 };
@@ -3416,19 +3416,19 @@ impl Parser<'_> {
                 if id.starts_with('#') {
                     return Err("Only tag names supported".into());
                 }
-                let mut c = vanillite_nbt::Compound::new();
+                let mut c = soulshale_nbt::Compound::new();
                 c.insert("loot_table", qualify(id));
                 let seed = o.get("seed").and_then(Value::as_i64).unwrap_or(0);
                 if seed != 0 {
-                    c.insert("seed", vanillite_nbt::Tag::Long(seed));
+                    c.insert("seed", soulshale_nbt::Tag::Long(seed));
                 }
-                FuncKind::SetLootTable(Box::new(vanillite_nbt::Tag::Compound(c)))
+                FuncKind::SetLootTable(Box::new(soulshale_nbt::Tag::Compound(c)))
             }
             "minecraft:fill_player_head" => {
                 FuncKind::FillPlayerHead(entity_target(string(field(o, "entity")?)?)?)
             }
             "minecraft:set_book_cover" => {
-                let mut fields = vanillite_nbt::Compound::new();
+                let mut fields = soulshale_nbt::Compound::new();
                 for key in ["title", "author", "generation"] {
                     if let Some(v) = o.get(key) {
                         fields.insert(key, crate::item_nbt::json_to_nbt(v));
@@ -3441,10 +3441,10 @@ impl Parser<'_> {
             }
             "minecraft:set_written_book_pages" | "minecraft:set_writable_book_pages" => {
                 let written = ty == "minecraft:set_written_book_pages";
-                let mut fields = vanillite_nbt::Compound::new();
+                let mut fields = soulshale_nbt::Compound::new();
                 if written {
                     // `withReplacedPages`: the pages are no longer resolved.
-                    fields.insert("resolved", vanillite_nbt::Tag::Byte(0));
+                    fields.insert("resolved", soulshale_nbt::Tag::Byte(0));
                 }
                 component_edit(
                     if written {
@@ -3462,13 +3462,13 @@ impl Parser<'_> {
                 )?
             }
             "minecraft:set_fireworks" => {
-                let mut fields = vanillite_nbt::Compound::new();
+                let mut fields = soulshale_nbt::Compound::new();
                 if let Some(d) = o.get("flight_duration") {
                     // `ExtraCodecs.UNSIGNED_BYTE`, kept as a byte.
                     let d = u8::try_from(int(d)?).map_err(|_| "`flight_duration` is not 0..255")?;
                     fields.insert(
                         "flight_duration",
-                        vanillite_nbt::Tag::Byte(i8::from_ne_bytes([d])),
+                        soulshale_nbt::Tag::Byte(i8::from_ne_bytes([d])),
                     );
                 }
                 match o.get("explosions") {
@@ -3489,14 +3489,14 @@ impl Parser<'_> {
                 }
             }
             "minecraft:set_firework_explosion" => {
-                let mut fields = vanillite_nbt::Compound::new();
+                let mut fields = soulshale_nbt::Compound::new();
                 if let Some(v) = o.get("shape") {
                     fields.insert("shape", string(v)?);
                 }
                 for (key, nbt) in [("colors", "colors"), ("fade_colors", "fade_colors")] {
                     if let Some(v) = o.get(key) {
                         let colors = list(v)?.iter().map(int).collect::<Res<Vec<i32>>>()?;
-                        fields.insert(nbt, vanillite_nbt::Tag::IntArray(colors));
+                        fields.insert(nbt, soulshale_nbt::Tag::IntArray(colors));
                     }
                 }
                 for (key, nbt) in [("trail", "has_trail"), ("twinkle", "has_twinkle")] {
@@ -3504,7 +3504,7 @@ impl Parser<'_> {
                         let b = v
                             .as_bool()
                             .ok_or_else(|| format!("`{key}` is not a boolean"))?;
-                        fields.insert(nbt, vanillite_nbt::Tag::Byte(i8::from(b)));
+                        fields.insert(nbt, soulshale_nbt::Tag::Byte(i8::from(b)));
                     }
                 }
                 component_edit(
@@ -3526,7 +3526,7 @@ impl Parser<'_> {
                     .iter()
                     .map(|(k, v)| {
                         let name = qualify(k);
-                        vanillite_protocol::components_nbt::type_by_name(&name)
+                        soulshale_protocol::components_nbt::type_by_name(&name)
                             .ok_or_else(|| format!("unknown component {name}"))?;
                         let shown = v.as_bool().ok_or("toggle is not a boolean")?;
                         Ok((Box::from(name.as_str()), shown))
@@ -3556,10 +3556,10 @@ impl Parser<'_> {
                             .map(|v| {
                                 if bools {
                                     v.as_bool()
-                                        .map(|b| vanillite_nbt::Tag::Byte(i8::from(b)))
+                                        .map(|b| soulshale_nbt::Tag::Byte(i8::from(b)))
                                         .ok_or_else(|| "flag is not a boolean".to_owned())
                                 } else {
-                                    string(v).map(|s| vanillite_nbt::Tag::String(s.to_owned()))
+                                    string(v).map(|s| soulshale_nbt::Tag::String(s.to_owned()))
                                 }
                             })
                             .collect::<Res<Box<[_]>>>()?;
@@ -3886,13 +3886,13 @@ fn list(v: &Value) -> Res<&Vec<Value>> {
 }
 
 /// The persistent form of the stack's component `id` (its own or its item's).
-fn component_nbt(stack: &ItemStack, id: u16) -> Option<vanillite_nbt::Tag> {
+fn component_nbt(stack: &ItemStack, id: u16) -> Option<soulshale_nbt::Tag> {
     crate::item_nbt::effective_component(stack, id)
         .and_then(|w| crate::item_nbt::component_to_nbt(id, &w))
 }
 
 /// Sets the component `id` from its persistent form; a value its codec rejects is dropped.
-fn set_component_nbt(stack: &mut ItemStack, id: u16, value: &vanillite_nbt::Tag) {
+fn set_component_nbt(stack: &mut ItemStack, id: u16, value: &soulshale_nbt::Tag) {
     match crate::item_nbt::component_from_nbt(id, value) {
         Some(wire) => stack.set_component(id, wire),
         None => log::debug!("loot: invalid value of component {id}: {value:?}"),
@@ -3909,7 +3909,7 @@ pub fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemS
         crate::item_nbt::effective_component(stack, component)?;
         return Some(crate::crossbow::charged(stack));
     }
-    let vanillite_nbt::Tag::List(slots) = component_nbt(stack, component)? else {
+    let soulshale_nbt::Tag::List(slots) = component_nbt(stack, component)? else {
         return Some(Vec::new());
     };
     let mut items = Vec::new();
@@ -3919,10 +3919,10 @@ pub fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemS
         };
         let (Some(i), Some(item)) = (
             c.get("slot")
-                .and_then(vanillite_nbt::Tag::as_i64)
+                .and_then(soulshale_nbt::Tag::as_i64)
                 .and_then(|i| usize::try_from(i).ok())
                 .filter(|&i| i < 256),
-            c.get("item").and_then(vanillite_nbt::Tag::as_compound),
+            c.get("item").and_then(soulshale_nbt::Tag::as_compound),
         ) else {
             continue;
         };
@@ -3953,14 +3953,14 @@ pub fn set_container_contents(stack: &mut ItemStack, component: u16, contents: V
         return;
     }
     // `ItemContainerContents.fromItems`: the first 256 slots.
-    let slots: Vec<vanillite_nbt::Tag> = contents
+    let slots: Vec<soulshale_nbt::Tag> = contents
         .iter()
         .take(256)
         .enumerate()
         .filter(|(_, s)| !s.is_empty())
         .map(|(i, s)| {
-            vanillite_nbt::Tag::Compound(
-                vanillite_nbt::Compound::new()
+            soulshale_nbt::Tag::Compound(
+                soulshale_nbt::Compound::new()
                     .with("slot", i32::try_from(i).unwrap_or(0))
                     .with("item", crate::item_nbt::stack_to_nbt(s)),
             )
@@ -3969,7 +3969,7 @@ pub fn set_container_contents(stack: &mut ItemStack, component: u16, contents: V
     set_component_nbt(
         stack,
         component,
-        &vanillite_nbt::Tag::List(vanillite_nbt::List(slots)),
+        &soulshale_nbt::Tag::List(soulshale_nbt::List(slots)),
     );
 }
 
@@ -4002,7 +4002,7 @@ fn block_entity_parts(o: &Map<String, Value>) -> bool {
 
 /// All component types in registry order.
 fn all_component_types() -> impl Iterator<Item = u16> {
-    0..u16::try_from(vanillite_data::registry::DATA_COMPONENT_TYPE.len()).unwrap_or(u16::MAX)
+    0..u16::try_from(soulshale_data::registry::DATA_COMPONENT_TYPE.len()).unwrap_or(u16::MAX)
 }
 
 /// `LootContext.EntityTarget` by name.
@@ -4030,15 +4030,15 @@ pub fn container_component(v: &Value) -> Res<u16> {
 }
 
 /// A JSON list as tags.
-fn nbt_list(v: &Value) -> Res<Box<[vanillite_nbt::Tag]>> {
+fn nbt_list(v: &Value) -> Res<Box<[soulshale_nbt::Tag]>> {
     Ok(list(v)?.iter().map(crate::item_nbt::json_to_nbt).collect())
 }
 
 /// [`FuncKind::Edit`] of the component `name` with its default value (`ItemStack.update`'s
 /// fallback when neither the stack nor its item has the component).
 fn component_edit(name: &str, edit: ComponentEdit) -> Res<FuncKind> {
-    use vanillite_nbt::{Compound, List, Tag};
-    let component = vanillite_protocol::components_nbt::type_by_name(name)
+    use soulshale_nbt::{Compound, List, Tag};
+    let component = soulshale_protocol::components_nbt::type_by_name(name)
         .ok_or_else(|| format!("unknown component {name}"))?;
     let default = match name {
         // `WrittenBookContent.EMPTY`.
@@ -4112,10 +4112,10 @@ fn score_target(v: &Value) -> Res<ScoreTarget> {
 fn stored_number(o: &Map<String, Value>) -> Res<StoredNumber> {
     let storage = qualify(string(field(o, "storage")?)?);
     let text = string(field(o, "path")?)?;
-    let mut reader = vanillite_command::reader::StringReader::new(text);
-    let path = vanillite_command::nbt_path::parse(
+    let mut reader = soulshale_command::reader::StringReader::new(text);
+    let path = soulshale_command::nbt_path::parse(
         &mut reader,
-        &vanillite_command::limits::Limits::default(),
+        &soulshale_command::limits::Limits::default(),
     )
     .map_err(|e| format!("invalid path {text}: {e:?}"))?;
     Ok(StoredNumber {
@@ -4456,7 +4456,7 @@ impl<'t> Eval<'t, '_> {
                     let decorations = self
                         .ctx
                         .block_entity
-                        .and_then(|f| f(vanillite_protocol::components::ids::POT_DECORATIONS));
+                        .and_then(|f| f(soulshale_protocol::components::ids::POT_DECORATIONS));
                     if let Some(value) = decorations {
                         for stack in crate::block::pot::sherds_of(&value) {
                             self.emit(stack);
@@ -5002,7 +5002,7 @@ impl<'t> Eval<'t, '_> {
                         .iter()
                         .flat_map(|o| (self.ctx.holder_set)("minecraft:potion", o))
                         .collect(),
-                    None => (0..vanillite_data::registry::POTION.len())
+                    None => (0..soulshale_data::registry::POTION.len())
                         .filter_map(|i| u32::try_from(i).ok())
                         .collect(),
                 };
@@ -5013,7 +5013,7 @@ impl<'t> Eval<'t, '_> {
                 let pick = usize::try_from(self.rng.next_int(len)).unwrap_or(0);
                 if let Some(&potion) = potions.get(pick) {
                     let mut out = vec![1];
-                    vanillite_protocol::codec::write_varint(
+                    soulshale_protocol::codec::write_varint(
                         &mut out,
                         i32::try_from(potion).unwrap_or(0),
                     );
@@ -5071,7 +5071,7 @@ impl<'t> Eval<'t, '_> {
             FuncKind::SetPotion(potion) => {
                 // `PotionContents.EMPTY.withPotion(potion)`: no colour, effects or name.
                 let mut out = vec![1];
-                vanillite_protocol::codec::write_varint(
+                soulshale_protocol::codec::write_varint(
                     &mut out,
                     i32::try_from(*potion).unwrap_or(0),
                 );
@@ -5096,11 +5096,11 @@ impl<'t> Eval<'t, '_> {
                 let mut out = Vec::new();
                 write_len(&mut out, list.len());
                 for (effect, duration) in list {
-                    vanillite_protocol::codec::write_varint(
+                    soulshale_protocol::codec::write_varint(
                         &mut out,
                         i32::try_from(effect).unwrap_or(0),
                     );
-                    vanillite_protocol::codec::write_varint(&mut out, duration);
+                    soulshale_protocol::codec::write_varint(&mut out, duration);
                 }
                 stack.set_component(ids::SUSPICIOUS_STEW_EFFECTS, out.into_boxed_slice());
             }
@@ -5117,7 +5117,7 @@ impl<'t> Eval<'t, '_> {
                 if let Some(&id) = instruments.get(pick) {
                     // A registry holder: id + 1.
                     let mut out = Vec::new();
-                    vanillite_protocol::codec::write_varint(
+                    soulshale_protocol::codec::write_varint(
                         &mut out,
                         i32::try_from(id).unwrap_or(-1).wrapping_add(1),
                     );
@@ -5127,53 +5127,53 @@ impl<'t> Eval<'t, '_> {
             FuncKind::SetOminousBottleAmplifier(amplifier) => {
                 let value = self.int(amplifier).clamp(0, 4);
                 let mut out = Vec::new();
-                vanillite_protocol::codec::write_varint(&mut out, value);
+                soulshale_protocol::codec::write_varint(&mut out, value);
                 stack.set_component(ids::OMINOUS_BOTTLE_AMPLIFIER, out.into_boxed_slice());
             }
             FuncKind::SetCustomData(tag) => {
                 // `CustomData.update(CUSTOM_DATA, stack, t -> t.merge(tag))`.
                 let Some(id) =
-                    vanillite_protocol::components_nbt::type_by_name("minecraft:custom_data")
+                    soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
                 else {
                     return;
                 };
-                let names = &vanillite_protocol::item::InstalledRegistries;
+                let names = &soulshale_protocol::item::InstalledRegistries;
                 let mut data = match stack
                     .component(id)
-                    .and_then(|w| vanillite_protocol::components_nbt::to_nbt(id, w, names).ok())
+                    .and_then(|w| soulshale_protocol::components_nbt::to_nbt(id, w, names).ok())
                 {
-                    Some(vanillite_nbt::Tag::Compound(c)) => c,
-                    _ => vanillite_nbt::Compound::new(),
+                    Some(soulshale_nbt::Tag::Compound(c)) => c,
+                    _ => soulshale_nbt::Compound::new(),
                 };
                 merge_compound(&mut data, tag);
-                if let Ok(wire) = vanillite_protocol::components_nbt::from_nbt(
+                if let Ok(wire) = soulshale_protocol::components_nbt::from_nbt(
                     id,
-                    &vanillite_nbt::Tag::Compound(data),
+                    &soulshale_nbt::Tag::Compound(data),
                     names,
                 ) {
                     stack.patch_mut().set(id, wire);
                 }
             }
             FuncKind::SetLore { lore, mode } => {
-                let Some(id) = vanillite_protocol::components_nbt::type_by_name("minecraft:lore")
+                let Some(id) = soulshale_protocol::components_nbt::type_by_name("minecraft:lore")
                 else {
                     return;
                 };
-                let names = &vanillite_protocol::item::InstalledRegistries;
-                let old: Vec<vanillite_nbt::Tag> = match stack
+                let names = &soulshale_protocol::item::InstalledRegistries;
+                let old: Vec<soulshale_nbt::Tag> = match stack
                     .component(id)
-                    .and_then(|w| vanillite_protocol::components_nbt::to_nbt(id, w, names).ok())
+                    .and_then(|w| soulshale_protocol::components_nbt::to_nbt(id, w, names).ok())
                 {
-                    Some(vanillite_nbt::Tag::List(l)) => l.0,
+                    Some(soulshale_nbt::Tag::List(l)) => l.0,
                     _ => Vec::new(),
                 };
                 // `ItemLore.MAX_LINES`.
                 let Some(lines) = mode.apply(&old, lore, 256) else {
                     return;
                 };
-                if let Ok(wire) = vanillite_protocol::components_nbt::from_nbt(
+                if let Ok(wire) = soulshale_protocol::components_nbt::from_nbt(
                     id,
-                    &vanillite_nbt::Tag::List(vanillite_nbt::List(lines)),
+                    &soulshale_nbt::Tag::List(soulshale_nbt::List(lines)),
                     names,
                 ) {
                     stack.patch_mut().set(id, wire);
@@ -5187,10 +5187,10 @@ impl<'t> Eval<'t, '_> {
                         stack.remove_component(*id);
                         continue;
                     };
-                    match vanillite_protocol::components_nbt::from_nbt(
+                    match soulshale_protocol::components_nbt::from_nbt(
                         *id,
                         value,
-                        &vanillite_protocol::item::InstalledRegistries,
+                        &soulshale_protocol::item::InstalledRegistries,
                     ) {
                         Ok(wire) => stack.set_component(*id, wire),
                         Err(e) => log::debug!("set_components: component {id}: {e}"),
@@ -5245,14 +5245,14 @@ impl<'t> Eval<'t, '_> {
             }
             FuncKind::SetAttributes { modifiers, replace } => {
                 let name = "minecraft:attribute_modifiers";
-                let Some(id) = vanillite_protocol::components_nbt::type_by_name(name) else {
+                let Some(id) = soulshale_protocol::components_nbt::type_by_name(name) else {
                     return;
                 };
                 let mut entries = if *replace {
                     Vec::new()
                 } else {
                     match component_nbt(stack, id) {
-                        Some(vanillite_nbt::Tag::List(l)) => l.0,
+                        Some(soulshale_nbt::Tag::List(l)) => l.0,
                         _ => Vec::new(),
                     }
                 };
@@ -5265,14 +5265,14 @@ impl<'t> Eval<'t, '_> {
                         let field = |k: &str| {
                             e.as_compound()
                                 .and_then(|c| c.get(k))
-                                .and_then(vanillite_nbt::Tag::as_str)
+                                .and_then(soulshale_nbt::Tag::as_str)
                                 .map(qualify)
                         };
                         !(field("type").as_deref() == Some(&*m.attribute)
                             && field("id").as_deref() == Some(&*m.id))
                     });
-                    entries.push(vanillite_nbt::Tag::Compound(
-                        vanillite_nbt::Compound::new()
+                    entries.push(soulshale_nbt::Tag::Compound(
+                        soulshale_nbt::Compound::new()
                             .with("type", &*m.attribute)
                             .with("id", &*m.id)
                             .with("amount", f64::from(amount))
@@ -5283,7 +5283,7 @@ impl<'t> Eval<'t, '_> {
                 set_component_nbt(
                     stack,
                     id,
-                    &vanillite_nbt::Tag::List(vanillite_nbt::List(entries)),
+                    &soulshale_nbt::Tag::List(soulshale_nbt::List(entries)),
                 );
             }
             FuncKind::SetContents { component, entries } => {
@@ -5407,27 +5407,27 @@ impl<'t> Eval<'t, '_> {
             // `CommandStorage.get`: an unknown storage is an empty compound.
             NbtSource::Storage(id) => Some(world.storage(id).unwrap_or_default()),
         };
-        let Some(tag) = tag.map(vanillite_nbt::Tag::Compound) else {
+        let Some(tag) = tag.map(soulshale_nbt::Tag::Compound) else {
             return;
         };
-        let Some(cid) = vanillite_protocol::components_nbt::type_by_name("minecraft:custom_data")
+        let Some(cid) = soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
         else {
             return;
         };
-        let mut target: Option<vanillite_nbt::Tag> = None;
+        let mut target: Option<soulshale_nbt::Tag> = None;
         for op in ops {
             let found = world.nbt_get(&op.source, &tag);
             if found.is_empty() {
                 continue;
             }
             let target = target.get_or_insert_with(|| match component_nbt(stack, cid) {
-                Some(t @ vanillite_nbt::Tag::Compound(_)) => t,
-                _ => vanillite_nbt::Tag::Compound(vanillite_nbt::Compound::new()),
+                Some(t @ soulshale_nbt::Tag::Compound(_)) => t,
+                _ => soulshale_nbt::Tag::Compound(soulshale_nbt::Compound::new()),
             });
             world.nbt_merge(&op.target, op.op, &found, target);
         }
         match target {
-            Some(vanillite_nbt::Tag::Compound(c)) if c.is_empty() => {
+            Some(soulshale_nbt::Tag::Compound(c)) if c.is_empty() => {
                 if stack.component(cid).is_some() {
                     stack.remove_component(cid);
                 }
@@ -5442,10 +5442,10 @@ impl<'t> Eval<'t, '_> {
         &mut self,
         stack: &mut ItemStack,
         component: u16,
-        default: &vanillite_nbt::Tag,
+        default: &soulshale_nbt::Tag,
         edit: &'t ComponentEdit,
     ) {
-        use vanillite_nbt::{Compound, List, Tag};
+        use soulshale_nbt::{Compound, List, Tag};
         let mut value = component_nbt(stack, component).unwrap_or_else(|| default.clone());
         let list_of = |c: &Compound, key: &str| -> Vec<Tag> {
             match c.get(key) {
@@ -5780,12 +5780,12 @@ impl<'t> Eval<'t, '_> {
             IntProvider::Storage(storage) => match self.stored(&storage.0) {
                 // `Number.intValue()`.
                 Some(tag) => match tag {
-                    vanillite_nbt::Tag::Byte(v) => i32::from(v),
-                    vanillite_nbt::Tag::Short(v) => i32::from(v),
-                    vanillite_nbt::Tag::Int(v) => v,
-                    vanillite_nbt::Tag::Long(v) => v as i32,
-                    vanillite_nbt::Tag::Float(v) => v as i32,
-                    vanillite_nbt::Tag::Double(v) => v as i32,
+                    soulshale_nbt::Tag::Byte(v) => i32::from(v),
+                    soulshale_nbt::Tag::Short(v) => i32::from(v),
+                    soulshale_nbt::Tag::Int(v) => v,
+                    soulshale_nbt::Tag::Long(v) => v as i32,
+                    soulshale_nbt::Tag::Float(v) => v as i32,
+                    soulshale_nbt::Tag::Double(v) => v as i32,
                     _ => self.int_unsafe(&storage.1)?,
                 },
                 None => self.int_unsafe(&storage.1)?,
@@ -5892,8 +5892,8 @@ impl<'t> Eval<'t, '_> {
                             f64::from(v).ceil() as f32
                         }
                     }
-                    Unary::Sin => vanillite_base::math::sin(f64::from(v)),
-                    Unary::Cos => vanillite_base::math::cos(f64::from(v)),
+                    Unary::Sin => soulshale_base::math::sin(f64::from(v)),
+                    Unary::Cos => soulshale_base::math::cos(f64::from(v)),
                     Unary::Sqrt => f64::from(v).sqrt() as f32,
                 }
             }
@@ -5926,12 +5926,12 @@ impl<'t> Eval<'t, '_> {
             FloatProvider::Storage(storage) => match self.stored(&storage.0) {
                 // `Number.floatValue()`.
                 Some(tag) => match tag {
-                    vanillite_nbt::Tag::Byte(v) => f32::from(v),
-                    vanillite_nbt::Tag::Short(v) => f32::from(v),
-                    vanillite_nbt::Tag::Int(v) => v as f32,
-                    vanillite_nbt::Tag::Long(v) => v as f32,
-                    vanillite_nbt::Tag::Float(v) => v,
-                    vanillite_nbt::Tag::Double(v) => v as f32,
+                    soulshale_nbt::Tag::Byte(v) => f32::from(v),
+                    soulshale_nbt::Tag::Short(v) => f32::from(v),
+                    soulshale_nbt::Tag::Int(v) => v as f32,
+                    soulshale_nbt::Tag::Long(v) => v as f32,
+                    soulshale_nbt::Tag::Float(v) => v,
+                    soulshale_nbt::Tag::Double(v) => v as f32,
                     _ => self.float_unsafe(&storage.1)?,
                 },
                 None => self.float_unsafe(&storage.1)?,
@@ -6015,7 +6015,7 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// The score of a context entity: the context's scores, else the level's.
-    fn entity_score(&self, id: vanillite_world::entity::EntityId, objective: &str) -> Option<i32> {
+    fn entity_score(&self, id: soulshale_world::entity::EntityId, objective: &str) -> Option<i32> {
         match self.ctx.score {
             Some(score) => score(id, objective),
             None => self.ctx.world?.score(id, objective),
@@ -6023,7 +6023,7 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// The numeric tag of a storage provider.
-    fn stored(&self, at: &StoredNumber) -> Option<vanillite_nbt::Tag> {
+    fn stored(&self, at: &StoredNumber) -> Option<soulshale_nbt::Tag> {
         (self.ctx.storage?)(&at.storage, &at.path)
     }
 
@@ -6224,12 +6224,12 @@ fn decode_block_state(data: &[u8]) -> Option<Vec<(String, String)>> {
 /// `DataComponents.ADDITIONAL_TRADE_COST` (a var int) on a stack.
 fn set_additional_trade_cost(stack: &mut ItemStack, cost: i32) {
     let Some(id) =
-        vanillite_data::registry::DATA_COMPONENT_TYPE.id("minecraft:additional_trade_cost")
+        soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:additional_trade_cost")
     else {
         return;
     };
     let mut out = Vec::new();
-    vanillite_protocol::codec::write_varint(&mut out, cost);
+    soulshale_protocol::codec::write_varint(&mut out, cost);
     stack.set_component(id, out.into_boxed_slice());
 }
 
@@ -6418,8 +6418,8 @@ impl LootFloat {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_base::random::XoroshiroRandom;
-    use vanillite_data::item::ids as items;
+    use soulshale_base::random::XoroshiroRandom;
+    use soulshale_data::item::ids as items;
 
     fn state(name: &str, props: &[(&str, &str)]) -> BlockState {
         let mut s = BlockId::by_name(name).expect("block").default_state();
@@ -6476,7 +6476,7 @@ mod tests {
     ) -> Vec<ItemStack> {
         struct NoTags;
         impl crate::predicate::EntityTags for NoTags {
-            fn entity_in_tag(&self, _: vanillite_data::entity::EntityTypeId, _: &str) -> bool {
+            fn entity_in_tag(&self, _: soulshale_data::entity::EntityTypeId, _: &str) -> bool {
                 false
             }
         }
@@ -6489,12 +6489,12 @@ mod tests {
             }
         };
         let player = crate::predicate::EntityFacts {
-            kind: Some(vanillite_data::entity::ids::PLAYER),
+            kind: Some(soulshale_data::entity::ids::PLAYER),
             ..crate::predicate::EntityFacts::default()
         };
         let entity = EntityLootContext {
             this: crate::predicate::EntityFacts {
-                kind: Some(vanillite_data::entity::ids::COW),
+                kind: Some(soulshale_data::entity::ids::COW),
                 on_fire,
                 ..crate::predicate::EntityFacts::default()
             },
@@ -6576,7 +6576,7 @@ mod tests {
     impl Scratch {
         fn new(tag: &str) -> Scratch {
             let dir = std::env::temp_dir().join(format!(
-                "vanillite-loot-{tag}-{}-{:?}",
+                "soulshale-loot-{tag}-{}-{:?}",
                 std::process::id(),
                 std::thread::current().id()
             ));
@@ -6602,7 +6602,7 @@ mod tests {
     /// `target/vanilla/<version>/versions/<version>/server-<version>.jar` in this checkout or a
     /// parent of it) into `dir`; false if the jar is absent.
     fn extract_vanilla(dir: &Path) -> bool {
-        let v = vanillite_data::version::VERSION_ID;
+        let v = soulshale_data::version::VERSION_ID;
         let rel = format!("target/vanilla/{v}/versions/{v}/server-{v}.jar");
         let Some(jar) = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
@@ -6783,7 +6783,7 @@ mod tests {
 
         // Every state evaluates, by hand and in explosions.
         let mut with_drops = 0;
-        for id in 0..vanillite_data::block::STATE_COUNT {
+        for id in 0..soulshale_data::block::STATE_COUNT {
             let s = BlockState(u16::try_from(id).expect("state id"));
             if !drops(&tables, s, &wooden_pickaxe, &[], None, 7).is_empty() {
                 with_drops += 1;
@@ -6820,7 +6820,7 @@ mod tests {
             ..LootContext::empty()
         };
         let mut items = vec![ItemStack::EMPTY; size];
-        let mut rng = vanillite_base::random::LegacyRandom::new(seed);
+        let mut rng = soulshale_base::random::LegacyRandom::new(seed);
         tables.fill(table, &ctx, &mut rng, &mut items);
         items
     }

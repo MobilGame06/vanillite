@@ -2,11 +2,11 @@
 //! [`super::ai`]), adults float around with goals and the ghast move control, carry up to
 //! four riders with a harness and stay still while a player stands on them.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::EntityId;
 
 use super::{Goal, State, encode_ageable, load_ageable, save_ageable};
 use crate::item::EquipmentSlot;
@@ -79,7 +79,7 @@ pub fn new_ghastling(seed: i64) -> MobData {
     let mut m = MobData::new(crate::mob::Kind::HappyGhast, seed);
     // The constructor's brain: the adult setup dropped it, so it is made again from the
     // random as it was then (after the constructor's yaw draw), which ends where it is now.
-    let mut then = vanillite_base::random::LegacyRandom::new(seed);
+    let mut then = soulshale_base::random::LegacyRandom::new(seed);
     let _ = then.next_float();
     let now = std::mem::replace(&mut m.random, then);
     m.brain = None;
@@ -279,7 +279,7 @@ fn player_above_of(ents: &crate::entities::Entities, id: EntityId) -> bool {
         let Some(p) = ents.player(id) else {
             return;
         };
-        if p.game_mode == vanillite_config::GameMode::Spectator {
+        if p.game_mode == soulshale_config::GameMode::Spectator {
             return;
         }
         // `getRootVehicle`.
@@ -682,7 +682,7 @@ fn tempting_player(t: &Tick<'_, '_>) -> Option<EntityId> {
         let Some(pd) = t.ents.player(id) else {
             return;
         };
-        if pd.game_mode == vanillite_config::GameMode::Spectator || pd.survival.is_dead_or_dying() {
+        if pd.game_mode == soulshale_config::GameMode::Spectator || pd.survival.is_dead_or_dying() {
             return;
         }
         let holds = [EquipmentSlot::MainHand, EquipmentSlot::OffHand]
@@ -818,14 +818,14 @@ fn suitable_fly_to_position(t: &mut Tick<'_, '_>, distance_to_blocks: i32) -> Ve
 fn surface(level: &Level, x: i32, z: i32) -> i32 {
     let Some(c) = level
         .chunks
-        .chunk(vanillite_base::ChunkPos::new(x >> 4, z >> 4))
+        .chunk(soulshale_base::ChunkPos::new(x >> 4, z >> 4))
     else {
         return level.min_y();
     };
     let Some(h) = c
         .chunk
         .heightmaps()
-        .get(vanillite_chunk::HeightmapKind::MotionBlocking)
+        .get(soulshale_chunk::HeightmapKind::MotionBlocking)
     else {
         return level.min_y();
     };

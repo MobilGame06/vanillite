@@ -4,9 +4,9 @@
 use std::sync::LazyLock;
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, ids};
 
 use crate::Error;
 use crate::blocks::BlockSet;

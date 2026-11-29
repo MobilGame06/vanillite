@@ -5,8 +5,8 @@
 //! from the level when the reader has one (`BlockReader::level_neighbor_signal`); the repeater
 //! lock only needs diode states.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, flags, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
 
 use super::signal;
 use super::tags;
@@ -261,7 +261,7 @@ fn note_block_instrument(state: BlockState, pos: BlockPos, level: &dyn BlockRead
 
 /// `BlockState.instrument()` as its serialized name.
 fn instrument(state: BlockState) -> &'static str {
-    vanillite_data::block::INSTRUMENTS
+    soulshale_data::block::INSTRUMENTS
         .get(usize::from(state.misc().instrument))
         .copied()
         .unwrap_or("harp")
@@ -506,7 +506,7 @@ fn repeater_locked(state: BlockState, pos: BlockPos, level: &dyn BlockReader) ->
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::{BlockPos, Direction};
+    use soulshale_base::{BlockPos, Direction};
 
     use super::super::state_for_placement;
     use super::super::tests::*;

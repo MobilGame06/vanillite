@@ -3,10 +3,10 @@
 //! water or rain, launch the player into a spin attack (`startAutoSpinAttack`) that hits the
 //! first living entity it touches (`checkAutoSpinAttack`).
 
-use vanillite_base::{Aabb, Vec3};
-use vanillite_config::GameMode;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds};
+use soulshale_base::{Aabb, Vec3};
+use soulshale_config::GameMode;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds};
 
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
@@ -73,8 +73,8 @@ fn in_water_or_rain(ents: &Entities, env: &Env<'_>, player: EntityId) -> bool {
         return false;
     };
     let pos = e.pos();
-    let feet = vanillite_base::BlockPos::containing(pos.x, pos.y, pos.z);
-    let head = vanillite_base::BlockPos::containing(pos.x, e.aabb().max_y, pos.z);
+    let feet = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
+    let head = soulshale_base::BlockPos::containing(pos.x, e.aabb().max_y, pos.z);
     (env.raining_at)(feet) || (env.raining_at)(head)
 }
 
@@ -199,8 +199,8 @@ pub fn release(
     let rot = e.rot();
     let on_ground = e.flags().contains(EntityFlags::ON_GROUND);
     let rad = crate::mob::DEG_TO_RAD;
-    let sin = |a: f32| vanillite_base::math::sin(f64::from(a));
-    let cos = |a: f32| vanillite_base::math::cos(f64::from(a));
+    let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
+    let cos = |a: f32| soulshale_base::math::cos(f64::from(a));
     let mut xd = -sin(rot.y_rot * rad) * cos(rot.x_rot * rad);
     let mut yd = -sin(rot.x_rot * rad);
     let mut zd = cos(rot.y_rot * rad) * cos(rot.x_rot * rad);
@@ -244,7 +244,7 @@ fn hurt_without_breaking(ents: &mut Entities, env: &mut Env<'_>, player: EntityI
     };
     let creative = ents
         .player(player)
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
     let change = crate::durability::change(&stack, 1, creative, env.random);
     if change == 0 {
         return;

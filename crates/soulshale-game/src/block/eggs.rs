@@ -1,11 +1,11 @@
 //! Blocks that hatch into mobs: turtle eggs (`TurtleEggBlock`), sniffer eggs
 //! (`SnifferEggBlock`) and frogspawn (`FrogspawnBlock`).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::{EntityId, Rotation};
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::{EntityId, Rotation};
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, block_tags, sound_id};
 use crate::level::game_event::{GameEventContext, events};
@@ -37,7 +37,7 @@ fn frogspawn_entity_inside(
     level: &mut Level,
     _state: BlockState,
     pos: BlockPos,
-    entity: vanillite_world::entity::EntityId,
+    entity: soulshale_world::entity::EntityId,
 ) {
     if level.entities.falling_block(entity).is_some() {
         level.destroy_block(pos, false, None);
@@ -88,7 +88,7 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let ghastling = crate::mob::fam::mount::ghast::new_ghastling(crate::mob::new_entity_seed());
     let facing = state
         .direction("facing")
-        .unwrap_or(vanillite_base::Direction::North);
+        .unwrap_or(soulshale_base::Direction::North);
     let y_rot = facing_y_rot(facing);
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
@@ -105,22 +105,22 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, at, rot, ghastling);
     if !level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::BREEDING, 0)
+        .spawned(id, soulshale_abi::spawn_reason::BREEDING, 0)
     {
         return;
     }
     level.play_entity_sound(
         id,
         "minecraft:entity.ghastling.spawn",
-        vanillite_protocol::packets::play::clientbound::SoundSource::Blocks,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
         1.0,
         1.0,
     );
 }
 
 /// `Direction.getYRot(direction)`.
-fn facing_y_rot(facing: vanillite_base::Direction) -> f32 {
-    use vanillite_base::Direction as D;
+fn facing_y_rot(facing: soulshale_base::Direction) -> f32 {
+    use soulshale_base::Direction as D;
     match facing {
         D::South => 0.0,
         D::West => 90.0,
@@ -148,7 +148,7 @@ fn add_hatchling(level: &mut Level, mob: MobData, pos: Vec3, y_rot: f32) -> Enti
     let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, pos, rot, mob);
     level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::BREEDING, 0);
+        .spawned(id, soulshale_abi::spawn_reason::BREEDING, 0);
     id
 }
 
@@ -291,7 +291,7 @@ fn sniffer_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    let y_rot = vanillite_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
+    let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     add_hatchling(level, sniffer, at, y_rot);
 }
 

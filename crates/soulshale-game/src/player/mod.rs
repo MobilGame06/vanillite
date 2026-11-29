@@ -33,10 +33,10 @@ pub use connection::{
 pub use movement::{Body, Kick, MoveContext, MoveRequest, Movement};
 pub use sink::PacketSink;
 
-use vanillite_base::ChunkPos;
-use vanillite_config::GameMode;
-pub use vanillite_protocol::packets::common::ChatVisibility;
-use vanillite_world::entity::{Dimensions, Pose};
+use soulshale_base::ChunkPos;
+use soulshale_config::GameMode;
+pub use soulshale_protocol::packets::common::ChatVisibility;
+use soulshale_world::entity::{Dimensions, Pose};
 
 /// One property of a game profile (`textures` carries the skin).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,7 +147,7 @@ impl sink::PacketSink for NoSink {
     fn send_body(&self, _: Vec<u8>) -> bool {
         false
     }
-    fn send_shared(&self, _: &std::sync::Arc<vanillite_protocol::SharedPacket>) -> bool {
+    fn send_shared(&self, _: &std::sync::Arc<soulshale_protocol::SharedPacket>) -> bool {
         false
     }
     fn close(&self) {}
@@ -163,7 +163,7 @@ impl PlayerData {
     /// The data of no player, to hold a player's row while its own data is out (see
     /// [`crate::survival::player::PlayerLend`]); nobody reads it.
     pub fn placeholder() -> PlayerData {
-        let (_tx, inbound) = vanillite_protocol::inbound_queue(1);
+        let (_tx, inbound) = soulshale_protocol::inbound_queue(1);
         PlayerData {
             profile: GameProfile::default(),
             game_mode: GameMode::Survival,
@@ -176,7 +176,7 @@ impl PlayerData {
             connection: Connection::new(
                 std::sync::Arc::new(NoSink),
                 inbound,
-                vanillite_base::Vec3::ZERO,
+                soulshale_base::Vec3::ZERO,
                 true,
                 true,
                 &chat::ChatSettings::default(),
@@ -259,7 +259,7 @@ pub fn scaled_dimensions(pose: Pose, scale: f64) -> Dimensions {
     }
 }
 
-/// Fires a player event of `kind` (`vanillite_abi::event`; `entity` the player) when a plugin
+/// Fires a player event of `kind` (`soulshale_abi::event`; `entity` the player) when a plugin
 /// listens: `fill` sets the kind's other fields; handlers may read `world` (the player's).
 /// Returns the event with the handlers' changes, `None` when nobody listens (nothing is built
 /// then).

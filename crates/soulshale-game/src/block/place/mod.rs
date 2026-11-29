@@ -40,9 +40,9 @@ mod tests;
 
 use std::sync::OnceLock;
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BLOCKS, BlockId, BlockKind, BlockState, ids};
-use vanillite_data::item::ItemId;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BLOCKS, BlockId, BlockKind, BlockState, ids};
+use soulshale_data::item::ItemId;
 
 use util::{DirExt, StateExt};
 
@@ -198,10 +198,10 @@ impl PlaceContext {
         let to_rad = (std::f64::consts::PI / 180.0) as f32;
         let pitch = self.x_rot * to_rad;
         let yaw = -self.y_rot * to_rad;
-        let pitch_sin = vanillite_base::math::sin(f64::from(pitch));
-        let pitch_cos = vanillite_base::math::cos(f64::from(pitch));
-        let yaw_sin = vanillite_base::math::sin(f64::from(yaw));
-        let yaw_cos = vanillite_base::math::cos(f64::from(yaw));
+        let pitch_sin = soulshale_base::math::sin(f64::from(pitch));
+        let pitch_cos = soulshale_base::math::cos(f64::from(pitch));
+        let yaw_sin = soulshale_base::math::sin(f64::from(yaw));
+        let yaw_cos = soulshale_base::math::cos(f64::from(yaw));
         let x_pos = yaw_sin > 0.0;
         let y_pos = pitch_sin < 0.0;
         let z_pos = yaw_cos > 0.0;

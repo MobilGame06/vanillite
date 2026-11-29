@@ -5,7 +5,7 @@ use crate::{AntiXrayMode, Config, VanillaOr};
 
 /// A fresh folder below the system's temporary folder.
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("vanillite-migrate-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-migrate-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -92,10 +92,10 @@ fn durations_and_conversions() {
     assert!(convert(&s("EIGENCRAFT"), Conv::Redstone).is_err());
 }
 
-/// A Paper 26 folder as Paper and Multiverse leave it: the migrated `vanillite.toml` loads and
+/// A Paper 26 folder as Paper and Multiverse leave it: the migrated `soulshale.toml` loads and
 /// carries the changed settings, the generators and the extra worlds.
 #[test]
-fn a_paper_folder_becomes_a_vanillite_toml() {
+fn a_paper_folder_becomes_a_soulshale_toml() {
     let dir = folder("paper");
     write(
         &dir,
@@ -149,7 +149,7 @@ fn a_paper_folder_becomes_a_vanillite_toml() {
          legacy-world-name: skylands\nminecraft:gone:\n  read-only:\n    environment: normal\n    legacy-world-name: gone\n",
     );
     let config = Config::load(&dir).unwrap();
-    let text = fs::read_to_string(dir.join(crate::VANILLITE_FILE)).unwrap();
+    let text = fs::read_to_string(dir.join(crate::SOULSHALE_FILE)).unwrap();
     assert!(
         text.contains(
             "# Migrated from spigot.yml world-settings.default.entity-activation-range.animals: 24."
@@ -191,7 +191,7 @@ fn a_paper_folder_becomes_a_vanillite_toml() {
     let migration = migrate(&dir, &config.properties).unwrap();
     let log = migration.log.join("\n");
     assert!(
-        log.contains("spigot.yml: 2 setting(s) have no Vanillite equivalent"),
+        log.contains("spigot.yml: 2 setting(s) have no Soulshale equivalent"),
         "{log}"
     );
     assert!(log.contains("seed-village"), "{log}");

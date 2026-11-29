@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -218,10 +218,10 @@ pub(crate) fn compostable(stack: &ItemStack) -> Option<IntProvider> {
         return None;
     }
     // The stack's own `compostable` (patched or removed): a number or a provider id.
-    use vanillite_protocol::components::ids::COMPOSTABLE;
+    use soulshale_protocol::components::ids::COMPOSTABLE;
     if let Some(p) = stack.patch() {
         if let Some(v) = p.get(COMPOSTABLE) {
-            let mut r = vanillite_protocol::codec::Reader::new(v);
+            let mut r = soulshale_protocol::codec::Reader::new(v);
             return match crate::recipe::read_resolvable(&mut r, false)? {
                 Value::String(id) => {
                     crate::player::play::game_data().and_then(|d| d.compostables.get(&id).cloned())
@@ -312,7 +312,7 @@ pub fn extract_produce(
         f64::from(pos.y) + 1.01,
         f64::from(pos.z) + 0.5 + dz,
     );
-    let bone_meal = ItemStack::new(vanillite_data::item::ids::BONE_MEAL.0, 1);
+    let bone_meal = ItemStack::new(soulshale_data::item::ids::BONE_MEAL.0, 1);
     // `setDefaultPickUpDelay`: 10 ticks.
     super::drops::spawn_item_moving(level, at, bone_meal, None, 10, None);
     let empty = empty(level, source, state, pos);
@@ -385,7 +385,7 @@ mod provider_tests {
     /// Ids use `/` on every platform, and only the providers of compostable items are loaded.
     #[test]
     fn nested_provider_ids() {
-        let root = std::env::temp_dir().join(format!("vanillite-compost-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("soulshale-compost-{}", std::process::id()));
         let dir = root.join("data/minecraft/context_int_provider");
         for (file, json) in [
             ("compostable/low.json", "1"),

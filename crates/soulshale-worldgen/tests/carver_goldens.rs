@@ -3,10 +3,10 @@
 mod common;
 
 use serde_json::Value;
-use vanillite_base::ChunkPos;
-use vanillite_base::random::LegacyRandom;
-use vanillite_worldgen::carver::providers::{FloatProvider, HeightProvider, IntProvider};
-use vanillite_worldgen::carver::{
+use soulshale_base::ChunkPos;
+use soulshale_base::random::LegacyRandom;
+use soulshale_worldgen::carver::providers::{FloatProvider, HeightProvider, IntProvider};
+use soulshale_worldgen::carver::{
     CarverId, CarverPlans, CarverRandom, CarverRegistry, WorldGenerationContext, carve_chunk,
 };
 

@@ -1,10 +1,10 @@
 //! Entities per section, in Vanilla's order.
 
 use rustc_hash::FxHashMap;
-use vanillite_base::Aabb;
-use vanillite_base::SectionPos;
-use vanillite_base::math::floor;
-use vanillite_data::entity::EntityTypeId;
+use soulshale_base::Aabb;
+use soulshale_base::SectionPos;
+use soulshale_base::math::floor;
+use soulshale_data::entity::EntityTypeId;
 
 use super::EntityId;
 
@@ -483,7 +483,7 @@ fn remove_ordered(list: &mut Vec<EntityId>, id: EntityId) {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::SlotMap;
+    use soulshale_base::SlotMap;
 
     use super::*;
 

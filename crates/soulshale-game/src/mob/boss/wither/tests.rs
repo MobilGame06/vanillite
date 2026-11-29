@@ -1,11 +1,11 @@
 //! Wither mechanics on a flat world: summoning, the charge-up, skull hits and the powered
 //! phase.
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockState, ids as block_ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_world::entity::{EntityId, NewEntity, Rotation};
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockState, ids as block_ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::{EntityId, NewEntity, Rotation};
 
 use super::*;
 use crate::level::tests::flat_level;
@@ -138,7 +138,7 @@ fn with_tick<R>(
     let mut out = Vec::new();
     let raining = |_| false;
     let mut no_gateway = |_| false;
-    let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+    let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
     let mut env = Env {
         hooks: &crate::hooks::NoHooks,
         hook_world: crate::hooks::HookWorld::NONE,
@@ -241,7 +241,7 @@ fn skull_hit_withers_by_difficulty() {
         let mut out = Vec::new();
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+        let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         let mut env = Env {
             hooks: &crate::hooks::NoHooks,
             hook_world: crate::hooks::HookWorld::NONE,
@@ -349,7 +349,7 @@ fn powered_wither_ignores_arrows() {
         let mut out = Vec::new();
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, _| vanillite_protocol::text::Component::text(name);
+        let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         let mut env = Env {
             hooks: &crate::hooks::NoHooks,
             hook_world: crate::hooks::HookWorld::NONE,

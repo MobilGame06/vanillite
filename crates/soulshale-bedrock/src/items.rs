@@ -1,10 +1,10 @@
 //! Java items <-> Bedrock items (generated `items.bin` per palette, see `data/README.md`) and
 //! the Bedrock item stack formats.
 
-use vanillite_data::item::ItemId;
-use vanillite_protocol::item::ItemStack;
+use soulshale_data::item::ItemId;
+use soulshale_protocol::item::ItemStack;
 
-use vanillite_protocol::components::ids;
+use soulshale_protocol::components::ids;
 
 use crate::io::{self, Reader, Result};
 
@@ -123,7 +123,7 @@ impl Nbt {
 const MAX_PAGES: usize = 100;
 
 /// Reads a `Filterable<String>` and returns the raw string.
-fn filterable_string(r: &mut vanillite_protocol::codec::Reader<'_>) -> Option<String> {
+fn filterable_string(r: &mut soulshale_protocol::codec::Reader<'_>) -> Option<String> {
     let raw = r.string(32767).ok()?.to_owned();
     if r.u8().ok()? != 0 {
         r.string(32767).ok()?;
@@ -136,7 +136,7 @@ pub fn writable_pages(stack: &ItemStack) -> Vec<String> {
     let Some(value) = stack.component(ids::WRITABLE_BOOK_CONTENT) else {
         return Vec::new();
     };
-    let mut r = vanillite_protocol::codec::Reader::new(value);
+    let mut r = soulshale_protocol::codec::Reader::new(value);
     let Ok(n) = r.len_prefix("book pages", MAX_PAGES, 2) else {
         return Vec::new();
     };
@@ -260,7 +260,7 @@ pub struct Tags {
 impl Tags {
     /// The tags of an `update_tags` packet; `None` if it has no block or item tags.
     pub fn from_update(
-        registries: &[vanillite_protocol::packets::common::RegistryTags],
+        registries: &[soulshale_protocol::packets::common::RegistryTags],
     ) -> Option<Self> {
         let find = |name: &str| registries.iter().find(|r| r.registry.as_str() == name);
         let (blocks, items) = (find("minecraft:block"), find("minecraft:item"));
@@ -319,15 +319,15 @@ fn creative_components(
     data: &[u8],
     enchantments: &Enchantments,
 ) -> Option<()> {
-    use vanillite_nbt::{Compound, Tag};
-    use vanillite_protocol::codec::write_varint;
-    use vanillite_protocol::components_nbt::RegistryNames;
+    use soulshale_nbt::{Compound, Tag};
+    use soulshale_protocol::codec::write_varint;
+    use soulshale_protocol::components_nbt::RegistryNames;
     let mut v = Vec::with_capacity(8);
     let first = i32::from(*data.first()?);
     let component = match kind {
         1 => {
             let name = BEDROCK_POTIONS.get(usize::try_from(first).ok()?)?;
-            let id = vanillite_data::registry::POTION.id(&format!("minecraft:{name}"))?;
+            let id = soulshale_data::registry::POTION.id(&format!("minecraft:{name}"))?;
             v.push(1);
             write_varint(&mut v, i32::from(id));
             v.extend_from_slice(&[0, 0, 0]);
@@ -357,7 +357,7 @@ fn creative_components(
             let tag = Tag::Compound(
                 Compound::new()
                     .with("flight_duration", i8::try_from(first).ok()?)
-                    .with("explosions", vanillite_nbt::List(explosions)),
+                    .with("explosions", soulshale_nbt::List(explosions)),
             );
             return set_java(stack, ids::FIREWORKS, &tag);
         }
@@ -375,7 +375,7 @@ fn creative_components(
             let entry = Compound::new()
                 .with("id", format!("minecraft:{effect}"))
                 .with("duration", duration);
-            let tag = Tag::List(vanillite_nbt::List(vec![Tag::Compound(entry)]));
+            let tag = Tag::List(soulshale_nbt::List(vec![Tag::Compound(entry)]));
             return set_java(stack, ids::SUSPICIOUS_STEW_EFFECTS, &tag);
         }
         8 => {
@@ -393,7 +393,7 @@ fn creative_components(
             set_java(
                 stack,
                 ids::BANNER_PATTERNS,
-                &Tag::List(vanillite_nbt::List(layers)),
+                &Tag::List(soulshale_nbt::List(layers)),
             )?;
             let name = Compound::new().with("translate", "block.minecraft.ominous_banner");
             set_java(stack, ids::ITEM_NAME, &Tag::Compound(name))?;
@@ -401,7 +401,7 @@ fn creative_components(
         }
         4 => {
             let name = GOAT_HORNS.get(usize::try_from(first).ok()?)?;
-            let id = vanillite_protocol::item::InstalledRegistries
+            let id = soulshale_protocol::item::InstalledRegistries
                 .entry_id("minecraft:instrument", name)?;
             write_varint(&mut v, i32::try_from(id).ok()?.checked_add(1)?);
             ids::INSTRUMENT
@@ -447,11 +447,11 @@ const OMINOUS_LAYERS: [(&str, &str); 8] = [
 ];
 
 /// Sets a component of `stack` from its Java NBT form.
-fn set_java(stack: &mut ItemStack, component: u16, tag: &vanillite_nbt::Tag) -> Option<()> {
-    let wire = vanillite_protocol::components_nbt::from_nbt(
+fn set_java(stack: &mut ItemStack, component: u16, tag: &soulshale_nbt::Tag) -> Option<()> {
+    let wire = soulshale_protocol::components_nbt::from_nbt(
         component,
         tag,
-        &vanillite_protocol::item::InstalledRegistries,
+        &soulshale_protocol::item::InstalledRegistries,
     )
     .ok()?;
     stack.patch_mut().set(component, wire);
@@ -460,8 +460,8 @@ fn set_java(stack: &mut ItemStack, component: u16, tag: &vanillite_nbt::Tag) -> 
 
 /// A firework explosion of `creative_java.bin` (shape, flags: 1 trail, 2 twinkle, then colour
 /// and fade counts with Bedrock dye indices) as Java NBT.
-fn java_explosion(data: &mut &[u8]) -> Option<vanillite_nbt::Tag> {
-    use vanillite_nbt::{Compound, Tag};
+fn java_explosion(data: &mut &[u8]) -> Option<soulshale_nbt::Tag> {
+    use soulshale_nbt::{Compound, Tag};
     fn next(data: &mut &[u8]) -> Option<u8> {
         let (&b, rest) = data.split_first()?;
         *data = rest;
@@ -492,11 +492,11 @@ fn java_explosion(data: &mut &[u8]) -> Option<vanillite_nbt::Tag> {
 
 /// The Bedrock goat horn metadata of a stack's `instrument`.
 fn goat_horn(stack: &ItemStack) -> Option<u16> {
-    use vanillite_protocol::components_nbt::RegistryNames;
-    let mut r = vanillite_protocol::codec::Reader::new(stack.component(ids::INSTRUMENT)?);
+    use soulshale_protocol::components_nbt::RegistryNames;
+    let mut r = soulshale_protocol::codec::Reader::new(stack.component(ids::INSTRUMENT)?);
     let id = usize::try_from(r.varint().ok()?.checked_sub(1)?).ok()?;
     let name =
-        vanillite_protocol::item::InstalledRegistries.entry_name("minecraft:instrument", id)?;
+        soulshale_protocol::item::InstalledRegistries.entry_name("minecraft:instrument", id)?;
     let i = GOAT_HORNS.iter().position(|&n| n == name)?;
     u16::try_from(i).ok()
 }
@@ -554,12 +554,12 @@ const BEDROCK_POTIONS: &[&str] = &[
 
 /// The Bedrock potion id of a stack's `potion_contents` (`None`: no base potion).
 fn potion(stack: &ItemStack) -> Option<u16> {
-    let mut r = vanillite_protocol::codec::Reader::new(stack.component(ids::POTION_CONTENTS)?);
+    let mut r = soulshale_protocol::codec::Reader::new(stack.component(ids::POTION_CONTENTS)?);
     if r.u8().ok()? == 0 {
         return None;
     }
     let id = u16::try_from(r.varint().ok()?).ok()?;
-    let name = vanillite_data::registry::POTION
+    let name = soulshale_data::registry::POTION
         .name(id)?
         .strip_prefix("minecraft:")?;
     let i = BEDROCK_POTIONS.iter().position(|&n| n == name)?;
@@ -596,17 +596,17 @@ fn firework_colour(rgb: u32) -> u8 {
 }
 
 /// A component of a stack as Java NBT (as `/data` shows it).
-fn java_nbt(stack: &ItemStack, component: u16) -> Option<vanillite_nbt::Tag> {
-    vanillite_protocol::components_nbt::to_nbt(
+fn java_nbt(stack: &ItemStack, component: u16) -> Option<soulshale_nbt::Tag> {
+    soulshale_protocol::components_nbt::to_nbt(
         component,
         stack.component(component)?,
-        &vanillite_protocol::item::InstalledRegistries,
+        &soulshale_protocol::item::InstalledRegistries,
     )
     .ok()
 }
 
-fn ints(tag: Option<&vanillite_nbt::Tag>) -> Vec<u32> {
-    use vanillite_nbt::Tag;
+fn ints(tag: Option<&soulshale_nbt::Tag>) -> Vec<u32> {
+    use soulshale_nbt::Tag;
     let as_u32 = |v: i32| u32::from_ne_bytes(v.to_ne_bytes());
     match tag {
         Some(Tag::IntArray(v)) => v.iter().take(64).map(|&v| as_u32(v)).collect(),
@@ -622,18 +622,18 @@ fn ints(tag: Option<&vanillite_nbt::Tag>) -> Vec<u32> {
 }
 
 /// A `FireworkExplosion` as Bedrock explosion compound, and its colours.
-fn explosion(tag: &vanillite_nbt::Tag) -> Option<(Nbt, Vec<u32>)> {
+fn explosion(tag: &soulshale_nbt::Tag) -> Option<(Nbt, Vec<u32>)> {
     let c = tag.as_compound()?;
     let shape = c
         .get("shape")
-        .and_then(vanillite_nbt::Tag::as_str)
+        .and_then(soulshale_nbt::Tag::as_str)
         .unwrap_or("small_ball");
     let shape = SHAPES.iter().position(|&s| s == shape).unwrap_or(0);
     let colours = ints(c.get("colors"));
     let fades = ints(c.get("fade_colors"));
     let flag = |k: &str| {
         c.get(k)
-            .and_then(vanillite_nbt::Tag::as_i64)
+            .and_then(soulshale_nbt::Tag::as_i64)
             .is_some_and(|v| v != 0)
     };
     let mut e = Nbt::default();
@@ -659,7 +659,7 @@ fn explosion(tag: &vanillite_nbt::Tag) -> Option<(Nbt, Vec<u32>)> {
 
 /// Bedrock banner pattern layers (`Patterns`) of a stack's `banner_patterns`.
 fn banner_layers(stack: &ItemStack) -> Vec<Nbt> {
-    use vanillite_nbt::Tag;
+    use soulshale_nbt::Tag;
     let Some(Tag::List(list)) = java_nbt(stack, ids::BANNER_PATTERNS) else {
         return Vec::new();
     };
@@ -685,7 +685,7 @@ fn banner_layers(stack: &ItemStack) -> Vec<Nbt> {
 
 /// Fireworks, firework stars, banner patterns (banners and shields), armour trims.
 fn decoration_tags(nbt: &mut Nbt, stack: &ItemStack, shield: bool) {
-    use vanillite_nbt::Tag;
+    use soulshale_nbt::Tag;
     if let Some(Tag::Compound(f)) = java_nbt(stack, ids::FIREWORKS) {
         let flight = f.get("flight_duration").and_then(Tag::as_i64).unwrap_or(0);
         let explosions: Vec<Nbt> = match f.get("explosions") {
@@ -770,7 +770,7 @@ fn decoration_tags(nbt: &mut Nbt, stack: &ItemStack, shield: bool) {
 
 /// The Bedrock metadata of a suspicious stew (the flower of its first effect).
 fn stew(stack: &ItemStack) -> Option<u16> {
-    use vanillite_nbt::Tag;
+    use soulshale_nbt::Tag;
     let Some(Tag::List(effects)) = java_nbt(stack, ids::SUSPICIOUS_STEW_EFFECTS) else {
         return None;
     };
@@ -802,7 +802,7 @@ fn enchantment_tags(nbt: &mut Nbt, stack: &ItemStack, enchantments: &Enchantment
         .filter(|v| v.first().is_some_and(|&n| n != 0))
         .or_else(|| stack.component(ids::STORED_ENCHANTMENTS))
     {
-        let mut r = vanillite_protocol::codec::Reader::new(raw);
+        let mut r = soulshale_protocol::codec::Reader::new(raw);
         let n = r
             .len_prefix("enchantments", MAX_ENCHANTMENTS, 2)
             .unwrap_or(0);
@@ -840,17 +840,17 @@ const MAX_LORE: usize = 64;
 
 /// The custom name and lore of a stack as Bedrock `display` tags.
 fn display_tags(nbt: &mut Nbt, stack: &ItemStack, lore_component: Option<u16>) {
-    use vanillite_protocol::codec::DecodeLimited;
-    use vanillite_protocol::text::Component;
+    use soulshale_protocol::codec::DecodeLimited;
+    use soulshale_protocol::text::Component;
     let name = stack
         .component(ids::CUSTOM_NAME)
         .and_then(|v| {
-            Component::decode_limited(&mut vanillite_protocol::codec::Reader::new(v), 1 << 18).ok()
+            Component::decode_limited(&mut soulshale_protocol::codec::Reader::new(v), 1 << 18).ok()
         })
         .map(|c| c.plain());
     let mut lore = Vec::new();
     if let Some(v) = lore_component.and_then(|c| stack.component(c)) {
-        let mut r = vanillite_protocol::codec::Reader::new(v);
+        let mut r = soulshale_protocol::codec::Reader::new(v);
         if let Ok(n) = r.len_prefix("lore", 256, 1) {
             for _ in 0..n.min(MAX_LORE) {
                 match Component::decode_limited(&mut r, 1 << 18) {
@@ -882,14 +882,14 @@ fn book_tags(nbt: &mut Nbt, stack: &ItemStack) {
 /// The pages (plain text) of a writable or written book, with title, author and generation of
 /// a written one.
 pub fn book_content(stack: &ItemStack) -> Option<BookContent> {
-    use vanillite_protocol::codec::DecodeLimited;
-    use vanillite_protocol::text::Component;
+    use soulshale_protocol::codec::DecodeLimited;
+    use soulshale_protocol::text::Component;
     if stack.component(ids::WRITABLE_BOOK_CONTENT).is_some() {
         return Some((writable_pages(stack), None));
     }
     let value = stack.component(ids::WRITTEN_BOOK_CONTENT)?;
     // `WrittenBookContent`: filterable title, author, generation, filterable component pages.
-    let mut r = vanillite_protocol::codec::Reader::new(value);
+    let mut r = soulshale_protocol::codec::Reader::new(value);
     let (Some(title), Ok(author), Ok(generation)) = (
         filterable_string(&mut r),
         r.string(32767).map(str::to_owned),
@@ -1012,7 +1012,7 @@ impl Items {
             .map(|java| {
                 u16::try_from(java)
                     .ok()
-                    .filter(|&j| usize::from(j) < vanillite_data::item::ITEMS.len())
+                    .filter(|&j| usize::from(j) < soulshale_data::item::ITEMS.len())
                     .and_then(|j| ItemId(j).block())
                     .map_or(0, |b| {
                         let e = blocks.entry(u32::from(b.default_state().0));
@@ -1021,14 +1021,14 @@ impl Items {
             })
             .collect();
         let components =
-            vanillite_data::registry::Registry::by_name("minecraft:data_component_type");
+            soulshale_data::registry::Registry::by_name("minecraft:data_component_type");
         let damage_component = components.and_then(|r| r.id("minecraft:damage"));
         let lore_component = components.and_then(|r| r.id("minecraft:lore"));
-        let shield = vanillite_data::registry::ITEM
+        let shield = soulshale_data::registry::ITEM
             .id("minecraft:shield")
             .and_then(|j| to_bedrock.get(usize::from(j)))
             .map_or(0, |b| b.0);
-        let item = |n: &str| vanillite_data::registry::ITEM.id(n).unwrap_or(u16::MAX);
+        let item = |n: &str| soulshale_data::registry::ITEM.id(n).unwrap_or(u16::MAX);
         let potion_items = [
             item("minecraft:tipped_arrow"),
             item("minecraft:potion"),
@@ -1090,7 +1090,7 @@ impl Items {
     /// Damage of a stack (`minecraft:damage`).
     fn damage(&self, stack: &ItemStack) -> Option<i32> {
         let raw = stack.component(self.damage_component?)?;
-        vanillite_protocol::codec::Reader::new(raw).varint().ok()
+        soulshale_protocol::codec::Reader::new(raw).varint().ok()
     }
 
     /// The user data of a stack: NBT with the damage of tools, the `map_uuid` of filled maps
@@ -1117,7 +1117,7 @@ impl Items {
         decoration_tags(&mut nbt, stack, shield);
         if let Some(cost) = stack
             .component(ids::REPAIR_COST)
-            .and_then(|v| vanillite_protocol::codec::Reader::new(v).varint().ok())
+            .and_then(|v| soulshale_protocol::codec::Reader::new(v).varint().ok())
             .filter(|&c| c > 0)
         {
             nbt.int("RepairCost", cost);
@@ -1131,7 +1131,7 @@ impl Items {
         }
         if let Some(id) = stack
             .component(ids::MAP_ID)
-            .and_then(|v| vanillite_protocol::codec::Reader::new(v).varint().ok())
+            .and_then(|v| soulshale_protocol::codec::Reader::new(v).varint().ok())
         {
             nbt.long("map_uuid", i64::from(id));
             nbt.int("map_name_index", id);
@@ -1175,7 +1175,7 @@ impl Items {
         let Some(raw) = stack.component(ids::CHARGED_PROJECTILES) else {
             return;
         };
-        let mut r = vanillite_protocol::codec::Reader::new(raw);
+        let mut r = soulshale_protocol::codec::Reader::new(raw);
         if r.varint().unwrap_or(0) <= 0 {
             return;
         }
@@ -1202,8 +1202,8 @@ impl Items {
     fn block_list(&self, out: &mut Vec<u8>, value: Option<&[u8]>, tags: &Tags) {
         let mut names: Vec<&str> = Vec::new();
         if let Some(v) = value {
-            let mut r = vanillite_protocol::codec::Reader::new(v);
-            let mut add = |block: vanillite_data::block::BlockId| {
+            let mut r = soulshale_protocol::codec::Reader::new(v);
+            let mut add = |block: soulshale_data::block::BlockId| {
                 let name = self.block_name(block);
                 if names.len() < MAX_BLOCK_LIST && !names.contains(&name) {
                     names.push(name);
@@ -1213,8 +1213,8 @@ impl Items {
                 BlockSet::Block(b) => add(b),
                 BlockSet::Tag(tag) => {
                     for &id in tags.blocks.get(tag).map_or(&[][..], |l| l) {
-                        if usize::from(id) < vanillite_data::block::BLOCKS.len() {
-                            add(vanillite_data::block::BlockId(id));
+                        if usize::from(id) < soulshale_data::block::BLOCKS.len() {
+                            add(soulshale_data::block::BlockId(id));
                         }
                     }
                 }
@@ -1227,7 +1227,7 @@ impl Items {
     }
 
     /// The Bedrock name of a Java block: the name of its item where it has one.
-    fn block_name(&self, block: vanillite_data::block::BlockId) -> &str {
+    fn block_name(&self, block: soulshale_data::block::BlockId) -> &str {
         let java = block.name();
         ItemId::by_name(java)
             .and_then(|i| self.name(i.0))
@@ -1239,12 +1239,12 @@ impl Items {
     /// block and are not eaten or worn, so the client predicts nothing the Java item would not.
     fn model_item(&self, stack: &ItemStack) -> Option<(i16, u16)> {
         let raw = stack.component(ids::ITEM_MODEL)?;
-        let name = vanillite_protocol::codec::Reader::new(raw)
+        let name = soulshale_protocol::codec::Reader::new(raw)
             .string(256)
             .ok()?;
         let model = ItemId::by_name(name).filter(|m| m.0 != stack.item)?;
         let plain = |i: ItemId| {
-            usize::from(i.0) < vanillite_data::item::ITEMS.len() && {
+            usize::from(i.0) < soulshale_data::item::ITEMS.len() && {
                 let info = i.info();
                 info.block == u16::MAX
                     && info.food.is_none()
@@ -1277,22 +1277,22 @@ impl Items {
             } else if self.potion_items[1..].contains(&stack.item) {
                 meta = p;
             }
-        } else if stack.item == vanillite_data::item::ids::GOAT_HORN.0 {
+        } else if stack.item == soulshale_data::item::ids::GOAT_HORN.0 {
             meta = goat_horn(stack).unwrap_or(meta);
-        } else if stack.item == vanillite_data::item::ids::OMINOUS_BOTTLE.0
+        } else if stack.item == soulshale_data::item::ids::OMINOUS_BOTTLE.0
             && let Some(raw) = stack.component(ids::OMINOUS_BOTTLE_AMPLIFIER)
         {
-            let amplifier = vanillite_protocol::codec::Reader::new(raw)
+            let amplifier = soulshale_protocol::codec::Reader::new(raw)
                 .varint()
                 .unwrap_or(0);
             meta = u16::try_from(amplifier.clamp(0, 4)).unwrap_or(0);
-        } else if stack.item == vanillite_data::item::ids::SUSPICIOUS_STEW.0 {
+        } else if stack.item == soulshale_data::item::ids::SUSPICIOUS_STEW.0 {
             meta = stew(stack).unwrap_or(meta);
-        } else if stack.item == vanillite_data::item::ids::FIREWORK_STAR.0 {
+        } else if stack.item == soulshale_data::item::ids::FIREWORK_STAR.0 {
             meta = star(stack).unwrap_or(meta);
         }
         let id = if self.lodestone_compass != 0
-            && stack.item == vanillite_data::item::ids::COMPASS.0
+            && stack.item == soulshale_data::item::ids::COMPASS.0
             && stack.component(ids::LODESTONE_TRACKER).is_some()
         {
             self.lodestone_compass
@@ -1349,7 +1349,7 @@ impl Items {
 
 /// A block or a block tag of an `AdventureModePredicate`.
 enum BlockSet<'a> {
-    Block(vanillite_data::block::BlockId),
+    Block(soulshale_data::block::BlockId),
     Tag(&'a str),
 }
 
@@ -1359,7 +1359,7 @@ const MAX_BLOCK_LIST: usize = 256;
 /// Calls `f` with every block listed by id in an `AdventureModePredicate` (a list of
 /// `BlockPredicate`s); stops at the first predicate with NBT or component matchers.
 fn predicate_blocks(
-    r: &mut vanillite_protocol::codec::Reader<'_>,
+    r: &mut soulshale_protocol::codec::Reader<'_>,
     mut f: impl FnMut(BlockSet<'_>),
 ) -> Option<()> {
     let n = r.varint().ok()?;
@@ -1372,8 +1372,8 @@ fn predicate_blocks(
             } else {
                 for _ in 0..len.saturating_sub(1).clamp(0, 4096) {
                     let id = u16::try_from(r.varint().ok()?).ok()?;
-                    let block = vanillite_data::block::BlockId(id);
-                    if usize::from(id) < vanillite_data::block::BLOCKS.len() {
+                    let block = soulshale_data::block::BlockId(id);
+                    if usize::from(id) < soulshale_data::block::BLOCKS.len() {
                         f(BlockSet::Block(block));
                     }
                 }
@@ -1404,10 +1404,10 @@ fn predicate_blocks(
 
 /// The target of a lodestone compass (`lodestone_tracker`): Bedrock dimension and position.
 pub fn lodestone_target(stack: &ItemStack) -> Option<(i32, [i32; 3])> {
-    if stack.item != vanillite_data::item::ids::COMPASS.0 {
+    if stack.item != soulshale_data::item::ids::COMPASS.0 {
         return None;
     }
-    let mut r = vanillite_protocol::codec::Reader::new(stack.component(ids::LODESTONE_TRACKER)?);
+    let mut r = soulshale_protocol::codec::Reader::new(stack.component(ids::LODESTONE_TRACKER)?);
     if r.u8().ok()? == 0 {
         return None;
     }
@@ -1480,13 +1480,13 @@ mod tests {
     use super::*;
 
     fn java(name: &str) -> u16 {
-        vanillite_data::registry::ITEM.id(name).unwrap()
+        soulshale_data::registry::ITEM.id(name).unwrap()
     }
 
     #[test]
     fn potions_enchantments_and_colours_reach_bedrock() {
         let items = crate::Version::latest().palette.items();
-        let potion_id = |n: &str| vanillite_data::registry::POTION.id(n).unwrap();
+        let potion_id = |n: &str| soulshale_data::registry::POTION.id(n).unwrap();
         let with = |item: &str, component: u16, value: Vec<u8>| {
             let mut s = ItemStack::new(java(item), 1);
             s.set_component(component, value.into_boxed_slice());
@@ -1573,7 +1573,7 @@ mod tests {
             }
         }
         let items = crate::data::V26_60.items();
-        assert_eq!(items.len(), vanillite_data::item::ITEMS.len());
+        assert_eq!(items.len(), soulshale_data::item::ITEMS.len());
         for java in 1..items.len() {
             let java = u16::try_from(java).unwrap_or(0);
             let (id, _) = items.bedrock(java);
@@ -1590,7 +1590,7 @@ mod tests {
         let variants: Vec<ItemStack> = (1..=u32::try_from(items.creative.len()).unwrap_or(0))
             .filter_map(|n| items.creative(n, &ench))
             .collect();
-        let healing = vanillite_data::registry::POTION
+        let healing = soulshale_data::registry::POTION
             .id("minecraft:healing")
             .unwrap();
         assert!(variants.iter().any(|s| {

@@ -19,11 +19,11 @@ mod moving;
 pub mod resolver;
 mod shape;
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, PushReaction, flags, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, PushReaction, flags, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::level::game_event::{GameEventContext, events};
@@ -56,7 +56,7 @@ pub struct Scratch {
     /// Depth of running `finalTick`s (their landing removes a `moving_piston` legitimately).
     in_final_tick: u32,
     /// `Entity.pistonDeltas` of the entities pistons moved in game tick `deltas_time`.
-    deltas: vanillite_base::hash::FxHashMap<EntityId, [f64; 3]>,
+    deltas: soulshale_base::hash::FxHashMap<EntityId, [f64; 3]>,
     deltas_time: i64,
     /// Collision boxes of a pushed entity's move.
     boxes: Vec<crate::mob::physics::Collider>,
@@ -225,7 +225,7 @@ fn base_trigger_event(
     }
     let piston_type = if sticky { "sticky" } else { "normal" };
     // Bukkit's `BlockPistonExtendEvent` / `BlockPistonRetractEvent`: a cancelled piston stays.
-    if let Some(hooks) = level.hooks_for(vanillite_abi::event::BLOCK_PISTON) {
+    if let Some(hooks) = level.hooks_for(soulshale_abi::event::BLOCK_PISTON) {
         // Bukkit names the blocks the piston moves or breaks.
         let mut moved = Structure::default();
         let extending = b0 == TRIGGER_EXTEND;
@@ -240,7 +240,7 @@ fn base_trigger_event(
             cause: u32::from(extending),
             value: direction as i64,
             text: crate::hooks::positions_text(moved.to_push.iter().chain(&moved.to_destroy)),
-            ..crate::hooks::Event::new(vanillite_abi::event::BLOCK_PISTON)
+            ..crate::hooks::Event::new(soulshale_abi::event::BLOCK_PISTON)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {

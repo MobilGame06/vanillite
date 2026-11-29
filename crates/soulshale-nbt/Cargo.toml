@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-nbt"
+name = "soulshale-nbt"
 description = "NBT and SNBT: budgeted streaming reader and writer."
 version.workspace = true
 edition.workspace = true
@@ -11,7 +11,7 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-base.workspace = true
+soulshale-base.workspace = true
 
 # SEC-07: input-handling crate. Cargo cannot extend `[lints] workspace = true`,
 # so this repeats the workspace lints and adds the SEC-07 set.

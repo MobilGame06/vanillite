@@ -2,10 +2,10 @@
 //! beacons. The lock is an item predicate stored as its persistent NBT form; a player opens
 //! the block only with a matching main-hand item (spectators always).
 
-use vanillite_base::BlockPos;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::components::ids;
-use vanillite_protocol::item::ItemStack;
+use soulshale_base::BlockPos;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::components::ids;
+use soulshale_protocol::item::ItemStack;
 
 use crate::level::{BlockEntity, Level};
 
@@ -116,7 +116,7 @@ fn holder_set_contains(set: &Tag, item: u16) -> bool {
         Some(tag) => {
             crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, &qualify(tag)))
         }
-        None => vanillite_data::registry::ITEM.id(&qualify(name)) == Some(item),
+        None => soulshale_data::registry::ITEM.id(&qualify(name)) == Some(item),
     };
     match set {
         Tag::String(s) => one(s),
@@ -168,7 +168,7 @@ impl crate::advancements::predicate::World for LockWorld {
     fn dimension(&self) -> &str {
         ""
     }
-    fn block(&self, _: BlockPos) -> Option<vanillite_data::block::BlockState> {
+    fn block(&self, _: BlockPos) -> Option<soulshale_data::block::BlockState> {
         None
     }
     fn biome(&self, _: BlockPos) -> Option<String> {
@@ -179,7 +179,7 @@ impl crate::advancements::predicate::World for LockWorld {
             return false;
         };
         if registry == "minecraft:item" {
-            return vanillite_data::registry::ITEM
+            return soulshale_data::registry::ITEM
                 .id(id)
                 .is_some_and(|item| data.item_in_tag(item, tag));
         }
@@ -193,7 +193,7 @@ impl crate::advancements::predicate::World for LockWorld {
 
 /// `DataComponentPredicates` (`predicates`): every sub-predicate the advancement item
 /// predicates know (`custom_data`, `enchantments`, `damage`, `potion_contents`, …).
-fn sub_predicates_match(stack: &ItemStack, predicates: &vanillite_nbt::Compound) -> bool {
+fn sub_predicates_match(stack: &ItemStack, predicates: &soulshale_nbt::Compound) -> bool {
     let json = serde_json::json!({ "predicates": nbt_to_json(&Tag::Compound(predicates.clone())) });
     crate::advancements::predicate::ItemPredicate::parse(&json)
         .is_ok_and(|p| p.is_supported() && p.test(stack, &LockWorld))
@@ -202,7 +202,7 @@ fn sub_predicates_match(stack: &ItemStack, predicates: &vanillite_nbt::Compound)
 /// `DataComponentExactPredicate`: the stack's value of `key` (its default included) equals
 /// `expected`.
 fn component_matches(stack: &ItemStack, key: &str, expected: &Tag) -> bool {
-    let Some(id) = vanillite_protocol::components_nbt::type_by_name(key) else {
+    let Some(id) = soulshale_protocol::components_nbt::type_by_name(key) else {
         return false;
     };
     let Some(actual) = crate::item_nbt::effective_component(stack, id) else {
@@ -211,7 +211,7 @@ fn component_matches(stack: &ItemStack, key: &str, expected: &Tag) -> bool {
     if id == ids::CUSTOM_NAME || id == ids::ITEM_NAME {
         // Text components compare as components (`"Key"` equals `{text: "Key"}`).
         let actual = crate::item_nbt::component_to_nbt(id, &actual);
-        let text = vanillite_protocol::text::Component::try_from_nbt;
+        let text = soulshale_protocol::text::Component::try_from_nbt;
         return match (actual.as_ref().map(text), text(expected)) {
             (Some(Ok(a)), Ok(b)) => a == b,
             _ => false,
@@ -235,20 +235,20 @@ mod tests {
 
     #[test]
     fn custom_data_predicate_unlocks() {
-        let lock = vanillite_nbt::snbt::parse_compound(
+        let lock = soulshale_nbt::snbt::parse_compound(
             "{items:\"tripwire_hook\",predicates:{\"minecraft:custom_data\":\"{key:1b}\"}}",
         )
         .map(Tag::Compound)
         .expect("lock");
-        let hook = vanillite_data::registry::ITEM
+        let hook = soulshale_data::registry::ITEM
             .id("minecraft:tripwire_hook")
             .expect("hook");
         let plain = ItemStack::new(hook, 1);
         assert!(!unlocks_with(&lock, &plain));
         let mut keyed = plain.clone();
-        let t = vanillite_protocol::components_nbt::type_by_name("minecraft:custom_data")
+        let t = soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
             .expect("type");
-        let data = vanillite_nbt::snbt::parse_compound("{key:1b,other:2}").expect("data");
+        let data = soulshale_nbt::snbt::parse_compound("{key:1b,other:2}").expect("data");
         let wire = crate::item_nbt::component_from_nbt(t, &Tag::Compound(data)).expect("wire");
         keyed.set_component(t, wire);
         assert!(unlocks_with(&lock, &keyed));

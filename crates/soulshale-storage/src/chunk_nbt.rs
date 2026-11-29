@@ -6,7 +6,7 @@
 //! the blocks only when missing or invalid). Blocks, biomes, light, the status, block entities,
 //! scheduled ticks, post-processing marks and the inhabited time are decoded; the bytes of
 //! every other tag of the chunk (structures, …) are kept as [`ProtoChunk::extra`] and written
-//! back unchanged, the other tags of a section under `vanillite:section_tags` in it.
+//! back unchanged, the other tags of a section under `soulshale:section_tags` in it.
 //!
 //! Block states in palettes are written like 26.x does: the default state of a block as its
 //! name, other states as `{id, properties}` (older `{Name, Properties}` entries are read too).
@@ -15,21 +15,21 @@ use std::borrow::Cow;
 use std::io;
 use std::sync::Arc;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::bits::{self, Word};
-use vanillite_chunk::container::{ContainerData, Strategy};
-use vanillite_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
-use vanillite_chunk::slots::{BlockEntityData, ChunkStatus, SavedTick, WorldInfo};
-use vanillite_chunk::{
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::bits::{self, Word};
+use soulshale_chunk::container::{ContainerData, Strategy};
+use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
+use soulshale_chunk::slots::{BlockEntityData, ChunkStatus, SavedTick, WorldInfo};
+use soulshale_chunk::{
     Biomes, BlockStates, Chunk, Heightmap, HeightmapKind, PalettedContainer, ProtoChunk, Section,
     facts,
 };
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::registry::{BLOCK, BLOCK_ENTITY_TYPE, FLUID, Registry};
-use vanillite_data::version::DATA_VERSION;
-use vanillite_nbt::read::Cursor;
-use vanillite_nbt::{Budget, Compound, List, Tag, TagType};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::registry::{BLOCK, BLOCK_ENTITY_TYPE, FLUID, Registry};
+use soulshale_data::version::DATA_VERSION;
+use soulshale_nbt::read::Cursor;
+use soulshale_nbt::{Budget, Compound, List, Tag, TagType};
 
 /// Oldest data version read: 1.20. Chunks of older versions than this server's are upgraded by
 /// [`crate::datafix`] when they load; older worlds are opened once in current Vanilla first.
@@ -58,7 +58,9 @@ const SECTION_DECODED: [&str; 5] = ["Y", "block_states", "biomes", "BlockLight",
 
 /// Key in `extra` of the section tags that are not decoded: a list of compounds, each with the
 /// section's `Y` and its other tags, merged back into the sections on write.
-pub(crate) const SECTION_TAGS: &str = "vanillite:section_tags";
+pub(crate) const SECTION_TAGS: &str = "soulshale:section_tags";
+/// [`SECTION_TAGS`] in chunks saved before the project was renamed (#480).
+const LEGACY_SECTION_TAGS: &str = "vanillite:section_tags";
 
 const BLOCK_PALETTE: u8 = 0;
 const BIOME_PALETTE: u8 = 1;
@@ -79,14 +81,14 @@ struct SectionParts<'b> {
 }
 
 enum ReadError {
-    Nbt(vanillite_nbt::Error),
+    Nbt(soulshale_nbt::Error),
     Io(io::Error),
     /// The chunk is of an older data version: it needs the data fixers.
     Old,
 }
 
-impl From<vanillite_nbt::Error> for ReadError {
-    fn from(e: vanillite_nbt::Error) -> Self {
+impl From<soulshale_nbt::Error> for ReadError {
+    fn from(e: soulshale_nbt::Error) -> Self {
         ReadError::Nbt(e)
     }
 }
@@ -111,15 +113,15 @@ fn push_name(out: &mut Vec<u8>, name: &str) {
     out.extend_from_slice(name.as_bytes());
 }
 
-fn mutf8_name(bytes: &[u8]) -> vanillite_nbt::Result<Cow<'_, str>> {
+fn mutf8_name(bytes: &[u8]) -> soulshale_nbt::Result<Cow<'_, str>> {
     match std::str::from_utf8(bytes) {
         Ok(s) => Ok(Cow::Borrowed(s)),
-        Err(_) => vanillite_nbt::mutf8::decode(bytes).map(Cow::Owned),
+        Err(_) => soulshale_nbt::mutf8::decode(bytes).map(Cow::Owned),
     }
 }
 
 /// A block entity from its compound payload; `None` without a position.
-fn block_entity(raw: &[u8]) -> vanillite_nbt::Result<Option<BlockEntityData>> {
+fn block_entity(raw: &[u8]) -> soulshale_nbt::Result<Option<BlockEntityData>> {
     let mut budget = Budget::file();
     let mut c = Cursor::new(raw, &mut budget);
     let (mut x, mut y, mut z, mut kind) = (None, None, None, None);
@@ -153,7 +155,7 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
-fn nbt_err(e: vanillite_nbt::Error) -> io::Error {
+fn nbt_err(e: soulshale_nbt::Error) -> io::Error {
     invalid(format!("NBT: {e:?}"))
 }
 
@@ -187,7 +189,7 @@ impl Codec {
     /// Decodes a chunk compound read for `pos`.
     pub fn read(&self, pos: ChunkPos, root: Compound) -> io::Result<ProtoChunk> {
         let mut bytes = Vec::new();
-        vanillite_nbt::write::write_named("", &root, &mut bytes).map_err(nbt_err)?;
+        soulshale_nbt::write::write_named("", &root, &mut bytes).map_err(nbt_err)?;
         self.read_bytes(pos, &bytes)
     }
 
@@ -204,11 +206,11 @@ impl Codec {
         let error = match self.stream(pos, &mut cursor, true) {
             Ok(chunk) => return Ok(chunk),
             Err(ReadError::Old) => {
-                let mut root = vanillite_nbt::read::read_named(&mut &nbt[..], &mut Budget::file())
+                let mut root = soulshale_nbt::read::read_named(&mut &nbt[..], &mut Budget::file())
                     .map_err(|e| invalid(format!("chunk {pos:?}: NBT: {e:?}")))?;
                 crate::datafix::upgrade_chunk(&mut root, &self.info.dimension);
                 let mut upgraded = Vec::with_capacity(nbt.len());
-                vanillite_nbt::write::write_named("", &root, &mut upgraded).map_err(nbt_err)?;
+                soulshale_nbt::write::write_named("", &root, &mut upgraded).map_err(nbt_err)?;
                 let mut budget = Budget::file();
                 let mut cursor = Cursor::new(&upgraded, &mut budget);
                 match self.stream(pos, &mut cursor, false) {
@@ -365,7 +367,7 @@ impl Codec {
             return Err(invalid(format!(
                 "chunk {pos:?} has data version {version}; open the world once in Minecraft \
                  {} first",
-                vanillite_data::version::VERSION_ID
+                soulshale_data::version::VERSION_ID
             ))
             .into());
         }
@@ -554,7 +556,7 @@ impl Codec {
 
     /// A block palette entry from its payload: a block name (its default state, also wrapped
     /// as `{"": name}`) or `{id|Name, properties|Properties}`.
-    fn block_state(&self, element: TagType, raw: &[u8]) -> vanillite_nbt::Result<u16> {
+    fn block_state(&self, element: TagType, raw: &[u8]) -> soulshale_nbt::Result<u16> {
         let mut budget = Budget::file();
         let mut c = Cursor::new(raw, &mut budget);
         let mut name = None;
@@ -610,7 +612,7 @@ impl Codec {
     }
 
     /// A biome palette entry from its payload; unknown biomes become the default biome.
-    fn biome(&self, element: TagType, raw: &[u8]) -> vanillite_nbt::Result<u16> {
+    fn biome(&self, element: TagType, raw: &[u8]) -> soulshale_nbt::Result<u16> {
         let mut budget = Budget::file();
         let mut c = Cursor::new(raw, &mut budget);
         let mut name = None;
@@ -637,7 +639,7 @@ impl Codec {
     pub fn write(&self, chunk: &ProtoChunk) -> io::Result<Compound> {
         let mut root = match &chunk.extra {
             Some(bytes) => {
-                match vanillite_nbt::read::read_network(&mut &bytes[..], &mut Budget::file())
+                match soulshale_nbt::read::read_network(&mut &bytes[..], &mut Budget::file())
                     .map_err(nbt_err)?
                 {
                     Some(Tag::Compound(c)) => c,
@@ -659,7 +661,10 @@ impl Codec {
         if chunk.light_on {
             root.insert("isLightOn", true);
         }
-        let mut section_tags: Vec<Compound> = match root.remove(SECTION_TAGS) {
+        let mut section_tags: Vec<Compound> = match root
+            .remove(SECTION_TAGS)
+            .or_else(|| root.remove(LEGACY_SECTION_TAGS))
+        {
             Some(Tag::List(list)) => list
                 .0
                 .into_iter()
@@ -737,7 +742,7 @@ impl Codec {
         let full = chunk.status == ChunkStatus::Full;
         for entity in &chunk.block_entities {
             if let Some(mut tag) =
-                vanillite_nbt::read::read_network(&mut &entity.nbt[..], &mut Budget::file())
+                soulshale_nbt::read::read_network(&mut &entity.nbt[..], &mut Budget::file())
                     .map_err(nbt_err)?
             {
                 // `LevelChunk.getBlockEntityNbtForSaving` marks every block entity.
@@ -781,7 +786,7 @@ fn read_ticks(
     c: &mut Cursor<'_, '_>,
     registry: &Registry,
     chunk: ChunkPos,
-) -> vanillite_nbt::Result<Vec<SavedTick>> {
+) -> soulshale_nbt::Result<Vec<SavedTick>> {
     let (element, n) = c.enter_list()?;
     let mut ticks = Vec::with_capacity(n.min(4096));
     for _ in 0..n {
@@ -1039,7 +1044,7 @@ pub fn read_entities(pos: ChunkPos, root: &Compound) -> io::Result<Vec<Arc<[u8]>
     if let Some(Tag::List(list)) = root.get("Entities") {
         for entity in list.0.iter().filter_map(Tag::as_compound) {
             let mut nbt = Vec::new();
-            vanillite_nbt::write::write_network_compound(entity, &mut nbt).map_err(nbt_err)?;
+            soulshale_nbt::write::write_network_compound(entity, &mut nbt).map_err(nbt_err)?;
             out.push(nbt.into());
         }
     }
@@ -1050,7 +1055,7 @@ pub fn read_entities(pos: ChunkPos, root: &Compound) -> io::Result<Vec<Arc<[u8]>
 pub fn write_entities(pos: ChunkPos, entities: &[Arc<[u8]>]) -> io::Result<Compound> {
     let mut list = Vec::with_capacity(entities.len());
     for entity in entities {
-        if let Some(tag) = vanillite_nbt::read::read_network(&mut &entity[..], &mut Budget::file())
+        if let Some(tag) = soulshale_nbt::read::read_network(&mut &entity[..], &mut Budget::file())
             .map_err(nbt_err)?
         {
             list.push(tag);
@@ -1075,7 +1080,7 @@ pub fn read_poi(pos: ChunkPos, mut root: Compound) -> io::Result<Arc<[u8]>> {
     }
     root.remove("DataVersion");
     let mut nbt = Vec::new();
-    vanillite_nbt::write::write_network_compound(&root, &mut nbt).map_err(nbt_err)?;
+    soulshale_nbt::write::write_network_compound(&root, &mut nbt).map_err(nbt_err)?;
     Ok(nbt.into())
 }
 
@@ -1085,7 +1090,7 @@ pub fn write_poi(pos: ChunkPos, poi: &[u8]) -> io::Result<Compound> {
     let mut root = if poi.is_empty() {
         Compound::new()
     } else {
-        match vanillite_nbt::read::read_network(&mut &poi[..], &mut Budget::file())
+        match soulshale_nbt::read::read_network(&mut &poi[..], &mut Budget::file())
             .map_err(nbt_err)?
         {
             Some(Tag::Compound(c)) => c,
@@ -1123,7 +1128,7 @@ pub(crate) mod tests {
             .map(|&((x, z), data)| {
                 let bytes = crate::Compression::Deflate.decompress(data).unwrap();
                 let root =
-                    vanillite_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
+                    soulshale_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
                         .unwrap();
                 (ChunkPos::new(x, z), bytes, root)
             })
@@ -1132,7 +1137,7 @@ pub(crate) mod tests {
 
     /// An overworld codec knowing every biome of the golden chunks.
     pub(crate) fn codec(chunks: &[(ChunkPos, Vec<u8>, Compound)]) -> Codec {
-        vanillite_chunk::facts::install_vanilla(&[], &[], 65);
+        soulshale_chunk::facts::install_vanilla(&[], &[], 65);
         let mut biomes = vec!["minecraft:plains".to_owned()];
         for (_, _, root) in chunks {
             let Some(Tag::List(sections)) = root.get("sections") else {
@@ -1162,7 +1167,7 @@ pub(crate) mod tests {
             has_sky_light: true,
             biomes: biomes.into(),
             default_biome: 0,
-            air: vanillite_data::block::BlockState::AIR.0,
+            air: soulshale_data::block::BlockState::AIR.0,
         })
     }
 
@@ -1362,11 +1367,11 @@ pub(crate) mod tests {
         );
     }
 
-    /// Every POI record of a real 26.x world (`VANILLITE_TEST_WORLD`, a copy that is only
+    /// Every POI record of a real 26.x world (`SOULSHALE_TEST_WORLD`, a copy that is only
     /// read) comes back the same through [`read_poi`] and [`write_poi`].
     #[test]
     fn real_world_poi_round_trip() {
-        let Some(world) = std::env::var_os("VANILLITE_TEST_WORLD").map(std::path::PathBuf::from)
+        let Some(world) = std::env::var_os("SOULSHALE_TEST_WORLD").map(std::path::PathBuf::from)
         else {
             return;
         };

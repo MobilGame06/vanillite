@@ -4,12 +4,12 @@
 //! drops when it dies (`dropCustomDeathLoot`) and its entity NBT (`equipment`,
 //! `drop_chances`).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, Vec3};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::TakeItemEntity;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, Vec3};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::TakeItemEntity;
+use soulshale_world::entity::EntityId;
 
 use super::{MobData, Tick};
 use crate::item::{self, EquipmentSlot, ItemStack};
@@ -94,7 +94,7 @@ impl Equipment {
 
 /// An item by name; empty for unknown names.
 pub fn stack(name: &str) -> ItemStack {
-    vanillite_data::registry::ITEM
+    soulshale_data::registry::ITEM
         .id(name)
         .map_or_else(ItemStack::default, |id| ItemStack::new(id, 1))
 }
@@ -251,7 +251,7 @@ pub fn can_replace_equal_item(new: &ItemStack, current: &ItemStack) -> bool {
         return nd < cd;
     }
     let named = |s: &ItemStack| {
-        s.component(vanillite_protocol::components::ids::CUSTOM_NAME)
+        s.component(soulshale_protocol::components::ids::CUSTOM_NAME)
             .is_some()
     };
     named(new) && !named(current)
@@ -400,7 +400,7 @@ pub fn tracking_update(ents: &crate::entities::Entities, id: EntityId) -> Option
         entity: id,
         with_self: false,
         packet: SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::SetEquipment { entity_id, slots },
+            &soulshale_protocol::packets::play::clientbound::SetEquipment { entity_id, slots },
         ),
     })
 }
@@ -455,7 +455,7 @@ pub fn pick_up_items(
             continue;
         }
         // Bukkit's `EntityPickupItemEvent`: cancelled, the mob leaves the item.
-        if let Some(hooks) = t.level.hooks_for(vanillite_abi::event::ENTITY_PICKUP_ITEM) {
+        if let Some(hooks) = t.level.hooks_for(soulshale_abi::event::ENTITY_PICKUP_ITEM) {
             let (Some(me), Some(it)) = (t.ents.store.get(t.id), t.ents.store.get(id)) else {
                 continue;
             };
@@ -466,7 +466,7 @@ pub fn pick_up_items(
                 other_type: it.kind().name().to_owned(),
                 item: crate::hooks::item_snbt(&data.stack),
                 value: i64::from(data.stack.count),
-                ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_PICKUP_ITEM)
+                ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_PICKUP_ITEM)
             };
             hooks.event(crate::hooks::HookWorld::split(t.level, t.ents), &mut ev);
             if ev.cancelled {
@@ -655,8 +655,8 @@ fn as_f64(tag: &Tag) -> Option<f64> {
 
 /// A random for equipment rolls in tests.
 #[cfg(test)]
-pub(crate) fn test_random(seed: i64) -> vanillite_base::random::LegacyRandom {
-    vanillite_base::random::LegacyRandom::new(seed)
+pub(crate) fn test_random(seed: i64) -> soulshale_base::random::LegacyRandom {
+    soulshale_base::random::LegacyRandom::new(seed)
 }
 
 #[cfg(test)]

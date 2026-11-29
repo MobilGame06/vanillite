@@ -5,8 +5,8 @@
 //! 9–35 main inventory, 36–44 hotbar, 45 off hand. Inventory indices: 0–8 hotbar, 9–35 main,
 //! 36–39 armour (feet, legs, chest, head), 40 off hand.
 
-use vanillite_protocol::packets::play::clientbound::{ContainerSetSlot, SetPlayerInventory};
-use vanillite_protocol::packets::play::serverbound::{ContainerInput, HashedStack};
+use soulshale_protocol::packets::play::clientbound::{ContainerSetSlot, SetPlayerInventory};
+use soulshale_protocol::packets::play::serverbound::{ContainerInput, HashedStack};
 
 use crate::item::{self, EquipmentSlot, ItemStack, ToolTable};
 use crate::menu::{self, MenuSlots, MenuState};
@@ -768,7 +768,7 @@ impl MenuSlots for PlayerInventory {
         match armor_slot(slot) {
             // `ArmorSlot.mayPlace`: `isEquippableInSlot` for the player.
             Some(eq) => item::equippable(stack).is_some_and(|e| {
-                e.slot == eq && e.can_be_equipped_by(vanillite_data::entity::ids::PLAYER.0)
+                e.slot == eq && e.can_be_equipped_by(soulshale_data::entity::ids::PLAYER.0)
             }),
             None => slot != 0,
         }
@@ -875,7 +875,7 @@ impl MenuSlots for PlayerInventory {
 pub fn destroy_speed(
     tools: &ToolTable,
     stack: &ItemStack,
-    state: vanillite_data::block::BlockState,
+    state: soulshale_data::block::BlockState,
     mining_efficiency: f32,
     dig_speed: Option<i32>,
     mining_fatigue: Option<i32>,
@@ -900,7 +900,7 @@ pub fn destroy_speed(
 
 // --- Persistence -------------------------------------------------------------------------
 
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 /// Equipment keys of Vanilla's `equipment` compound with their inventory index.
 const EQUIPMENT_KEYS: [(&str, usize); 5] = [

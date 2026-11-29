@@ -1,15 +1,15 @@
 //! Plugin runtime dispatch: the static (musl) Linux builds of the release archives and the
-//! Docker image cannot load libraries, so they cannot load plugins. They ship `vanillite-gnu`,
+//! Docker image cannot load libraries, so they cannot load plugins. They ship `soulshale-gnu`,
 //! built from the same commit against glibc, next to them and start it in their place when
 //! `plugins/` holds plugins (`plugins.runtime`). Without plugins the static build runs.
 
 use std::path::Path;
 
 /// File name of the glibc build next to the static binary.
-const GNU_BINARY: &str = "vanillite-gnu";
+const GNU_BINARY: &str = "soulshale-gnu";
 
-/// Set for `vanillite-gnu` when the static build started it: the dispatch never repeats.
-const DISPATCHED: &str = "VANILLITE_RUNTIME_DISPATCHED";
+/// Set for `soulshale-gnu` when the static build started it: the dispatch never repeats.
+const DISPATCHED: &str = "SOULSHALE_RUNTIME_DISPATCHED";
 
 /// What to log about the runtime once the logger runs.
 #[derive(Debug)]
@@ -34,14 +34,14 @@ impl Outcome {
     }
 }
 
-/// Replaces this static build with `vanillite-gnu` when the server folder `dir` has plugins and
+/// Replaces this static build with `soulshale-gnu` when the server folder `dir` has plugins and
 /// `plugins.runtime` allows it. Where that is not possible the server starts without plugins.
 /// Runs first in `run`, while the process has one thread.
 #[cfg(all(target_os = "linux", target_env = "musl"))]
 pub fn dispatch(dir: &Path, version: &str) -> Outcome {
+    use soulshale_config::PluginRuntime;
+    use soulshale_plugin_host::loader;
     use std::os::unix::process::CommandExt as _;
-    use vanillite_config::PluginRuntime;
-    use vanillite_plugin_host::loader;
 
     if std::env::var_os(DISPATCHED).is_some() {
         return without_plugins(format!(
@@ -49,7 +49,7 @@ pub fn dispatch(dir: &Path, version: &str) -> Outcome {
         ));
     }
     // An invalid configuration is reported by the server start.
-    let Ok(config) = vanillite_config::Config::peek(dir) else {
+    let Ok(config) = soulshale_config::Config::peek(dir) else {
         return Outcome::None;
     };
     let rules = &config.server.plugins;
@@ -85,7 +85,7 @@ pub fn dispatch(dir: &Path, version: &str) -> Outcome {
     // Both builds must come from the same commit.
     let gnu_version = std::process::Command::new(&gnu).arg("version").output();
     match gnu_version {
-        // The first line of `vanillite version` names the build.
+        // The first line of `soulshale version` names the build.
         Ok(out)
             if out.status.success()
                 && String::from_utf8_lossy(&out.stdout)
@@ -120,7 +120,7 @@ pub fn dispatch(dir: &Path, version: &str) -> Outcome {
 #[cfg(all(target_os = "linux", target_env = "musl"))]
 fn without_plugins(why: String) -> Outcome {
     // SAFETY: called from `dispatch`, before the process starts a second thread.
-    unsafe { std::env::set_var("VANILLITE_PLUGINS__ENABLED", "false") };
+    unsafe { std::env::set_var("SOULSHALE_PLUGINS__ENABLED", "false") };
     Outcome::Warn(format!("Starting without plugins: {why}"))
 }
 

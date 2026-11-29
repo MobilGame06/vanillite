@@ -1,8 +1,8 @@
 //! Ravagers: trampling leaves, attack and stun cooldowns, the roar.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::super::super::common;
 use super::super::super::goals::{Goal as MobGoal, MeleeKind};
@@ -46,7 +46,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     }
     if t.mob_ref().horizontal_collision && t.env.rules.bool(Rule::MOB_GRIEFING) {
         let bb = t.aabb().inflate(0.2, 0.2, 0.2);
-        let f = vanillite_base::math::floor;
+        let f = soulshale_base::math::floor;
         let mut destroyed = false;
         for x in f(bb.min_x)..=f(bb.max_x) {
             for y in f(bb.min_y)..=f(bb.max_y) {

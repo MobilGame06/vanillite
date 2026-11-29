@@ -6,13 +6,13 @@
 
 use std::sync::Arc;
 
-use vanillite_abi::gen_stage;
-use vanillite_base::ChunkPos;
-use vanillite_chunk::slots::{
+use soulshale_abi::gen_stage;
+use soulshale_base::ChunkPos;
+use soulshale_chunk::slots::{
     ChunkGenerator, ChunkGeneratorProvider, ChunkStatus, Neighbours, ProtoChunk, WorldInfo,
 };
-use vanillite_data::block::BlockState;
-use vanillite_plugin_host::PluginPopulator;
+use soulshale_data::block::BlockState;
+use soulshale_plugin_host::PluginPopulator;
 
 /// `provider`, its generators running `populators` after their stages; `provider` itself when
 /// there are none.

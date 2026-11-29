@@ -2,10 +2,10 @@
 //! right side. Living entities within 32 blocks hear the ring (`HEARD_BELL_TIME`); raiders near
 //! a ringing bell make it resonate and then glow.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::level::game_event::events;
@@ -105,7 +105,7 @@ pub fn on_hit(
                 .entities
                 .store
                 .get(p)
-                .is_some_and(|e| e.kind() == vanillite_data::entity::ids::PLAYER)
+                .is_some_and(|e| e.kind() == soulshale_data::entity::ids::PLAYER)
         });
         if rang && let Some(player) = player {
             level.award_stat(player, crate::stats::custom::BELL_RING, 1);
@@ -231,7 +231,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, _: BlockState) {
 fn closer_to_center(level: &Level, pos: BlockPos, id: EntityId, dist: f64) -> bool {
     level.entities.store.get(id).is_some_and(|e| {
         let p = e.pos();
-        let c = vanillite_base::Vec3::new(
+        let c = soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 0.5,
             f64::from(pos.z) + 0.5,
@@ -278,7 +278,7 @@ fn update_entities(level: &mut Level, pos: BlockPos) {
         return;
     };
     if now > bell.last_ring + 60 || bell.nearby.is_none() {
-        let area = vanillite_base::Aabb::new(
+        let area = soulshale_base::Aabb::new(
             f64::from(pos.x) - 48.0,
             f64::from(pos.y) - 48.0,
             f64::from(pos.z) - 48.0,

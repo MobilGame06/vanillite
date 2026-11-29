@@ -1,9 +1,9 @@
 //! `/schedule` (Vanilla's `ScheduleCommand`) and the scheduled functions of the server tick
 //! (`TimerQueue.tick` in `ServerLevel.tickTime`).
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args, FunctionRef, GameValue};
-use vanillite_protocol::text::{Arg, Component};
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args, FunctionRef, GameValue};
+use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;
 use super::functions;

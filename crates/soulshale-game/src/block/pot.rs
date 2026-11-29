@@ -1,10 +1,10 @@
 //! Decorated pots (`DecoratedPotBlock`, `DecoratedPotBlockEntity`): sherds on four sides and
 //! one stack of items inside (`ContainerSingleItem`), wobbling when used.
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::components::ids as components;
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::components::ids as components;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -88,7 +88,7 @@ impl DecoratedPot {
             .map(Box::from);
         self.item = stack
             .component(components::CONTAINER)
-            .and_then(|v| vanillite_protocol::item::decode_container_contents(v).ok())
+            .and_then(|v| soulshale_protocol::item::decode_container_contents(v).ok())
             .and_then(|items| items.into_iter().next())
             .unwrap_or_default();
     }
@@ -104,7 +104,7 @@ impl DecoratedPot {
 /// them (left, back, front, right); sides without one are skipped.
 pub fn sherds_of(value: &[u8]) -> Vec<ItemStack> {
     {
-        let mut r = vanillite_protocol::codec::Reader::new(value);
+        let mut r = soulshale_protocol::codec::Reader::new(value);
         // back, left, right, front
         let mut sides: [ItemStack; 4] = Default::default();
         for side in &mut sides {
@@ -191,13 +191,13 @@ fn use_item_on(
     );
     level.send_particles(
         crate::level::particles::simple("minecraft:dust_plume"),
-        vanillite_base::Vec3::new(
+        soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 1.2,
             f64::from(pos.z) + 0.5,
         ),
         7,
-        vanillite_base::Vec3::ZERO,
+        soulshale_base::Vec3::ZERO,
         0.0,
     );
     super::container::set_changed(level, pos);

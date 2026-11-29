@@ -7,22 +7,22 @@
 //! does not keep is refused rather than faked.
 
 use super::ReadWorld;
-use vanillite_abi::{
+use soulshale_abi::{
     self as abi, attribute_op, entity_prop, event, hand, item_use_end, player_prop, status,
 };
-use vanillite_data::entity::ATTRIBUTES;
-use vanillite_game::effect::Operation;
-use vanillite_game::effect::attribute::Attribute;
-use vanillite_game::entities::Entities;
-use vanillite_game::hooks::{GoalAction, GoalMob, PluginGoal as GamePluginGoal};
-use vanillite_game::mob::goals::plugin;
-use vanillite_game::mob::{Family, Kind, Tick};
-use vanillite_game::player::using;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_plugin_host::{PluginGoal, Text};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_data::entity::ATTRIBUTES;
+use soulshale_game::effect::Operation;
+use soulshale_game::effect::attribute::Attribute;
+use soulshale_game::entities::Entities;
+use soulshale_game::hooks::{GoalAction, GoalMob, PluginGoal as GamePluginGoal};
+use soulshale_game::mob::goals::plugin;
+use soulshale_game::mob::{Family, Kind, Tick};
+use soulshale_game::player::using;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_plugin_host::{PluginGoal, Text};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::PluginWorld;
 use super::world_api::{any_entity, float, position, qualified, whole};
@@ -42,7 +42,7 @@ fn decor_like(entities: &Entities, id: EntityId) -> bool {
     entities.decor(id).is_some()
         || entities
             .mob(id)
-            .is_some_and(|m| vanillite_game::decoration::stand::is_stand(m.kind))
+            .is_some_and(|m| soulshale_game::decoration::stand::is_stand(m.kind))
 }
 
 /// The entity data key of a flag decorations and armor stands keep.
@@ -390,7 +390,7 @@ fn set_item_use(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) ->
 /// A mob's `getMaxHealth` now: the attribute's value, also right after a plugin changed its
 /// base or modifiers (the cached value follows with the next effect sync).
 fn live_max_health(entities: &Entities, id: EntityId) -> Option<f64> {
-    vanillite_game::effect::attribute_map::value(entities, id, Attribute::MAX_HEALTH).ok()
+    soulshale_game::effect::attribute_map::value(entities, id, Attribute::MAX_HEALTH).ok()
 }
 
 fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: bool) -> Result<()> {
@@ -489,7 +489,7 @@ pub(super) fn entity_name(w: &impl ReadWorld, entity: u128) -> Result<Option<Str
     let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     Ok(name_of(entities, id)
-        .and_then(vanillite_game::mob::nbt::component_tag)
+        .and_then(soulshale_game::mob::nbt::component_tag)
         .map(|tag| Component::from_nbt(&tag).to_json_string()))
 }
 
@@ -503,7 +503,7 @@ pub(super) fn set_entity_name(
         Some(text) => {
             let tag = super::component(text).to_nbt();
             let bytes =
-                vanillite_game::mob::nbt::tag_component(&tag).ok_or(status::INVALID_ARGUMENT)?;
+                soulshale_game::mob::nbt::tag_component(&tag).ok_or(status::INVALID_ARGUMENT)?;
             if bytes.len() > MAX_NAME_BYTES {
                 return Err(status::INVALID_ARGUMENT);
             }
@@ -598,7 +598,7 @@ fn attribute_of(entities: &Entities, id: EntityId, name: &str) -> Result<Attribu
 
 /// `/attribute ... base get` and `/attribute ... get`.
 pub(super) fn attribute(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result<(f64, f64)> {
-    use vanillite_game::effect::attribute_map as map;
+    use soulshale_game::effect::attribute_map as map;
     let entities = w.0.entities();
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name)?;
@@ -609,7 +609,7 @@ pub(super) fn attribute(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result
 
 /// `AttributeInstance.getModifiers` as the JSON of `entity_attribute_modifiers`.
 pub(super) fn attribute_modifiers(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result<String> {
-    use vanillite_game::effect::attribute_map as map;
+    use soulshale_game::effect::attribute_map as map;
     let entities = w.0.entities();
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name)?;
@@ -652,7 +652,7 @@ pub(super) fn set_attribute_base(
     if a.sanitize(value) != value {
         return Err(status::INVALID_ARGUMENT);
     }
-    vanillite_game::effect::attribute_map::set_base(entities, id, a, value, false)
+    soulshale_game::effect::attribute_map::set_base(entities, id, a, value, false)
         .map_err(|_| status::INVALID_ARGUMENT)
 }
 
@@ -666,7 +666,7 @@ pub(super) fn attribute_modifier(
     modifier: &str,
     change: Option<(f64, u32)>,
 ) -> Result<()> {
-    use vanillite_game::effect::attribute_map as map;
+    use soulshale_game::effect::attribute_map as map;
     let entities = w.0.entities_mut();
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name)?;
@@ -765,7 +765,7 @@ pub(super) fn navigate(w: &mut PluginWorld<'_>, mob: u128, to: [f64; 3], speed: 
                 cx,
                 id,
             };
-            t.exists() && vanillite_game::mob::nav::move_to_pos(&mut t, pos, speed)
+            t.exists() && soulshale_game::mob::nav::move_to_pos(&mut t, pos, speed)
         });
     if found {
         Ok(())

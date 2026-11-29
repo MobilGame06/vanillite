@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-abi"
+name = "soulshale-abi"
 description = "The stable C ABI for plugins and providers: `repr(C)` tables generated from one declarative API definition."
 version.workspace = true
 edition.workspace = true

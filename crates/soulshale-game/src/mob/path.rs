@@ -4,12 +4,12 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::math::floor;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockState, STATE_COUNT, flags, ids};
-use vanillite_worldgen::behaviour::{Class, class_of_block};
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::math::floor;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockState, STATE_COUNT, flags, ids};
+use soulshale_worldgen::behaviour::{Class, class_of_block};
 
 use super::is_water;
 use super::physics::{Blocks, no_collision};
@@ -1889,7 +1889,7 @@ impl PathFinder {
             tz - mob.pos.z + zs / 2.0,
         );
         let size = (xs + ys + zs) / 3.0;
-        let steps = vanillite_base::math::ceil(delta.length() / size).max(1);
+        let steps = soulshale_base::math::ceil(delta.length() / size).max(1);
         // `delta.scale(1.0F / steps)`: a float factor.
         #[allow(clippy::cast_precision_loss)]
         let factor = f64::from(1.0_f32 / steps as f32);

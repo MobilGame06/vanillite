@@ -6,11 +6,11 @@
 //! armor stands (Vanilla's `LivingEntity`). Spectators ignore plates
 //! (`isIgnoringBlockTriggers`).
 
-use vanillite_base::{Aabb, BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::entity::{EntityTypeId, ids as entity_ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::{Aabb, BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, sound_id};
 use crate::level::signal::{power, powered, with_power};
@@ -118,7 +118,7 @@ pub fn ignores_block_triggers(level: &Level, id: EntityId) -> bool {
             .is_some_and(crate::decoration::stand::is_marker),
         _ => ents
             .player(id)
-            .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator),
+            .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator),
     }
 }
 
@@ -287,7 +287,7 @@ fn direct_signal(_level: &Level, state: BlockState, _pos: BlockPos, direction: D
 /// `movements`, in the order of `Entity.checkInsideBlocks` ([`crate::survival::inside`]).
 pub fn for_each_inside(
     level: &Level,
-    dims: vanillite_world::entity::Dimensions,
+    dims: soulshale_world::entity::Dimensions,
     movements: &[crate::survival::inside::Movement],
     mut each: impl FnMut(BlockPos),
 ) {
@@ -319,7 +319,7 @@ pub fn plates_ahead(level: &Level, entity: EntityId, out: &mut PlatesAhead) {
     let Some(e) = level.entities.store.get(entity) else {
         return;
     };
-    if player.game_mode == vanillite_config::GameMode::Spectator {
+    if player.game_mode == soulshale_config::GameMode::Spectator {
         return;
     }
     let path = &player.connection.movement.path;
@@ -335,7 +335,7 @@ pub fn plates_ahead(level: &Level, entity: EntityId, out: &mut PlatesAhead) {
 pub fn entity_inside_along(
     level: &mut Level,
     entity: EntityId,
-    dims: vanillite_world::entity::Dimensions,
+    dims: soulshale_world::entity::Dimensions,
     movements: &[crate::survival::inside::Movement],
     ahead: Option<&PlatesAhead>,
 ) {
@@ -378,7 +378,7 @@ pub fn check_inside_blocks(level: &mut Level, entity: EntityId, ahead: Option<&P
     if level
         .entities
         .player(entity)
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator)
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator)
     {
         return;
     }
@@ -391,7 +391,7 @@ pub fn check_inside_blocks(level: &mut Level, entity: EntityId, ahead: Option<&P
         return;
     };
     // `stepOn` of the block below.
-    use vanillite_world::entity::EntityFlags;
+    use soulshale_world::entity::EntityFlags;
     if flags.contains(EntityFlags::ON_GROUND) {
         let on = BlockPos::containing(pos.x, pos.y - f64::from(0.2_f32), pos.z);
         // `TurtleEggBlock.stepOn`: careful (sneaking) entities spare the eggs.

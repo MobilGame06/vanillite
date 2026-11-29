@@ -13,12 +13,12 @@
 
 use std::time::Duration;
 
-use vanillite_bedrock::Version;
-use vanillite_bedrock::client::{
+use soulshale_bedrock::Version;
+use soulshale_bedrock::client::{
     self, AuthInput, Client, RequestAction as A, block_action, container, input_flag,
     packet_id as id,
 };
-use vanillite_server::{ServerBuilder, VanillaPack};
+use soulshale_server::{ServerBuilder, VanillaPack};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -52,7 +52,7 @@ fn newest_bedrock_version_builds_and_uses_the_inventory() {
 
 fn builds_and_uses_the_inventory(version: &'static Version) {
     let dir = std::env::temp_dir().join(format!(
-        "vanillite-bedrock-play-{}-{}",
+        "soulshale-bedrock-play-{}-{}",
         std::process::id(),
         version.protocol
     ));
@@ -64,7 +64,7 @@ fn builds_and_uses_the_inventory(version: &'static Version) {
     )
     .unwrap();
     std::fs::write(
-        dir.join("vanillite.toml"),
+        dir.join("soulshale.toml"),
         "profile = \"vanilla\"\n[bedrock]\nenabled = true\nonline-mode = false\n",
     )
     .unwrap();

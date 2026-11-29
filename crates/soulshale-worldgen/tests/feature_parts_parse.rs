@@ -5,10 +5,10 @@
 mod common;
 
 use serde_json::Value;
-use vanillite_worldgen::RandomState;
-use vanillite_worldgen::biome::BiomeRegistry;
-use vanillite_worldgen::carver::providers::{FloatProvider, HeightProvider, IntProvider};
-use vanillite_worldgen::feature::{BlockPredicate, BlockStateProvider, FeatureParser};
+use soulshale_worldgen::RandomState;
+use soulshale_worldgen::biome::BiomeRegistry;
+use soulshale_worldgen::carver::providers::{FloatProvider, HeightProvider, IntProvider};
+use soulshale_worldgen::feature::{BlockPredicate, BlockStateProvider, FeatureParser};
 
 const PREDICATES: &[&str] = &[
     "matching_blocks",

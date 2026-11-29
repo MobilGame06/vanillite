@@ -1,10 +1,10 @@
 //! What breaking blocks drops (`Block.dropResources`, `Entity.spawnAtLocation`) and how item
 //! entities enter the level (`new ItemEntity` + `addFreshEntity`).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_world::entity::EntityId;
 
 use crate::item::ItemStack;
 use crate::item_entity::ItemData;
@@ -29,7 +29,7 @@ pub fn drop_resources(
         return;
     };
     // `BeehiveBlock.getDrops`: a hive broken by TNT, a creeper or the wither lets its bees out.
-    if state.block().info().kind == vanillite_data::block::BlockKind::BeehiveBlock {
+    if state.block().info().kind == soulshale_data::block::BlockKind::BeehiveBlock {
         super::beehive::exploded(level, pos, state, breaker);
     }
     let entity = level.block_entity(pos).cloned();
@@ -71,7 +71,7 @@ pub fn drop_resources(
             .roll_block(level, pos, &loot, &mut random, &mut stacks);
     }
     level.restore_random(random);
-    if let Some(hooks) = level.hooks_for(vanillite_abi::event::BLOCK_DROP) {
+    if let Some(hooks) = level.hooks_for(soulshale_abi::event::BLOCK_DROP) {
         let player = breaker
             .filter(|&b| level.entities.player(b).is_some())
             .and_then(|b| level.entities.store.get(b).map(|e| e.uuid()))
@@ -115,7 +115,7 @@ pub fn block_drop_event(
         state: Some(state),
         item: crate::hooks::items_snbt(stacks.iter()),
         value: i64::from(experience),
-        ..crate::hooks::Event::new(vanillite_abi::event::BLOCK_DROP)
+        ..crate::hooks::Event::new(soulshale_abi::event::BLOCK_DROP)
     };
     hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
     if ev.cancelled {
@@ -131,7 +131,7 @@ pub fn block_drop_event(
 /// The state whose loot `state` at `pos` drops: `MovingPistonBlock.getDrops` rolls the moved
 /// state of its block entity (nothing without one).
 fn loot_state(level: &Level, pos: BlockPos, state: BlockState) -> Option<BlockState> {
-    if state.block() != vanillite_data::block::ids::MOVING_PISTON {
+    if state.block() != soulshale_data::block::ids::MOVING_PISTON {
         return Some(state);
     }
     match level.block_entity(pos) {
@@ -301,6 +301,6 @@ fn add_item(
     );
     level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0)
+        .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
         .then_some(id)
 }

@@ -1,8 +1,8 @@
 //! Composite wire types shared by many packets.
 
 use crate::codec::{Decode, DecodeLimited, Encode, Error, Reader, Result, write_len, write_varint};
+use soulshale_nbt::{Budget, Tag};
 use std::fmt;
-use vanillite_nbt::{Budget, Tag};
 
 /// Vanilla's limit for strings without an explicit one (`readUtf()`).
 pub const MAX_STRING: usize = 32767;
@@ -186,7 +186,7 @@ impl Encode for Nbt {
             // degrades to an empty compound instead of a corrupt stream.
             Some(tag) => {
                 let start = out.len();
-                if vanillite_nbt::write::write_network(tag, out).is_err() {
+                if soulshale_nbt::write::write_network(tag, out).is_err() {
                     out.truncate(start);
                     out.extend_from_slice(&[10, 0]);
                 }
@@ -200,11 +200,11 @@ impl DecodeLimited for Nbt {
     fn decode_limited(r: &mut Reader<'_>, max: usize) -> Result<Self> {
         let mut budget = Budget::new(
             u64::try_from(max).unwrap_or(u64::MAX),
-            vanillite_nbt::read::MAX_DEPTH,
+            soulshale_nbt::read::MAX_DEPTH,
         );
         let mut input = r.rest();
         let before = input.len();
-        let tag = vanillite_nbt::read::read_network(&mut input, &mut budget)?;
+        let tag = soulshale_nbt::read::read_network(&mut input, &mut budget)?;
         r.skip(before.saturating_sub(input.len()))?;
         Ok(Self(tag))
     }
@@ -230,9 +230,9 @@ impl DecodeLimited for RawNbt {
     fn decode_limited(r: &mut Reader<'_>, max: usize) -> Result<Self> {
         let mut budget = Budget::new(
             u64::try_from(max).unwrap_or(u64::MAX),
-            vanillite_nbt::read::MAX_DEPTH,
+            soulshale_nbt::read::MAX_DEPTH,
         );
-        let len = vanillite_nbt::read::skip_network(r.rest(), &mut budget)?;
+        let len = soulshale_nbt::read::skip_network(r.rest(), &mut budget)?;
         Ok(Self(r.take(len)?.to_vec()))
     }
 }

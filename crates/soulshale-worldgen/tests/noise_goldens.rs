@@ -6,12 +6,12 @@ mod common;
 
 use common::{f32_bits, f64_bits, golden, packs};
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_worldgen::RandomState;
-use vanillite_worldgen::interval::Interval;
-use vanillite_worldgen::noise::{Noise, blended_fbm_set, blended_noise_range};
-use vanillite_worldgen::random::AnyRandom;
-use vanillite_worldgen::volume::DensityVolume;
+use soulshale_base::random::RandomSource;
+use soulshale_worldgen::RandomState;
+use soulshale_worldgen::interval::Interval;
+use soulshale_worldgen::noise::{Noise, blended_fbm_set, blended_noise_range};
+use soulshale_worldgen::random::AnyRandom;
+use soulshale_worldgen::volume::DensityVolume;
 
 /// Sample points and volumes shared by every noise of the golden.
 struct Setup {

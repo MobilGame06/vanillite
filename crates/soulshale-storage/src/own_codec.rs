@@ -19,17 +19,17 @@
 use std::io;
 use std::sync::Arc;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::bits::{self, Word};
-use vanillite_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
-use vanillite_chunk::slots::{BlockEntityData, ChunkStatus, SavedTick, WorldInfo};
-use vanillite_chunk::store::{ChunkCodec, RecordMeta};
-use vanillite_chunk::{
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::bits::{self, Word};
+use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
+use soulshale_chunk::slots::{BlockEntityData, ChunkStatus, SavedTick, WorldInfo};
+use soulshale_chunk::store::{ChunkCodec, RecordMeta};
+use soulshale_chunk::{
     Biomes, BlockStates, Chunk, ContainerData, Heightmap, HeightmapKind, PalettedContainer,
     ProtoChunk, Section, Strategy,
 };
-use vanillite_data::version::DATA_VERSION;
+use soulshale_data::version::DATA_VERSION;
 
 use crate::compression::{zstd_compress, zstd_decompress};
 use crate::upgrade::{IdRemap, Upgrades};
@@ -408,7 +408,7 @@ fn remap_section(
     palette: &mut [u16],
     data: &[Word],
     biomes: PalettedContainer<Biomes>,
-) -> io::Result<Result<Section, vanillite_chunk::DecodeError>> {
+) -> io::Result<Result<Section, soulshale_chunk::DecodeError>> {
     let map = |old: u16| {
         remap.state(old).ok_or_else(|| {
             invalid(
@@ -433,7 +433,7 @@ fn remap_section(
             return Ok(Section::from_parts(bits, palette, data, biomes));
         }
     } else if bits > 16 || data.len() != bits::words_for(BlockStates::ENTRIES, bits) {
-        return Ok(Err(vanillite_chunk::DecodeError::InvalidBits(bits)));
+        return Ok(Err(soulshale_chunk::DecodeError::InvalidBits(bits)));
     }
     let mut states = vec![0u16; BlockStates::ENTRIES];
     for (index, state) in states.iter_mut().enumerate() {
@@ -493,7 +493,7 @@ fn read_biomes(
     let bits = r.u8()?;
     if bits == 0 {
         let value =
-            vanillite_chunk::wire::read_varint(&mut r.bytes).map_err(|e| invalid(pos, e))?;
+            soulshale_chunk::wire::read_varint(&mut r.bytes).map_err(|e| invalid(pos, e))?;
         let value = u16::try_from(value).map_err(|_| invalid(pos, "biome id too large"))?;
         return Ok(PalettedContainer::new(map(value)?));
     }
@@ -509,7 +509,7 @@ fn read_biomes(
         let mut unnamed: Vec<(u32, u16)> = Vec::new();
         for index in 0..len {
             let value =
-                vanillite_chunk::wire::read_varint(&mut r.bytes).map_err(|e| invalid(pos, e))?;
+                soulshale_chunk::wire::read_varint(&mut r.bytes).map_err(|e| invalid(pos, e))?;
             let id = u16::try_from(value).map_err(|_| invalid(pos, "biome id"))?;
             // Records written before #142 have no names for palette entries no biome uses;
             // those entries are never read, any biome keeps the record loadable.
@@ -593,7 +593,7 @@ impl<'a> Reader<'a> {
     }
 
     fn varint(&mut self) -> io::Result<u32> {
-        vanillite_chunk::wire::read_varint(&mut self.bytes).map_err(|e| invalid(self.pos, e))
+        soulshale_chunk::wire::read_varint(&mut self.bytes).map_err(|e| invalid(self.pos, e))
     }
 
     fn varint_u16(&mut self) -> io::Result<u16> {
@@ -632,7 +632,7 @@ impl ChunkCodec for OwnCodec {
     fn encode_entities(&self, chunk: &ProtoChunk) -> io::Result<(RecordMeta, Arc<[u8]>)> {
         let root = crate::chunk_nbt::write_entities(chunk.pos, &chunk.entities)?;
         let mut nbt = Vec::with_capacity(1024);
-        vanillite_nbt::write::write_named("", &root, &mut nbt)
+        soulshale_nbt::write::write_named("", &root, &mut nbt)
             .map_err(|e| invalid(chunk.pos, format!("{e:?}")))?;
         let meta = RecordMeta {
             data_version: DATA_VERSION as u32,
@@ -659,7 +659,7 @@ impl ChunkCodec for OwnCodec {
         let root =
             crate::chunk_nbt::write_poi(chunk.pos, chunk.poi.as_deref().unwrap_or_default())?;
         let mut nbt = Vec::with_capacity(1024);
-        vanillite_nbt::write::write_named("", &root, &mut nbt)
+        soulshale_nbt::write::write_named("", &root, &mut nbt)
             .map_err(|e| invalid(chunk.pos, format!("{e:?}")))?;
         let meta = RecordMeta {
             data_version: DATA_VERSION as u32,
@@ -681,7 +681,7 @@ impl ChunkCodec for OwnCodec {
 pub(crate) mod tests {
     use super::*;
     use crate::chunk_nbt::tests::{codec, diff, golden, without};
-    use vanillite_nbt::Tag;
+    use soulshale_nbt::Tag;
 
     /// Vanilla's chunks go Anvil → own format → Anvil and come back as the same NBT; the own
     /// record decodes to a chunk that encodes to the same record.
@@ -746,11 +746,11 @@ pub(crate) mod tests {
         let mut chunk = anvil.read_bytes(*pos, bytes).unwrap();
         chunk.entities = (0..5)
             .map(|i| {
-                let mut entity = vanillite_nbt::Compound::new();
+                let mut entity = soulshale_nbt::Compound::new();
                 entity.insert("id", "minecraft:pig");
                 entity.insert("Age", i);
                 let mut nbt = Vec::new();
-                vanillite_nbt::write::write_network_compound(&entity, &mut nbt).unwrap();
+                soulshale_nbt::write::write_network_compound(&entity, &mut nbt).unwrap();
                 Arc::from(nbt)
             })
             .collect();
@@ -805,7 +805,7 @@ pub(crate) mod tests {
         let back = own.decode_raw(*pos, &raw).unwrap();
         assert!(matches!(
             chunk.chunk.sections()[0].blocks().data(),
-            vanillite_chunk::ContainerData::Direct { .. }
+            soulshale_chunk::ContainerData::Direct { .. }
         ));
         for (before, after) in chunk.chunk.sections().iter().zip(back.chunk.sections()) {
             for index in 0..BlockStates::ENTRIES {

@@ -1,4 +1,4 @@
-//! Plugin goals (`vanillite_abi::GoalSpec`): goals a plugin adds to one mob. The mob's goal or
+//! Plugin goals (`soulshale_abi::GoalSpec`): goals a plugin adds to one mob. The mob's goal or
 //! target selector runs them after its Vanilla goals, as Paper appends custom goals to
 //! `GoalSelector.availableGoals`: with the same priorities, `Goal.Flag` locks and
 //! `canUse`/`canContinueToUse`/`start`/`stop`/`tick` calls. A plugin goal's tick says what
@@ -10,11 +10,11 @@
 //! emptiness check per selector tick. They are dropped (freeing the plugin's data) when the
 //! mob is removed or unloaded ([`crate::entities::Entities::despawn`]).
 
-use vanillite_abi::{event, goal_action, goal_clear, goal_flag, target_reason};
-use vanillite_base::Vec3;
-use vanillite_base::hash::FxHashMap;
-use vanillite_config::GameMode;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_abi::{event, goal_action, goal_clear, goal_flag, target_reason};
+use soulshale_base::Vec3;
+use soulshale_base::hash::FxHashMap;
+use soulshale_config::GameMode;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{NO_SLOT, Unit, Which};
 use crate::entities::Entities;

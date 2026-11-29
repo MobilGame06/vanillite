@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::BlockId;
-use vanillite_worldgen::template::StructureProcessor;
-use vanillite_worldgen::template::settings::StructurePlaceSettings;
-use vanillite_worldgen::template::structure::{
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::BlockId;
+use soulshale_worldgen::template::StructureProcessor;
+use soulshale_worldgen::template::settings::StructurePlaceSettings;
+use soulshale_worldgen::template::structure::{
     StructureBlockInfo, StructureEntityInfo, StructureTemplate,
 };
-use vanillite_worldgen::template::transform::{Mirror, Rotation};
+use soulshale_worldgen::template::transform::{Mirror, Rotation};
 
 use crate::level::Level;
 use crate::level::place::PlaceArea;
@@ -204,7 +204,7 @@ impl Level {
             place.add_processors(&rot);
             place = place.with_placement_random();
         }
-        let mut random = vanillite_base::random::LegacyRandom::new(random_seed(settings.seed));
+        let mut random = soulshale_base::random::LegacyRandom::new(random_seed(settings.seed));
         let flags = 2 | if settings.strict { 816 } else { 0 };
         let bounds =
             template.bounding_box_with(pos, settings.rotation, BlockPos::ZERO, settings.mirror);

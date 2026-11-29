@@ -3,10 +3,10 @@
 //! one entity store; each kind's flight and impact is implemented by the mob family that uses
 //! it (`FamilyHooks::missile_tick`), so mobs and later players throw the same entities.
 
-use vanillite_base::Vec3;
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{EntityId, EntityRef, NetworkIds, NewEntity, Rotation};
+use soulshale_base::Vec3;
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{EntityId, EntityRef, NetworkIds, NewEntity, Rotation};
 
 use super::fam::Family;
 use super::{MobContext, Tick};
@@ -173,7 +173,7 @@ pub struct MissileData {
     pub removed: bool,
     /// `hasBeenShot`: the `PROJECTILE_SHOOT` game event was posted.
     pub has_been_shot: bool,
-    /// The state of its own random ([`vanillite_base::random::LegacyRandom::state`]) for the
+    /// The state of its own random ([`soulshale_base::random::LegacyRandom::state`]) for the
     /// kinds that draw from it (ender pearls, shulker bullets); the shooter seeds it with
     /// [`new_projectile_random`].
     pub random_state: i64,
@@ -260,8 +260,8 @@ pub fn margin(life: i32) -> f64 {
 /// The own random of a projectile a mob is about to shoot (`Entity.random`, seeded like every
 /// new entity): `Projectile.shoot` draws its spread from it. Spawn the projectile with
 /// [`spawn_shot`] then.
-pub fn new_projectile_random() -> vanillite_base::random::LegacyRandom {
-    vanillite_base::random::LegacyRandom::new(crate::mob::new_entity_seed())
+pub fn new_projectile_random() -> soulshale_base::random::LegacyRandom {
+    soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed())
 }
 
 /// [`spawn_from`] for a projectile that took its seed in [`new_projectile_random`].
@@ -306,7 +306,7 @@ fn spawn_owned(
             .and_then(|o| t.ents.store.get(o))
             .map_or(0, |e| e.uuid());
         t.ents
-            .spawned(id, vanillite_abi::spawn_reason::DEFAULT, parent);
+            .spawned(id, soulshale_abi::spawn_reason::DEFAULT, parent);
     } else {
         t.ents.launched(id, owner);
     }
@@ -333,7 +333,7 @@ pub fn spawn_from_rotation(
     let (rot, on_ground, uuid) = (
         e.rot(),
         e.flags()
-            .contains(vanillite_world::entity::EntityFlags::ON_GROUND),
+            .contains(soulshale_world::entity::EntityFlags::ON_GROUND),
         e.uuid(),
     );
     let known = crate::spear::known_movement(ents, source);
@@ -358,7 +358,7 @@ pub fn spawn_from_rotation(
         data,
     );
     if let Some(mut e) = ents.store.get_mut(id) {
-        e.set_flags(vanillite_world::entity::EntityFlags::HAS_IMPULSE, true);
+        e.set_flags(soulshale_world::entity::EntityFlags::HAS_IMPULSE, true);
     }
     Some(id)
 }
@@ -366,8 +366,8 @@ pub fn spawn_from_rotation(
 /// The direction of `shootFromRotation(xRot, yRot, yOffset)`.
 pub fn direction_from_rotation(x_rot: f32, y_rot: f32, y_offset: f32) -> Vec3 {
     let rad = crate::mob::DEG_TO_RAD;
-    let sin = |a: f32| vanillite_base::math::sin(f64::from(a));
-    let cos = |a: f32| vanillite_base::math::cos(f64::from(a));
+    let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
+    let cos = |a: f32| soulshale_base::math::cos(f64::from(a));
     Vec3::new(
         f64::from(-sin(y_rot * rad) * cos(x_rot * rad)),
         f64::from(-sin((x_rot + y_offset) * rad)),
@@ -496,7 +496,7 @@ pub enum HitWhat {
     /// An entity.
     Entity(EntityId),
     /// A block, at a point on it.
-    Block(vanillite_base::BlockPos, Vec3),
+    Block(soulshale_base::BlockPos, Vec3),
 }
 
 /// `Entity.deflection(projectile)`: a breeze (`#deflects_projectiles`) reverses every
@@ -519,7 +519,7 @@ pub fn reverse(
     deflector: EntityId,
     velocity: Vec3,
     rot: Rotation,
-    random: &mut impl vanillite_base::random::RandomSource,
+    random: &mut impl soulshale_base::random::RandomSource,
 ) -> (Vec3, Rotation) {
     crate::survival::play_entity_sound(
         env.out,
@@ -527,7 +527,7 @@ pub fn reverse(
         None,
         deflector,
         "minecraft:entity.breeze.deflect",
-        vanillite_protocol::packets::play::clientbound::SoundSource::Hostile,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Hostile,
         1.0,
         1.0,
     );
@@ -541,7 +541,7 @@ pub fn reverse(
     )
 }
 
-/// The plugins' hit event (`vanillite_abi::event::PROJECTILE_HIT`, Bukkit's
+/// The plugins' hit event (`soulshale_abi::event::PROJECTILE_HIT`, Bukkit's
 /// `preHitTargetOrDeflectSelf`) of `projectile`, shot by `shooter`: whether the hit happens
 /// (`false`: a plugin cancelled it and the projectile ignores it). Without listeners one
 /// branch.
@@ -552,7 +552,7 @@ pub fn hit_event(
     shooter: Option<EntityId>,
     hit: HitWhat,
 ) -> bool {
-    let Some(hooks) = ents.hooks_for(vanillite_abi::event::PROJECTILE_HIT) else {
+    let Some(hooks) = ents.hooks_for(soulshale_abi::event::PROJECTILE_HIT) else {
         return true;
     };
     let Some(e) = ents.store.get(projectile) else {
@@ -564,7 +564,7 @@ pub fn hit_event(
         entity_type: e.kind().name().to_owned(),
         source: shooter.map_or(0, uuid_of),
         to: crate::hooks::Place::at(e.pos()),
-        ..crate::hooks::Event::new(vanillite_abi::event::PROJECTILE_HIT)
+        ..crate::hooks::Event::new(soulshale_abi::event::PROJECTILE_HIT)
     };
     match hit {
         HitWhat::Entity(target) => {
@@ -587,7 +587,7 @@ pub fn hit_event(
 
 /// The face of the block at `pos` nearest to the point `at` on it (`Direction` 3D data value:
 /// down, up, north, south, west, east).
-fn face_at(pos: vanillite_base::BlockPos, at: Vec3) -> u32 {
+fn face_at(pos: soulshale_base::BlockPos, at: Vec3) -> u32 {
     let (x, y, z) = (
         at.x - f64::from(pos.x),
         at.y - f64::from(pos.y),
@@ -613,7 +613,7 @@ pub fn hit_block(
     level: &Level,
     cx: &mut MobContext,
     projectile: EntityId,
-    block: vanillite_base::BlockPos,
+    block: soulshale_base::BlockPos,
     at: Vec3,
 ) {
     hit_block_at_speed(level, cx, projectile, block, at, 0.0);
@@ -624,7 +624,7 @@ pub fn hit_block_at_speed(
     level: &Level,
     cx: &mut MobContext,
     projectile: EntityId,
-    block: vanillite_base::BlockPos,
+    block: soulshale_base::BlockPos,
     at: Vec3,
     speed: f64,
 ) {
@@ -649,7 +649,7 @@ pub fn land_event(
     level: &Level,
     projectile: EntityId,
     owner: Option<EntityId>,
-    block: Option<vanillite_base::BlockPos>,
+    block: Option<soulshale_base::BlockPos>,
     at: Vec3,
 ) {
     use crate::level::game_event::{GameEventContext, events};

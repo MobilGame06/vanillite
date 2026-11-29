@@ -1,10 +1,10 @@
 //! The cube mobs (`AbstractCubeMob`): slimes, magma cubes and sulfur cubes. They hop in a
 //! direction (`CubeMobMoveControl`), hurt what they touch, and split when they die.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, State, goal, sound, state, state_mut};
 use crate::item::{EquipmentSlot, ItemStack};
@@ -675,7 +675,7 @@ fn deal_damage(t: &mut Tick<'_, '_>, target: EntityId) {
     if let Some(p) = t.ents.player(target)
         && matches!(
             p.game_mode,
-            vanillite_config::GameMode::Creative | vanillite_config::GameMode::Spectator
+            soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
         )
     {
         return;
@@ -717,7 +717,7 @@ fn split(t: &mut Tick<'_, '_>) {
             t.id,
             kind.type_id(),
             0,
-            vanillite_abi::transform_reason::SPLIT,
+            soulshale_abi::transform_reason::SPLIT,
         )
     {
         return;
@@ -757,7 +757,7 @@ fn split(t: &mut Tick<'_, '_>) {
             t.level.network_ids(),
             uuid,
             at,
-            vanillite_world::entity::Rotation {
+            soulshale_world::entity::Rotation {
                 y_rot,
                 x_rot: 0.0,
                 y_head_rot: head,
@@ -765,7 +765,7 @@ fn split(t: &mut Tick<'_, '_>) {
             new,
         );
         t.ents
-            .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, parent);
+            .spawned(id, soulshale_abi::spawn_reason::TRIGGERED, parent);
     }
 }
 
@@ -944,7 +944,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
                 None,
                 pos,
                 "minecraft:entity.small_sulfur_cube.eat",
-                vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
                 1.0,
                 1.0,
                 seed,
@@ -1079,7 +1079,7 @@ pub fn dispense_swallow(level: &mut Level, pos: BlockPos, stack: &mut ItemStack)
                 None,
                 pos,
                 "minecraft:entity.sulfur_cube.absorb",
-                vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
                 1.0,
                 1.0,
                 seed,
@@ -1115,7 +1115,7 @@ pub fn dispense_ignite(level: &mut Level, pos: BlockPos) -> bool {
 pub(crate) fn shear(
     ents: &mut crate::entities::Entities,
     env: &mut crate::survival::player::Env<'_>,
-    target: vanillite_world::entity::EntityId,
+    target: soulshale_world::entity::EntityId,
 ) {
     let Some((pos, height)) = ents
         .store
@@ -1136,7 +1136,7 @@ pub(crate) fn shear(
         None,
         pos,
         "minecraft:entity.sulfur_cube.eject",
-        vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
         1.0,
         1.0,
         seed,
@@ -1150,7 +1150,7 @@ fn play(ix: &mut Interact<'_, '_>, pos: Vec3, s: &str) {
         None,
         pos,
         s,
-        vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
         1.0,
         1.0,
         seed,
@@ -1178,7 +1178,7 @@ fn bucket(ix: &mut Interact<'_, '_>, pos: Vec3) -> Interaction {
     let body = m.equipment.get(EquipmentSlot::Body);
     if !body.is_empty()
         && let Some(id) =
-            vanillite_data::registry::DATA_COMPONENT_TYPE.id("minecraft:sulfur_cube_content")
+            soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:sulfur_cube_content")
     {
         let mut bytes = Vec::new();
         body.encode_template(&mut bytes);
@@ -1329,7 +1329,7 @@ pub fn buoyancy(t: &mut Tick<'_, '_>) {
         return;
     }
     #[allow(clippy::cast_precision_loss)]
-    let vibe = 0.2_f32 * vanillite_base::math::sin(f64::from(m.tick_count as f32 * 0.4));
+    let vibe = 0.2_f32 * soulshale_base::math::sin(f64::from(m.tick_count as f32 * 0.4));
     let height = if m.fluids.in_water() {
         m.fluids.water_height
     } else {
@@ -1414,7 +1414,7 @@ fn sulfur_tick(t: &mut Tick<'_, '_>) {
         let state = t.level.block(pos);
         // `getBestOwnOrNeighbourSignal`: the own signal of a signal source is its strongest.
         let own = if t.level.is_signal_source(state) {
-            vanillite_base::Direction::ALL
+            soulshale_base::Direction::ALL
                 .into_iter()
                 .map(|d| t.level.state_signal(state, pos, d))
                 .max()
@@ -1487,7 +1487,7 @@ fn cube_sound(
         None,
         e.pos(),
         name,
-        vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+        soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
         1.0,
         1.0,
         crate::survival::sound_seed(),
@@ -1528,7 +1528,7 @@ pub fn sulfur_hurt(
                         "minecraft:arrow" | "minecraft:spectral_arrow" | "minecraft:trident"
                     ) && e
                         .flags()
-                        .contains(vanillite_world::entity::EntityFlags::ON_FIRE)
+                        .contains(soulshale_world::entity::EntityFlags::ON_FIRE)
                 })
             });
             if types.is(source.kind, tag::IS_FIRE) || burning_arrow {
@@ -1562,7 +1562,7 @@ pub fn sulfur_hurt(
     let creative = source
         .cause
         .and_then(|c| ents.player(c))
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
     (invulnerable && !types.is(source.kind, tag::BYPASSES_INVULNERABILITY) && !creative)
         .then_some(false)
 }
@@ -1585,8 +1585,8 @@ fn eye_and_look(ents: &crate::entities::Entities, id: EntityId) -> Option<(Vec3,
 /// `Vec2.rotate(angle)`.
 fn rotate((x, y): (f32, f32), angle: f64) -> (f32, f32) {
     let (cos, sin) = (
-        vanillite_base::math::cos(angle),
-        vanillite_base::math::sin(angle),
+        soulshale_base::math::cos(angle),
+        soulshale_base::math::sin(angle),
     );
     (x * cos - y * sin, y * cos + x * sin)
 }
@@ -1676,7 +1676,7 @@ pub fn knockback(
     if let Some(mut e) = ents.store.get_mut(target) {
         let v = e.as_ref().velocity();
         e.set_velocity(Vec3::new(v.x - k.x, v.y + f64::from(vp) * 1.2, v.z - k.z));
-        e.set_flags(vanillite_world::entity::EntityFlags::HAS_IMPULSE, true);
+        e.set_flags(soulshale_world::entity::EntityFlags::HAS_IMPULSE, true);
     }
     let hit = ents.mob(target).map(|m| archetype_sound(m, "hit"));
     if let Some(hit) = hit {
@@ -1745,7 +1745,7 @@ fn player_push(
     let pusher_top = feet + f64::from(p.dims().height);
     let on_ground = c
         .flags()
-        .contains(vanillite_world::entity::EntityFlags::ON_GROUND);
+        .contains(soulshale_world::entity::EntityFlags::ON_GROUND);
     if (to.x * to.x + to.z * to.z).sqrt() >= f64::from(1.3_f32)
         || feet > top
         || pusher_top <= bottom
@@ -1779,7 +1779,7 @@ fn player_push(
     if let Some(mut e) = ents.store.get_mut(cube) {
         let v = e.as_ref().velocity();
         e.set_velocity(v + push);
-        e.set_flags(vanillite_world::entity::EntityFlags::HAS_IMPULSE, true);
+        e.set_flags(soulshale_world::entity::EntityFlags::HAS_IMPULSE, true);
     }
     contact_damage(level, ents, env, cx, cube, player);
 }
@@ -1874,7 +1874,7 @@ fn tempting_player(t: &mut Tick<'_, '_>) -> Option<EntityId> {
         let Some(pd) = t.ents.player(id) else {
             continue;
         };
-        if pd.survival.is_dead_or_dying() || pd.game_mode == vanillite_config::GameMode::Spectator {
+        if pd.survival.is_dead_or_dying() || pd.game_mode == soulshale_config::GameMode::Spectator {
             continue;
         }
         let holds = [EquipmentSlot::MainHand, EquipmentSlot::OffHand]
@@ -2096,7 +2096,7 @@ mod tests {
             kinds::finalize_spawn(
                 &mut m,
                 &mut ctx,
-                &mut vanillite_base::random::LegacyRandom::new(1),
+                &mut soulshale_base::random::LegacyRandom::new(1),
             );
             assert!(matches!(size(&m), 1 | 2 | 4), "{}", size(&m));
         }
@@ -2129,7 +2129,7 @@ mod tests {
         kinds::finalize_spawn(
             &mut m,
             &mut ctx,
-            &mut vanillite_base::random::LegacyRandom::new(1),
+            &mut soulshale_base::random::LegacyRandom::new(1),
         );
         assert_eq!(size(&m), 2);
         assert!(!m.baby);

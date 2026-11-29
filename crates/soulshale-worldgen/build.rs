@@ -3,14 +3,14 @@
 //! `noise_settings` is parsed and compiled with this crate's own parser and compiler (the
 //! modules below are the crate's sources; noises with seed 0: a program's shape does not depend
 //! on the seed), from the built-in data pack files the Vanilla data cache keeps
-//! (`vanillite-data` passes its directory as `DEP_VANILLITE_DATA_DIR`).
+//! (`soulshale-data` passes its directory as `DEP_SOULSHALE_DATA_DIR`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
+use soulshale_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
 
 #[allow(dead_code, unused_imports, clippy::all)]
 #[path = "src/density/mod.rs"]
@@ -53,7 +53,7 @@ use density::{CompileContext, DensityCompiler, DensityParser, DensityRegistries,
 use noise::{Noise, NormalNoise};
 use random::{AnyPositional, AnyRandom};
 
-/// The cache entry's directory of the built-in data pack files (`vanillite-datagen`).
+/// The cache entry's directory of the built-in data pack files (`soulshale-datagen`).
 const WORLDGEN_PACK: &str = "worldgen-pack";
 /// The sources the included modules come from.
 const SOURCES: &[&str] = &[
@@ -153,7 +153,7 @@ fn main() {
     for source in SOURCES {
         println!("cargo::rerun-if-changed={source}");
     }
-    let data = std::env::var("DEP_VANILLITE_DATA_DIR").expect("vanillite-data's data directory");
+    let data = std::env::var("DEP_SOULSHALE_DATA_DIR").expect("soulshale-data's data directory");
     let pack = Path::new(&data).join(WORLDGEN_PACK);
     println!(
         "cargo::rerun-if-changed={}",

@@ -9,25 +9,25 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use serde_json::Value;
-use vanillite_datapack::LoadedPacks;
-use vanillite_game::survival::blocks::BlockFacts;
-use vanillite_game::survival::clock::{Clock, Clocks, TimeMarker, TimelineInfo};
-use vanillite_game::survival::damage::{
+use soulshale_datapack::LoadedPacks;
+use soulshale_game::survival::blocks::BlockFacts;
+use soulshale_game::survival::clock::{Clock, Clocks, TimeMarker, TimelineInfo};
+use soulshale_game::survival::damage::{
     DamageType, DamageTypes, DeathMessageType, Effects, Scaling, tag,
 };
-use vanillite_game::survival::rules::{Difficulty, GameRules};
-use vanillite_game::survival::weather::WeatherData;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_storage::level_dat::{GeneratorRecord, LevelData, Spawn};
-use vanillite_storage::saved_data::SavedDataStore;
-use vanillite_storage::writer::FileWriter;
+use soulshale_game::survival::rules::{Difficulty, GameRules};
+use soulshale_game::survival::weather::WeatherData;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_storage::level_dat::{GeneratorRecord, LevelData, Spawn};
+use soulshale_storage::saved_data::SavedDataStore;
+use soulshale_storage::writer::FileWriter;
 
 const WORLD_CLOCKS: &str = "minecraft:world_clocks";
 const GAME_RULES: &str = "minecraft:game_rules";
 const WEATHER: &str = "minecraft:weather";
 
 /// The server brand recorded in `level.dat` (`ServerBrands`).
-const BRAND: &str = "vanillite";
+const BRAND: &str = "soulshale";
 
 /// What `level.dat` gets from the server's settings.
 #[derive(Clone, Debug)]
@@ -39,7 +39,7 @@ pub(crate) struct LevelSetup {
     /// `hardcore`, for a new world.
     pub(crate) hardcore: bool,
     /// The spawn the server uses when `level.dat` has none.
-    pub(crate) spawn: (vanillite_base::Vec3, f32),
+    pub(crate) spawn: (soulshale_base::Vec3, f32),
 }
 
 /// What the server needs of a dimension type beyond the world's height and sky light.
@@ -103,7 +103,7 @@ pub struct LevelState {
     /// The world-wide saved data (`<world>/data/`).
     pub(crate) data: SavedDataStore,
     /// The maps of all worlds (`data/minecraft/maps/`).
-    pub(crate) maps: std::sync::Arc<vanillite_game::map::Maps>,
+    pub(crate) maps: std::sync::Arc<soulshale_game::map::Maps>,
     /// The files of clocks, rules and weather as they were read: fields this server does not
     /// know (rules of other servers, clocks of removed data packs) are written back.
     loaded: [Compound; 3],
@@ -166,7 +166,7 @@ impl LevelState {
         // world-wide files are stale): the overworld's are the world's. Vanilla never writes
         // them there.
         let overworld = SavedDataStore::new(
-            vanillite_storage::dimension_dir(level_dir, "minecraft:overworld"),
+            soulshale_storage::dimension_dir(level_dir, "minecraft:overworld"),
             writer.clone(),
         );
         let mut per_world = false;
@@ -218,8 +218,8 @@ impl LevelState {
             level_data: Mutex::new(level_data),
             maps: {
                 let dir = data.dir().to_owned();
-                std::sync::Arc::new(vanillite_game::map::Maps::new(Box::new(move |id| {
-                    vanillite_storage::saved_data::read_saved_data(&dir, id).unwrap_or_else(|e| {
+                std::sync::Arc::new(soulshale_game::map::Maps::new(Box::new(move |id| {
+                    soulshale_storage::saved_data::read_saved_data(&dir, id).unwrap_or_else(|e| {
                         log::error!("Cannot read {id}: {e}");
                         None
                     })
@@ -301,7 +301,7 @@ impl LevelState {
     /// `setDataConfiguration`: `level.dat`'s `DataPacks` and, when given, `enabled_features`.
     pub(crate) fn set_data_configuration(
         &self,
-        packs: &vanillite_datapack::repository::DataPackConfig,
+        packs: &soulshale_datapack::repository::DataPackConfig,
         features: Option<&[String]>,
     ) {
         let mut data = lock(&self.level_data);
@@ -339,7 +339,7 @@ impl LevelState {
     /// The `data` of `game_rules.dat`: `max_minecart_speed` only with the
     /// `minecart_improvements` experiment, like Vanilla visits only the rules of enabled
     /// features.
-    fn game_rules_nbt(&self) -> vanillite_nbt::Compound {
+    fn game_rules_nbt(&self) -> soulshale_nbt::Compound {
         let mut rules = self.rules().to_nbt();
         let improved = lock(&self.level_data)
             .enabled_features()
@@ -558,7 +558,7 @@ pub fn load_block_facts(packs: &LoadedPacks) -> BlockFacts {
             Vec::new()
         })
     };
-    let fluid = |name: &str| vanillite_data::registry::FLUID.id(name).unwrap_or(u16::MAX);
+    let fluid = |name: &str| soulshale_data::registry::FLUID.id(name).unwrap_or(u16::MAX);
     BlockFacts::new(
         &tag("minecraft:causes_suffocation"),
         &tag("minecraft:climbable"),
@@ -570,7 +570,7 @@ pub fn load_block_facts(packs: &LoadedPacks) -> BlockFacts {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_game::survival::rules::Rule;
+    use soulshale_game::survival::rules::Rule;
 
     use super::*;
 
@@ -580,20 +580,20 @@ mod tests {
     fn paper_per_world_data_is_used_and_kept() {
         let dir = std::env::temp_dir().join(format!("vl-paper-level-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let overworld = vanillite_storage::dimension_dir(&dir, "minecraft:overworld");
+        let overworld = soulshale_storage::dimension_dir(&dir, "minecraft:overworld");
         let rules = Compound::new().with("minecraft:keep_inventory", Tag::Byte(1));
-        vanillite_storage::write_saved_data(&overworld, GAME_RULES, rules).unwrap();
+        soulshale_storage::write_saved_data(&overworld, GAME_RULES, rules).unwrap();
         let weather = Compound::new()
             .with("raining", Tag::Byte(1))
             .with("rain_time", 1234);
-        vanillite_storage::write_saved_data(&overworld, WEATHER, weather).unwrap();
+        soulshale_storage::write_saved_data(&overworld, WEATHER, weather).unwrap();
         let stale = Compound::new().with("minecraft:keep_inventory", Tag::Byte(0));
-        vanillite_storage::write_saved_data(&dir, GAME_RULES, stale).unwrap();
+        soulshale_storage::write_saved_data(&dir, GAME_RULES, stale).unwrap();
         let setup = LevelSetup {
             level_name: "world".to_owned(),
             game_type: 0,
             hardcore: false,
-            spawn: (vanillite_base::Vec3::new(0.0, 64.0, 0.0), 0.0),
+            spawn: (soulshale_base::Vec3::new(0.0, 64.0, 0.0), 0.0),
         };
         let writer = FileWriter::start().unwrap();
         let level = LevelState::load(&dir, None, Difficulty::Easy, &setup, writer.clone());
@@ -611,7 +611,7 @@ mod tests {
         level.save();
         writer.flush();
         for folder in [&dir, &overworld] {
-            let saved = vanillite_storage::read_saved_data(folder, GAME_RULES)
+            let saved = soulshale_storage::read_saved_data(folder, GAME_RULES)
                 .unwrap()
                 .unwrap();
             assert_eq!(saved.get("minecraft:keep_inventory"), Some(&Tag::Byte(0)));

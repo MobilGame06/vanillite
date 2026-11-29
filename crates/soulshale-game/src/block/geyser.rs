@@ -3,11 +3,11 @@
 //! it erupts and rests in turns, on a continuous source it erupts all the time, launching the
 //! entities in the water column upwards.
 
-use vanillite_base::random::{PositionalRandomFactory, RandomSource, XoroshiroRandom};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::random::{PositionalRandomFactory, RandomSource, XoroshiroRandom};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, sound_id};
 use crate::level::game_event::{GameEventContext, events};
@@ -138,7 +138,7 @@ fn living_eye(level: &Level, id: EntityId) -> Option<Vec3> {
             .then(|| Vec3::new(pos.x, pos.y + crate::mob::eye_height(m), pos.z));
     }
     let p = level.entities.player(id)?;
-    if p.game_mode == vanillite_config::GameMode::Spectator || p.survival.health <= 0.0 {
+    if p.game_mode == soulshale_config::GameMode::Spectator || p.survival.health <= 0.0 {
         return None;
     }
     let eye = crate::survival::player::eye_height(e.dims().height);
@@ -280,7 +280,7 @@ fn launch_tick(level: &mut Level, pos: BlockPos) {
             // Clients move their players (`canSimulateMovement`); flying players stay.
             if !p.survival.simulate_movement
                 || p.survival.flying
-                || p.game_mode == vanillite_config::GameMode::Spectator
+                || p.game_mode == soulshale_config::GameMode::Spectator
             {
                 continue;
             }

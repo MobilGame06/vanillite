@@ -12,10 +12,10 @@
 
 use std::path::Path;
 
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::codec::{DecodeLimited, Encode, Reader};
-use vanillite_protocol::packets::play::clientbound::SystemChat;
-use vanillite_protocol::text::{
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::codec::{DecodeLimited, Encode, Reader};
+use soulshale_protocol::packets::play::clientbound::SystemChat;
+use soulshale_protocol::text::{
     Arg, ClickEvent, Color, Component, Content, HoverEvent, MAX_DEPTH, NamedColor,
 };
 
@@ -54,7 +54,7 @@ fn vanilla_system_chat_re_encodes_byte_exact() {
             .unwrap_or_else(|e| panic!("{name}: does not decode: {e}"));
         let overlay = r.u8().unwrap() != 0;
         let mut out = Vec::new();
-        vanillite_protocol::codec::write_varint(&mut out, id);
+        soulshale_protocol::codec::write_varint(&mut out, id);
         SystemChat { content, overlay }.encode(&mut out);
         if out != *body {
             failures.push(name.clone());

@@ -3,7 +3,7 @@
 
 use std::ffi::c_void;
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use crate::Plugin;
 use crate::ffi::{guard, str, with_plugin};

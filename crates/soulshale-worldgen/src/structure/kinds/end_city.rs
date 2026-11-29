@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_data::block::ids;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_data::block::ids;
 
 use crate::Error;
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 use crate::feature::region::{block_entity_type, entity_tag};
 use crate::structure::piece::{PieceContext, data_2d, set_loot_table};

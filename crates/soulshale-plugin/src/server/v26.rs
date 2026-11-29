@@ -1,7 +1,7 @@
 //! Batch block functions added with ABI 1.26: whole sections of a chunk read and written as
 //! palette and indices (world editors), with biomes and block entities.
 
-use vanillite_abi::{self as abi, Status};
+use soulshale_abi::{self as abi, Status};
 
 use super::{Ctx, Server, collect_with};
 use crate::types::{Error, World};

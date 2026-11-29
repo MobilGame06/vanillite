@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use vanillite_abi::{self as abi, status};
+use soulshale_abi::{self as abi, status};
 
 use crate::Plugin;
 

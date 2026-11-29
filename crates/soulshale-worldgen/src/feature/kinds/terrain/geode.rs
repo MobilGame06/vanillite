@@ -1,9 +1,9 @@
 //! `GeodeFeature` with `GeodeBlockSettings`, `GeodeLayerSettings` and `GeodeCrackSettings`.
 
 use serde_json::Value;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, ids};
 
 use super::{direction_name, is, is_source, safe_set_block, schedule_fluid_tick};
 use crate::Error;

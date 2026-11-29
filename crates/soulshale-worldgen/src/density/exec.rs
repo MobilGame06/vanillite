@@ -8,9 +8,9 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::math::{floor_div, floor_mod};
-use vanillite_base::pos::BlockPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::math::{floor_div, floor_mod};
+use soulshale_base::pos::BlockPos;
 
 use super::function::{Axis, DistanceMetric, leaky_relu, squeeze};
 use super::kernel::{Fused, MAX_LEAVES, ops};

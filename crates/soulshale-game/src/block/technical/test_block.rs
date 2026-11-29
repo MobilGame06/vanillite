@@ -1,9 +1,9 @@
 //! `TestBlock`: the start, log, fail and accept blocks of block based game tests.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::serverbound::SetTestBlock;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::serverbound::SetTestBlock;
 
 use super::Editor;
 use crate::block::BlockBehaviour;
@@ -51,8 +51,8 @@ impl Mode {
     }
 
     /// `getDisplayName`: `test_block.mode.<name>`.
-    pub fn display_name(self) -> vanillite_protocol::text::Component {
-        vanillite_protocol::text::Component::translatable(
+    pub fn display_name(self) -> soulshale_protocol::text::Component {
+        soulshale_protocol::text::Component::translatable(
             format!("test_block.mode.{}", self.name()),
             vec![],
         )
@@ -237,7 +237,7 @@ fn signal(level: &Level, state: BlockState, pos: BlockPos, _direction: Direction
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     /// The message.
-    pub message: Box<vanillite_protocol::text::Component>,
+    pub message: Box<soulshale_protocol::text::Component>,
     /// The absolute and the relative position it is about.
     pub at: Option<(BlockPos, BlockPos)>,
 }
@@ -249,7 +249,7 @@ pub struct BlockBasedTest {
     /// `getTestOrigin`: the start corner.
     pub origin: BlockPos,
     /// The test's rotation.
-    pub rotation: vanillite_worldgen::template::transform::Rotation,
+    pub rotation: soulshale_worldgen::template::transform::Rotation,
     /// The size of the structure before its rotation (`getRelativeBounds`).
     pub size: [i32; 3],
 }
@@ -262,15 +262,15 @@ impl BlockBasedTest {
             self.origin.y + rel.y,
             self.origin.z + rel.z,
         );
-        vanillite_worldgen::template::transform::transform(
+        soulshale_worldgen::template::transform::transform(
             p,
-            vanillite_worldgen::template::transform::Mirror::None,
+            soulshale_worldgen::template::transform::Mirror::None,
             self.rotation,
             self.origin,
         )
     }
 
-    fn fail(message: vanillite_protocol::text::Component) -> Failure {
+    fn fail(message: soulshale_protocol::text::Component) -> Failure {
         Failure {
             message: Box::new(message),
             at: None,
@@ -278,7 +278,7 @@ impl BlockBasedTest {
     }
 
     fn missing(mode: Mode) -> Failure {
-        Self::fail(vanillite_protocol::text::Component::translatable(
+        Self::fail(soulshale_protocol::text::Component::translatable(
             "test_block.error.missing",
             vec![mode.display_name()],
         ))
@@ -310,20 +310,20 @@ impl BlockBasedTest {
         match level.block_entity(abs) {
             Some(BlockEntity::TestBlock(t)) => Ok((**t).clone()),
             None => Err(Failure {
-                message: Box::new(vanillite_protocol::text::Component::translatable(
+                message: Box::new(soulshale_protocol::text::Component::translatable(
                     "test.error.missing_block_entity",
                     vec![],
                 )),
                 at,
             }),
             Some(_) => {
-                let kind = vanillite_data::registry::BLOCK_ENTITY_TYPE
+                let kind = soulshale_data::registry::BLOCK_ENTITY_TYPE
                     .name(level.block(abs).block().info().block_entity)
                     .unwrap_or("minecraft:empty");
                 Err(Failure {
-                    message: Box::new(vanillite_protocol::text::Component::translatable_args(
+                    message: Box::new(soulshale_protocol::text::Component::translatable_args(
                         "test.error.wrong_block_entity",
-                        vec![vanillite_protocol::text::Arg::String(kind.to_owned())],
+                        vec![soulshale_protocol::text::Arg::String(kind.to_owned())],
                     )),
                     at,
                 })
@@ -339,7 +339,7 @@ impl BlockBasedTest {
         };
         if starts.len() != 1 {
             return Err(Self::fail(
-                vanillite_protocol::text::Component::translatable(
+                soulshale_protocol::text::Component::translatable(
                     "test_block.error.too_many",
                     vec![Mode::Start.display_name()],
                 ),
@@ -365,7 +365,7 @@ impl BlockBasedTest {
         for rel in self.test_blocks(level, Mode::Fail) {
             let block = self.block(level, rel)?;
             if block.triggered {
-                return Err(Self::fail(vanillite_protocol::text::Component::text(
+                return Err(Self::fail(soulshale_protocol::text::Component::text(
                     block.message,
                 )));
             }
@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn block_based_test_passes_when_the_start_block_powers_the_accept_block() {
-        use vanillite_worldgen::template::transform::Rotation;
+        use soulshale_worldgen::template::transform::Rotation;
         let mut level = crate::level::tests::flat_level();
         let test = BlockBasedTest {
             origin: BlockPos::new(2, 0, 2),
@@ -487,7 +487,7 @@ mod tests {
         // Missing blocks fail like Vanilla.
         assert_eq!(
             test.run(&mut level).map_err(|f| *f.message),
-            Err(vanillite_protocol::text::Component::translatable(
+            Err(soulshale_protocol::text::Component::translatable(
                 "test_block.error.missing",
                 vec![Mode::Start.display_name()],
             ))

@@ -3,9 +3,9 @@
 
 use std::sync::OnceLock;
 
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::fluid::FluidState;
-use vanillite_datapack::LoadedPacks;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::fluid::FluidState;
+use soulshale_datapack::LoadedPacks;
 
 use crate::blocks::BlockSet;
 
@@ -144,7 +144,7 @@ pub struct FluidSet(u64);
 
 impl FluidSet {
     fn from_tag(packs: &LoadedPacks, tag: &str) -> Self {
-        let registry = vanillite_data::registry::Registry::by_name("minecraft:fluid");
+        let registry = soulshale_data::registry::Registry::by_name("minecraft:fluid");
         let mut bits = 0;
         if let (Some(registry), Some(entries)) = (
             registry,
@@ -198,7 +198,7 @@ pub struct GameEventSet(Vec<u64>);
 
 impl GameEventSet {
     fn from_tag(packs: &LoadedPacks, tag: &str) -> Self {
-        let registry = &vanillite_data::registry::GAME_EVENT;
+        let registry = &soulshale_data::registry::GAME_EVENT;
         let mut bits = vec![0u64; registry.len().div_ceil(64)];
         if let Some(entries) = packs.tags("minecraft:game_event").and_then(|t| t.get(tag)) {
             for entry in entries {

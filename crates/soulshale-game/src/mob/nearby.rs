@@ -4,9 +4,9 @@
 //! (`DistanceManager.hasPlayersNearby`), the activation range its own radius
 //! ([`super::activation`]).
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
-use vanillite_world::entity::EntityId;
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_world::entity::EntityId;
 
 /// Chunk radius of the natural spawn chunk counter (`NaturalSpawnChunkCounter`).
 pub const RADIUS: i32 = 8;

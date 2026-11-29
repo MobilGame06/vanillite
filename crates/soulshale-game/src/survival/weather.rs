@@ -1,9 +1,9 @@
 //! Weather: the server's `WeatherData` (saved in `data/minecraft/weather.dat`) and the rain and
 //! thunder levels of a world (`ServerLevel.advanceWeatherCycle`).
 
-use vanillite_base::random::RandomSource;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::GameEvent;
+use soulshale_base::random::RandomSource;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::GameEvent;
 
 /// `ServerLevel.RAIN_DELAY`.
 pub const RAIN_DELAY: (i32, i32) = (12_000, 180_000);
@@ -249,7 +249,7 @@ impl LevelWeather {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_base::random::LegacyRandom;
+    use soulshale_base::random::LegacyRandom;
 
     #[test]
     fn rain_fades_in_by_one_hundredth_per_tick() {

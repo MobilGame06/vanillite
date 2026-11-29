@@ -1,9 +1,9 @@
 //! Evokers and illusioners (`SpellcasterIllager`): their spells (vexes, fangs, wololo,
 //! mirror images, blindness).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::super::super::common::{self, CommonGoal};
 use super::super::super::goals::{self, Goal as MobGoal};
@@ -296,7 +296,7 @@ fn summon_vexes(t: &mut Tick<'_, '_>) {
         );
         t.ents.spawned(
             id,
-            vanillite_abi::spawn_reason::MOB_SUMMONED,
+            soulshale_abi::spawn_reason::MOB_SUMMONED,
             owner_uuid.unwrap_or(0),
         );
         // The vex joins the evoker's team (`addPlayerToTeam`).
@@ -329,10 +329,10 @@ fn cast_fangs(t: &mut Tick<'_, '_>) {
     let min_y = o.pos.y.min(p.y);
     let max_y = o.pos.y.max(p.y) + 1.0;
     #[allow(clippy::cast_possible_truncation)]
-    let angle = vanillite_base::math::atan2(o.pos.z - p.z, o.pos.x - p.x) as f32;
+    let angle = soulshale_base::math::atan2(o.pos.z - p.z, o.pos.x - p.x) as f32;
     let pi = std::f32::consts::PI;
-    let cos = |a: f32| f64::from(vanillite_base::math::cos(f64::from(a)));
-    let sin = |a: f32| f64::from(vanillite_base::math::sin(f64::from(a)));
+    let cos = |a: f32| f64::from(soulshale_base::math::cos(f64::from(a)));
+    let sin = |a: f32| f64::from(soulshale_base::math::sin(f64::from(a)));
     if p.distance_to_sqr(o.pos) < 9.0 {
         for i in 0..5 {
             #[allow(clippy::cast_precision_loss)]
@@ -379,7 +379,7 @@ fn cast_fangs(t: &mut Tick<'_, '_>) {
 /// `createSpellEntity`: a fang on the first sturdy floor going down from `max_y`.
 fn fang(t: &mut Tick<'_, '_>, x: f64, z: f64, min_y: f64, max_y: f64, angle: f32, delay: i32) {
     let mut pos = BlockPos::containing(x, max_y, z);
-    let floor_min = vanillite_base::math::floor(min_y) - 1;
+    let floor_min = soulshale_base::math::floor(min_y) - 1;
     let mut found = false;
     let mut top = 0.0;
     loop {

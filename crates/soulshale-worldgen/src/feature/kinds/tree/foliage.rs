@@ -1,9 +1,9 @@
 //! Foliage placers (`foliageplacers/`): grow a tree's leaves around its foliage attachments.
 
 use serde_json::Value;
-use vanillite_base::math::floor_f;
-use vanillite_base::random::{DecorationRandom, RandomSource};
-use vanillite_base::{BlockPos, Direction};
+use soulshale_base::math::floor_f;
+use soulshale_base::random::{DecorationRandom, RandomSource};
+use soulshale_base::{BlockPos, Direction};
 
 use super::{
     Axis, HORIZONTAL, TreeWriter, clockwise, dist_manhattan, has_property, is_water_source,

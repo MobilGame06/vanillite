@@ -20,7 +20,7 @@
 //!
 //! # Entry point
 //!
-//! A plugin library exports `vanillite_plugin_abi` ([`ENTRY_SYMBOL`], type [`EntryFn`]). It
+//! A plugin library exports `soulshale_plugin_abi` ([`ENTRY_SYMBOL`], type [`EntryFn`]). It
 //! returns a [`PluginInfo`] before any other plugin code runs; the host validates it (ABI
 //! version, panic strategy, target) and only then calls [`PluginInfo::load`] with the
 //! [`HostApi`] table.
@@ -45,7 +45,10 @@ pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
 pub const ABI_MINOR: u16 = 30;
 /// The symbol every plugin library exports (type [`EntryFn`]).
-pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
+pub const ENTRY_SYMBOL: &str = "soulshale_plugin_abi";
+/// The entry symbol of plugins built before the project was renamed (#480): same type, still
+/// loaded when a library does not export [`ENTRY_SYMBOL`].
+pub const LEGACY_ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
 /// An opaque per-call context the host passes to callbacks. It is only valid during the call.
 #[repr(C)]
@@ -123,7 +126,7 @@ abi! {
         pub type Status = i32;
         /// Identifies the calling plugin in host calls; the host passes it to `load`.
         pub type PluginId = u32;
-        /// The plugin's entry point, exported as `vanillite_plugin_abi`.
+        /// The plugin's entry point, exported as `soulshale_plugin_abi`.
         pub type EntryFn = unsafe extern "C" fn() -> *const PluginInfo;
         /// `PluginInfo::load`: register commands, events and providers.
         pub type LoadFn = unsafe extern "C" fn(host: *const HostApi, plugin: PluginId) -> Status;
@@ -538,7 +541,7 @@ abi! {
             /// corner, `entity` the entity whose travel created it or [`Uuid::NIL`] when fire
             /// lit it); cancellable. Since ABI 1.6.
             PORTAL_CREATE = 79,
-            /// A world was loaded: an extra world of `vanillite.toml` or `world_create` /
+            /// A world was loaded: an extra world of `soulshale.toml` or `world_create` /
             /// `world_load` ([`GameEvent`]: `world`, `key` its dimension key, `text` its
             /// folder). Since ABI 1.8.
             WORLD_LOAD = 80,
@@ -3000,7 +3003,7 @@ abi! {
             pub config_float: unsafe extern "C" fn(PluginId, Str, *mut f64) -> Status,
             /// A boolean value (0 or 1).
             pub config_bool: unsafe extern "C" fn(PluginId, Str, *mut u32) -> Status,
-            /// The value of a `vanillite.toml` rule as TOML text (e.g. `chat.max-pending-messages`).
+            /// The value of a `soulshale.toml` rule as TOML text (e.g. `chat.max-pending-messages`).
             pub server_rule: unsafe extern "C" fn(PluginId, Str, *mut StrBuf) -> Status,
             /// The online players: writes up to `cap` UUIDs and the total count.
             pub online_players: unsafe extern "C" fn(PluginId, *mut Uuid, usize, *mut usize) -> Status,
@@ -3547,7 +3550,7 @@ abi! {
             /// pinned SHA-1; downloaded into the server's cache first when needed, which blocks
             /// (call it from `load` or a background thread, never from a tick). `ERROR` when the
             /// jar cannot be had (offline without a local copy). Mojang's code is never shipped
-            /// with Vanillite; this is the copy the user's server downloads. Since ABI 1.14.
+            /// with Soulshale; this is the copy the user's server downloads. Since ABI 1.14.
             pub vanilla_server_jar: unsafe extern "C" fn(PluginId, *mut StrBuf) -> Status,
             /// Reserves `count` (1 to 2^20) consecutive network entity ids from the server's
             /// counter and writes the first: ids for entities that exist only in packets a
@@ -3698,7 +3701,7 @@ abi! {
             pub chunk_write: unsafe extern "C" fn(PluginId, *mut Context, u32, *mut ChunkData) -> Status,
             /// Spawns an NPC ([`NpcSpec`]) in the owned world and writes its UUID: a mob, or a
             /// player NPC that clients see as a player with the spec's profile and tab list
-            /// entry. It moves with Vanillite's physics; `mob_navigate`, `mob_move_to`,
+            /// entry. It moves with Soulshale's physics; `mob_navigate`, `mob_move_to`,
             /// `entity_set` ([`entity_prop::YAW`], [`entity_prop::NPC_AI`], ...),
             /// `entity_item_set` and `entity_attack` control it, and the usual events report
             /// what happens to it. It is never saved and never despawns; `entity_remove` removes

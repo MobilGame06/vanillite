@@ -4,8 +4,8 @@
 use std::sync::OnceLock;
 
 use serde_json::Value;
-use vanillite_base::ChunkPos;
-use vanillite_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::ChunkPos;
+use soulshale_base::random::{LegacyRandom, RandomSource};
 
 use super::state::StructureState;
 use super::{BiomeFilter, StructureParser, StructureSetId};

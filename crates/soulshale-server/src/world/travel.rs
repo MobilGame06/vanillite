@@ -12,21 +12,21 @@
 use std::sync::Arc;
 
 use crate::player_list::Uuid;
-use vanillite_base::{Aabb, BlockPos, ChunkPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_game::block::portal as portal_blocks;
-use vanillite_game::level::forced::SavedTickets;
-use vanillite_game::mob::fam::wildlife::ender_pearl;
-use vanillite_game::player::{Body, ChunkView, PlayerData, effective_view_distance, join};
-use vanillite_game::portal::{self, EntryPortal, PearlArrival, PortalKind, TravelRequest};
-use vanillite_game::survival::rules::Rule;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_game::block::portal as portal_blocks;
+use soulshale_game::level::forced::SavedTickets;
+use soulshale_game::mob::fam::wildlife::ender_pearl;
+use soulshale_game::player::{Body, ChunkView, PlayerData, effective_view_distance, join};
+use soulshale_game::portal::{self, EntryPortal, PearlArrival, PortalKind, TravelRequest};
+use soulshale_game::survival::rules::Rule;
+use soulshale_protocol::packets::play::clientbound::{
     RemoveEntities, Respawn, SetChunkCacheRadius, SetExperience, SetHeldSlot,
     SetSimulationDistance, relative,
 };
-use vanillite_world::chunks::{FULL_LEVEL, TicketId};
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkId, Rotation};
-use vanillite_worldgen::behaviour::HorizontalAxis;
+use soulshale_world::chunks::{FULL_LEVEL, TicketId};
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkId, Rotation};
+use soulshale_worldgen::behaviour::HorizontalAxis;
 
 use super::{ServerWorld, TickContext, WorldId};
 use crate::dimensions::Environment;
@@ -90,7 +90,7 @@ pub(crate) struct Traveller {
     /// Its entity tags (`entityTags`), kept like `PlayerList.respawn` and `teleport` do.
     tags: Vec<String>,
     /// The plugins' persistent data.
-    persistent: Option<vanillite_nbt::Compound>,
+    persistent: Option<soulshale_nbt::Compound>,
     /// The vehicle (by UUID) it rides again on arrival: it came along with it through a portal
     /// (`teleportCrossDimension`, `startRiding(newEntity, true, false)`).
     mount: Option<u128>,
@@ -127,7 +127,7 @@ enum Route {
 /// (`teleportCrossDimension` without passengers).
 pub(crate) struct EntityTraveller {
     /// Its stored data (`restoreFrom`), without passengers.
-    nbt: vanillite_nbt::Compound,
+    nbt: soulshale_nbt::Compound,
     /// Its box size when it left.
     width: f32,
     height: f32,
@@ -136,7 +136,7 @@ pub(crate) struct EntityTraveller {
     route: Route,
     /// The stored data of the mobs and other entities riding it: they come along and ride it
     /// again.
-    passengers: Vec<vanillite_nbt::Compound>,
+    passengers: Vec<soulshale_nbt::Compound>,
     /// The players riding it: they come along and ride it again.
     riders: Vec<Traveller>,
 }
@@ -217,7 +217,7 @@ impl ServerWorld {
         }
     }
 
-    /// The plugins' portal event (`vanillite_abi::event::ENTITY_PORTAL`) of `id` about to go
+    /// The plugins' portal event (`soulshale_abi::event::ENTITY_PORTAL`) of `id` about to go
     /// through `kind` into `target` by `route`: `None` when a plugin cancelled it, else the
     /// world and route, which a handler may point elsewhere, also into another world (the exit
     /// portal search starts there, or the entity lands there). Without listeners one branch.
@@ -229,7 +229,7 @@ impl ServerWorld {
         target: WorldId,
         route: Route,
     ) -> Option<(WorldId, Route)> {
-        let Some(hooks) = self.level.hooks_for(vanillite_abi::event::ENTITY_PORTAL) else {
+        let Some(hooks) = self.level.hooks_for(soulshale_abi::event::ENTITY_PORTAL) else {
             return Some((target, route));
         };
         let entity = self.level.entities.store.get(id)?;
@@ -247,22 +247,22 @@ impl ServerWorld {
             _ => return Some((target, route)),
         };
         let code = match kind {
-            PortalKind::Nether => vanillite_abi::portal_kind::NETHER,
-            PortalKind::End => vanillite_abi::portal_kind::END,
-            PortalKind::Gateway => vanillite_abi::portal_kind::END_GATEWAY,
+            PortalKind::Nether => soulshale_abi::portal_kind::NETHER,
+            PortalKind::End => soulshale_abi::portal_kind::END,
+            PortalKind::Gateway => soulshale_abi::portal_kind::END_GATEWAY,
         };
-        let mut ev = vanillite_game::hooks::Event {
+        let mut ev = soulshale_game::hooks::Event {
             entity: entity.uuid(),
             entity_type: entity.kind().name().to_owned(),
             cause: code,
-            from: vanillite_game::hooks::Place::looking(entity.pos(), rot.y_rot, rot.x_rot),
-            to: vanillite_game::hooks::Place {
+            from: soulshale_game::hooks::Place::looking(entity.pos(), rot.y_rot, rot.x_rot),
+            to: soulshale_game::hooks::Place {
                 world: (target != self.id).then_some(u32::from(target.0)),
-                ..vanillite_game::hooks::Place::at(to)
+                ..soulshale_game::hooks::Place::at(to)
             },
-            ..vanillite_game::hooks::Event::new(vanillite_abi::event::ENTITY_PORTAL)
+            ..soulshale_game::hooks::Event::new(soulshale_abi::event::ENTITY_PORTAL)
         };
-        hooks.event(vanillite_game::hooks::HookWorld::of(&self.level), &mut ev);
+        hooks.event(soulshale_game::hooks::HookWorld::of(&self.level), &mut ev);
         if ev.cancelled {
             return None;
         }
@@ -283,7 +283,7 @@ impl ServerWorld {
                     to_nether: is_nether(global, new_target),
                     entry,
                 },
-                _ if entity.kind() == vanillite_data::entity::ids::PLAYER => Route::Command {
+                _ if entity.kind() == soulshale_data::entity::ids::PLAYER => Route::Command {
                     pos: new,
                     y_rot: rot.y_rot,
                     x_rot: rot.x_rot,
@@ -381,8 +381,8 @@ impl ServerWorld {
         if self.id == END && target == OVERWORLD {
             let entities = &self.level.entities;
             let blocked = entities.missile(id).is_some_and(|d| {
-                d.kind == vanillite_game::mob::missile::MissileKind::EnderPearl
-                    && vanillite_game::mob::missile::resolve_owner(entities, d.owner, d.owner_uuid)
+                d.kind == soulshale_game::mob::missile::MissileKind::EnderPearl
+                    && soulshale_game::mob::missile::resolve_owner(entities, d.owner, d.owner_uuid)
                         .and_then(|o| entities.player(o))
                         .is_some_and(|p| !p.survival.portal.seen_credits)
             });
@@ -414,7 +414,7 @@ impl ServerWorld {
         for p in self.level.entities.riding.passengers_of(id).to_vec() {
             if self.level.entities.player(p).is_some() {
                 if let Some(mut rider) = self.take_player(p, Route::Back) {
-                    rider.mount = vanillite_game::mob::nbt::uuid_of(&nbt);
+                    rider.mount = soulshale_game::mob::nbt::uuid_of(&nbt);
                     ctx.global.players.set_world(Uuid(rider.uuid), target);
                     riders.push(rider);
                 }
@@ -482,7 +482,7 @@ impl ServerWorld {
                 entry,
                 ..
             } => {
-                let uuid = vanillite_game::mob::nbt::uuid_of(&nbt).unwrap_or(0);
+                let uuid = soulshale_game::mob::nbt::uuid_of(&nbt).unwrap_or(0);
                 self.nether_landing(
                     global, *approx, *to_nether, entry, width, height, false, uuid,
                 )
@@ -515,7 +515,7 @@ impl ServerWorld {
                 let block = containing(spawn);
                 let y = portal::height_at(
                     &self.level,
-                    vanillite_chunk::HeightmapKind::MotionBlockingNoLeaves,
+                    soulshale_chunk::HeightmapKind::MotionBlockingNoLeaves,
                     block.x,
                     block.z,
                 );
@@ -553,7 +553,7 @@ impl ServerWorld {
             }
             return;
         };
-        use vanillite_nbt::{List, Tag};
+        use soulshale_nbt::{List, Tag};
         let doubles = |list: Option<&Tag>| match list {
             Some(Tag::List(List(v))) => v
                 .iter()
@@ -617,7 +617,7 @@ impl ServerWorld {
             "Rotation",
             Tag::List(List(vec![Tag::Float(y_rot), Tag::Float(x_rot)])),
         );
-        let vehicle_uuid = vanillite_game::mob::nbt::uuid_of(&nbt);
+        let vehicle_uuid = soulshale_game::mob::nbt::uuid_of(&nbt);
         // `teleportCrossDimension`: the passengers arrive first (`calculatePassengerTransition`:
         // their offset to the vehicle kept), then the vehicle.
         let mut arrived = Vec::new();
@@ -640,7 +640,7 @@ impl ServerWorld {
             if self
                 .level
                 .entities
-                .spawned(p, vanillite_abi::spawn_reason::DIMENSION_TRAVEL, 0)
+                .spawned(p, soulshale_abi::spawn_reason::DIMENSION_TRAVEL, 0)
             {
                 arrived.push(p);
             }
@@ -648,7 +648,7 @@ impl ServerWorld {
         let placed = self.level.load_travelled_entity(nbt).filter(|&id| {
             self.level
                 .entities
-                .spawned(id, vanillite_abi::spawn_reason::DIMENSION_TRAVEL, 0)
+                .spawned(id, soulshale_abi::spawn_reason::DIMENSION_TRAVEL, 0)
         });
         let Some(id) = placed else {
             for rider in riders {
@@ -687,7 +687,7 @@ impl ServerWorld {
                 &mut self.level,
                 global,
                 &dimension,
-                |_, ents, env, _| vanillite_game::riding::start_riding(ents, env, p, id, true),
+                |_, ents, env, _| soulshale_game::riding::start_riding(ents, env, p, id, true),
             );
         }
         for mut rider in riders {
@@ -739,7 +739,7 @@ impl ServerWorld {
         // respawns before `tickDeath` removed it.
         if !keep_all && !player.survival.removed {
             let cramming = ctx.global.level.rules().get(Rule::MAX_ENTITY_CRAMMING);
-            vanillite_game::effect::living::player_death_effects(&mut self.level, id, cramming);
+            soulshale_game::effect::living::player_death_effects(&mut self.level, id, cramming);
         }
         // `Player.remove(KILLED)`: the open menu closes; the carried stack and the crafting grid
         // of the dead player drop (also with keepInventory).
@@ -755,7 +755,7 @@ impl ServerWorld {
             && let Some(player) = self.level.entities.player(id)
         {
             player.connection.sink.send(&RemoveEntities {
-                ids: vanillite_protocol::types::VarIntList(seen.into_iter().map(|n| n.0).collect()),
+                ids: soulshale_protocol::types::VarIntList(seen.into_iter().map(|n| n.0).collect()),
             });
         }
         self.send_away(ctx, id, target, Route::Respawn { keep_all }, false);
@@ -786,20 +786,20 @@ impl ServerWorld {
         let rot = entity.rot();
         let (y_rot, x_rot) = rotation.unwrap_or((rot.y_rot, rot.x_rot));
         let (y_rot, x_rot) = (
-            vanillite_base::math::wrap_degrees_f(y_rot),
-            vanillite_base::math::wrap_degrees_f(x_rot),
+            soulshale_base::math::wrap_degrees_f(y_rot),
+            soulshale_base::math::wrap_degrees_f(x_rot),
         );
-        if entity.kind() == vanillite_data::entity::ids::PLAYER {
+        if entity.kind() == soulshale_data::entity::ids::PLAYER {
             let (mut target, mut pos, mut y_rot, mut x_rot) = (target, pos, y_rot, x_rot);
             if let Some(cause) = cause
-                && let Some(hooks) = self.level.hooks_for(vanillite_abi::event::PLAYER_TELEPORT)
+                && let Some(hooks) = self.level.hooks_for(soulshale_abi::event::PLAYER_TELEPORT)
             {
-                let to = vanillite_game::hooks::Place {
+                let to = soulshale_game::hooks::Place {
                     world: (target != self.id).then_some(u32::from(target.0)),
-                    ..vanillite_game::hooks::Place::looking(pos, y_rot, x_rot)
+                    ..soulshale_game::hooks::Place::looking(pos, y_rot, x_rot)
                 };
-                let hooks: &dyn vanillite_game::hooks::GameHooks = &*hooks;
-                let Some(place) = vanillite_game::player::movement::teleport_event(
+                let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
+                let Some(place) = soulshale_game::player::movement::teleport_event(
                     Some(hooks),
                     &self.level.entities,
                     id,
@@ -842,15 +842,15 @@ impl ServerWorld {
     /// Takes the entity `id` (not a player) out of `level` for a teleport to another world:
     /// its data at the destination, for [`Level::load_entity`] there.
     pub(crate) fn take_entity(
-        level: &mut vanillite_game::level::Level,
+        level: &mut soulshale_game::level::Level,
         id: EntityId,
         pos: Vec3,
         y_rot: f32,
         x_rot: f32,
-    ) -> Option<vanillite_nbt::Compound> {
+    ) -> Option<soulshale_nbt::Compound> {
         let mut nbt = level.save_entity(id)?;
         level.entities.despawn_kept(id);
-        use vanillite_nbt::{List, Tag};
+        use soulshale_nbt::{List, Tag};
         nbt.insert(
             "Pos",
             Tag::List(List(vec![
@@ -872,14 +872,14 @@ impl ServerWorld {
     /// Loads an entity [`Self::take_entity`] took out of another world into `level` and fires
     /// the plugins' spawn event with the dimension travel reason.
     pub(crate) fn load_moved(
-        level: &mut vanillite_game::level::Level,
-        nbt: vanillite_nbt::Compound,
+        level: &mut soulshale_game::level::Level,
+        nbt: soulshale_nbt::Compound,
     ) {
         if level.load_entity(nbt) {
             // The entity just loaded is the last one.
             let entities = &mut level.entities;
             if let Some(&id) = entities.store.columns().id.last() {
-                entities.spawned(id, vanillite_abi::spawn_reason::DIMENSION_TRAVEL, 0);
+                entities.spawned(id, soulshale_abi::spawn_reason::DIMENSION_TRAVEL, 0);
             }
         }
     }
@@ -916,12 +916,12 @@ impl ServerWorld {
     /// `removePlayerImmediately`: the player entity leaves; its data travels.
     fn take_player(&mut self, id: EntityId, route: Route) -> Option<Traveller> {
         // Out of bed before leaving the world.
-        vanillite_game::survival::sleep::stop_sleep_in_bed(
+        soulshale_game::survival::sleep::stop_sleep_in_bed(
             &mut self.level,
             id,
             true,
             true,
-            &vanillite_game::hooks::NoHooks,
+            &soulshale_game::hooks::NoHooks,
         );
         let entity = self.level.entities.store.get(id)?;
         let (uuid, pos, velocity, rot) =
@@ -1056,10 +1056,10 @@ impl ServerWorld {
 
     /// `loadAndSpawnEnderPearls` of a joining player: each pearl into its world, with an
     /// ender pearl ticket.
-    pub(crate) fn load_pearls(&mut self, global: &Global, pearls: Vec<vanillite_nbt::Compound>) {
+    pub(crate) fn load_pearls(&mut self, global: &Global, pearls: Vec<soulshale_nbt::Compound>) {
         for tag in pearls {
             let dimension = match tag.get(ender_pearl::DIMENSION_TAG) {
-                Some(vanillite_nbt::Tag::String(d)) => d.clone(),
+                Some(soulshale_nbt::Tag::String(d)) => d.clone(),
                 _ => continue,
             };
             if dimension == self.dimension {
@@ -1097,7 +1097,7 @@ impl ServerWorld {
         self.players.add_pearls(&mut self.level, uuid);
     }
 
-    fn load_pearl(&mut self, tag: &vanillite_nbt::Compound) {
+    fn load_pearl(&mut self, tag: &soulshale_nbt::Compound) {
         let network_ids = Arc::clone(self.level.network_ids_arc());
         match ender_pearl::spawn_saved(&mut self.level.entities, &network_ids, tag) {
             Some(chunk) => self.place_pearl_ticket(chunk),
@@ -1218,7 +1218,7 @@ impl ServerWorld {
                 global.dimensions.name(self.id),
             )
         {
-            use vanillite_game::advancements::trigger::{Event, TriggerKind};
+            use soulshale_game::advancements::trigger::{Event, TriggerKind};
             let tracking = &mut data.survival.tracking;
             if from == "minecraft:overworld" && to == "minecraft:the_nether" {
                 tracking.entered_nether = Some(traveller.pos);
@@ -1243,7 +1243,7 @@ impl ServerWorld {
                 data.survival.portal.won_game = false;
                 // `handleClientCommand(PERFORM_RESPAWN)` after the credits.
                 data.advancements.trigger(
-                    vanillite_game::advancements::trigger::Event::ChangedDimension(
+                    soulshale_game::advancements::trigger::Event::ChangedDimension(
                         "minecraft:the_end".to_owned(),
                         "minecraft:overworld".to_owned(),
                     ),
@@ -1297,8 +1297,8 @@ impl ServerWorld {
                 sink.as_ref(),
             );
             if respawn_missing {
-                sink.send(&vanillite_protocol::packets::play::clientbound::GameEvent {
-                    event: vanillite_protocol::packets::play::clientbound::GameEvent::NO_RESPAWN_BLOCK_AVAILABLE,
+                sink.send(&soulshale_protocol::packets::play::clientbound::GameEvent {
+                    event: soulshale_protocol::packets::play::clientbound::GameEvent::NO_RESPAWN_BLOCK_AVAILABLE,
                     param: 0.0,
                 });
             }
@@ -1332,8 +1332,8 @@ impl ServerWorld {
             sink.send(&difficulty);
             // `TeleportTransition.missingRespawnBlock` out of the End: the bed or anchor is gone.
             if spawn_route && landing.missing {
-                sink.send(&vanillite_protocol::packets::play::clientbound::GameEvent {
-                    event: vanillite_protocol::packets::play::clientbound::GameEvent::NO_RESPAWN_BLOCK_AVAILABLE,
+                sink.send(&soulshale_protocol::packets::play::clientbound::GameEvent {
+                    event: soulshale_protocol::packets::play::clientbound::GameEvent::NO_RESPAWN_BLOCK_AVAILABLE,
                     param: 0.0,
                 });
             }
@@ -1363,8 +1363,8 @@ impl ServerWorld {
         join::send_abilities(sink.as_ref(), &data.survival);
         let view = ChunkView {
             center: ChunkPos::new(
-                vanillite_base::math::floor(body.pos.x) >> 4,
-                vanillite_base::math::floor(body.pos.z) >> 4,
+                soulshale_base::math::floor(body.pos.x) >> 4,
+                soulshale_base::math::floor(body.pos.z) >> 4,
             ),
             view_distance: effective_view_distance(&data.client, self.players.view_distance()),
         };
@@ -1411,10 +1411,10 @@ impl ServerWorld {
             .filter(|r| r.dimension == self.dimension)
             .map(|r| r.pos)
             .filter(|&pos| {
-                self.level.block(pos).block() == vanillite_data::block::ids::RESPAWN_ANCHOR
+                self.level.block(pos).block() == soulshale_data::block::ids::RESPAWN_ANCHOR
             })
             .map(|pos| {
-                let seed = vanillite_base::random::RandomSource::next_long(self.level.random());
+                let seed = soulshale_base::random::RandomSource::next_long(self.level.random());
                 (pos, seed)
             });
         let player = self.level.entities.player_mut(id)?;
@@ -1434,7 +1434,7 @@ impl ServerWorld {
         if keep_all != Some(true) {
             player.survival.equipment_modifiers = Default::default();
             if let Some(update) =
-                vanillite_game::effect::living::player_equipment_update(network_id.0, player, true)
+                soulshale_game::effect::living::player_equipment_update(network_id.0, player, true)
             {
                 sink.send(&update);
             }
@@ -1443,9 +1443,9 @@ impl ServerWorld {
             slot: i32::try_from(player.inventory.selected).unwrap_or(0),
         });
         if let Some((pos, seed)) = anchor {
-            sink.send(&vanillite_protocol::packets::play::clientbound::Sound::at(
-                vanillite_game::survival::sound_event("minecraft:block.respawn_anchor.deplete"),
-                vanillite_protocol::packets::play::clientbound::SoundSource::Blocks,
+            sink.send(&soulshale_protocol::packets::play::clientbound::Sound::at(
+                soulshale_game::survival::sound_event("minecraft:block.respawn_anchor.deplete"),
+                soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
                 f64::from(pos.x),
                 f64::from(pos.y),
                 f64::from(pos.z),
@@ -1486,7 +1486,7 @@ impl ServerWorld {
                 global,
                 &dimension,
                 |_, ents, env, _| {
-                    vanillite_game::riding::start_riding(ents, env, id, vehicle, true)
+                    soulshale_game::riding::start_riding(ents, env, id, vehicle, true)
                 },
             );
         }
@@ -1606,7 +1606,7 @@ impl ServerWorld {
                     .as_ref()
                     .filter(|r| r.dimension == self.dimension);
                 let found = config.map(|r| {
-                    vanillite_game::survival::respawn::find_respawn_and_use_spawn_block(
+                    soulshale_game::survival::respawn::find_respawn_and_use_spawn_block(
                         &mut self.level,
                         r,
                         consume,
@@ -1629,8 +1629,8 @@ impl ServerWorld {
                 let radius = global
                     .level
                     .rules()
-                    .get(vanillite_game::survival::rules::Rule::RESPAWN_RADIUS);
-                let pos = vanillite_game::survival::respawn::find_spawn(
+                    .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
+                let pos = soulshale_game::survival::respawn::find_spawn(
                     &mut self.level,
                     BlockPos::containing(spawn.x, spawn.y, spawn.z),
                     radius,
@@ -1773,7 +1773,7 @@ impl ServerWorld {
         let portal = self
             .portal_tickets
             .iter()
-            .map(|t| vanillite_game::level::forced::PortalTicket {
+            .map(|t| soulshale_game::level::forced::PortalTicket {
                 pos: t.pos,
                 level: t.level,
                 ticks_left: i64::try_from(t.until.saturating_sub(self.ticks)).unwrap_or(i64::MAX),
@@ -1850,10 +1850,10 @@ impl ServerWorld {
         true
     }
 
-    /// The plugins' portal event (`vanillite_abi::event::ENTITY_PORTAL`) of an entity about to
+    /// The plugins' portal event (`soulshale_abi::event::ENTITY_PORTAL`) of an entity about to
     /// go through an End gateway to `exit`.
     fn gateway_event(&self, id: EntityId, exit: BlockPos) -> GatewayExit {
-        let Some(hooks) = self.level.hooks_for(vanillite_abi::event::ENTITY_PORTAL) else {
+        let Some(hooks) = self.level.hooks_for(soulshale_abi::event::ENTITY_PORTAL) else {
             return GatewayExit::Exit;
         };
         let Some(entity) = self.level.entities.store.get(id) else {
@@ -1865,15 +1865,15 @@ impl ServerWorld {
             f64::from(exit.y),
             f64::from(exit.z) + 0.5,
         );
-        let mut ev = vanillite_game::hooks::Event {
+        let mut ev = soulshale_game::hooks::Event {
             entity: entity.uuid(),
             entity_type: entity.kind().name().to_owned(),
-            cause: vanillite_abi::portal_kind::END_GATEWAY,
-            from: vanillite_game::hooks::Place::looking(entity.pos(), rot.y_rot, rot.x_rot),
-            to: vanillite_game::hooks::Place::at(to),
-            ..vanillite_game::hooks::Event::new(vanillite_abi::event::ENTITY_PORTAL)
+            cause: soulshale_abi::portal_kind::END_GATEWAY,
+            from: soulshale_game::hooks::Place::looking(entity.pos(), rot.y_rot, rot.x_rot),
+            to: soulshale_game::hooks::Place::at(to),
+            ..soulshale_game::hooks::Event::new(soulshale_abi::event::ENTITY_PORTAL)
         };
-        hooks.event(vanillite_game::hooks::HookWorld::of(&self.level), &mut ev);
+        hooks.event(soulshale_game::hooks::HookWorld::of(&self.level), &mut ev);
         let new = ev.to.vec();
         if ev.cancelled {
             GatewayExit::Cancelled
@@ -1891,7 +1891,7 @@ impl ServerWorld {
     /// plugin sent it, `elsewhere`), players keeping velocity and rotation, then
     /// `PLACE_PORTAL_TICKET`.
     fn teleport_through_gateway(&mut self, id: EntityId, exit: BlockPos, elsewhere: Option<Vec3>) {
-        let hooks = self.level.hooks_for(vanillite_abi::event::PLAYER_TELEPORT);
+        let hooks = self.level.hooks_for(soulshale_abi::event::PLAYER_TELEPORT);
         let entities = &mut self.level.entities;
         let pos = if entities.player(id).is_some() {
             let mut pos = elsewhere.unwrap_or(Vec3::new(
@@ -1905,13 +1905,13 @@ impl ServerWorld {
             if let Some(hooks) = &hooks
                 && let Some(rot) = entities.store.get(id).map(|e| e.rot())
             {
-                let hooks: &dyn vanillite_game::hooks::GameHooks = &**hooks;
-                let to = vanillite_game::hooks::Place::looking(pos, rot.y_rot, rot.x_rot);
-                let Some(place) = vanillite_game::player::movement::teleport_event(
+                let hooks: &dyn soulshale_game::hooks::GameHooks = &**hooks;
+                let to = soulshale_game::hooks::Place::looking(pos, rot.y_rot, rot.x_rot);
+                let Some(place) = soulshale_game::player::movement::teleport_event(
                     Some(hooks),
                     entities,
                     id,
-                    vanillite_abi::teleport_cause::END_GATEWAY,
+                    soulshale_abi::teleport_cause::END_GATEWAY,
                     to,
                 ) else {
                     return;
@@ -1921,7 +1921,7 @@ impl ServerWorld {
                     turn = (place.yaw - rot.y_rot, place.pitch - rot.x_rot);
                 }
             }
-            let Some(pos) = vanillite_game::player::movement::teleport_within_world(
+            let Some(pos) = soulshale_game::player::movement::teleport_within_world(
                 entities,
                 id,
                 pos,
@@ -1972,19 +1972,19 @@ impl ServerWorld {
         // Bukkit's `PlayerTeleportEvent` (`ENDER_PEARL`): cancelled, the owner stays; a
         // handler may move the landing within the pearl's world.
         let mut arrival = arrival;
-        if let Some(hooks) = self.level.hooks_for(vanillite_abi::event::PLAYER_TELEPORT)
+        if let Some(hooks) = self.level.hooks_for(soulshale_abi::event::PLAYER_TELEPORT)
             && let Some(rot) = self.level.entities.store.get(id).map(|e| e.rot())
         {
-            let to = vanillite_game::hooks::Place {
+            let to = soulshale_game::hooks::Place {
                 world: (target != self.id).then_some(u32::from(target.0)),
-                ..vanillite_game::hooks::Place::looking(arrival.pos, rot.y_rot, rot.x_rot)
+                ..soulshale_game::hooks::Place::looking(arrival.pos, rot.y_rot, rot.x_rot)
             };
-            let hooks: &dyn vanillite_game::hooks::GameHooks = &*hooks;
-            let Some(place) = vanillite_game::player::movement::teleport_event(
+            let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
+            let Some(place) = soulshale_game::player::movement::teleport_event(
                 Some(hooks),
                 &self.level.entities,
                 id,
-                vanillite_abi::teleport_cause::ENDER_PEARL,
+                soulshale_abi::teleport_cause::ENDER_PEARL,
                 to,
             ) else {
                 return;
@@ -2051,8 +2051,8 @@ impl ServerWorld {
         );
         let entities = &mut self.level.entities;
         if arrival.endermite {
-            env.out.push(vanillite_game::survival::Effect::SpawnMob {
-                kind: vanillite_data::entity::ids::ENDERMITE,
+            env.out.push(soulshale_game::survival::Effect::SpawnMob {
+                kind: soulshale_data::entity::ids::ENDERMITE,
                 pos: from.0,
                 y_rot: from.1,
                 velocity: Vec3::ZERO,
@@ -2126,7 +2126,7 @@ fn size(aabb: &Aabb) -> (f32, f32) {
 /// where a box of `width` × `height` does not collide with blocks, `pos` if there is none.
 /// Vanilla searches the closest free centre in that column of the box's footprint; arrivals
 /// in a portal's air are free at once.
-fn free_position(level: &vanillite_game::level::Level, pos: Vec3, width: f32, height: f32) -> Vec3 {
+fn free_position(level: &soulshale_game::level::Level, pos: Vec3, width: f32, height: f32) -> Vec3 {
     if width > 4.0 || height > 4.0 {
         return pos;
     }
@@ -2141,7 +2141,7 @@ fn free_position(level: &vanillite_game::level::Level, pos: Vec3, width: f32, he
             y + height,
             pos.z + half,
         );
-        !vanillite_game::item_entity::collides(&b, level, scratch)
+        !soulshale_game::item_entity::collides(&b, level, scratch)
     };
     if free(pos.y, &mut scratch) {
         return pos;
@@ -2182,8 +2182,8 @@ fn arrival_area(route: &Route) -> Option<(ChunkPos, i32)> {
         )),
         Route::Command { pos, .. } => Some((
             ChunkPos::new(
-                vanillite_base::math::floor(pos.x) >> 4,
-                vanillite_base::math::floor(pos.z) >> 4,
+                soulshale_base::math::floor(pos.x) >> 4,
+                soulshale_base::math::floor(pos.z) >> 4,
             ),
             1,
         )),

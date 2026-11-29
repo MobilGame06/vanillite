@@ -1,7 +1,7 @@
 //! Syntax of the item and player data commands: attribute, clear, enchant, experience, give,
 //! item, recipe.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, argument, literal};
 
 use super::{
     AttributeOp, CommandId, ExperienceOp, ItemOp, LootSource, LootTarget, LootTool,

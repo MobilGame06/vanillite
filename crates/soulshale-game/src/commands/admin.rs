@@ -1,7 +1,7 @@
 //! Syntax of the dedicated server's admin commands: ban, ban-ip, banlist, pardon, pardon-ip,
 //! perf, setidletimeout, transfer.
 
-use vanillite_command::{ArgumentType, Dispatcher, StringKind, argument, literal};
+use soulshale_command::{ArgumentType, Dispatcher, StringKind, argument, literal};
 
 use super::{BanListKind, CommandId, level, suggest};
 

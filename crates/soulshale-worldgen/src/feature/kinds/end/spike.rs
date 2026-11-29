@@ -6,9 +6,9 @@
 use std::sync::LazyLock;
 
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_data::block::{BlockState, ids};
+use soulshale_base::BlockPos;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_data::block::{BlockState, ids};
 
 use crate::Error;
 use crate::blocks::BlockSet;
@@ -184,20 +184,20 @@ impl EndSpikeFeature {
         );
         entity.insert(
             "Rotation",
-            vanillite_nbt::List(vec![
-                vanillite_nbt::Tag::Float(yaw),
-                vanillite_nbt::Tag::Float(0.0),
+            soulshale_nbt::List(vec![
+                soulshale_nbt::Tag::Float(yaw),
+                soulshale_nbt::Tag::Float(0.0),
             ]),
         );
         entity.insert(
             "Invulnerable",
-            vanillite_nbt::Tag::Byte(i8::from(self.crystal_invulnerable)),
+            soulshale_nbt::Tag::Byte(i8::from(self.crystal_invulnerable)),
         );
-        entity.insert("ShowBottom", vanillite_nbt::Tag::Byte(1));
+        entity.insert("ShowBottom", soulshale_nbt::Tag::Byte(1));
         if let Some(t) = self.crystal_beam_target {
             entity.insert(
                 "beam_target",
-                vanillite_nbt::Tag::IntArray(vec![t.x, t.y, t.z]),
+                soulshale_nbt::Tag::IntArray(vec![t.x, t.y, t.z]),
             );
         }
         level.add_fresh_entity(entity);

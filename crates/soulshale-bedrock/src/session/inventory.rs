@@ -8,10 +8,10 @@
 //! inventory, 36-44 hotbar, 45 offhand. Bedrock: window 0 slots 0-8 hotbar and 9-35 main
 //! inventory, window 119 the offhand, window 120 the armour, the cursor in the UI window.
 
-use vanillite_data::item::ItemId;
-use vanillite_protocol::item::ItemStack;
-use vanillite_protocol::packets::play::clientbound as pcb;
-use vanillite_protocol::packets::play::serverbound::{self as psb, ContainerInput, HashedStack};
+use soulshale_data::item::ItemId;
+use soulshale_protocol::item::ItemStack;
+use soulshale_protocol::packets::play::clientbound as pcb;
+use soulshale_protocol::packets::play::serverbound::{self as psb, ContainerInput, HashedStack};
 
 use super::Session;
 use super::container::{Kind, Open};
@@ -135,7 +135,7 @@ fn menu_of_inventory(index: i32) -> Option<usize> {
 }
 
 pub(super) fn max_stack(stack: &ItemStack) -> i32 {
-    if usize::from(stack.item) >= vanillite_data::item::ITEMS.len() {
+    if usize::from(stack.item) >= soulshale_data::item::ITEMS.len() {
         return 64;
     }
     i32::from(ItemId(stack.item).info().max_stack_size).max(1)
@@ -702,20 +702,20 @@ impl Session {
             return Err(Refused);
         }
         let mut result = banner.with_count(1);
-        let component = vanillite_protocol::components::ids::BANNER_PATTERNS;
+        let component = soulshale_protocol::components::ids::BANNER_PATTERNS;
         let (count, layers) = match result.component(component) {
             Some(raw) => {
-                let mut r = vanillite_protocol::codec::Reader::new(raw);
+                let mut r = soulshale_protocol::codec::Reader::new(raw);
                 let n = r.varint().map_err(|_| Refused)?;
                 (n, r.rest().to_vec())
             }
             None => (0, Vec::new()),
         };
         let mut value = Vec::with_capacity(layers.len().saturating_add(8));
-        vanillite_protocol::codec::write_varint(&mut value, count.saturating_add(1));
+        soulshale_protocol::codec::write_varint(&mut value, count.saturating_add(1));
         value.extend_from_slice(&layers);
-        vanillite_protocol::codec::write_varint(&mut value, pattern_id.saturating_add(1));
-        vanillite_protocol::codec::write_varint(&mut value, i32::try_from(color).unwrap_or(0));
+        soulshale_protocol::codec::write_varint(&mut value, pattern_id.saturating_add(1));
+        soulshale_protocol::codec::write_varint(&mut value, i32::try_from(color).unwrap_or(0));
         result.set_component(component, value.into_boxed_slice());
         self.inv.recipe = Some(result);
         Ok(())
@@ -1109,7 +1109,7 @@ mod tests {
     #[test]
     fn clicks_follow_java() {
         let mut inv = Inventory::default();
-        let stone = vanillite_data::item::ItemId::by_name("minecraft:stone").map_or(1, |i| i.0);
+        let stone = soulshale_data::item::ItemId::by_name("minecraft:stone").map_or(1, |i| i.0);
         inv.put(Target::Menu(36), ItemStack::new(stone, 10));
         // Right click takes half, rounded up.
         inv.simulate_click(Some(Target::Menu(36)), 1, ContainerInput::Pickup);

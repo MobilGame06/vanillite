@@ -25,9 +25,9 @@ use std::collections::{BTreeMap, HashMap};
 
 pub use progress::{Grant, PlayerAdvancements};
 use serde_json::Value;
-use vanillite_protocol::packets::play::clientbound::{AdvancementDisplay, AdvancementEntry};
-use vanillite_protocol::text::{Color, Component, HoverEvent, NamedColor};
-use vanillite_protocol::types::Identifier;
+use soulshale_protocol::packets::play::clientbound::{AdvancementDisplay, AdvancementEntry};
+use soulshale_protocol::text::{Color, Component, HoverEvent, NamedColor};
+use soulshale_protocol::types::Identifier;
 
 use predicate::{Res, object, qualify, string};
 use trigger::{Conditions, TriggerKind};
@@ -187,7 +187,7 @@ fn parse_display(v: &Value) -> Res<Display> {
     let o = object(v)?;
     let icon = object(o.get("icon").ok_or("display without icon")?)?;
     let item_name = qualify(string(icon.get("id").ok_or("icon without id")?)?);
-    let item = vanillite_data::registry::ITEM
+    let item = soulshale_data::registry::ITEM
         .id(&item_name)
         .ok_or_else(|| format!("unknown item {item_name}"))?;
     let count = icon
@@ -814,16 +814,16 @@ mod tests {
         use crate::inventory::PlayerInventory;
         use crate::item::ItemStack;
 
-        let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                     .join("../../target/vanilla-cache")
             },
             std::path::PathBuf::from,
         );
-        let jar = std::env::var_os("VANILLITE_SERVER_JAR").map(std::path::PathBuf::from);
-        let pack = vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-            .expect("Vanilla data pack (set VANILLITE_SERVER_JAR for an offline copy)");
+        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(std::path::PathBuf::from);
+        let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
+            .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
         let dir = pack.join("data/minecraft/advancement");
         let mut paths = BTreeMap::new();
         crate::loot::collect_json(&dir, "minecraft:", &mut paths);
@@ -847,11 +847,11 @@ mod tests {
             }
             fn block(
                 &self,
-                _: vanillite_base::BlockPos,
-            ) -> Option<vanillite_data::block::BlockState> {
+                _: soulshale_base::BlockPos,
+            ) -> Option<soulshale_data::block::BlockState> {
                 None
             }
-            fn biome(&self, _: vanillite_base::BlockPos) -> Option<String> {
+            fn biome(&self, _: soulshale_base::BlockPos) -> Option<String> {
                 None
             }
             fn in_tag(&self, _: &str, _: &str, _: &str) -> bool {
@@ -862,13 +862,13 @@ mod tests {
         assert!(progress.listens(TriggerKind::INVENTORY_CHANGED));
         let mut inventory = PlayerInventory::default();
         inventory.items[0] = ItemStack::new(
-            vanillite_data::registry::ITEM
+            soulshale_data::registry::ITEM
                 .id("minecraft:crafting_table")
                 .unwrap(),
             1,
         );
         progress.check_inventory(&inventory);
-        let view = EntityView::new("minecraft:player", vanillite_base::Vec3::ZERO);
+        let view = EntityView::new("minecraft:player", soulshale_base::Vec3::ZERO);
         progress.process([], &TriggerContext::new(&Nowhere, &view, &inventory));
         assert!(progress.is_done(root));
         assert!(progress.take_completed().contains(&root));

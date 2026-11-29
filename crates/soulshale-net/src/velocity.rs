@@ -10,8 +10,8 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
-use vanillite_protocol::codec::{Decode, DecodeLimited, Encode, Reader, write_varint};
-use vanillite_protocol::types::GameProfile;
+use soulshale_protocol::codec::{Decode, DecodeLimited, Encode, Reader, write_varint};
+use soulshale_protocol::types::GameProfile;
 
 /// The login plugin channel.
 pub const CHANNEL: &str = "velocity:player_info";
@@ -153,14 +153,14 @@ pub fn decode(secret: &Secret, payload: &[u8]) -> Result<Forwarded, ForwardError
     })
 }
 
-/// Login plugin channel of the trusted link between a Vanillite proxy and a Vanillite backend.
+/// Login plugin channel of the trusted link between a Soulshale proxy and a Soulshale backend.
 ///
 /// After forwarding, the backend offers the link with a request of [`link_request`]; a proxy
 /// that knows it answers with [`link_answer`]: the compression threshold it uses towards its
 /// client, signed with the forwarding secret over the backend's fresh nonce. The backend then
 /// compresses with exactly that threshold, so the proxy relays its frames unchanged. Other
 /// proxies answer without payload and nothing changes.
-pub const LINK_CHANNEL: &str = "vanillite:proxy_link";
+pub const LINK_CHANNEL: &str = "soulshale:proxy_link";
 /// Version of the link negotiation.
 pub const LINK_VERSION: u8 = 1;
 /// Length of the backend's nonce.

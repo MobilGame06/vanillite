@@ -1,4 +1,4 @@
-//! The build scripts of `vanillite-data` and `vanillite-multiversion`: make sure the pinned
+//! The build scripts of `soulshale-data` and `soulshale-multiversion`: make sure the pinned
 //! versions are extracted ([`crate::cache`]) and write the generated tables to `OUT_DIR`.
 //!
 //! The scripts rerun only when a pin, the extractor sources, a cache entry or one of the
@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use crate::vanilla::{self, Extractor};
 use crate::{Result, cache};
 
-/// `vanillite-data/build.rs`: the tables of the current version in `OUT_DIR`, and
-/// `VANILLITE_VANILLA_DATA` (the data directory) for the crate.
+/// `soulshale-data/build.rs`: the tables of the current version in `OUT_DIR`, and
+/// `SOULSHALE_VANILLA_DATA` (the data directory) for the crate.
 pub fn vanilla_data() {
     exit_on_error(|| {
         let (root, out) = setup()?;
@@ -24,14 +24,14 @@ pub fn vanilla_data() {
         )?;
         rerun_if_changed(&data.join("version.toml"));
         write_module(&out, crate::codegen::generate(&data)?)?;
-        println!("cargo::rustc-env=VANILLITE_VANILLA_DATA={}", data.display());
-        // For the build scripts of dependents (`vanillite-worldgen`'s density kernels).
+        println!("cargo::rustc-env=SOULSHALE_VANILLA_DATA={}", data.display());
+        // For the build scripts of dependents (`soulshale-worldgen`'s density kernels).
         println!("cargo::metadata=dir={}", data.display());
         Ok(())
     });
 }
 
-/// `vanillite-multiversion/build.rs`: the adapter tables of the kept versions in `OUT_DIR`, and
+/// `soulshale-multiversion/build.rs`: the adapter tables of the kept versions in `OUT_DIR`, and
 /// `paths.rs` with the data directories (for the tests).
 pub fn multiversion() {
     exit_on_error(|| {
@@ -82,7 +82,7 @@ pub fn multiversion() {
 /// The workspace root and `OUT_DIR`, quiet mode and the environment the scripts depend on.
 fn setup() -> Result<(PathBuf, PathBuf)> {
     vanilla::set_quiet(true);
-    for var in ["VANILLITE_DATA_DIR", "VANILLITE_CACHE_DIR"] {
+    for var in ["SOULSHALE_DATA_DIR", "SOULSHALE_CACHE_DIR"] {
         println!("cargo::rerun-if-env-changed={var}");
     }
     let manifest = std::env::var_os("CARGO_MANIFEST_DIR").ok_or("CARGO_MANIFEST_DIR is not set")?;
@@ -176,7 +176,7 @@ fn exit_on_error(f: impl FnOnce() -> Result<()>) {
             "error: Vanilla data: {e}\n\n\
              The build extracts Mojang's data from the official server jar (network and a JDK; \
              one is downloaded if none is found) into a cache, once per machine. Offline, point \
-             VANILLITE_DATA_DIR at a directory made by `cargo xtask vanilla export <dir>`. See \
+             SOULSHALE_DATA_DIR at a directory made by `cargo xtask vanilla export <dir>`. See \
              docs/development.md, \"Vanilla data\"."
         );
         std::process::exit(1);

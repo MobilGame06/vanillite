@@ -4,14 +4,14 @@
 //! ([`super::cloud::potion_hit`]). Their data lives in the special entity store
 //! ([`crate::mob::boss::special::SpecialData::ThrownPotion`]).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::codec::Encode;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::codec::Encode;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::potion::PotionContents;
 use crate::entities::Entities;
@@ -46,7 +46,7 @@ pub fn is_thrown_potion(kind: EntityTypeId) -> bool {
 
 /// The entity type a potion item is thrown as, if it is throwable.
 pub fn kind_of(stack: &ItemStack) -> Option<EntityTypeId> {
-    match vanillite_data::registry::ITEM.name(stack.item)? {
+    match soulshale_data::registry::ITEM.name(stack.item)? {
         "minecraft:splash_potion" => Some(ids::SPLASH_POTION),
         "minecraft:lingering_potion" => Some(ids::LINGERING_POTION),
         _ => None,
@@ -68,7 +68,7 @@ pub fn spawn_shot(
     let kind = kind_of(stack)?;
     // The potion's own random (its constructor takes the next entity seed), then `shoot`
     // draws the spread from it.
-    let mut own = vanillite_base::random::LegacyRandom::new(crate::mob::new_entity_seed());
+    let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed());
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, power, uncertainty);
     let mut new = NewEntity::new(kind, network_ids.next(), crate::mob::new_uuid(), at);
     new.velocity = velocity;
@@ -120,8 +120,8 @@ pub fn throw(
     // `shootFromRotation(source, xRot, yRot, -20, 0.5, 1)`.
     let rad = std::f32::consts::PI / 180.0;
     let (x_rot, y_rot) = (rot.x_rot, rot.y_rot);
-    let sin = |a: f32| vanillite_base::math::sin(f64::from(a));
-    let cos = |a: f32| vanillite_base::math::cos(f64::from(a));
+    let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
+    let cos = |a: f32| soulshale_base::math::cos(f64::from(a));
     let dir = Vec3::new(
         f64::from(-sin(y_rot * rad) * cos(x_rot * rad)),
         f64::from(-sin((x_rot - 20.0) * rad)),
@@ -400,9 +400,9 @@ fn on_hit(
 
 /// `AbstractThrownPotion.douseFire`: fire goes out, lit candles and campfires are put out.
 fn douse_fire(t: &mut SpecialTick<'_, '_>, pos: BlockPos, owner: Option<EntityId>) {
-    use vanillite_data::block::ids as block_ids;
+    use soulshale_data::block::ids as block_ids;
     let state = t.level.block(pos);
-    let blocks = &vanillite_worldgen::behaviour::tags().blocks;
+    let blocks = &soulshale_worldgen::behaviour::tags().blocks;
     let lit = state.value("lit") == Some("true");
     if state.is(block_ids::FIRE) || state.is(block_ids::SOUL_FIRE) {
         t.cx.actions.push(WorldAction::DestroyBlock(pos, false));
@@ -511,7 +511,7 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
         } else {
             "minecraft:splash_potion"
         };
-        ItemStack::new(vanillite_data::registry::ITEM.id(name).unwrap_or(0), 1)
+        ItemStack::new(soulshale_data::registry::ITEM.id(name).unwrap_or(0), 1)
     } else {
         stack
     };

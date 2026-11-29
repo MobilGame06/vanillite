@@ -8,11 +8,11 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::Compound;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::Compound;
 
 use crate::Error;
 use crate::feature::WorldGenRegion;

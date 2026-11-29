@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor;
+package dev.soulshale.extractor;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -37,7 +37,7 @@ import net.minecraft.world.entity.EntityType;
  * Mojang's mappings first) and also runs where the full extractor does not compile.
  *
  * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries>
- * dev.vanillite.extractor.MultiversionMain <out>}
+ * dev.soulshale.extractor.MultiversionMain <out>}
  */
 public final class MultiversionMain {
   private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();

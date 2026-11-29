@@ -9,7 +9,7 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use vanillite_nbt::{Budget, Compound};
+use soulshale_nbt::{Budget, Compound};
 
 use crate::compression::Compression;
 
@@ -54,7 +54,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8], keep_old: bool) -> io::Result<()>
 /// Writes `root` as a gzip-compressed named NBT file (Vanilla's `NbtIo.writeCompressed`).
 pub fn write_gzip_nbt(path: &Path, root: &Compound, keep_old: bool) -> io::Result<()> {
     let mut raw = Vec::with_capacity(4096);
-    vanillite_nbt::write::write_named("", root, &mut raw).map_err(io::Error::other)?;
+    soulshale_nbt::write::write_named("", root, &mut raw).map_err(io::Error::other)?;
     write_atomic(path, &Compression::Gzip.compress(&raw)?, keep_old)
 }
 
@@ -90,7 +90,7 @@ pub fn read_gzip_nbt(path: &Path) -> io::Result<Option<Compound>> {
         Err(e) => return Err(e),
     };
     let root = Compression::Gzip.decompress(&bytes).and_then(|raw| {
-        vanillite_nbt::read::read_named(&mut raw.as_slice(), &mut Budget::file()).map_err(|e| {
+        soulshale_nbt::read::read_named(&mut raw.as_slice(), &mut Budget::file()).map_err(|e| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("{}: {e:?}", path.display()),
@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn atomic_write_keeps_old_and_falls_back() {
-        let dir = std::env::temp_dir().join(format!("vanillite-files-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-files-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let path = dir.join("level.dat");
         let one = Compound::new().with("n", 1);

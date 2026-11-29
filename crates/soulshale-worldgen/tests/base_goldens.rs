@@ -1,14 +1,14 @@
-//! The Vanilla-specific parts of `vanillite-base` against Java: RNG streams, 128-bit seeding,
+//! The Vanilla-specific parts of `soulshale-base` against Java: RNG streams, 128-bit seeding,
 //! `Mth.sin`/`cos` and `Mth.getSeed`.
 
 mod common;
 
 use serde_json::Value;
-use vanillite_base::math;
-use vanillite_base::random::{
+use soulshale_base::math;
+use soulshale_base::random::{
     LegacyRandom, PositionalRandomFactory, RandomSource, Seed128, XoroshiroRandom,
 };
-use vanillite_worldgen::random::WorldgenRandom;
+use soulshale_worldgen::random::WorldgenRandom;
 
 fn i64_of(v: &Value) -> i64 {
     v.as_i64().expect("long")

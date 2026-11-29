@@ -91,7 +91,7 @@
 //! Vanilla chose a stubbed one of the same structure set, are reported apart.
 //! `tests/jigsaw_goldens.rs` checks the jigsaw starts piece by piece and the jigsaw decoration
 //! areas near their pieces. Set
-//! `VANILLITE_STRUCTURE=minecraft:igloo` to check one structure.
+//! `SOULSHALE_STRUCTURE=minecraft:igloo` to check one structure.
 
 pub mod beardifier;
 pub mod kinds;
@@ -111,8 +111,8 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use vanillite_chunk::BiomeId;
-use vanillite_datapack::LoadedPacks;
+use soulshale_chunk::BiomeId;
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 use crate::biome::BiomeRegistry;

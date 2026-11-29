@@ -116,7 +116,7 @@ pub struct ChunkLight {
 }
 
 impl ChunkLight {
-    /// Heap bytes of the light arrays (shared arrays count fully; `/vanillite memory`).
+    /// Heap bytes of the light arrays (shared arrays count fully; `/soulshale memory`).
     pub fn heap_bytes(&self) -> usize {
         let layer = |n: &LightNibbles| match n {
             LightNibbles::Data(_) => NIBBLE_BYTES,

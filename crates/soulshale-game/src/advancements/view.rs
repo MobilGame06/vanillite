@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use vanillite_world::entity::{EntityFlags, EntityId, Pose};
+use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::predicate::{DamageEvent, DamageView, EffectView, EntityView, PlayerFacts};
 use super::trigger::{Event, Snapshot, TriggerKind};
@@ -148,7 +148,7 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
         .as_ref()
         .and_then(|n| n.get("VillagerData"))
         .and_then(|d| match d {
-            vanillite_nbt::Tag::Compound(c) => c.get("type").and_then(vanillite_nbt::Tag::as_str),
+            soulshale_nbt::Tag::Compound(c) => c.get("type").and_then(soulshale_nbt::Tag::as_str),
             _ => None,
         })
     {
@@ -157,7 +157,7 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
     }
     v.nbt = nbt.map(Box::new);
     let m = crate::spear::known_movement(ents, id);
-    v.movement = vanillite_base::Vec3::new(m.x * 20.0, m.y * 20.0, m.z * 20.0);
+    v.movement = soulshale_base::Vec3::new(m.x * 20.0, m.y * 20.0, m.z * 20.0);
     if let Some(b) = ents.missile(id).and_then(|d| d.bobber.as_deref()) {
         v.open_water = Some(b.open_water);
     }
@@ -183,7 +183,7 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
             let has_raid = crate::raid::current_raid(ents, m).is_some() || {
                 let p = e.pos();
                 ents.raids
-                    .raid_at(vanillite_base::BlockPos::containing(p.x, p.y, p.z))
+                    .raid_at(soulshale_base::BlockPos::containing(p.x, p.y, p.z))
                     .is_some()
             };
             v.raider = Some((has_raid, captain));
@@ -198,7 +198,7 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
         v.effects = effects_of(ents, id);
         if has_variant_component(m.kind) {
             let tag = crate::mob::nbt::save_mob(&e, m);
-            if let Some(variant) = tag.get("variant").and_then(vanillite_nbt::Tag::as_str) {
+            if let Some(variant) = tag.get("variant").and_then(soulshale_nbt::Tag::as_str) {
                 let name: &'static str = match m.kind {
                     Kind::Cat => "minecraft:cat/variant",
                     Kind::Wolf => "minecraft:wolf/variant",
@@ -399,9 +399,9 @@ pub fn apply_damage(
 }
 
 /// The height of an entity's eyes above its feet (`getEyeHeight`) in its current pose.
-fn eye_height(e: &vanillite_world::entity::EntityRef<'_>) -> f64 {
+fn eye_height(e: &soulshale_world::entity::EntityRef<'_>) -> f64 {
     let dims = e.dims();
-    if e.kind() == vanillite_data::entity::ids::PLAYER {
+    if e.kind() == soulshale_data::entity::ids::PLAYER {
         return crate::survival::player::eye_height(dims.height);
     }
     let info = e.kind().info();
@@ -417,7 +417,7 @@ pub fn looked_at(
     player: EntityId,
     spectator: &dyn Fn(EntityId) -> bool,
 ) -> Option<EntityId> {
-    use vanillite_base::Vec3;
+    use soulshale_base::Vec3;
     let store = &level.entities.store;
     let e = store.get(player)?;
     let p = e.pos();
@@ -430,7 +430,7 @@ pub fn looked_at(
         eye.z + view.z * 100.0,
     );
     let area =
-        vanillite_base::Aabb::new(eye.x, eye.y, eye.z, to.x, to.y, to.z).inflate(1.0, 1.0, 1.0);
+        soulshale_base::Aabb::new(eye.x, eye.y, eye.z, to.x, to.y, to.z).inflate(1.0, 1.0, 1.0);
     let mut nearest: Option<(EntityId, f64)> = None;
     store.for_each_in(&area, false, |other| {
         if other == player || spectator(other) {

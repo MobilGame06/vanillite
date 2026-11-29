@@ -1,12 +1,12 @@
 //! Random parity scenarios against Vanilla (#132); started by `cargo xtask parity fuzz`, which
 //! compiles the Java recorder and passes its class path.
 //!
-//! Each round generates scenarios from consecutive seeds ([`vanillite_test::fuzz::generate`]),
+//! Each round generates scenarios from consecutive seeds ([`soulshale_test::fuzz::generate`]),
 //! records them in Vanilla (the recorder on the pinned jar, several JVMs in parallel), runs
-//! them in Vanillite and compares the traces tick by tick. A divergence is shrunk: smaller
+//! them in Soulshale and compares the traces tick by tick. A divergence is shrunk: smaller
 //! variants are recorded and run again, and the smallest one that still shows the same
 //! divergence is written to `<out>/found/<name>.json`, ready to go into
-//! `crates/vanillite-test/scenarios/`. `<out>/summary.md` lists what was found.
+//! `crates/soulshale-test/scenarios/`. `<out>/summary.md` lists what was found.
 //!
 //! ```text
 //! parity-fuzz --java <java> --agent <agent.jar> --classpath <cp> --work-dir <dir> --out <dir>
@@ -16,18 +16,18 @@
 //!             [--profiles vanilla,paper,performance]
 //! ```
 //!
-//! `--jobs` is the number of recorder JVMs and of the scenarios Vanillite runs at once; `--heap`
-//! is each recorder's `-Xmx` (default 1536m). The recorders stay up while Vanillite runs, so
-//! both are bounded: on the 6 GiB nightly host a JVM per core next to a Vanillite world per core
+//! `--jobs` is the number of recorder JVMs and of the scenarios Soulshale runs at once; `--heap`
+//! is each recorder's `-Xmx` (default 1536m). The recorders stay up while Soulshale runs, so
+//! both are bounded: on the 6 GiB nightly host a JVM per core next to a Soulshale world per core
 //! ran out of memory (#347).
 //!
-//! `--fluids` generates fluid scenarios instead (#372, [`vanillite_test::fluid_fuzz`]): on the
+//! `--fluids` generates fluid scenarios instead (#372, [`soulshale_test::fluid_fuzz`]): on the
 //! prepared sites of `sites.json` (written by `cargo xtask parity fluids`) and the synthetic
 //! ones, `--ticks` long (default 300), named `fluid_<seed>`. `--profiles` (default `vanilla`;
-//! with `--fluids` all three) runs Vanillite in each profile against the Vanilla recording;
+//! with `--fluids` all three) runs Soulshale in each profile against the Vanilla recording;
 //! a divergence of another profile has the signature `[<profile>] ...`. A fresh site
 //! (`world.generated`) whose chunks Vanilla generates differently from run to run (#388) is
-//! recorded again, up to five times (no more once the first three agree), until Vanillite
+//! recorded again, up to five times (no more once the first three agree), until Soulshale
 //! equals one recording exactly (#406). The names of the scenarios that equal Vanilla in every
 //! profile go to `<out>/equal.txt`.
 //!
@@ -35,18 +35,18 @@
 //! whose Vanilla code the parity scenarios exercise least (`cargo xtask parity coverage`, #257).
 //!
 //! `--session` replays a recorded server session (`cargo xtask parity replay`, #152): the
-//! recording becomes a scenario on its world snapshot ([`vanillite_test::session`]), written
+//! recording becomes a scenario on its world snapshot ([`soulshale_test::session`]), written
 //! to `<out>/sessions/<name>.json`, then compared and shrunk like a random one. `--ticks`
 //! replays only the first ticks of a long session.
 //!
 //! `--segments` (#392) replays a recording with checkpoints as segments, one from each
-//! checkpoint to the next, all in one batch ([`vanillite_test::session::segment`]); ticks in
+//! checkpoint to the next, all in one batch ([`soulshale_test::session::segment`]); ticks in
 //! the results count from the session's start. `--resyncs N` (default 0): after a segment's
 //! first divergence at tick t, Vanilla records it again up to t and saves its state there, and
 //! the rest of the segment replays from that state in both (up to N times per segment); what
 //! diverges after a resync says so. One JSON line per replayed scenario goes to
 //! `<out>/sessions.jsonl` (`session`, `scenario`, `segment`, `start`, `end`, `resyncs`,
-//! `result`: equal, diverges, vanilla-error, vanillite-error or bedrock-only, `divergence_tick`,
+//! `result`: equal, diverges, vanilla-error, soulshale-error or bedrock-only, `divergence_tick`,
 //! `signature`, `text`, `bedrock_players`). Bedrock players are not replayed (#434): a session
 //! of Bedrock players alone is not replayed at all (`bedrock-only`), the text of the others
 //! names them.
@@ -57,12 +57,12 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use vanillite_test::fluid_fuzz;
-use vanillite_test::fuzz;
-use vanillite_test::runner;
-use vanillite_test::scenario::Scenario;
-use vanillite_test::trace::Trace;
-use vanillite_test::world::Execution;
+use soulshale_test::fluid_fuzz;
+use soulshale_test::fuzz;
+use soulshale_test::runner;
+use soulshale_test::scenario::Scenario;
+use soulshale_test::trace::Trace;
+use soulshale_test::world::Execution;
 
 /// Differences kept per result.
 const DIFF_LIMIT: usize = 12;
@@ -90,7 +90,7 @@ struct Args {
     bias: Option<fuzz::Bias>,
     /// Fluid scenarios on these sites (`--fluids`, #372).
     fluids: Option<Vec<fluid_fuzz::Site>>,
-    /// The profiles Vanillite runs every scenario in.
+    /// The profiles Soulshale runs every scenario in.
     profiles: Vec<String>,
 }
 
@@ -161,7 +161,7 @@ fn args() -> Result<Args, String> {
                 if let Some(p) = a
                     .profiles
                     .iter()
-                    .find(|p| vanillite_config::Profile::parse(p).is_none())
+                    .find(|p| soulshale_config::Profile::parse(p).is_none())
                 {
                     return Err(format!("--profiles: unknown profile {p}"));
                 }
@@ -190,17 +190,17 @@ enum Outcome {
     Same,
     /// First divergent tick, signature, differences.
     Diverges(u32, String, Vec<String>),
-    /// Vanilla rejected the scenario (an invalid input, not a Vanillite bug).
+    /// Vanilla rejected the scenario (an invalid input, not a Soulshale bug).
     VanillaError(String),
-    /// Vanillite failed where Vanilla ran.
-    VanilliteError(String),
+    /// Soulshale failed where Vanilla ran.
+    SoulshaleError(String),
 }
 
 impl Outcome {
     fn signature(&self) -> Option<String> {
         match self {
             Outcome::Diverges(_, s, _) => Some(s.clone()),
-            Outcome::VanilliteError(e) => Some(format!("error: {}", first_words(e))),
+            Outcome::SoulshaleError(e) => Some(format!("error: {}", first_words(e))),
             _ => None,
         }
     }
@@ -230,7 +230,7 @@ impl Recorder {
             .arg(format!("-Xmx{}", args.heap))
             .arg("-cp")
             .arg(&args.classpath)
-            .arg("dev.vanillite.extractor.golden.ScenarioRecorder")
+            .arg("dev.soulshale.extractor.golden.ScenarioRecorder")
             .arg("--serve")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -362,8 +362,8 @@ fn record_vanilla(
         .collect()
 }
 
-/// Runs a scenario in Vanillite in `profile`.
-fn run_vanillite(name: &str, text: &str, profile: &str) -> Result<Trace, String> {
+/// Runs a scenario in Soulshale in `profile`.
+fn run_soulshale(name: &str, text: &str, profile: &str) -> Result<Trace, String> {
     let scenario = if profile == "vanilla" {
         Scenario::parse(name, text)?
     } else {
@@ -374,7 +374,7 @@ fn run_vanillite(name: &str, text: &str, profile: &str) -> Result<Trace, String>
     let run = std::panic::catch_unwind(|| {
         runner::record(
             &scenario,
-            vanillite_test::server_world::factory,
+            soulshale_test::server_world::factory,
             Execution::Serial,
         )
     });
@@ -408,8 +408,8 @@ fn evaluate(
     let started = Instant::now();
     let vanilla = record_vanilla(args, recorders, dir, &names);
     let vanilla_time = started.elapsed();
-    // Vanillite runs as many scenarios at once as there are recorders: the recorder JVMs stay
-    // up meanwhile, and a Vanillite world per core next to them does not fit a small host (#347).
+    // Soulshale runs as many scenarios at once as there are recorders: the recorder JVMs stay
+    // up meanwhile, and a Soulshale world per core next to them does not fit a small host (#347).
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = if args.fluids.is_some() {
         // Snapshot terrain holds a hundred chunks and more per run.
@@ -417,7 +417,7 @@ fn evaluate(
     } else {
         args.jobs.max(1)
     };
-    // Fresh sites (`world.generated`) whose Vanillite traces differ from the recording keep
+    // Fresh sites (`world.generated`) whose Soulshale traces differ from the recording keep
     // them, with every Vanilla recording so far, for the next recordings (#406).
     let retry = std::sync::Mutex::new(BTreeMap::<usize, Retry>::new());
     let mut outcomes: Vec<(usize, Outcome)> = std::thread::scope(|s| {
@@ -469,7 +469,7 @@ fn evaluate(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let first_round = started.elapsed();
     // Vanilla generates fresh chunks differently from run to run (its feature order, #388):
-    // record such a scenario again, up to `FRESH_RECORDINGS` times, until Vanillite equals one
+    // record such a scenario again, up to `FRESH_RECORDINGS` times, until Soulshale equals one
     // recording exactly. `AGREE` equal first recordings mean Vanilla is deterministic there.
     let mut recordings = 1;
     while !retry.is_empty() && recordings < FRESH_RECORDINGS {
@@ -507,7 +507,7 @@ fn evaluate(
         }
     }
     eprintln!(
-        "parity-fuzz: {} scenario(s): Vanilla {:.1} s, Vanillite {:.1} s{}",
+        "parity-fuzz: {} scenario(s): Vanilla {:.1} s, Soulshale {:.1} s{}",
         batch.len(),
         vanilla_time.as_secs_f64(),
         (first_round - vanilla_time).as_secs_f64(),
@@ -529,13 +529,13 @@ const FRESH_RECORDINGS: usize = 5;
 /// agree often where it is not (fluid_1036, #406).
 const AGREE: usize = 3;
 
-/// A fresh-site scenario recorded again: Vanillite's traces and Vanilla's recordings so far.
+/// A fresh-site scenario recorded again: Soulshale's traces and Vanilla's recordings so far.
 struct Retry {
     runs: Runs,
     expected: Vec<Trace>,
 }
 
-/// Vanillite's traces of a scenario per profile, run when first needed.
+/// Soulshale's traces of a scenario per profile, run when first needed.
 struct Runs {
     profiles: Vec<(String, Option<Result<Trace, String>>)>,
     /// `world.generated`: ticks compare as sets (#396).
@@ -551,7 +551,7 @@ impl Runs {
     }
 }
 
-/// Vanillite in every profile against the Vanilla recordings: the first profile that equals
+/// Soulshale in every profile against the Vanilla recordings: the first profile that equals
 /// none of them exactly (its difference from the recording it follows longest).
 fn compare(runs: &mut Runs, expected: &[Trace], name: &str, text: &str) -> Outcome {
     let generated = runs.generated;
@@ -564,14 +564,14 @@ fn compare(runs: &mut Runs, expected: &[Trace], name: &str, text: &str) -> Outco
             }
         };
         let run = run.get_or_insert_with(|| {
-            let mut run = run_vanillite(name, text, profile);
+            let mut run = run_soulshale(name, text, profile);
             if generated && let Ok(t) = &mut run {
                 t.sort_ticks();
             }
             run
         });
         let actual = match run {
-            Err(e) => return Outcome::VanilliteError(tag(e.clone())),
+            Err(e) => return Outcome::SoulshaleError(tag(e.clone())),
             Ok(a) => &*a,
         };
         let firsts: Vec<Option<u32>> = expected
@@ -600,7 +600,7 @@ struct Segment {
     dir: PathBuf,
     /// 0 from the session's start, `n` from its `n`th checkpoint.
     index: usize,
-    start: vanillite_test::session::Start,
+    start: soulshale_test::session::Start,
     /// The recording tick it ends before (the next checkpoint).
     end: Option<u64>,
     /// The player it replays alone.
@@ -614,7 +614,7 @@ struct Segment {
 /// The scenarios of a segment: the whole one and, when its players go too far apart, one per
 /// player alone.
 fn session_variants(args: &Args, name: &str, segment: &Segment) -> Vec<(String, Value, Segment)> {
-    use vanillite_test::session;
+    use soulshale_test::session;
     let scenario = |only: Option<&str>| {
         session::scenario_from(&segment.dir, &segment.start, segment.end, args.ticks, only)
     };
@@ -695,7 +695,7 @@ fn resyncs(
     for ((name, _, segment, tick), recorded) in diverged.into_iter().zip(recorded) {
         let dir = args.out.join("worlds").join(format!("{name}_vanilla"));
         let start = match recorded.and_then(|_| {
-            vanillite_test::session::Start::checkpoint(segment.start.tick + u64::from(tick), &dir)
+            soulshale_test::session::Start::checkpoint(segment.start.tick + u64::from(tick), &dir)
         }) {
             Ok(s) => s,
             Err(e) => {
@@ -713,7 +713,7 @@ fn resyncs(
             ..segment
         };
         let new_name = format!("{base}_resync{}", next.resyncs);
-        let json = match vanillite_test::session::scenario_from(
+        let json = match soulshale_test::session::scenario_from(
             &next.dir,
             &next.start,
             next.end,
@@ -864,8 +864,8 @@ fn main() -> std::process::ExitCode {
                     .and_then(|s| s.to_str())
                     .unwrap_or("session");
                 let base = format!("session_{}", slug(stem));
-                let bedrock = vanillite_test::session::bedrock_players(dir);
-                if !bedrock.is_empty() && vanillite_test::session::players(dir).is_empty() {
+                let bedrock = soulshale_test::session::bedrock_players(dir);
+                if !bedrock.is_empty() && soulshale_test::session::players(dir).is_empty() {
                     let text = format!(
                         "not replayed: only Bedrock players ({}), not compared with Java \
                          Vanilla",
@@ -892,7 +892,7 @@ fn main() -> std::process::ExitCode {
                     sessions.push((base, text));
                     continue;
                 }
-                let marks = vanillite_test::session::marks(dir)
+                let marks = soulshale_test::session::marks(dir)
                     .into_iter()
                     .map(|(t, note)| {
                         // Scenario ticks count from 1 at the snapshot.
@@ -907,7 +907,7 @@ fn main() -> std::process::ExitCode {
                     .join("; ");
                 // The segments: from the start and from each checkpoint to the next.
                 let checkpoints = if args.segments {
-                    vanillite_test::session::checkpoints(dir)
+                    soulshale_test::session::checkpoints(dir)
                 } else {
                     Vec::new()
                 };
@@ -915,10 +915,10 @@ fn main() -> std::process::ExitCode {
                 bounds.extend(&checkpoints);
                 for (index, &from) in bounds.iter().enumerate() {
                     let start = if from == 0 {
-                        vanillite_test::session::Start::session(dir)
+                        soulshale_test::session::Start::session(dir)
                     } else {
                         let world = args.out.join("worlds").join(format!("{base}_s{index}"));
-                        match vanillite_test::session::segment(dir, from, &world) {
+                        match soulshale_test::session::segment(dir, from, &world) {
                             Ok(s) => s,
                             Err(e) => {
                                 eprintln!("parity-fuzz: {e}");
@@ -1020,8 +1020,8 @@ fn main() -> std::process::ExitCode {
                     Outcome::Diverges(t, sig, _) => {
                         format!("diverges at tick {}: {sig}", offset + u64::from(*t))
                     }
-                    Outcome::VanilliteError(e) => {
-                        format!("Vanillite fails: {}", e.lines().next().unwrap_or(""))
+                    Outcome::SoulshaleError(e) => {
+                        format!("Soulshale fails: {}", e.lines().next().unwrap_or(""))
                     }
                 };
                 if segment.resyncs > 0 {
@@ -1045,7 +1045,7 @@ fn main() -> std::process::ExitCode {
                     Outcome::Diverges(t, sig, _) => {
                         ("diverges", Some(offset + u64::from(*t)), Some(sig.clone()))
                     }
-                    Outcome::VanilliteError(_) => ("vanillite-error", None, outcome.signature()),
+                    Outcome::SoulshaleError(_) => ("soulshale-error", None, outcome.signature()),
                 };
                 results.push_str(
                     &serde_json::json!({
@@ -1085,9 +1085,9 @@ fn main() -> std::process::ExitCode {
                     );
                 }
                 Outcome::Diverges(t, sig, _) => println!("{name}: diverges at tick {t}: {sig}"),
-                Outcome::VanilliteError(e) => {
+                Outcome::SoulshaleError(e) => {
                     println!(
-                        "{name}: Vanillite fails: {}",
+                        "{name}: Soulshale fails: {}",
                         e.lines().next().unwrap_or("")
                     );
                 }
@@ -1186,7 +1186,7 @@ fn writeln_summary(
             }
             writeln!(out, "```\n")
         }
-        Outcome::VanilliteError(e) => writeln!(out, "Vanillite fails:\n\n```\n{e}\n```\n"),
+        Outcome::SoulshaleError(e) => writeln!(out, "Soulshale fails:\n\n```\n{e}\n```\n"),
         _ => Ok(()),
     }
 }

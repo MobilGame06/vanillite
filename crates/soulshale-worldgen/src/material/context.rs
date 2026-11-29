@@ -1,7 +1,7 @@
 //! `MaterialRuleContext`: the state material rules read while the surface is built, computed
 //! lazily per column and per block, and the per-chunk "compiled" state of the rule tree.
 
-use vanillite_chunk::BiomeId;
+use soulshale_chunk::BiomeId;
 
 use super::rule::{FoldedRules, StoneDepth};
 use super::system::MaterialSystem;
@@ -10,7 +10,7 @@ use crate::biome::BiomeRegistry;
 use crate::density::{Program, SamplerContext};
 use crate::mth::floor_f;
 use crate::volume::DensityVolume;
-use vanillite_base::math;
+use soulshale_base::math;
 
 /// `HOW_FAR_BELOW_PRELIMINARY_SURFACE_LEVEL_TO_BUILD_SURFACE`.
 const BELOW_PRELIMINARY_SURFACE: i32 = 8;

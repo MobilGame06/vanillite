@@ -2,15 +2,15 @@
 //! writable and knowledge books, empty maps, goat horns (`InstrumentItem`), spyglasses and
 //! bundles. The cool-down check of `ServerPlayerGameMode.useItem` comes first.
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_config::GameMode;
-use vanillite_data::item::ids as items;
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::components::ids;
-use vanillite_protocol::packets::play::clientbound::{OpenBook, SoundSource};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::EntityId;
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_config::GameMode;
+use soulshale_data::item::ids as items;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::components::ids;
+use soulshale_protocol::packets::play::clientbound::{OpenBook, SoundSource};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::EntityId;
 
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
@@ -57,7 +57,7 @@ impl Instrument {
 /// has its default `ponder_goat_horn`.
 pub fn instrument(stack: &ItemStack) -> Option<Instrument> {
     let Some(value) = stack.component(ids::INSTRUMENT) else {
-        if stack.item != vanillite_data::item::ids::GOAT_HORN.0
+        if stack.item != soulshale_data::item::ids::GOAT_HORN.0
             || stack.patch().is_some_and(|p| p.is_removed(ids::INSTRUMENT))
         {
             return None;
@@ -82,7 +82,7 @@ pub fn instrument(stack: &ItemStack) -> Option<Instrument> {
     let sound = if sound_id == 0 {
         r.string(32767).ok()?.to_owned()
     } else {
-        vanillite_data::registry::SOUND_EVENT
+        soulshale_data::registry::SOUND_EVENT
             .name(u16::try_from(sound_id.checked_sub(1)?).ok()?)?
             .to_owned()
     };
@@ -147,10 +147,10 @@ pub fn drop_from_player(
     // `getEyeY() - 0.3F`.
     let eye_y = pos.y + crate::survival::player::eye_height(e.dims().height) - f64::from(0.3f32);
     let deg = std::f32::consts::PI / 180.0;
-    let sin_x = vanillite_base::math::sin(f64::from(rot.x_rot * deg));
-    let cos_x = vanillite_base::math::cos(f64::from(rot.x_rot * deg));
-    let sin_y = vanillite_base::math::sin(f64::from(rot.y_rot * deg));
-    let cos_y = vanillite_base::math::cos(f64::from(rot.y_rot * deg));
+    let sin_x = soulshale_base::math::sin(f64::from(rot.x_rot * deg));
+    let cos_x = soulshale_base::math::cos(f64::from(rot.x_rot * deg));
+    let sin_y = soulshale_base::math::sin(f64::from(rot.y_rot * deg));
+    let cos_y = soulshale_base::math::cos(f64::from(rot.y_rot * deg));
     // The throw draws from the player's own random.
     let Some((dir, pow2, spread)) = ents.player_mut(player).map(|p| {
         let r = &mut p.survival.random;
@@ -201,7 +201,7 @@ pub fn use_item(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     hand: Hand,
 ) -> bool {
@@ -277,13 +277,13 @@ fn use_knowledge_book(
     // `recipes`: an NBT list of recipe ids.
     let mut recipes = Vec::new();
     if let Some(value) = stack.component(ids::RECIPES) {
-        use vanillite_protocol::codec::DecodeLimited;
-        let tag = vanillite_protocol::types::Nbt::decode_limited(&mut Reader::new(value), 1 << 21)
+        use soulshale_protocol::codec::DecodeLimited;
+        let tag = soulshale_protocol::types::Nbt::decode_limited(&mut Reader::new(value), 1 << 21)
             .ok()
             .and_then(|n| n.0);
-        if let Some(vanillite_nbt::Tag::List(list)) = tag {
+        if let Some(soulshale_nbt::Tag::List(list)) = tag {
             for t in &list.0 {
-                if let vanillite_nbt::Tag::String(id) = t {
+                if let soulshale_nbt::Tag::String(id) = t {
                     recipes.push(if id.contains(':') {
                         id.clone()
                     } else {
@@ -370,7 +370,7 @@ fn use_empty_map(
 fn use_instrument(
     ents: &mut Entities,
     env: &mut Env<'_>,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     hand: Hand,
     stack: &ItemStack,

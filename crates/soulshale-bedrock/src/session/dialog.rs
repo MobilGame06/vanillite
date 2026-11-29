@@ -3,9 +3,9 @@
 //! action when there are several). The chosen action goes back like the Java client sends it: a
 //! command, or `custom_click_action` with the inputs.
 
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::serverbound as psb;
-use vanillite_protocol::text::Component;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::serverbound as psb;
+use soulshale_protocol::text::Component;
 
 use super::Session;
 use crate::forms::{Button, Element, Form};
@@ -454,13 +454,13 @@ impl Session {
     }
 
     fn custom_click(&mut self, id: &str, payload: Option<&Tag>) {
-        let Ok(id) = vanillite_protocol::types::Identifier::new(id) else {
+        let Ok(id) = soulshale_protocol::types::Identifier::new(id) else {
             return;
         };
         let mut bytes = Vec::new();
         match payload {
             Some(tag) => {
-                if vanillite_nbt::write::write_network(tag, &mut bytes).is_err() {
+                if soulshale_nbt::write::write_network(tag, &mut bytes).is_err() {
                     return;
                 }
             }
@@ -468,7 +468,7 @@ impl Session {
         }
         self.java_send(&psb::CustomClickAction {
             id,
-            payload: vanillite_protocol::types::RawBytes(bytes),
+            payload: soulshale_protocol::types::RawBytes(bytes),
         });
     }
 
@@ -476,9 +476,9 @@ impl Session {
     /// without data from the known packs; of those only the server links can be shown).
     pub(super) fn java_show_dialog(
         &mut self,
-        d: vanillite_protocol::packets::play::clientbound::DialogRef,
+        d: soulshale_protocol::packets::play::clientbound::DialogRef,
     ) {
-        use vanillite_protocol::packets::play::clientbound::DialogRef;
+        use soulshale_protocol::packets::play::clientbound::DialogRef;
         let tag = match d {
             DialogRef::Direct(nbt) => nbt.0,
             DialogRef::Registered(i) => {
@@ -506,9 +506,9 @@ impl Session {
     /// `server_links`, for the server links dialog.
     pub(super) fn java_server_links(
         &mut self,
-        links: &[vanillite_protocol::packets::common::ServerLink],
+        links: &[soulshale_protocol::packets::common::ServerLink],
     ) {
-        use vanillite_protocol::packets::common::ServerLinkLabel;
+        use soulshale_protocol::packets::common::ServerLinkLabel;
         const KNOWN: [&str; 10] = [
             "report_bug",
             "community_guidelines",

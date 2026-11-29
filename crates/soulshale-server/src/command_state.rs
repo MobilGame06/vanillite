@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 /// What a scheduled event runs (`TimerCallback`).
 #[derive(Clone, Debug, PartialEq, Eq)]

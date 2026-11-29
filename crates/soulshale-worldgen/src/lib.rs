@@ -65,7 +65,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 #[cfg(test)]
-extern crate self as vanillite_worldgen;
+extern crate self as soulshale_worldgen;
 
 #[cfg(test)]
 #[path = "../tests/common/mod.rs"]

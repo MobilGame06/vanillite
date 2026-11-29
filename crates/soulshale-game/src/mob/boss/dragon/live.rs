@@ -2,10 +2,10 @@
 //! same blocks as the world generation, written through `setBlock` with neighbour updates.
 //! The exit portal and the gateways are End portal blocks of [`crate::block::portal`].
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_worldgen::feature::kinds::end::EndSpike;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_worldgen::feature::kinds::end::EndSpike;
 
 use super::crystal::{Crystal, spawn_crystal};
 use crate::level::Level;

@@ -21,14 +21,14 @@
 //! Not ported: damage of end crystals and other non-living entities and the special damage
 //! calculators (wither skulls, wind charges, TNT that used a portal).
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::math::{floor, frac, lerp};
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockKind, BlockState, ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_world::entity::{EntityFlags, EntityId};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::math::{floor, frac, lerp};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockKind, BlockState, ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::{EntityFlags, EntityId};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{Level, update};
 use crate::block::{drops, tnt};
@@ -383,7 +383,7 @@ impl Level {
         self.finish_explosion();
         let (mut radius, mut interaction, mut style) = (radius, interaction, style);
         let mut planned = None;
-        if let Some(hooks) = self.hooks_for(vanillite_abi::event::ENTITY_EXPLODE) {
+        if let Some(hooks) = self.hooks_for(soulshale_abi::event::ENTITY_EXPLODE) {
             // Bukkit's `EntityExplodeEvent` names the blocks: they are known before the event.
             let mut targets = self.exploded_positions(center, radius, style.resistance);
             let Some((r, i, fire, kept)) = self.explode_event(
@@ -445,7 +445,7 @@ impl Level {
         count
     }
 
-    /// The plugins' explosion event (`vanillite_abi::event::ENTITY_EXPLODE`): `None` when a
+    /// The plugins' explosion event (`soulshale_abi::event::ENTITY_EXPLODE`): `None` when a
     /// plugin cancelled it, else the radius, block interaction and fire it may have changed,
     /// and the blocks it left to blow up when it changed the list (`targets` without air).
     #[allow(clippy::too_many_arguments)]
@@ -460,7 +460,7 @@ impl Level {
         block: Option<(BlockPos, BlockState)>,
         targets: &[BlockPos],
     ) -> Option<(f32, BlockInteraction, bool, Option<FxHashSet<BlockPos>>)> {
-        use vanillite_abi::explode_flag;
+        use soulshale_abi::explode_flag;
         let destroys = matches!(
             interaction,
             BlockInteraction::Destroy | BlockInteraction::DestroyWithDecay
@@ -486,7 +486,7 @@ impl Level {
             text: crate::hooks::positions_text(
                 targets.iter().filter(|p| !self.block(**p).is_air()),
             ),
-            ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_EXPLODE)
+            ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_EXPLODE)
         };
         hooks.event(crate::hooks::HookWorld::of(self), &mut ev);
         if ev.cancelled {
@@ -658,7 +658,7 @@ impl Level {
             && (crate::block::is_rail(state.block())
                 || crate::block::is_rail(self.block(pos.offset(0, 1, 0)).block()))
             || override_resistance == BlockResistance::UsedPortal
-                && state.block() == vanillite_data::block::ids::NETHER_PORTAL;
+                && state.block() == soulshale_data::block::ids::NETHER_PORTAL;
         let loss = if override_resistance == BlockResistance::Immune {
             self.custom_explosion
                 .as_ref()
@@ -672,7 +672,7 @@ impl Level {
                 .contains(state)
                 .then_some((3_600_000.0 + 0.3) * 0.3)
         } else if override_resistance == BlockResistance::WaterAt(pos) {
-            let water = vanillite_data::block::ids::WATER.default_state();
+            let water = soulshale_data::block::ids::WATER.default_state();
             Some((water.block().info().blast_resistance + 0.3) * 0.3)
         } else if !(state.is_air() && fluid.is_empty()) {
             let mut resistance = if rail_protected {
@@ -764,7 +764,7 @@ impl Level {
             if self
                 .entities
                 .player(id)
-                .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator)
+                .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator)
             {
                 continue;
             }
@@ -810,7 +810,7 @@ impl Level {
             let invulnerable = crate::mob::entity_nbt::is_invulnerable(&self.entities, id)
                 && !indirect
                     .and_then(|i| self.entities.player(i))
-                    .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+                    .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
             if kind == entity_ids::ITEM && style.damages_entities && !mob_spared && !invulnerable {
                 let double_radius = f64::from(double_radius);
                 let exposure =
@@ -955,7 +955,7 @@ impl Level {
             let player = self.entities.player(id);
             if let Some(p) = player {
                 // `hitPlayers`: not a creative player who flies.
-                if !(p.game_mode == vanillite_config::GameMode::Creative && p.survival.flying) {
+                if !(p.game_mode == soulshale_config::GameMode::Creative && p.survival.flying) {
                     hit_players.push((id, knockback));
                 }
                 // A client moves the player by the packet, unless the server moves it itself.
@@ -1136,7 +1136,7 @@ impl Level {
         for &pos in targets {
             if self.random.next_int_bounded(3) == 0
                 && self.block(pos).is_air()
-                && vanillite_worldgen::behaviour::is_solid_render(self.block(pos.offset(0, -1, 0)))
+                && soulshale_worldgen::behaviour::is_solid_render(self.block(pos.offset(0, -1, 0)))
             {
                 let fire = crate::block::place::fire_state(&*self, pos);
                 self.set_block_and_update(pos, fire);

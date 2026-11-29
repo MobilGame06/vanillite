@@ -4,15 +4,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use vanillite_base::Vec3;
-use vanillite_config::Config;
-use vanillite_datapack::LoadedPacks;
-use vanillite_game::player::join::LevelInfo;
-use vanillite_game::player::{ClientInformation, GameProfile, PacketSink, ProfileProperty};
-use vanillite_net::{ConfigurationData, Joined, NetConfig, Network, StatusInfo};
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::Identifier;
-use vanillite_storage::player_data::PlayerDataStore;
+use soulshale_base::Vec3;
+use soulshale_config::Config;
+use soulshale_datapack::LoadedPacks;
+use soulshale_game::player::join::LevelInfo;
+use soulshale_game::player::{ClientInformation, GameProfile, PacketSink, ProfileProperty};
+use soulshale_net::{ConfigurationData, Joined, NetConfig, Network, StatusInfo};
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Identifier;
+use soulshale_storage::player_data::PlayerDataStore;
 
 use crate::players::{Arrival, NetSink, WorldPlayers};
 use crate::server::StartError;
@@ -42,7 +42,7 @@ pub(crate) struct Prepared {
     /// Seed and generators of the world.
     pub(crate) world_gen: crate::world_setup::WorldGen,
     /// Vanilla's English translations (empty without the Vanilla pack).
-    pub(crate) language: vanillite_protocol::text::Language,
+    pub(crate) language: soulshale_protocol::text::Language,
     /// `level.dat` has a spawn; else the server searches one (`setInitialSpawn`).
     pub(crate) spawn_known: bool,
 }
@@ -73,7 +73,7 @@ pub(crate) fn level_info(
         dimension: Identifier::new(dimension).unwrap_or_else(|_| Identifier::vanilla("overworld")),
         dimension_type: i32::try_from(registry_index(packs, "minecraft:dimension_type", kind))
             .unwrap_or(0),
-        hashed_seed: vanillite_worldgen::biome::obfuscate_seed(seed),
+        hashed_seed: soulshale_worldgen::biome::obfuscate_seed(seed),
         is_flat,
         sea_level: 63,
         spawn,
@@ -89,7 +89,7 @@ pub(crate) fn level_info(
 /// the noise terrain until the server searched the new world's spawn
 /// (`crate::world::initial_spawn`). The flag says whether `level.dat` had one.
 fn world_spawn(level_dir: &Path, is_flat: bool) -> ((Vec3, f32), bool) {
-    let spawn = vanillite_storage::level_dat::LevelData::read(level_dir)
+    let spawn = soulshale_storage::level_dat::LevelData::read(level_dir)
         .ok()
         .flatten()
         .and_then(|level| level.spawn);
@@ -125,7 +125,7 @@ fn vanilla_root(pack: &VanillaPack, cache: &Path) -> Result<Option<PathBuf>, Sta
                 VanillaPack::Jar(jar) => Some(jar.as_path()),
                 _ => None,
             };
-            let root = vanillite_datapack::vanilla::ensure_vanilla_pack(cache, jar)
+            let root = soulshale_datapack::vanilla::ensure_vanilla_pack(cache, jar)
                 .map_err(|e| StartError::Io(format!("Vanilla data pack: {e}")))?;
             Some(root)
         }
@@ -145,7 +145,7 @@ pub(crate) fn load_world_packs(
         return Ok(None);
     };
     let selected = crate::packs::select(Some(root), level_dir, &cache, initial);
-    let packs = vanillite_datapack::load_opened(&selected.opened)
+    let packs = soulshale_datapack::load_opened(&selected.opened)
         .map_err(|e| StartError::Io(format!("data packs: {e}")))?;
     Ok(Some(packs))
 }
@@ -180,7 +180,7 @@ pub(crate) fn prepare(
     );
     phases.lap("select packs");
     let packs = if loads_registries {
-        let packs = vanillite_datapack::load_opened(&selected.opened)
+        let packs = soulshale_datapack::load_opened(&selected.opened)
             .map_err(|e| StartError::Io(format!("data packs: {e}")))?;
         for warning in &packs.warnings {
             log::warn!("{warning}");
@@ -198,7 +198,7 @@ pub(crate) fn prepare(
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            vanillite_protocol::packets::configuration::clientbound::UpdateTags {
+            soulshale_protocol::packets::configuration::clientbound::UpdateTags {
                 registries: Vec::new(),
             },
         ),
@@ -297,22 +297,22 @@ pub(crate) fn prepare(
 
 /// Vanilla's `en_us.json` (`Language.loadDefault`), for texts of the console and RCON. Without
 /// it, translation keys are shown.
-fn load_language(root: &Path, pack: &VanillaPack) -> vanillite_protocol::text::Language {
+fn load_language(root: &Path, pack: &VanillaPack) -> soulshale_protocol::text::Language {
     let jar = match pack {
         VanillaPack::Jar(jar) => Some(jar.as_path()),
         VanillaPack::Download | VanillaPack::None => None,
     };
-    let text = vanillite_datapack::vanilla::ensure_language(root, jar)
+    let text = soulshale_datapack::vanilla::ensure_language(root, jar)
         .map_err(|e| e.to_string())
         .and_then(|path| std::fs::read_to_string(&path).map_err(|e| e.to_string()))
         .and_then(|text| {
-            vanillite_protocol::text::Language::from_json(&text).map_err(|e| e.to_string())
+            soulshale_protocol::text::Language::from_json(&text).map_err(|e| e.to_string())
         });
     match text {
         Ok(language) => language,
         Err(e) => {
             log::warn!("English translations unavailable, showing translation keys: {e}");
-            vanillite_protocol::text::Language::default()
+            soulshale_protocol::text::Language::default()
         }
     }
 }
@@ -320,15 +320,15 @@ fn load_language(root: &Path, pack: &VanillaPack) -> vanillite_protocol::text::L
 /// The running network.
 pub(crate) struct NetState {
     pub(crate) network: Network,
-    arrivals: vanillite_net::Arrivals,
+    arrivals: soulshale_net::Arrivals,
     status: StatusInfo,
     online: usize,
     /// Player names for Query.
-    pub(crate) query: Arc<vanillite_net::query::QueryPlayers>,
+    pub(crate) query: Arc<soulshale_net::query::QueryPlayers>,
     /// State of the random picks of the player sample.
     random: u64,
     /// The Bedrock frontend (`bedrock.enabled`).
-    pub(crate) bedrock: Option<(vanillite_bedrock::Frontend, Arc<vanillite_bedrock::Status>)>,
+    pub(crate) bedrock: Option<(soulshale_bedrock::Frontend, Arc<soulshale_bedrock::Status>)>,
 }
 
 impl NetState {
@@ -341,10 +341,10 @@ impl NetState {
         configuration: ConfigurationData,
         listen: bool,
         enforces_secure_chat: bool,
-        language: Arc<vanillite_protocol::text::Language>,
-        tap: Arc<vanillite_protocol::tap::PacketTap>,
+        language: Arc<soulshale_protocol::text::Language>,
+        tap: Arc<soulshale_protocol::tap::PacketTap>,
         io_threads: usize,
-        on_idle: Option<vanillite_net::IdleHook>,
+        on_idle: Option<soulshale_net::IdleHook>,
     ) -> Result<NetState, StartError> {
         let p = &config.properties;
         let ip: std::net::IpAddr = if p.server_ip.is_empty() {
@@ -372,17 +372,17 @@ impl NetState {
                 .unwrap_or(0)
                 .saturating_add(256)
                 .max(NetConfig::default().max_connections),
-            forwarding_secret: vanillite_net::velocity::Secret::new(
+            forwarding_secret: soulshale_net::velocity::Secret::new(
                 config.server.proxy.velocity_secret.as_bytes(),
             ),
             allow_direct_connections: config.server.proxy.allow_direct_connections,
-            multiversion: vanillite_multiversion::Accepted::parse(
+            multiversion: soulshale_multiversion::Accepted::parse(
                 &config.server.multiversion.versions,
             )
-            .map_err(|e| StartError::Io(format!("vanillite.toml multiversion.versions: {e}")))?,
+            .map_err(|e| StartError::Io(format!("soulshale.toml multiversion.versions: {e}")))?,
             enable_status: p.enable_status,
             rate_limit: u32::try_from(p.rate_limit).unwrap_or(0),
-            rate_limits: vanillite_net::RateLimit::buckets(
+            rate_limits: soulshale_net::RateLimit::buckets(
                 f32::from(u16::try_from(security.max_packet_rate).unwrap_or(u16::MAX)),
                 f32::from(u16::try_from(security.packet_rate_interval).unwrap_or(u16::MAX)),
             ),
@@ -419,7 +419,7 @@ impl NetState {
             status,
             online: 0,
             query: Arc::default(),
-            random: u64::from_le_bytes(vanillite_net::rand_bytes()) | 1,
+            random: u64::from_le_bytes(soulshale_net::rand_bytes()) | 1,
             bedrock,
         })
     }
@@ -433,7 +433,7 @@ impl NetState {
     }
 
     /// The next login waiting for the server's decision.
-    pub(crate) fn next_login(&self) -> Option<vanillite_net::LoginCheck> {
+    pub(crate) fn next_login(&self) -> Option<soulshale_net::LoginCheck> {
         self.arrivals.logins.try_recv().ok()
     }
 
@@ -490,8 +490,8 @@ fn start_bedrock(
     network: &Network,
     ip: std::net::IpAddr,
     listen: bool,
-    language: Arc<vanillite_protocol::text::Language>,
-) -> Result<(vanillite_bedrock::Frontend, Arc<vanillite_bedrock::Status>), StartError> {
+    language: Arc<soulshale_protocol::text::Language>,
+) -> Result<(soulshale_bedrock::Frontend, Arc<soulshale_bedrock::Status>), StartError> {
     let b = &config.server.bedrock;
     let p = &config.properties;
     let bind = if listen {
@@ -500,13 +500,13 @@ fn start_bedrock(
         std::net::SocketAddr::from(([127, 0, 0, 1], 0))
     };
     let opener = network.virtual_opener();
-    let connector: vanillite_bedrock::Connector =
+    let connector: soulshale_bedrock::Connector =
         Arc::new(move |profile, address| opener.open_remote(profile, address));
-    let status = Arc::new(vanillite_bedrock::Status::new(
+    let status = Arc::new(soulshale_bedrock::Status::new(
         &p.motd,
         u32::try_from(p.max_players).unwrap_or(0),
     ));
-    let bedrock = vanillite_bedrock::BedrockConfig {
+    let bedrock = soulshale_bedrock::BedrockConfig {
         bind,
         online_mode: b.online_mode,
         min_protocol: i32::try_from(b.min_protocol).unwrap_or(i32::MAX),
@@ -519,9 +519,9 @@ fn start_bedrock(
         chunk_cache_sections: usize::try_from(b.chunk_cache_sections).unwrap_or(0),
         identity_file: Some("bedrock-identity.key".into()),
         language,
-        ..vanillite_bedrock::BedrockConfig::default()
+        ..soulshale_bedrock::BedrockConfig::default()
     };
-    let frontend = vanillite_bedrock::Frontend::start(
+    let frontend = soulshale_bedrock::Frontend::start(
         bedrock,
         connector,
         Arc::clone(&status),
@@ -534,8 +534,8 @@ fn start_bedrock(
 /// Turns a joined connection into an arrival for a world.
 pub(crate) fn arrival(
     joined: Joined,
-    saved: Option<vanillite_storage::player_data::PlayerData>,
-    default_mode: vanillite_config::GameMode,
+    saved: Option<soulshale_storage::player_data::PlayerData>,
+    default_mode: soulshale_config::GameMode,
     force_game_mode: bool,
 ) -> (Arrival, Arc<dyn PacketSink>) {
     let sink: Arc<dyn PacketSink> = Arc::new(NetSink::new(
@@ -544,10 +544,10 @@ pub(crate) fn arrival(
         joined.injector,
     ));
     let saved_mode = saved.as_ref().and_then(|s| match s.game_mode {
-        0 => Some(vanillite_config::GameMode::Survival),
-        1 => Some(vanillite_config::GameMode::Creative),
-        2 => Some(vanillite_config::GameMode::Adventure),
-        3 => Some(vanillite_config::GameMode::Spectator),
+        0 => Some(soulshale_config::GameMode::Survival),
+        1 => Some(soulshale_config::GameMode::Creative),
+        2 => Some(soulshale_config::GameMode::Adventure),
+        3 => Some(soulshale_config::GameMode::Spectator),
         _ => None,
     });
     let game_mode = if force_game_mode {
@@ -570,7 +570,7 @@ pub(crate) fn arrival(
     };
     let client = ClientInformation::from(&joined.client_info);
     let inbox = Arc::new(std::sync::Mutex::new(
-        vanillite_game::player::chat::ChatInbox::new(client.chat_visibility),
+        soulshale_game::player::chat::ChatInbox::new(client.chat_visibility),
     ));
     let arrival = Arrival {
         uuid: joined.profile.id.0,

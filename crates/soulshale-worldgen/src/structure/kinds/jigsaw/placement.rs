@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
-use vanillite_base::BlockPos;
-use vanillite_base::random::LegacyRandom;
-use vanillite_chunk::HeightmapKind;
+use soulshale_base::BlockPos;
+use soulshale_base::random::LegacyRandom;
+use soulshale_chunk::HeightmapKind;
 
 use super::JigsawStructure;
 use super::element::{Jigsaw, PoolElement, shuffle};
@@ -466,7 +466,7 @@ impl Placer<'_> {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::Direction;
+    use soulshale_base::Direction;
 
     use super::*;
 

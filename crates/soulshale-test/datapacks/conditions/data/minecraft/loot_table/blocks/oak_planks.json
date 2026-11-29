@@ -11,7 +11,7 @@
     },
     {
       "rolls": 1,
-      "entries": [{"type": "minecraft:item", "name": "minecraft:gold_ingot", "condition": {"type": "minecraft:match_block", "blocks": "#vanillite_test:planks_too"}}]
+      "entries": [{"type": "minecraft:item", "name": "minecraft:gold_ingot", "condition": {"type": "minecraft:match_block", "blocks": "#soulshale_test:planks_too"}}]
     }
   ],
   "random_sequence": "minecraft:blocks/oak_planks"

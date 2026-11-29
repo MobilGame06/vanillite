@@ -2,8 +2,8 @@
 //! `TargetingConditions`) and the lazy line of sight cache of
 //! `NearestVisibleLivingEntities`.
 
-use vanillite_config::GameMode;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_config::GameMode;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::super::goals::can_attack;
 use super::super::living::has_line_of_sight;
@@ -234,13 +234,13 @@ pub fn entity_is_visible(t: &mut Tick<'_, '_>, id: EntityId) -> bool {
 /// not apply): the patched component, or the mob heads' own (their mob at 0.5).
 fn mob_visibility(
     stack: &crate::item::ItemStack,
-    viewer: vanillite_data::entity::EntityTypeId,
+    viewer: soulshale_data::entity::EntityTypeId,
 ) -> Option<f32> {
-    use vanillite_protocol::components::ids::MOB_VISIBILITY;
+    use soulshale_protocol::components::ids::MOB_VISIBILITY;
     match crate::item::patched(stack, MOB_VISIBILITY) {
         crate::item::Patched::Value(v) => {
             // `HolderSet` of entity types (0: a tag, else count + 1 ids), then the factor.
-            let mut r = vanillite_protocol::codec::Reader::new(v);
+            let mut r = soulshale_protocol::codec::Reader::new(v);
             let n = r.varint().ok()?;
             let targets = if n == 0 {
                 let tag = r.string(32767).ok()?.to_owned();
@@ -258,7 +258,7 @@ fn mob_visibility(
         }
         crate::item::Patched::Removed => None,
         crate::item::Patched::Default => {
-            let fooled: &[&str] = match vanillite_data::registry::ITEM
+            let fooled: &[&str] = match soulshale_data::registry::ITEM
                 .name(stack.item)
                 .unwrap_or("")
             {

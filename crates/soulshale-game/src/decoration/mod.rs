@@ -13,12 +13,12 @@ pub mod hanging;
 pub mod matrix;
 pub mod stand;
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -60,7 +60,7 @@ pub struct Decor {
     /// The stored fields the game does not model (custom data, fire, …), written back.
     pub extra: Compound,
     /// The entity's own random (`Entity.random`, seeded from the entity seed stream).
-    pub random: vanillite_base::random::LegacyRandom,
+    pub random: soulshale_base::random::LegacyRandom,
 }
 
 impl Decor {
@@ -74,7 +74,7 @@ impl Decor {
             invulnerable: false,
             tick_count: 0,
             extra: Compound::new(),
-            random: vanillite_base::random::LegacyRandom::new(crate::mob::new_entity_seed()),
+            random: soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed()),
         }
     }
 }
@@ -90,7 +90,7 @@ impl Decor {
             invulnerable: false,
             tick_count: 0,
             extra: Compound::new(),
-            random: vanillite_base::random::LegacyRandom::new(0),
+            random: soulshale_base::random::LegacyRandom::new(0),
         }
     }
 }
@@ -173,14 +173,14 @@ pub fn refresh_box(ents: &mut Entities, id: EntityId) {
             }
         }
         DecorData::Cushion(_) => {
-            let dims = vanillite_world::entity::Dimensions::of(kind);
+            let dims = soulshale_world::entity::Dimensions::of(kind);
             if let Some(mut e) = ents.store.get_mut(id) {
                 e.set_dims(dims);
                 e.set_pos(pos);
             }
         }
         DecorData::Interaction(i) => {
-            let dims = vanillite_world::entity::Dimensions {
+            let dims = soulshale_world::entity::Dimensions {
                 width: i.width,
                 height: i.height,
             };
@@ -189,7 +189,7 @@ pub fn refresh_box(ents: &mut Entities, id: EntityId) {
             }
         }
         DecorData::Marker | DecorData::Display(_) => {
-            let dims = vanillite_world::entity::Dimensions {
+            let dims = soulshale_world::entity::Dimensions {
                 width: 0.0,
                 height: 0.0,
             };
@@ -318,7 +318,7 @@ pub fn drop_item(
 pub(crate) fn creative(ents: &Entities, player: Option<EntityId>) -> bool {
     player
         .and_then(|p| ents.player(p))
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative)
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative)
 }
 
 /// `isInvulnerableToBase(source)`.
@@ -469,7 +469,7 @@ pub fn pick_result(ents: &Entities, id: EntityId) -> Option<ItemStack> {
 
 /// One item of `name`.
 pub(crate) fn stack_of(name: &str) -> Option<ItemStack> {
-    vanillite_data::registry::ITEM
+    soulshale_data::registry::ITEM
         .id(name)
         .map(|i| ItemStack::new(i, 1))
 }
@@ -478,7 +478,7 @@ pub(crate) fn stack_of(name: &str) -> Option<ItemStack> {
 pub(crate) fn with_name(mut stack: ItemStack, name: Option<&[u8]>) -> ItemStack {
     if let Some(name) = name {
         stack.set_component(
-            vanillite_protocol::components::ids::CUSTOM_NAME,
+            soulshale_protocol::components::ids::CUSTOM_NAME,
             name.into(),
         );
     }
@@ -517,7 +517,7 @@ pub(crate) fn play_sound(
 pub fn add_entity_packet(ents: &Entities, id: EntityId) -> Option<(i32, Vec3)> {
     // `LeashFenceKnotEntity.getAddEntityPacket`: data 0 and the fence's block position.
     if let Some(e) = ents.store.get(id)
-        && e.kind() == vanillite_data::entity::ids::LEASH_KNOT
+        && e.kind() == soulshale_data::entity::ids::LEASH_KNOT
     {
         return ents.knots.get(e.kind_row()).map(|k| (0, block_vec(k.pos)));
     }
@@ -864,7 +864,7 @@ pub(crate) fn horizontal(d: Direction) -> bool {
 
 /// `Direction.fromYRot`.
 pub(crate) fn from_y_rot(y_rot: f32) -> Direction {
-    from_2d(vanillite_base::math::floor(f64::from(y_rot) / 90.0 + 0.5) & 3)
+    from_2d(soulshale_base::math::floor(f64::from(y_rot) / 90.0 + 0.5) & 3)
 }
 
 /// Whether `pos` is inside the build height of the level.
@@ -926,7 +926,7 @@ pub fn break_in_level(level: &mut Level, id: EntityId) {
     let roll = match level.entities.decor_mut(id) {
         Some(d) => match &d.data {
             DecorData::Frame(f) => {
-                use vanillite_base::random::RandomSource;
+                use soulshale_base::random::RandomSource;
                 let chance = f.drop_chance;
                 Some(d.random.next_float() < chance)
             }

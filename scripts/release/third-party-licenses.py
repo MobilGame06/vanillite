@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Writes THIRD-PARTY-LICENSES: the licences and notices of everything the server binary is built
-from besides Vanillite itself, for the release archives, the bare binaries (embedded through
-VANILLITE_THIRD_PARTY_LICENSES, see crates/vanillite/build.rs) and the Docker image.
+from besides Soulshale itself, for the release archives, the bare binaries (embedded through
+SOULSHALE_THIRD_PARTY_LICENSES, see crates/soulshale/build.rs) and the Docker image.
 
     scripts/release/third-party-licenses.py [--target <triple>]... [--output <file>]
 
-The crates come from the dependency graph of `vanillite` (all release features) for the given
+The crates come from the dependency graph of `soulshale` (all release features) for the given
 targets (default: every release target), read with cargo-about. Their licences must be in the
 allow list of deny.toml: a crate without a readable licence or with another one fails, so a new
 dependency cannot ship without its notice. Bundled C sources and the C library linked into the
@@ -59,7 +59,7 @@ def cargo_about(targets):
         out = Path(tmp) / "about.json"
         cmd = [
             "cargo", "about", "generate", "--format", "json", "--fail", "--locked",
-            "-c", str(path), "-m", str(ROOT / "crates/vanillite/Cargo.toml"),
+            "-c", str(path), "-m", str(ROOT / "crates/soulshale/Cargo.toml"),
             "--features", "mimalloc", "-o", str(out),
         ]
         try:
@@ -75,7 +75,7 @@ def cargo_about(targets):
 def manifest_dirs():
     meta = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked",
-         "--manifest-path", str(ROOT / "crates/vanillite/Cargo.toml")],
+         "--manifest-path", str(ROOT / "crates/soulshale/Cargo.toml")],
         check=True, cwd=ROOT, capture_output=True,
     )
     return {
@@ -106,10 +106,10 @@ def main():
         key=lambda c: (c["package"]["name"], c["package"]["version"]),
     )
     out = [
-        "Third-party software in Vanillite\n\n"
-        "The Vanillite server binary contains the following third-party software. Each part is\n"
+        "Third-party software in Soulshale\n\n"
+        "The Soulshale server binary contains the following third-party software. Each part is\n"
         "used under the licence named for it; the licence texts and notices follow below.\n"
-        "Vanillite itself is licensed under the Apache License, Version 2.0 (LICENSE, NOTICE).\n\n"
+        "Soulshale itself is licensed under the Apache License, Version 2.0 (LICENSE, NOTICE).\n\n"
         f"Built for: {', '.join(targets)}\n\n"
     ]
 

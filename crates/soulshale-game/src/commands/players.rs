@@ -1,6 +1,6 @@
 //! Syntax of the player commands: advancement, gamemode, help, list, msg, say, teleport.
 
-use vanillite_command::{ArgumentType, Dispatcher, StringKind, argument, literal};
+use soulshale_command::{ArgumentType, Dispatcher, StringKind, argument, literal};
 
 use super::{AdvancementMode, CommandId, level, suggest};
 

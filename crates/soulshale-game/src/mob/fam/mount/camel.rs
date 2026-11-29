@@ -1,10 +1,10 @@
 //! Camels and camel husks (`Camel`, `CamelHusk`, `AbstractHorse`): sitting and standing up,
 //! dashing with a saddle, two riders, sand spawning; their brain is in [`super::ai`].
 
-use vanillite_base::BlockPos;
-use vanillite_base::RandomSource;
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{Dimensions, EntityId, Pose};
+use soulshale_base::BlockPos;
+use soulshale_base::RandomSource;
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{Dimensions, EntityId, Pose};
 
 use super::{SpawnContext, State, encode_ageable, load_ageable, long, save_ageable, spawn_time};
 use crate::entities::Entities;
@@ -68,7 +68,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     if !eating && !vehicle && t.mob().random.next_int_bounded(300) == 0 {
         let p = t.block_pos();
         let below = t.level.block(BlockPos::new(p.x, p.y - 1, p.z));
-        if below.block() == vanillite_data::block::ids::GRASS_BLOCK {
+        if below.block() == soulshale_data::block::ids::GRASS_BLOCK {
             camel_mut(t.mob()).horse_flags |= EATING;
             t.core_mut().mark_data_dirty();
         }
@@ -315,7 +315,7 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
             let s = sound(t.mob_ref(), "dash_ready");
             let pos = t.pos();
             let seed = {
-                use vanillite_base::random::RandomSource;
+                use soulshale_base::random::RandomSource;
                 t.env.random.next_long()
             };
             crate::survival::play_sound(
@@ -323,7 +323,7 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
                 None,
                 pos,
                 s,
-                vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
                 1.0,
                 1.0,
                 seed,
@@ -345,11 +345,11 @@ pub fn turns_body(t: &Tick<'_, '_>) -> bool {
 }
 
 /// `Camel.travel`: a sitting camel only falls.
-pub fn travel(t: &mut Tick<'_, '_>, input: vanillite_base::Vec3) -> bool {
+pub fn travel(t: &mut Tick<'_, '_>, input: soulshale_base::Vec3) -> bool {
     let now = t.game_time();
     if refuse_to_move(t.mob_ref(), now) && t.on_ground() {
         let v = t.velocity();
-        t.set_velocity(vanillite_base::Vec3::new(0.0, v.y, 0.0));
+        t.set_velocity(soulshale_base::Vec3::new(0.0, v.y, 0.0));
         let m = t.mob();
         m.xxa = 0.0;
         m.zza = 0.0;
@@ -449,7 +449,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         let rot = ix.ents.store.get(ix.target).map(|e| e.rot());
         if let (Some(rot), Some(mut p)) = (rot, ix.ents.store.get_mut(ix.player)) {
             let y_head_rot = p.as_ref().rot().y_head_rot;
-            p.set_rot(vanillite_world::entity::Rotation {
+            p.set_rot(soulshale_world::entity::Rotation {
                 y_rot: rot.y_rot,
                 x_rot: rot.x_rot,
                 y_head_rot,
@@ -515,7 +515,7 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
     w.boolean(19, c.dash, false);
     let tick = c.last_pose_change_tick;
     w.raw(20, serializer::LONG, tick == 0, |o| {
-        vanillite_protocol::codec::write_varlong(o, tick);
+        soulshale_protocol::codec::write_varlong(o, tick);
     });
 }
 

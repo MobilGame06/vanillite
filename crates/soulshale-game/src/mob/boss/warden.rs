@@ -9,12 +9,12 @@
 pub mod ai;
 pub mod anger;
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{EntityId, Pose, Rotation};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{EntityId, Pose, Rotation};
 
 use self::anger::{AngerLevel, AngerManagement, SuspectState};
 use super::data;
@@ -36,7 +36,7 @@ const LISTENER_RANGE: i32 = 16;
 /// The warden's eye height (`EntityPositionSource(warden, getEyeHeight())` at creation: the
 /// type's eye height).
 fn eye_height() -> f64 {
-    f64::from(vanillite_data::entity::ids::WARDEN.info().eye_height)
+    f64::from(soulshale_data::entity::ids::WARDEN.info().eye_height)
 }
 /// `Warden.DARKNESS_DURATION`.
 const DARKNESS_DURATION: i32 = 260;
@@ -181,7 +181,7 @@ pub fn register_goals(m: &mut MobData) {
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as i64);
-    let delay = vanillite_base::random::LegacyRandom::new(seed).next_int_bounded(3);
+    let delay = soulshale_base::random::LegacyRandom::new(seed).next_int_bounded(3);
     ai::make_brain(m);
     if let Some(s) = m.boss.warden_mut() {
         s.anger = AngerManagement::new(delay);
@@ -307,8 +307,8 @@ fn entity_event(ents: &Entities, env: &mut Env<'_>, id: EntityId, event: i8) {
     env.out.push(crate::survival::Effect::Tracking {
         entity: id,
         with_self: false,
-        packet: vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::EntityEvent {
+        packet: soulshale_protocol::SharedPacket::of(
+            &soulshale_protocol::packets::play::clientbound::EntityEvent {
                 entity_id: e.network_id().0,
                 event,
             },
@@ -848,7 +848,7 @@ pub fn after_hurt(ents: &mut Entities, env: &mut Env<'_>, target: EntityId, sour
 /// `entities/warden`: one sculk catalyst.
 pub fn death_loot(m: &mut MobData, killed_by_player: bool) -> Vec<crate::item::ItemStack> {
     let _ = (m, killed_by_player);
-    vanillite_data::registry::ITEM
+    soulshale_data::registry::ITEM
         .id("minecraft:sculk_catalyst")
         .map(|id| vec![crate::item::ItemStack::new(id, 1)])
         .unwrap_or_default()
@@ -919,7 +919,7 @@ fn possible_spawn_position(level: &Level, search: BlockPos, range_y: i32) -> Opt
         if above.collision_shape().is_empty()
             && crate::block::place::util::face_full(
                 current.collision_shape(),
-                vanillite_base::Direction::Up,
+                soulshale_base::Direction::Up,
             )
         {
             return Some(pos.offset(0, 1, 0));
@@ -1002,13 +1002,13 @@ fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
     );
     if !level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0)
+        .spawned(id, soulshale_abi::spawn_reason::TRIGGERED, 0)
     {
         return false;
     }
     if let Some(mut e) = level.entities.store.get_mut(id) {
         e.set_pose(Pose::Emerging);
-        e.set_dims(vanillite_world::entity::Dimensions {
+        e.set_dims(soulshale_world::entity::Dimensions {
             width: dims.width,
             height: 1.0,
         });

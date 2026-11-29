@@ -3,37 +3,37 @@
 
 use std::sync::Arc;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::BlockState;
-use vanillite_data::entity::ids;
-use vanillite_game::block::weather::Climate;
-use vanillite_game::entities::Entities;
-use vanillite_game::level::block_entity::BlockEntity;
-use vanillite_game::portal::PortalKind;
-use vanillite_game::survival::Effect;
-use vanillite_game::survival::blocks::BlockAccess;
-use vanillite_game::survival::player::{self, Env, TickResult};
-use vanillite_game::survival::rules::{Difficulty, GameRules, Rule};
-use vanillite_game::survival::weather::{LevelWeather, WeatherPacket};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::compress::Codec;
-use vanillite_protocol::frame::encode_frame;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::BlockState;
+use soulshale_data::entity::ids;
+use soulshale_game::block::weather::Climate;
+use soulshale_game::entities::Entities;
+use soulshale_game::level::block_entity::BlockEntity;
+use soulshale_game::portal::PortalKind;
+use soulshale_game::survival::Effect;
+use soulshale_game::survival::blocks::BlockAccess;
+use soulshale_game::survival::player::{self, Env, TickResult};
+use soulshale_game::survival::rules::{Difficulty, GameRules, Rule};
+use soulshale_game::survival::weather::{LevelWeather, WeatherPacket};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::compress::Codec;
+use soulshale_protocol::frame::encode_frame;
+use soulshale_protocol::packets::play::clientbound::{
     ChangeDifficulty, ClockUpdate, GameEvent, RemoveEntities, SetTime,
 };
-use vanillite_protocol::tap::BatchMark;
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::VarIntList;
-use vanillite_world::chunks::Chunks;
-use vanillite_world::entity::EntityId;
+use soulshale_protocol::tap::BatchMark;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::VarIntList;
+use soulshale_world::chunks::Chunks;
+use soulshale_world::entity::EntityId;
 
 use crate::compute::Compute;
 use crate::global::Global;
 use crate::level::LevelState;
-use vanillite_game::player::PacketSink;
+use soulshale_game::player::PacketSink;
 
 /// Block access of a world's loaded chunks.
 pub(crate) struct WorldBlocks<'a>(pub(crate) &'a Chunks);
@@ -59,10 +59,10 @@ impl BlockAccess for WorldBlocks<'_> {
 /// player's tick takes its walk only for the same way while the blocks are unchanged.
 fn inside_ahead(
     compute: &Compute,
-    entities: &vanillite_game::entities::Entities,
+    entities: &soulshale_game::entities::Entities,
     blocks: &WorldBlocks<'_>,
-    facts: &vanillite_game::survival::blocks::BlockFacts,
-    out: &mut Vec<vanillite_game::survival::blocks::InsideAhead>,
+    facts: &soulshale_game::survival::blocks::BlockFacts,
+    out: &mut Vec<soulshale_game::survival::blocks::InsideAhead>,
 ) {
     let store = &entities.store;
     let (ids, rows) = entities.players.rows();
@@ -79,7 +79,7 @@ fn inside_ahead(
                 let Some(e) = store.get(*id) else {
                     continue;
                 };
-                vanillite_game::survival::blocks::inside_blocks_ahead(
+                soulshale_game::survival::blocks::inside_blocks_ahead(
                     blocks,
                     facts,
                     e.dims(),
@@ -131,7 +131,7 @@ pub(crate) struct WorldSurvival {
     ticking: Vec<EntityId>,
     /// The players' walks through the blocks of their tick, worked out ahead on the tick
     /// phase threads (by player row; empty with one thread).
-    inside_ahead: Vec<vanillite_game::survival::blocks::InsideAhead>,
+    inside_ahead: Vec<soulshale_game::survival::blocks::InsideAhead>,
     /// The delivered packets per receiver.
     outgoing: Outgoing,
     /// The compute pool for the parallel delivery to crowds (set by the world's tick).
@@ -173,7 +173,7 @@ enum Reach {
 #[derive(Clone, Copy, Debug)]
 struct Receiver {
     /// Its view (`entity` is the player).
-    view: vanillite_world::tracking::Viewer,
+    view: soulshale_world::tracking::Viewer,
     /// Its position; `None` if it has no entity.
     pos: Option<Vec3>,
 }
@@ -338,18 +338,18 @@ fn noise_biome(chunks: &Chunks, qx: i32, qy: i32, qz: i32) -> u16 {
 
 fn chunk_of(pos: Vec3) -> ChunkPos {
     ChunkPos::new(
-        vanillite_base::math::floor(pos.x) >> 4,
-        vanillite_base::math::floor(pos.z) >> 4,
+        soulshale_base::math::floor(pos.x) >> 4,
+        soulshale_base::math::floor(pos.z) >> 4,
     )
 }
 
 /// `Difficulty` of `server.properties`.
-pub(crate) fn difficulty(d: vanillite_config::Difficulty) -> Difficulty {
+pub(crate) fn difficulty(d: soulshale_config::Difficulty) -> Difficulty {
     match d {
-        vanillite_config::Difficulty::Peaceful => Difficulty::Peaceful,
-        vanillite_config::Difficulty::Easy => Difficulty::Easy,
-        vanillite_config::Difficulty::Normal => Difficulty::Normal,
-        vanillite_config::Difficulty::Hard => Difficulty::Hard,
+        soulshale_config::Difficulty::Peaceful => Difficulty::Peaceful,
+        soulshale_config::Difficulty::Easy => Difficulty::Easy,
+        soulshale_config::Difficulty::Normal => Difficulty::Normal,
+        soulshale_config::Difficulty::Hard => Difficulty::Hard,
     }
 }
 
@@ -430,13 +430,13 @@ impl WorldSurvival {
     }
 
     /// `advanceWeatherCycle` and `tickTime`, at the start of the world tick when it runs.
-    pub(crate) fn tick_level(&mut self, world: &mut vanillite_game::level::Level, global: &Global) {
+    pub(crate) fn tick_level(&mut self, world: &mut soulshale_game::level::Level, global: &Global) {
         let (entities, _, random) = world.entity_parts();
         let level = &global.level;
         let advance = level.rules().bool(Rule::ADVANCE_WEATHER);
         self.weather_out.clear();
         if self.can_have_weather {
-            if advance && global.plugins.wants(vanillite_abi::event::WEATHER_CHANGE) {
+            if advance && global.plugins.wants(soulshale_abi::event::WEATHER_CHANGE) {
                 weather_change_event(global, random);
                 let mut data = level.weather();
                 self.weather
@@ -482,7 +482,7 @@ impl WorldSurvival {
     }
 
     /// The survival `Env` over this world's state; `random` is the level random
-    /// ([`vanillite_game::level::Level::lend_random`] while the level is borrowed).
+    /// ([`soulshale_game::level::Level::lend_random`] while the level is borrowed).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn env<'a>(
         &'a mut self,
@@ -493,9 +493,9 @@ impl WorldSurvival {
         raining_at: &'a dyn Fn(BlockPos) -> bool,
         dimension: &'a str,
         enter_gateway: &'a mut dyn FnMut(BlockPos) -> bool,
-        hooks: &'a dyn vanillite_game::hooks::GameHooks,
+        hooks: &'a dyn soulshale_game::hooks::GameHooks,
         display_name: &'a dyn Fn(&str, u128) -> Component,
-        entity_team: &'a dyn Fn(&str) -> Option<vanillite_game::scoreboard::TeamFacts>,
+        entity_team: &'a dyn Fn(&str) -> Option<soulshale_game::scoreboard::TeamFacts>,
     ) -> Env<'a> {
         Env {
             types: &level.damage_types,
@@ -513,7 +513,7 @@ impl WorldSurvival {
             random,
             out: &mut self.effects,
             hooks,
-            hook_world: vanillite_game::hooks::HookWorld::NONE,
+            hook_world: soulshale_game::hooks::HookWorld::NONE,
             display_name,
             entity_team,
             inside_ahead: &[],
@@ -525,7 +525,7 @@ impl WorldSurvival {
     /// exhaustion (`handleMovePlayer`).
     pub(crate) fn moves(
         &mut self,
-        world: &mut vanillite_game::level::Level,
+        world: &mut soulshale_game::level::Level,
         global: &Global,
         dimension: &str,
     ) {
@@ -545,7 +545,7 @@ impl WorldSurvival {
         );
         let mut gone = false;
         {
-            let world: &vanillite_game::level::Level = world;
+            let world: &soulshale_game::level::Level = world;
             let chunks = &world.chunks;
             let blocks = WorldBlocks(chunks);
             let (weather, climate) = (self.weather, self.climate.clone());
@@ -602,8 +602,8 @@ impl WorldSurvival {
     /// through portals and the gateways they entered go to `portals`.
     pub(crate) fn do_tick(
         &mut self,
-        level: &mut vanillite_game::level::Level,
-        cx: &mut vanillite_game::mob::MobContext,
+        level: &mut soulshale_game::level::Level,
+        cx: &mut soulshale_game::mob::MobContext,
         global: &Global,
         dimension: &str,
         portals: &mut PortalRequests,
@@ -615,8 +615,8 @@ impl WorldSurvival {
     /// (`player::tick_after_portal`).
     pub(crate) fn finish_portal_tick(
         &mut self,
-        level: &mut vanillite_game::level::Level,
-        cx: &mut vanillite_game::mob::MobContext,
+        level: &mut soulshale_game::level::Level,
+        cx: &mut soulshale_game::mob::MobContext,
         global: &Global,
         dimension: &str,
         id: EntityId,
@@ -634,8 +634,8 @@ impl WorldSurvival {
     /// [`Self::do_tick`], or with `arrived` only the rest of that player's tick.
     fn tick_players(
         &mut self,
-        world_mut: &mut vanillite_game::level::Level,
-        cx: &mut vanillite_game::mob::MobContext,
+        world_mut: &mut soulshale_game::level::Level,
+        cx: &mut soulshale_game::mob::MobContext,
         global: &Global,
         dimension: &str,
         portals: &mut PortalRequests,
@@ -648,7 +648,7 @@ impl WorldSurvival {
         let mut ents = std::mem::take(&mut world_mut.entities);
         let mut random = world_mut.lend_random();
         let entities = &mut ents;
-        let world: &vanillite_game::level::Level = world_mut;
+        let world: &soulshale_game::level::Level = world_mut;
         let (chunks, block_entities) = (&world.chunks, &world.block_entities);
         let blocks = WorldBlocks(chunks);
         let (weather, climate) = (self.weather, self.climate.clone());
@@ -739,7 +739,7 @@ impl WorldSurvival {
                         std::ops::ControlFlow::Continue(result) => {
                             // `updatingUsingItem`, then `aiStep` and the rest of the tick.
                             lent(&mut env, |entities, env| {
-                                vanillite_game::player::using::tick(entities, env, id);
+                                soulshale_game::player::using::tick(entities, env, id);
                             });
                             let Some(result) =
                                 player::with_player(&mut env, id, |entity, data, env| {
@@ -752,7 +752,7 @@ impl WorldSurvival {
                             // the world picks up items, arrows and orbs in the connection
                             // tick.
                             lent(&mut env, |entities, env| {
-                                vanillite_game::mob::living::player_ai_step_end(
+                                soulshale_game::mob::living::player_ai_step_end(
                                     world,
                                     entities,
                                     env,
@@ -773,7 +773,7 @@ impl WorldSurvival {
                     };
                     // A death protection used in the tick teleports (`teleport_randomly`).
                     lent(&mut env, |entities, env| {
-                        vanillite_game::player::chorus::apply_pending_teleports(entities, env, id);
+                        soulshale_game::player::chorus::apply_pending_teleports(entities, env, id);
                     });
                     match result {
                         TickResult::Remove | TickResult::Credits => removed.push(id),
@@ -827,7 +827,7 @@ impl WorldSurvival {
             id,
             events,
             // `/kill`: `hurtServer(genericKill, Float.MAX_VALUE)`.
-            vanillite_game::survival::damage::DamageSource::of(
+            soulshale_game::survival::damage::DamageSource::of(
                 global.level.damage_types.generic_kill,
             ),
             f32::MAX,
@@ -844,13 +844,13 @@ impl WorldSurvival {
         global: &Global,
         dimension: &str,
         id: EntityId,
-        source: vanillite_game::survival::damage::DamageSource,
+        source: soulshale_game::survival::damage::DamageSource,
         amount: f32,
         events: &mut Vec<PendingGameEvent>,
     ) -> bool {
         // The causing and direct entities for the plugins' damage and death events.
-        let attackers = if global.plugins.wants(vanillite_abi::event::ENTITY_DAMAGE)
-            || global.plugins.wants(vanillite_abi::event::PLAYER_DEATH)
+        let attackers = if global.plugins.wants(soulshale_abi::event::ENTITY_DAMAGE)
+            || global.plugins.wants(soulshale_abi::event::PLAYER_DEATH)
         {
             let uuid_of =
                 |id: Option<EntityId>| id.and_then(|i| entities.store.get(i)).map(|e| e.uuid());
@@ -867,14 +867,14 @@ impl WorldSurvival {
     /// outside the tick (commands acting on any entity); delivers the effects, applies the
     /// world changes that need only the level and removes the discarded entities.
     pub(crate) fn with_entities<R>(
-        level: &mut vanillite_game::level::Level,
+        level: &mut soulshale_game::level::Level,
         global: &Global,
         dimension: &str,
         f: impl FnOnce(
-            &vanillite_game::level::Level,
+            &soulshale_game::level::Level,
             &mut Entities,
             &mut Env<'_>,
-            &mut vanillite_game::mob::MobContext,
+            &mut soulshale_game::mob::MobContext,
         ) -> R,
     ) -> R {
         let state = &global.level;
@@ -882,7 +882,7 @@ impl WorldSurvival {
         // The level random, as in the world's tick (`level.random` of Vanilla).
         let mut random = level.lend_random();
         let mut out = Vec::new();
-        let mut cx = vanillite_game::mob::MobContext::default();
+        let mut cx = soulshale_game::mob::MobContext::default();
         let mut ents = std::mem::take(&mut level.entities);
         let r = {
             let blocks = WorldBlocks(&level.chunks);
@@ -893,7 +893,7 @@ impl WorldSurvival {
             let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
             let mut env = Env {
                 hooks: &hooks,
-                hook_world: vanillite_game::hooks::HookWorld::NONE,
+                hook_world: soulshale_game::hooks::HookWorld::NONE,
                 display_name: &names,
                 entity_team: &teams,
                 types: &state.damage_types,
@@ -919,7 +919,7 @@ impl WorldSurvival {
         level.entities = ents;
         level.restore_random(random);
         for action in std::mem::take(&mut cx.actions) {
-            use vanillite_game::mob::WorldAction;
+            use soulshale_game::mob::WorldAction;
             match action {
                 // The entities an explosion hurts take the damage in the world's next tick.
                 WorldAction::Explode(e) => e.run(level, &rules),
@@ -961,7 +961,7 @@ impl WorldSurvival {
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
-        source: vanillite_game::survival::damage::DamageSource,
+        source: soulshale_game::survival::damage::DamageSource,
         amount: f32,
         attackers: (Option<u128>, Option<u128>),
     ) -> bool {
@@ -987,7 +987,7 @@ impl WorldSurvival {
         let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
         let mut env = Env {
             hooks: &hooks,
-            hook_world: vanillite_game::hooks::HookWorld::NONE,
+            hook_world: soulshale_game::hooks::HookWorld::NONE,
             display_name: &names,
             entity_team: &teams,
             types: &level.damage_types,
@@ -1026,7 +1026,7 @@ impl WorldSurvival {
             hurt.ask(
                 env.hooks,
                 env.types,
-                vanillite_game::hooks::HookWorld::entities(entities),
+                soulshale_game::hooks::HookWorld::entities(entities),
             );
         };
         deliver_simple(&out, entities, &global.network_ids, random, global);
@@ -1046,7 +1046,7 @@ impl WorldSurvival {
                 self.grid.entry(chunk_of(pos)).or_default().push(row);
             }
             self.receivers.push(Receiver {
-                view: vanillite_world::tracking::Viewer {
+                view: soulshale_world::tracking::Viewer {
                     entity: id,
                     view_center: player.chunk_view.center,
                     view_distance: player.chunk_view.view_distance,
@@ -1061,7 +1061,7 @@ impl WorldSurvival {
     /// Sends what the survival logic produced to its receivers. Each receiver lookup visits
     /// the players near the source only: all players when there are few, else the chunks in
     /// range.
-    pub(crate) fn deliver(&mut self, world: &mut vanillite_game::level::Level, global: &Global) {
+    pub(crate) fn deliver(&mut self, world: &mut soulshale_game::level::Level, global: &Global) {
         if self.effects.is_empty() {
             return;
         }
@@ -1376,7 +1376,7 @@ impl WorldSurvival {
                     if entities.player(*victim).is_some()
                         && global.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS)
                     {
-                        vanillite_game::mob::common::tell_neutral_mobs_player_died(
+                        soulshale_game::mob::common::tell_neutral_mobs_player_died(
                             entities, *victim,
                         );
                     }
@@ -1440,7 +1440,7 @@ fn near_rows(
 fn deliver_simple(
     effects: &[Effect],
     entities: &mut Entities,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     random: &mut LegacyRandom,
     global: &Global,
 ) {
@@ -1456,7 +1456,7 @@ fn deliver_simple(
                 };
                 let chunk = chunk_of(source.pos());
                 for (id, p) in entities.players.iter() {
-                    let sees = vanillite_world::tracking::Viewer {
+                    let sees = soulshale_world::tracking::Viewer {
                         entity: id,
                         view_center: p.chunk_view.center,
                         view_distance: p.chunk_view.view_distance,
@@ -1501,7 +1501,7 @@ fn deliver_simple(
                 if entities.player(*victim).is_some()
                     && global.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS)
                 {
-                    vanillite_game::mob::common::tell_neutral_mobs_player_died(entities, *victim);
+                    soulshale_game::mob::common::tell_neutral_mobs_player_died(entities, *victim);
                 }
                 crate::scoreboard::died(
                     global,
@@ -1534,7 +1534,7 @@ fn deliver_simple(
 pub(crate) type PendingGameEvent = (
     u16,
     Vec3,
-    vanillite_game::level::game_event::GameEventContext,
+    soulshale_game::level::game_event::GameEventContext,
 );
 
 /// The [`Effect::GameEvent`]s of `effects`, for the world to post.
@@ -1556,11 +1556,11 @@ fn collect_game_events(effects: &[Effect], out: &mut Vec<PendingGameEvent>) {
 fn award_experience(
     effect: &Effect,
     entities: &mut Entities,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     random: &mut LegacyRandom,
 ) {
     if let Effect::Experience { pos, amount } = *effect {
-        vanillite_game::experience_orb::award_in(
+        soulshale_game::experience_orb::award_in(
             entities,
             network_ids,
             random,
@@ -1591,7 +1591,7 @@ fn send_departed(
 fn spawn_drops(
     effects: &[Effect],
     entities: &mut Entities,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     random: &mut LegacyRandom,
     global: &Global,
 ) {
@@ -1600,7 +1600,7 @@ fn spawn_drops(
             && global
                 .level
                 .rules()
-                .bool(vanillite_game::survival::rules::Rule::ENDER_PEARLS_VANISH_ON_DEATH)
+                .bool(soulshale_game::survival::rules::Rule::ENDER_PEARLS_VANISH_ON_DEATH)
         {
             for index in global.dimensions.worlds().map(|w| w.0) {
                 global.run_in_world(crate::world::WorldId(index), move |world| {
@@ -1615,29 +1615,29 @@ fn spawn_drops(
             y_rot,
             velocity,
         } = effect
-            && let Some(kind) = vanillite_game::mob::Kind::of(*kind)
+            && let Some(kind) = soulshale_game::mob::Kind::of(*kind)
         {
-            let (uuid, seed) = vanillite_game::experience_orb::with_entity_random(|r| {
-                (vanillite_game::mob::random_uuid(r), r.next_long())
+            let (uuid, seed) = soulshale_game::experience_orb::with_entity_random(|r| {
+                (soulshale_game::mob::random_uuid(r), r.next_long())
             });
-            let rot = vanillite_world::entity::Rotation {
+            let rot = soulshale_world::entity::Rotation {
                 y_rot: *y_rot,
                 x_rot: 0.0,
                 y_head_rot: *y_rot,
             };
-            let data = vanillite_game::mob::MobData::new(kind, seed);
-            let id = vanillite_game::mob::spawn(entities, network_ids, uuid, *pos, rot, data);
+            let data = soulshale_game::mob::MobData::new(kind, seed);
+            let id = soulshale_game::mob::spawn(entities, network_ids, uuid, *pos, rot, data);
             if let Some(mut e) = entities.store.get_mut(id) {
                 e.set_velocity(*velocity);
             }
-            entities.spawned(id, vanillite_abi::spawn_reason::TRIGGERED, 0);
+            entities.spawned(id, soulshale_abi::spawn_reason::TRIGGERED, 0);
         }
         if let Effect::RespawnShoulder { tag, pos, owner } = effect {
             // `EntityType.create(tag, LOAD)`, `setOwner`, `setPos`, `addWithUUID`.
-            let seed = vanillite_game::experience_orb::with_entity_random(|r| r.next_long());
-            if let Some(mut loaded) = vanillite_game::mob::nbt::load_mob(tag, seed) {
+            let seed = soulshale_game::experience_orb::with_entity_random(|r| r.next_long());
+            if let Some(mut loaded) = soulshale_game::mob::nbt::load_mob(tag, seed) {
                 loaded.data.owner = Some(*owner);
-                let id = vanillite_game::mob::spawn(
+                let id = soulshale_game::mob::spawn(
                     entities,
                     network_ids,
                     loaded.uuid,
@@ -1666,20 +1666,20 @@ fn spawn_drops(
                 *pos,
                 *velocity,
                 *y_rot,
-                vanillite_game::item_entity::ItemData::new(
+                soulshale_game::item_entity::ItemData::new(
                     stack.clone(),
                     *pickup_delay,
                     None,
                     *item_random,
                 ),
             );
-            entities.spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0);
+            entities.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);
         }
     }
 }
 
 /// Sends `packet` to every player of the server (`broadcastAll`).
-pub(crate) fn broadcast_all<P: vanillite_protocol::Packet>(global: &Global, packet: &P) {
+pub(crate) fn broadcast_all<P: soulshale_protocol::Packet>(global: &Global, packet: &P) {
     global.players.broadcast(packet, None);
 }
 
@@ -1711,7 +1711,7 @@ pub(crate) fn weather_for(global: &Global, uuid: u128, world: Vec<GameEvent>) ->
 /// The weather a player with its own weather sees (CraftBukkit's `setPlayerWeather`, without
 /// the fade): rain or clear at once, no thunder.
 pub(crate) fn own_weather_packets(downfall: bool) -> Vec<GameEvent> {
-    use vanillite_game::survival::weather::event;
+    use soulshale_game::survival::weather::event;
     let ev = |event, param| GameEvent { event, param };
     vec![
         if downfall {
@@ -1726,7 +1726,7 @@ pub(crate) fn own_weather_packets(downfall: bool) -> Vec<GameEvent> {
 
 /// The `weather` code of a world's weather for plugins (thunder needs rain).
 fn weather_code(raining: bool, thundering: bool) -> u32 {
-    use vanillite_abi::weather;
+    use soulshale_abi::weather;
     match (raining, thundering) {
         (false, _) => weather::CLEAR,
         (true, false) => weather::RAIN,
@@ -1748,10 +1748,10 @@ fn weather_change_event(global: &Global, random: &mut LegacyRandom) {
     if old_code == new_code {
         return;
     }
-    let mut ev = vanillite_game::hooks::Event {
+    let mut ev = soulshale_game::hooks::Event {
         cause: new_code,
         extra: i64::from(old_code),
-        ..vanillite_game::hooks::Event::new(vanillite_abi::event::WEATHER_CHANGE)
+        ..soulshale_game::hooks::Event::new(soulshale_abi::event::WEATHER_CHANGE)
     };
     crate::plugins::Hooks::of(global, "minecraft:overworld").event(&mut ev);
     if ev.cancelled {
@@ -1768,7 +1768,7 @@ mod tests {
     /// An [`Effect::Experience`] spawns its orbs (#134: it borrowed the orb random twice).
     #[test]
     fn experience_effects_spawn_orbs() {
-        let ids = vanillite_world::entity::NetworkIds::new();
+        let ids = soulshale_world::entity::NetworkIds::new();
         let mut entities = Entities::new();
         let mut random = LegacyRandom::new(7);
         let effect = Effect::Experience {

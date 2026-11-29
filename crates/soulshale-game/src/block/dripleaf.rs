@@ -1,10 +1,10 @@
 //! The tilting leaf of big dripleaves (`BigDripleafBlock`): an entity standing on it tips it
 //! over step by step until it lets the entity through; it rights itself later or when powered.
 
-use vanillite_base::BlockPos;
-use vanillite_base::random::RandomSource;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::EntityId;
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, sound_id};
 use crate::level::game_event::events;
@@ -38,7 +38,7 @@ fn entity_inside(level: &mut Level, state: BlockState, pos: BlockPos, entity: En
     };
     let on_ground = e
         .flags()
-        .contains(vanillite_world::entity::EntityFlags::ON_GROUND);
+        .contains(soulshale_world::entity::EntityFlags::ON_GROUND);
     if on_ground && e.pos().y > f64::from(pos.y) + f64::from(0.6875_f32) {
         set_tilt_and_schedule(level, state, pos, "unstable", None);
     }

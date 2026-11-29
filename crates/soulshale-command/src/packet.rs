@@ -2,8 +2,8 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use vanillite_protocol::commands::{CommandTree, Node as WireNode, NodeKind as WireKind};
-use vanillite_protocol::types::Identifier;
+use soulshale_protocol::commands::{CommandTree, Node as WireNode, NodeKind as WireKind};
+use soulshale_protocol::types::Identifier;
 
 use crate::source::Source;
 use crate::tree::{Dispatcher, NodeId, NodeKind};

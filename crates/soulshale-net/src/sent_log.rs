@@ -3,12 +3,12 @@
 //! ring of packed atomics: one store per packet, no allocation, written by the connection's
 //! writer and read when the connection ends.
 
+use soulshale_protocol::State;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::ids;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
-use vanillite_protocol::State;
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::ids;
 
 /// Entries kept (a power of two).
 const SLOTS: usize = 128;
@@ -195,7 +195,7 @@ fn packet_name(state: u8, id: u8) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_protocol::codec::write_varint;
+    use soulshale_protocol::codec::write_varint;
 
     #[test]
     fn keeps_the_last_packets_in_order() {

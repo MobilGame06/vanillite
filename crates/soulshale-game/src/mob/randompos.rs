@@ -2,8 +2,8 @@
 //! `GoalUtils`) with the mob's home restriction. The air, hover and water variants live next
 //! to the navigation that uses them.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
 
 use super::Tick;
 use super::path::{malus_of, path_type_static};
@@ -79,7 +79,7 @@ pub fn direction_within_radians(
     max_radians: f64,
 ) -> Option<BlockPos> {
     let r = &mut t.mob().random;
-    let center = vanillite_base::math::atan2(z_dir, x_dir) - half_pi();
+    let center = soulshale_base::math::atan2(z_dir, x_dir) - half_pi();
     let y_radians = center + f64::from(2.0 * r.next_float() - 1.0) * max_radians;
     let dist = (min_h + r.next_double().sqrt() * (max_h - min_h)) * sqrt_of_two();
     let xt = -dist * y_radians.sin();
@@ -491,12 +491,12 @@ pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
     let x = x_rot * (std::f32::consts::PI / 180.0);
     let y = -y_rot * (std::f32::consts::PI / 180.0);
     let (y_cos, y_sin) = (
-        vanillite_base::math::cos(f64::from(y)),
-        vanillite_base::math::sin(f64::from(y)),
+        soulshale_base::math::cos(f64::from(y)),
+        soulshale_base::math::sin(f64::from(y)),
     );
     let (x_cos, x_sin) = (
-        vanillite_base::math::cos(f64::from(x)),
-        vanillite_base::math::sin(f64::from(x)),
+        soulshale_base::math::cos(f64::from(x)),
+        soulshale_base::math::sin(f64::from(x)),
     );
     Vec3::new(
         f64::from(y_sin * x_cos),

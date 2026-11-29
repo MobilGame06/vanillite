@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-data"
+name = "soulshale-data"
 description = "Generated Vanilla tables: block states, per-state facts, shapes, registries, protocol ids, entity and item facts."
 version.workspace = true
 edition.workspace = true
@@ -9,14 +9,14 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish = false
-# Passes the data directory to the build scripts of dependents (`DEP_VANILLITE_DATA_DIR`).
-links = "vanillite_data"
+# Passes the data directory to the build scripts of dependents (`DEP_SOULSHALE_DATA_DIR`).
+links = "soulshale_data"
 
 [build-dependencies]
-vanillite-datagen.workspace = true
+soulshale-datagen.workspace = true
 
 [dependencies]
-vanillite-base.workspace = true
+soulshale-base.workspace = true
 
 [lints]
 workspace = true

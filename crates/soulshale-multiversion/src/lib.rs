@@ -12,16 +12,16 @@
 //! Adapters chain: one [step](generated) per pair of adjacent versions (`X → X+1 → … →
 //! current`). Every step's id tables (packets, static registries, block states, the
 //! synchronised registry entries the older version knows) are generated at build time
-//! (`vanillite-datagen`) from the extracted data of the versions pinned in
+//! (`soulshale-datagen`) from the extracted data of the versions pinned in
 //! `data/multiversion/<id>/` and `data/vanilla/`; the packets whose fields changed are
 //! rewritten by hand in the step's module.
 //!
 //! Costs: clients on the current version have no adapter. Translated clients pay for their
 //! own translation; packets shared by many receivers (chunks, broadcasts) are translated once
-//! per older version and cached on the [`SharedPacket`](vanillite_protocol::SharedPacket).
+//! per older version and cached on the [`SharedPacket`](soulshale_protocol::SharedPacket).
 //!
-//! The crate is pure (no I/O) and runs in the server's network pipeline (`vanillite-net`) and
-//! in `vanillite-proxy`.
+//! The crate is pure (no I/O) and runs in the server's network pipeline (`soulshale-net`) and
+//! in `soulshale-proxy`.
 
 mod chain;
 mod chunk;
@@ -69,7 +69,7 @@ pub mod table;
 mod v26_2;
 
 pub use chain::{Adapter, ClientboundHalf, ServerboundHalf};
-pub use vanillite_protocol::State;
+pub use soulshale_protocol::State;
 
 /// A supported older version: one protocol, possibly several releases.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,7 +151,7 @@ pub(crate) const STEPS: &[&table::Tables] = &[
 
 // The newest step must end at the server's version: after a version switch the build fails
 // here until the step from the previous version (kept by `version update --final`) is written.
-const _: () = assert!(g::v26_2::NEXT_PROTOCOL == vanillite_protocol::PROTOCOL_VERSION);
+const _: () = assert!(g::v26_2::NEXT_PROTOCOL == soulshale_protocol::PROTOCOL_VERSION);
 // The steps must chain without gaps.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // Compile time.
 const _: () = {
@@ -193,7 +193,7 @@ pub(crate) fn player_type() -> i32 {
 }
 
 /// Errors of a translation: the input was malformed. The connection is closed.
-pub type Error = vanillite_protocol::Error;
+pub type Error = soulshale_protocol::Error;
 /// Result of a translation.
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -264,6 +264,6 @@ impl Accepted {
 /// A status response (`status_response` JSON) for a client of an accepted older `protocol`:
 /// the version shown matches the client, so it lists the server as compatible.
 pub fn status_json(json: &str, protocol: i32) -> String {
-    let current = format!("\"protocol\":{}", vanillite_protocol::PROTOCOL_VERSION);
+    let current = format!("\"protocol\":{}", soulshale_protocol::PROTOCOL_VERSION);
     json.replacen(&current, &format!("\"protocol\":{protocol}"), 1)
 }

@@ -12,10 +12,10 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::math::{clamp_f, clamped_map};
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockState, PROPERTIES, PropertyInfo};
+use soulshale_base::math::{clamp_f, clamped_map};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockState, PROPERTIES, PropertyInfo};
 
 use super::FeatureParser;
 use super::predicate::{BlockPredicate, ordered_blocks, parse_direction};
@@ -631,7 +631,7 @@ fn parse_int_range(json: &Value) -> Result<(i32, i32), Error> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use vanillite_data::block::BlockId;
+    use soulshale_data::block::BlockId;
 
     use super::*;
 

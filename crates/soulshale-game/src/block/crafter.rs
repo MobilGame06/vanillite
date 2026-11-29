@@ -1,10 +1,10 @@
 //! Crafters (`CrafterBlock`, `CrafterBlockEntity`): a 3×3 grid with slots that can be
 //! disabled; a redstone pulse crafts one result and ejects it in front.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::BlockBehaviour;
 use crate::item::{self, ItemStack};
@@ -23,13 +23,13 @@ pub struct Crafter {
     /// `craftingTicksRemaining`.
     pub crafting_ticks: i32,
     /// `CustomName`.
-    pub custom_name: Option<vanillite_protocol::text::Component>,
+    pub custom_name: Option<soulshale_protocol::text::Component>,
     /// `LootTable` not rolled yet.
     pub loot_table: Option<String>,
     /// `LootTableSeed`.
     pub loot_seed: i64,
     /// `lock` (`LockCode`).
-    pub lock: Option<vanillite_nbt::Tag>,
+    pub lock: Option<soulshale_nbt::Tag>,
 }
 
 impl Default for Crafter {
@@ -207,7 +207,7 @@ fn use_without_item(
 ) -> super::Interaction {
     if let Some(BlockEntity::Crafter(c)) = level.block_entity(pos) {
         let title = c.custom_name.clone().unwrap_or_else(|| {
-            vanillite_protocol::text::Component::translatable("container.crafter", vec![])
+            soulshale_protocol::text::Component::translatable("container.crafter", vec![])
         });
         level.request_menu(crate::menu::container::MenuRequest {
             player: Some(ctx.player),
@@ -347,7 +347,7 @@ fn dispense_item(
     let front = pos.relative(direction);
     let into = ContainerRef::at_point(
         level,
-        vanillite_base::Vec3::new(
+        soulshale_base::Vec3::new(
             f64::from(front.x) + 0.5,
             f64::from(front.y) + 0.5,
             f64::from(front.z) + 0.5,
@@ -394,7 +394,7 @@ fn dispense_item(
         super::dispenser::spawn_dispensed(level, pos, direction, remaining);
         // `CRAFTER_RECIPE_CRAFTED` for the players in the 17-block box around it.
         let c = super::furnace::center(pos);
-        let area = vanillite_base::Aabb::new(
+        let area = soulshale_base::Aabb::new(
             c.x - 8.5,
             c.y - 8.5,
             c.z - 8.5,

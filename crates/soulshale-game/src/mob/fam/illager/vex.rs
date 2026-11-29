@@ -1,9 +1,9 @@
 //! Vexes: flying through walls, charging their target, a limited life.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityFlags;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityFlags;
 
 use super::super::super::goals::{self, Goal as MobGoal, TargetState};
 use super::super::super::nav::Operation;
@@ -100,7 +100,7 @@ pub fn move_control(t: &mut Tick<'_, '_>) {
         None => (v.x, v.z),
     };
     #[allow(clippy::cast_possible_truncation)]
-    let y_rot = -(vanillite_base::math::atan2(dx, dz) as f32) * (180.0 / std::f32::consts::PI);
+    let y_rot = -(soulshale_base::math::atan2(dx, dz) as f32) * (180.0 / std::f32::consts::PI);
     let mut rot = t.core().rot();
     rot.y_rot = y_rot;
     t.core_mut().set_rot(rot);
@@ -209,7 +209,7 @@ pub fn random_move_tick(t: &mut Tick<'_, '_>) {
 
 /// The owner (an evoker): the cached entity while it is still that UUID, else looked up near
 /// the vex once a second.
-fn owner(t: &mut Tick<'_, '_>) -> Option<vanillite_world::entity::EntityId> {
+fn owner(t: &mut Tick<'_, '_>) -> Option<soulshale_world::entity::EntityId> {
     let uuid = st(t.mob_ref()).owner?;
     if let Some(id) = st(t.mob_ref()).owner_id
         && t.ents.store.get(id).is_some_and(|e| e.uuid() == uuid)

@@ -1,13 +1,13 @@
 //! Chat and command requests of players, handled on their world thread after their packets
 //! (Vanilla's `ServerGamePacketListenerImpl.handleChat` and friends, `PlayerList.broadcastChatMessage`).
 
-use vanillite_game::entities::Entities;
-use vanillite_game::player::chat::{ChainError, ChatMessage, MessageBody, now_millis};
-use vanillite_game::player::{ChatRequest, PacketSink};
-use vanillite_protocol::chat::{ChatSessionData, ChatTypeBound};
-use vanillite_protocol::packets::play::clientbound::{PlayerInfoUpdate, SystemChat, info_action};
-use vanillite_protocol::text::{Color, Component, NamedColor};
-use vanillite_world::entity::EntityId;
+use soulshale_game::entities::Entities;
+use soulshale_game::player::chat::{ChainError, ChatMessage, MessageBody, now_millis};
+use soulshale_game::player::{ChatRequest, PacketSink};
+use soulshale_protocol::chat::{ChatSessionData, ChatTypeBound};
+use soulshale_protocol::packets::play::clientbound::{PlayerInfoUpdate, SystemChat, info_action};
+use soulshale_protocol::text::{Color, Component, NamedColor};
+use soulshale_world::entity::EntityId;
 
 use crate::commands::BookAt;
 use crate::global::Global;
@@ -16,7 +16,7 @@ use crate::player_list::Uuid;
 /// Handles the queued chat requests of a player in order. Players to kick are added to
 /// `leaving`.
 pub(crate) fn handle_requests(
-    level: &mut vanillite_game::level::Level,
+    level: &mut soulshale_game::level::Level,
     global: &Global,
     id: EntityId,
     world: crate::world::WorldId,
@@ -88,7 +88,7 @@ fn chat(
     global: &Global,
     id: EntityId,
     uuid: u128,
-    signature: Option<vanillite_protocol::chat::MessageSignature>,
+    signature: Option<soulshale_protocol::chat::MessageSignature>,
     body: MessageBody,
 ) -> Option<Component> {
     let player = entities.player_mut(id)?;
@@ -110,7 +110,7 @@ fn chat(
     // Bukkit's `AsyncPlayerChatEvent`: cancelled, nobody sees the message; a new text is
     // shown as its unsigned content (`PlayerChatMessage.withUnsignedContent`), the signature
     // stays.
-    if global.plugins.wants(vanillite_abi::event::PLAYER_CHAT) {
+    if global.plugins.wants(soulshale_abi::event::PLAYER_CHAT) {
         let decision =
             global
                 .plugins
@@ -199,7 +199,7 @@ fn session(global: &Global, uuid: u128, data: ChatSessionData) {
     {
         let update = PlayerInfoUpdate {
             actions: info_action::INITIALIZE_CHAT,
-            ..vanillite_game::player::join::player_info_add([&entry])
+            ..soulshale_game::player::join::player_info_add([&entry])
         };
         global.players.broadcast(&update, None);
     }

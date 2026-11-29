@@ -22,11 +22,11 @@ pub mod weather;
 
 use std::sync::Arc;
 
-use vanillite_base::Vec3;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{Sound, SoundEntity, SoundEvent, SoundSource};
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::EntityId;
+use soulshale_base::Vec3;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{Sound, SoundEntity, SoundEvent, SoundSource};
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::EntityId;
 
 /// Something a world sends to other players after its player loop.
 #[derive(Clone, Debug)]
@@ -55,7 +55,7 @@ pub enum Effect {
         killer: Option<EntityId>,
         /// The killer's type when the killer may be gone before the effect is delivered (a
         /// creeper that exploded): `ENTITY_KILLED_BY`.
-        killer_kind: Option<vanillite_data::entity::EntityTypeId>,
+        killer_kind: Option<soulshale_data::entity::EntityTypeId>,
         message: Option<Component>,
     },
     /// To one player.
@@ -80,7 +80,7 @@ pub enum Effect {
     /// silverfish of Infested, slimes of Oozing. Kinds the mob system does not simulate yet
     /// are skipped.
     SpawnMob {
-        kind: vanillite_data::entity::EntityTypeId,
+        kind: soulshale_data::entity::EntityTypeId,
         pos: Vec3,
         y_rot: f32,
         velocity: Vec3,
@@ -98,7 +98,7 @@ pub enum Effect {
     /// An entity from a player's shoulder back in the world (`respawnEntityOnShoulder`): its
     /// NBT, the position and the player that becomes its owner.
     RespawnShoulder {
-        tag: Box<vanillite_nbt::Compound>,
+        tag: Box<soulshale_nbt::Compound>,
         pos: Vec3,
         owner: u128,
     },
@@ -116,7 +116,7 @@ pub fn game_event(out: &mut Vec<Effect>, event: u16, pos: Vec3, source: Option<E
 /// The seed of a sound (`Level.soundSeedGenerator`, a random of its own that Vanilla never
 /// seeds): sounds draw nothing from the level's or an entity's random.
 pub fn sound_seed() -> i64 {
-    use vanillite_base::random::{LegacyRandom, RandomSource};
+    use soulshale_base::random::{LegacyRandom, RandomSource};
     thread_local! {
         static SEEDS: std::cell::RefCell<LegacyRandom> = std::cell::RefCell::new(LegacyRandom::new(
             std::time::SystemTime::now()
@@ -130,7 +130,7 @@ pub fn sound_seed() -> i64 {
 /// The registry id of a sound event, `0` if unknown.
 pub fn sound_event(name: &str) -> SoundEvent {
     SoundEvent(
-        vanillite_data::registry::SOUND_EVENT
+        soulshale_data::registry::SOUND_EVENT
             .id(name)
             .map_or(0, i32::from),
     )

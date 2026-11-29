@@ -1,8 +1,8 @@
 //! Blazes: hovering towards their target, volleys of small fireballs.
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource;
-use vanillite_world::entity::Rotation;
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource;
+use soulshale_world::entity::Rotation;
 
 use super::super::super::common::CommonGoal;
 use super::super::super::goals::{self, Goal as MobGoal};

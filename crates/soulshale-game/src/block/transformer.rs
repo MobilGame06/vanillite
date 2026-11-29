@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
-use vanillite_base::Direction;
+use soulshale_base::Direction;
 
 use crate::enchant::world::StateProvider;
 

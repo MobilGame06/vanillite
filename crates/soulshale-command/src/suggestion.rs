@@ -4,10 +4,10 @@
 
 use std::cmp::Ordering;
 
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_protocol::packets::play::clientbound::{
     CommandSuggestions, Suggestion as WireSuggestion,
 };
-use vanillite_protocol::text::Component;
+use soulshale_protocol::text::Component;
 
 use crate::reader::utf16_len;
 

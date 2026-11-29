@@ -2,10 +2,10 @@
 //! block entity modifiers (`RuleBlockEntityModifier`) and `ProcessorRule`.
 
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_datapack::LoadedPacks;
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_datapack::LoadedPacks;
+use soulshale_nbt::{Compound, List, Tag};
 
 use super::qualified_str;
 use super::settings::TemplateRandom;

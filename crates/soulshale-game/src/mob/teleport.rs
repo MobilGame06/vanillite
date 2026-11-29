@@ -1,10 +1,10 @@
 //! `LivingEntity.randomTeleport`: a mob moves to a spot below a target position, on a block
 //! of `#entities_can_teleport_to`, avoiding blocks a predicate rejects.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::EntityId;
 
 use super::physics;
 use crate::entities::Entities;
@@ -121,14 +121,14 @@ pub fn consume_teleport(
         let (at, network_id, fox) = (
             e.pos(),
             e.network_id().0,
-            e.kind() == vanillite_data::entity::ids::FOX,
+            e.kind() == soulshale_data::entity::ids::FOX,
         );
         // `broadcastEntityEvent(this, 46)`: the teleport particles.
         env.out.push(crate::survival::Effect::Tracking {
             entity: id,
             with_self: false,
-            packet: vanillite_protocol::SharedPacket::of(
-                &vanillite_protocol::packets::play::clientbound::EntityEvent {
+            packet: soulshale_protocol::SharedPacket::of(
+                &soulshale_protocol::packets::play::clientbound::EntityEvent {
                     entity_id: network_id,
                     event: 46,
                 },

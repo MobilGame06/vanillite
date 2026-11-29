@@ -3,11 +3,11 @@
 //! boat on its own client (`move_vehicle`, `paddle_boat`); the server only checks and applies
 //! those moves (see [`crate::riding`]).
 
-use vanillite_base::math::{ceil, floor};
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::entity::EntityTypeId;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
+use soulshale_base::math::{ceil, floor};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::entity::EntityTypeId;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -43,7 +43,7 @@ impl BoatKind {
 
     /// The item it drops (`getDropItem`): the item of the same name.
     pub fn drop_item(self) -> Option<u16> {
-        vanillite_data::registry::ITEM.id(self.kind.info().name)
+        soulshale_data::registry::ITEM.id(self.kind.info().name)
     }
 
     /// `getMaxPassengers`.
@@ -262,7 +262,7 @@ fn ground_friction(level: &Level, aabb: &Aabb) -> f32 {
     let (x0, x1) = (floor(bx.min_x) - 1, ceil(bx.max_x) + 1);
     let (y0, y1) = (floor(bx.min_y) - 1, ceil(bx.max_y) + 1);
     let (z0, z1) = (floor(bx.min_z) - 1, ceil(bx.max_z) + 1);
-    let lily = vanillite_data::block::ids::LILY_PAD;
+    let lily = soulshale_data::block::ids::LILY_PAD;
     let mut friction = 0.0;
     let mut count = 0;
     for x in x0..x1 {
@@ -433,7 +433,7 @@ pub fn tick_boat(
                 floor(pos.z),
             );
             let block = level.block(on).block();
-            if block == vanillite_data::block::ids::SLIME_BLOCK {
+            if block == soulshale_data::block::ids::SLIME_BLOCK {
                 let v = e.velocity();
                 if let Some(mut e) = ents.store.get_mut(id) {
                     e.set_velocity(crate::block::contact::slime_step_on(v));
@@ -464,7 +464,7 @@ pub fn tick_boat(
         }
         .walk(&way, |cell| {
             if cell.in_block
-                && cell.state.block() == vanillite_data::block::ids::HONEY_BLOCK
+                && cell.state.block() == soulshale_data::block::ids::HONEY_BLOCK
                 && let Some(slot) = honey.iter_mut().find(|h| h.is_none())
             {
                 *slot = Some(cell.pos);
@@ -531,7 +531,7 @@ fn paddle_sounds(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Enti
                     None,
                     Vec3::new(pos.x + dx, pos.y, pos.z + dz),
                     sound,
-                    vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+                    soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
                     1.0,
                     pitch,
                     crate::survival::sound_seed(),
@@ -563,7 +563,7 @@ fn bubble_columns(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Ent
     walker.walk(&way, |cell| {
         if cell.in_block
             && cell.precise
-            && cell.state.block() == vanillite_data::block::ids::BUBBLE_COLUMN
+            && cell.state.block() == soulshale_data::block::ids::BUBBLE_COLUMN
         {
             columns.push((cell.pos, cell.state.value("drag") == Some("true")));
         }
@@ -650,8 +650,8 @@ fn tick_bubble_column(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
             env.out.push(Effect::Tracking {
                 entity: id,
                 with_self: false,
-                packet: vanillite_protocol::SharedPacket::of(
-                    &vanillite_protocol::packets::play::clientbound::EntityEvent {
+                packet: soulshale_protocol::SharedPacket::of(
+                    &soulshale_protocol::packets::play::clientbound::EntityEvent {
                         entity_id: network_id,
                         event: if down { 71 } else { 72 },
                     },
@@ -678,7 +678,7 @@ fn tick_bubble_column(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
 /// The pushable entities next to the boat: mobs board it when there is room (and
 /// `add_passengers`), else the boat and the mob push each other (`Entity.push(entity)`).
 fn board_nearby(
-    chunks: &vanillite_world::chunks::Chunks,
+    chunks: &soulshale_world::chunks::Chunks,
     ents: &mut Entities,
     env: &mut Env<'_>,
     id: EntityId,
@@ -884,9 +884,9 @@ fn move_boat(
             0.04
         };
         let effect_state = level.block(BlockPos::new(
-            vanillite_base::math::floor(new_pos.x),
-            vanillite_base::math::floor(new_pos.y - f64::from(0.2_f32)),
-            vanillite_base::math::floor(new_pos.z),
+            soulshale_base::math::floor(new_pos.x),
+            soulshale_base::math::floor(new_pos.y - f64::from(0.2_f32)),
+            soulshale_base::math::floor(new_pos.z),
         ));
         let restitution = if landed
             && -delta.y > gravity
@@ -914,7 +914,7 @@ fn move_boat(
     }
     if let Some(effect_block) = bounced {
         // `bounceOn`, then `gameEvent(BOUNCE)`.
-        if effect_block == vanillite_data::block::ids::SHELF_MUSHROOM {
+        if effect_block == soulshale_data::block::ids::SHELF_MUSHROOM {
             crate::survival::player::shelf_mushroom_bounce(env.out, new_pos);
         }
         crate::survival::game_event(
@@ -948,7 +948,7 @@ pub fn hurt_boat(
     let creative = source
         .cause
         .and_then(|c| ents.player(c))
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
     if cx.discarded.contains(&id) {
         return true;
     }
@@ -998,7 +998,7 @@ pub fn hurt_boat(
         let stack = drop.map(|item| {
             let mut stack = ItemStack::new(item, 1);
             if let Some(n) = name {
-                stack.set_component(vanillite_protocol::components::ids::CUSTOM_NAME, n);
+                stack.set_component(soulshale_protocol::components::ids::CUSTOM_NAME, n);
             }
             stack
         });
@@ -1030,7 +1030,7 @@ pub fn hurt_boat(
     {
         let mut stack = ItemStack::new(item, 1);
         if let Some(n) = name {
-            stack.set_component(vanillite_protocol::components::ids::CUSTOM_NAME, n);
+            stack.set_component(soulshale_protocol::components::ids::CUSTOM_NAME, n);
         }
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         env.out.push(Effect::DropItem {
@@ -1079,7 +1079,7 @@ pub fn passenger_offset(
 /// are not spectators, boats, minecarts, end crystals and the decorations.
 fn can_be_picked(ents: &Entities, id: EntityId) -> bool {
     if let Some(p) = ents.player(id) {
-        return p.game_mode != vanillite_config::GameMode::Spectator;
+        return p.game_mode != soulshale_config::GameMode::Spectator;
     }
     let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {
         return false;
@@ -1087,7 +1087,7 @@ fn can_be_picked(ents: &Entities, id: EntityId) -> bool {
     ents.mob(id).is_some()
         || BoatKind::of(kind).is_some()
         || crate::minecart::MinecartKind::of(kind).is_some()
-        || kind == vanillite_data::entity::ids::END_CRYSTAL
+        || kind == soulshale_data::entity::ids::END_CRYSTAL
         || crate::decoration::pickable(ents, id)
 }
 
@@ -1095,12 +1095,12 @@ fn can_be_picked(ents: &Entities, id: EntityId) -> bool {
 /// (`canBeCollidedWith`: boats, minecarts, shulkers; or `isPushable`: players that are not
 /// spectators, mobs as [`crate::entities::mob_pushable`] says).
 pub(crate) fn blocks_boat(
-    chunks: &vanillite_world::chunks::Chunks,
+    chunks: &soulshale_world::chunks::Chunks,
     ents: &Entities,
     id: EntityId,
 ) -> bool {
     if let Some(p) = ents.player(id) {
-        return p.game_mode != vanillite_config::GameMode::Spectator
+        return p.game_mode != soulshale_config::GameMode::Spectator
             && !p.survival.is_dead_or_dying();
     }
     let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {
@@ -1128,7 +1128,7 @@ pub fn use_boat_item(
     infinite: bool,
 ) -> bool {
     let item_name = crate::item::item_id(stack).name();
-    let Some(kind) = vanillite_data::registry::ENTITY_TYPE
+    let Some(kind) = soulshale_data::registry::ENTITY_TYPE
         .id(item_name)
         .map(EntityTypeId)
         .and_then(BoatKind::of)
@@ -1203,12 +1203,12 @@ pub fn use_boat_item(
     }
     let mut data = BoatData::new(kind, crate::mob::new_entity_seed());
     data.custom_name = stack
-        .component(vanillite_protocol::components::ids::CUSTOM_NAME)
+        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
     let uuid = crate::mob::new_uuid();
     let id = spawn_boat(ents, network_ids, uuid, hit, rot.y_rot, data);
     apply_stack_entity_data(ents, id, stack, false);
-    if !ents.spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0) {
+    if !ents.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0) {
         return false;
     }
     // `gameEvent(player, ENTITY_PLACE, hitLocation)`.
@@ -1230,8 +1230,8 @@ pub fn use_boat_item(
 /// operator, `op`), loaded like `TypedEntityData.loadInto` (the saved data merged with it, the
 /// UUID kept).
 pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemStack, op: bool) {
-    use vanillite_nbt::{Compound, Tag};
-    use vanillite_protocol::components::ids;
+    use soulshale_nbt::{Compound, Tag};
+    use soulshale_protocol::components::ids;
     if let Some(data) = stack.component(ids::CUSTOM_DATA).and_then(|w| {
         crate::item_nbt::component_to_nbt(ids::CUSTOM_DATA, w).and_then(|t| match t {
             Tag::Compound(c) => Some(c),
@@ -1243,10 +1243,10 @@ pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemSt
         ents.set_extra(id, extra);
     }
     let Some(Tag::Compound(mut data)) = stack.component(ids::ENTITY_DATA).and_then(|w| {
-        vanillite_protocol::components_nbt::to_nbt(
+        soulshale_protocol::components_nbt::to_nbt(
             ids::ENTITY_DATA,
             w,
-            &vanillite_protocol::item::InstalledRegistries,
+            &soulshale_protocol::item::InstalledRegistries,
         )
         .ok()
     }) else {
@@ -1266,8 +1266,8 @@ pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemSt
         }
         _ => false,
     };
-    let op_only = kind == vanillite_data::entity::ids::COMMAND_BLOCK_MINECART
-        || kind == vanillite_data::entity::ids::SPAWNER_MINECART;
+    let op_only = kind == soulshale_data::entity::ids::COMMAND_BLOCK_MINECART
+        || kind == soulshale_data::entity::ids::SPAWNER_MINECART;
     if !same || (op_only && !op) {
         return;
     }
@@ -1314,7 +1314,7 @@ pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemSt
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_data::entity::ids;
+    use soulshale_data::entity::ids;
 
     #[test]
     fn boat_kinds() {
@@ -1327,7 +1327,7 @@ mod tests {
         assert!(BoatKind::of(ids::PIG).is_none());
         assert_eq!(
             oak.drop_item(),
-            vanillite_data::registry::ITEM.id("minecraft:oak_boat")
+            soulshale_data::registry::ITEM.id("minecraft:oak_boat")
         );
     }
 

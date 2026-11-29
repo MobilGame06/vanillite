@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 use super::{ItemCost, MerchantOffer, MerchantOffers};
 use crate::item::ItemStack;
@@ -152,7 +152,7 @@ impl VillagerTrade {
         if let Some(t) = additional_trade_cost_type()
             && let Some(value) = result.component(t)
         {
-            let cost = vanillite_protocol::codec::Reader::new(value)
+            let cost = soulshale_protocol::codec::Reader::new(value)
                 .varint()
                 .unwrap_or(0);
             remove_component(&mut result, t);
@@ -160,7 +160,7 @@ impl VillagerTrade {
         }
         if let Some(entries) = &self.double_trade_price_enchantments {
             let stored = crate::enchant::read(
-                result.component(vanillite_protocol::components::ids::STORED_ENCHANTMENTS),
+                result.component(soulshale_protocol::components::ids::STORED_ENCHANTMENTS),
             );
             let set: Vec<u32> = entries
                 .iter()
@@ -343,7 +343,7 @@ fn holder_entries(v: &Value) -> Vec<String> {
 }
 
 fn item_id(name: &str) -> Result<u16, String> {
-    vanillite_data::registry::ITEM
+    soulshale_data::registry::ITEM
         .id(&qualify(name))
         .ok_or_else(|| format!("unknown item {name}"))
 }
@@ -355,7 +355,7 @@ fn components(v: Option<&Value>) -> Result<Components, String> {
 }
 
 /// A `components` object as a patch (added values and `!` removals).
-fn component_patch(v: Option<&Value>) -> Result<vanillite_protocol::item::ComponentPatch, String> {
+fn component_patch(v: Option<&Value>) -> Result<soulshale_protocol::item::ComponentPatch, String> {
     let Some(v) = v else {
         return Ok(Default::default());
     };
@@ -388,7 +388,7 @@ pub(crate) fn json_to_nbt(json: &Value) -> Tag {
 
 /// The type id of `minecraft:additional_trade_cost`.
 fn additional_trade_cost_type() -> Option<u16> {
-    vanillite_data::registry::DATA_COMPONENT_TYPE.id("minecraft:additional_trade_cost")
+    soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:additional_trade_cost")
 }
 
 /// `ItemStack.remove(type)` of a patched component.

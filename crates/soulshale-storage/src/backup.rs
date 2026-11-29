@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn backup_archives_the_world_and_prunes() {
-        let root = std::env::temp_dir().join(format!("vanillite-backup-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("soulshale-backup-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let world = root.join("world");
         fs::create_dir_all(world.join("dimensions/minecraft/overworld/region")).unwrap();

@@ -2,8 +2,8 @@
 //! (`ScoreboardSaveData.Packed.CODEC`). Fields at their default are left out, like Vanilla's
 //! `optionalFieldOf` with a default.
 
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::text::{Component, Style};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::text::{Component, Style};
 
 use super::{
     COLOR_NAMES, CollisionRule, CriteriaKind, DISPLAY_SLOTS, NumberFormat, Objective, RenderType,

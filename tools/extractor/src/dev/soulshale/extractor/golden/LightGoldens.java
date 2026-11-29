@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -42,7 +42,7 @@ public final class LightGoldens {
   private LightGoldens() {}
 
   public static JsonElement extract() throws Exception {
-    Path dir = Files.createTempDirectory("vanillite-light");
+    Path dir = Files.createTempDirectory("soulshale-light");
     ParityServer server = ParityServer.start(dir, SEED, null, null);
     try {
       ServerLevel level = server.level();

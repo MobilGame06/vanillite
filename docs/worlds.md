@@ -1,13 +1,13 @@
 # Worlds: formats, layouts, saving and backups
 
-Crate: `vanillite-storage`. All keys below are in `vanillite.toml`; their defaults and ranges
+Crate: `soulshale-storage`. All keys below are in `soulshale.toml`; their defaults and ranges
 are in the [configuration reference](configuration.md).
 
 ## Formats
 
 | Format | Files | Used for |
 |---|---|---|
-| Own format (`vanillite`) | `region/r.<x>.<z>.vwr` (also for `entities/` and `poi/`), marker `<level>/vanillite/format` | New worlds (`storage.world-format = "vanillite"`, the default). |
+| Own format (`soulshale`) | `region/r.<x>.<z>.vwr` (also for `entities/` and `poi/`), marker `<level>/soulshale/format` | New worlds (`storage.world-format = "soulshale"`, the default). |
 | Anvil (`anvil`) | `region/r.<x>.<z>.mca`, as Vanilla | Existing Vanilla, Paper and Spigot worlds; new worlds with `storage.world-format = "anvil"`. |
 
 `level.dat`, player data (`players/`) and the saved data in `data/` are Vanilla files in both
@@ -23,10 +23,10 @@ the file as of its last completed save.
 
 | How | What |
 |---|---|
-| `vanillite convert [--to vanillite\|anvil]` | Converts a stopped world into the given format (default: `storage.world-format`). |
+| `soulshale convert [--to soulshale\|anvil]` | Converts a stopped world into the given format (default: `storage.world-format`). |
 | `storage.convert-world = true` | The same at startup, before the world loads. |
-| `vanillite export <folder> [--to anvil\|vanillite]` | Writes a copy of the world in the other format into `<folder>`: by default a Vanilla (Anvil) copy of an own-format world, with `--to vanillite` an own-format copy of an Anvil world. Every file is copied, every record verified; the world itself stays unchanged. |
-| `vanillite upgrade-world` | Rewrites every chunk of an own-format world that an older Minecraft version wrote (otherwise chunks are upgraded when they are saved). |
+| `soulshale export <folder> [--to anvil\|soulshale]` | Writes a copy of the world in the other format into `<folder>`: by default a Vanilla (Anvil) copy of an own-format world, with `--to soulshale` an own-format copy of an Anvil world. Every file is copied, every record verified; the world itself stays unchanged. |
+| `soulshale upgrade-world` | Rewrites every chunk of an own-format world that an older Minecraft version wrote (otherwise chunks are upgraded when they are saved). |
 
 A conversion never risks the original: the new files are written next to the old ones, read
 back and compared record by record before the switch. Then the originals are moved into
@@ -58,8 +58,8 @@ Vanilla, with the dimensions of `world_gen_settings.dat`) live in
 
 Players, `level.dat` and the world-wide saved data stay in `<level>/` in both layouts. A world
 found in the other layout is moved into the configured one once at startup, so a world can go
-between Vanillite and Paper or Spigot without manual moving (Anvil format, or after
-`vanillite export`).
+between Soulshale and Paper or Spigot without manual moving (Anvil format, or after
+`soulshale export`).
 
 ## Extra worlds
 
@@ -76,7 +76,7 @@ its own folder, as Bukkit keeps a world:
 
 A world Paper 26 created (with Multiverse or a plugin) is a dimension folder of the default
 world instead, `<level>/dimensions/minecraft/<name>/` with its chunks and its own `data/`
-directly in it: when `<name>/` holds no world, Vanillite opens it there, in place, with the
+directly in it: when `<name>/` holds no world, Soulshale opens it there, in place, with the
 spawn of Paper's `data/paper/level_overrides.dat`. A world a Bukkit server created keeps
 Vanilla's dimension keys in its files; the one of its environment is used.
 
@@ -86,7 +86,7 @@ Time, weather, game rules, difficulty and the player data are the server's, as V
 them between its dimensions: one player data file per player, as Bukkit keeps it. Without
 extra worlds nothing changes.
 
-Extra worlds are declared in `vanillite.toml` and loaded at startup (the first start in a Paper
+Extra worlds are declared in `soulshale.toml` and loaded at startup (the first start in a Paper
 or Spigot folder declares that server's worlds, see [Moving from Paper or Spigot](migration.md)):
 
 ```toml
@@ -142,11 +142,11 @@ generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenera
 - `generation.engine` is how the built-in generator computes: `exact` (Vanilla's terrain bit
   for bit) is the only engine so far.
 - The choice is **stored in the world** when it is first started (`level.dat`,
-  `Data.vanillite.generators.<dimension>`; Vanilla ignores it) and wins on every later start: a
+  `Data.soulshale.generators.<dimension>`; Vanilla ignores it) and wins on every later start: a
   changed configuration or profile never switches an existing world, the difference is logged.
   `generation.switch = true` takes the configured generator anyway; new chunks then come from
   the new one and do not fit at the border to the old chunks (steps, cut caves). A world from
-  Vanilla, Paper or an older Vanillite has no stored choice: it keeps the exact engine and takes
+  Vanilla, Paper or an older Soulshale has no stored choice: it keeps the exact engine and takes
   the configured generator (so an imported Bukkit world keeps its plugin generator).
 - `world_gen_settings.dat` of a world with a plugin generator keeps Vanilla's terrain, so
   Vanilla and other servers can open it.

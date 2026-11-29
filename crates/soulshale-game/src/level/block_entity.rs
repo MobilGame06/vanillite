@@ -6,12 +6,12 @@
 //! [`Level::tick_block_entities`] in Vanilla's order: in the order their tickers were added,
 //! tickers added during a tick run from the next tick on.
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_chunk::slots::BlockEntityData;
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_chunk::slots::BlockEntityData;
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::Level;
 use super::game_event::{GameEventListeners, Listener};
@@ -20,8 +20,8 @@ use crate::block::lectern::Lectern;
 use crate::block::piston::MovingPiston;
 use crate::block::sculk::SculkSensor;
 use crate::item::ItemStack;
-use vanillite_protocol::components::ids as components;
-use vanillite_protocol::text::Component;
+use soulshale_protocol::components::ids as components;
+use soulshale_protocol::text::Component;
 
 /// The data of one block entity, by kind. Kinds whose behaviour does not exist yet have no
 /// variant; their blocks simply have no live block entity.
@@ -178,7 +178,7 @@ impl Kept {
 
 /// Whether a key of saved block entity data is one another server adds and Vanilla never reads:
 /// Bukkit's persistent data (`PublicBukkitValues`) and keys with a `Bukkit.`, `Paper.` or
-/// `Spigot.` prefix. Vanillite keeps them on the block entity and saves them again.
+/// `Spigot.` prefix. Soulshale keeps them on the block entity and saves them again.
 pub fn foreign_key(key: &str) -> bool {
     key == "PublicBukkitValues"
         || key.starts_with("Bukkit.")
@@ -400,7 +400,7 @@ impl BlockEntities {
         }
     }
 
-    /// The number of block entities per chunk (`/vanillite chunks`).
+    /// The number of block entities per chunk (`/soulshale chunks`).
     pub fn per_chunk(&self) -> impl Iterator<Item = (ChunkPos, usize)> + '_ {
         self.chunks.iter().map(|(pos, map)| (*pos, map.len()))
     }
@@ -410,7 +410,7 @@ impl BlockEntities {
         self.tickers.len()
     }
 
-    /// Bytes of the block entities' entries (`/vanillite memory`; data behind them not
+    /// Bytes of the block entities' entries (`/soulshale memory`; data behind them not
     /// counted).
     pub fn memory_bytes(&self) -> usize {
         self.len() * (size_of::<Entry>() + size_of::<BlockPos>() + 8)
@@ -518,7 +518,7 @@ fn listener_of(pos: BlockPos, entity: &BlockEntity) -> Option<Listener> {
 
 /// `EntityBlock.newBlockEntity(pos, state)` for the kinds that exist.
 pub fn new_block_entity(state: BlockState) -> Option<BlockEntity> {
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
     let block = state.block();
     if block == ids::COMPARATOR {
         Some(BlockEntity::Comparator { output: 0 })
@@ -562,7 +562,7 @@ pub fn new_block_entity(state: BlockState) -> Option<BlockEntity> {
         Some(BlockEntity::EnchantingTable(None))
     } else if block == ids::POTENT_SULFUR {
         Some(BlockEntity::PotentSulfur { countdown: -1 })
-    } else if block.info().kind == vanillite_data::block::BlockKind::ShelfBlock {
+    } else if block.info().kind == soulshale_data::block::BlockKind::ShelfBlock {
         Some(BlockEntity::Shelf(Box::default()))
     } else if is_golem_statue(block) {
         Some(BlockEntity::CopperGolemStatue(None))
@@ -597,8 +597,8 @@ pub fn new_block_entity(state: BlockState) -> Option<BlockEntity> {
 }
 
 /// The copper golem statue blocks (all weathering and waxed variants).
-pub fn is_golem_statue(block: vanillite_data::block::BlockId) -> bool {
-    use vanillite_data::block::BlockKind;
+pub fn is_golem_statue(block: soulshale_data::block::BlockId) -> bool {
+    use soulshale_data::block::BlockKind;
     matches!(
         block.info().kind,
         BlockKind::CopperGolemStatueBlock | BlockKind::WeatheringCopperGolemStatueBlock
@@ -607,7 +607,7 @@ pub fn is_golem_statue(block: vanillite_data::block::BlockId) -> bool {
 
 /// Whether `entity` belongs to a block of `state` (`BlockEntityType.isValid(state)`).
 fn is_valid(entity: &BlockEntity, state: BlockState) -> bool {
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
     match entity {
         BlockEntity::Comparator { .. } => state.block() == ids::COMPARATOR,
         BlockEntity::MovingPiston(_) => state.block() == ids::MOVING_PISTON,
@@ -663,7 +663,7 @@ fn is_valid(entity: &BlockEntity, state: BlockState) -> bool {
         BlockEntity::Beacon(_) => state.block() == ids::BEACON,
         BlockEntity::Conduit(_) => state.block() == ids::CONDUIT,
         BlockEntity::CommandBlock(_) => {
-            state.block().info().kind == vanillite_data::block::BlockKind::CommandBlock
+            state.block().info().kind == soulshale_data::block::BlockKind::CommandBlock
         }
         BlockEntity::StructureBlock(_) => state.block() == ids::STRUCTURE_BLOCK,
         BlockEntity::Jigsaw(_) => state.block() == ids::JIGSAW,
@@ -672,7 +672,7 @@ fn is_valid(entity: &BlockEntity, state: BlockState) -> bool {
         BlockEntity::EnchantingTable(_) => state.block() == ids::ENCHANTING_TABLE,
         BlockEntity::PotentSulfur { .. } => state.block() == ids::POTENT_SULFUR,
         BlockEntity::Shelf(_) => {
-            state.block().info().kind == vanillite_data::block::BlockKind::ShelfBlock
+            state.block().info().kind == soulshale_data::block::BlockKind::ShelfBlock
         }
         BlockEntity::CopperGolemStatue(_) => is_golem_statue(state.block()),
         BlockEntity::CreakingHeart(_) => state.block() == ids::CREAKING_HEART,
@@ -682,7 +682,7 @@ fn is_valid(entity: &BlockEntity, state: BlockState) -> bool {
 /// `shouldChangedStateKeepBlockEntity`: copper chests and copper golem statues keep their block
 /// entity (stacks, components) when they weather, get waxed or scraped.
 fn keeps_block_entity(old: BlockState, new: BlockState) -> bool {
-    let tags = &vanillite_worldgen::behaviour::tags().blocks;
+    let tags = &soulshale_worldgen::behaviour::tags().blocks;
     (tags.copper_chests.contains(old) && tags.copper_chests.contains(new))
         || (is_golem_statue(new.block()) && tags.copper_golem_statues.contains(old))
 }
@@ -765,7 +765,7 @@ impl Level {
     }
 
     /// `ExperienceOrb.award(level, pos, amount)`: experience orbs at `pos`.
-    pub fn award_experience(&mut self, pos: vanillite_base::Vec3, amount: i32) {
+    pub fn award_experience(&mut self, pos: soulshale_base::Vec3, amount: i32) {
         crate::experience_orb::award(self, pos, amount);
     }
 
@@ -834,13 +834,13 @@ impl Level {
 /// Whether the live world models the block entity of `state` (its stored data is replaced by
 /// the live one on save).
 fn modelled(state: BlockState) -> bool {
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
     state.is(ids::MOVING_PISTON) || new_block_entity(state).is_some()
 }
 
 /// `BlockEntity.loadWithComponents`: the live block entity of `state` from its stored data.
 fn load(state: BlockState, nbt: &Compound) -> Option<BlockEntity> {
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
     let int = |name| match nbt.get(name) {
         Some(Tag::Int(v)) => Some(*v),
         _ => None,
@@ -855,7 +855,7 @@ fn load(state: BlockState, nbt: &Compound) -> Option<BlockEntity> {
             Some(Tag::Float(v)) => *v,
             _ => 0.0,
         };
-        // `Direction.LEGACY_ID_CODEC`: a byte (older saves of Vanillite: an int).
+        // `Direction.LEGACY_ID_CODEC`: a byte (older saves of Soulshale: an int).
         let facing = match nbt.get("facing") {
             Some(Tag::Byte(v)) => i32::from(*v),
             _ => int("facing").unwrap_or(0),
@@ -955,7 +955,7 @@ fn save(entity: &BlockEntity, state: BlockState, pos: BlockPos) -> Compound {
     let kind = if let BlockEntity::MovingPiston(_) = entity {
         "minecraft:piston"
     } else {
-        vanillite_data::registry::BLOCK_ENTITY_TYPE
+        soulshale_data::registry::BLOCK_ENTITY_TYPE
             .name(state.block().info().block_entity)
             .unwrap_or("minecraft:empty")
     };
@@ -1076,7 +1076,7 @@ pub fn read_block_state(c: &Compound) -> BlockState {
     let Some(Tag::String(name)) = c.get("Name") else {
         return BlockState::AIR;
     };
-    let Some(block) = vanillite_data::block::BlockId::by_name(name) else {
+    let Some(block) = soulshale_data::block::BlockId::by_name(name) else {
         return BlockState::AIR;
     };
     let mut state = block.default_state();
@@ -1095,11 +1095,11 @@ pub fn read_block_state(c: &Compound) -> BlockState {
 /// else.
 pub fn read_state_codec(tag: &Tag) -> Option<BlockState> {
     match tag {
-        Tag::String(name) => vanillite_data::block::BlockId::by_name(name)
-            .map(vanillite_data::block::BlockId::default_state),
+        Tag::String(name) => soulshale_data::block::BlockId::by_name(name)
+            .map(soulshale_data::block::BlockId::default_state),
         Tag::Compound(c) => match c.get("id") {
             Some(Tag::String(name)) => {
-                let block = vanillite_data::block::BlockId::by_name(name)?;
+                let block = soulshale_data::block::BlockId::by_name(name)?;
                 let mut state = block.default_state();
                 if let Some(Tag::Compound(props)) = c.get("properties") {
                     for (key, value) in props.iter() {
@@ -1174,14 +1174,14 @@ impl Level {
             .filter(|d| d.kind == Some(kind))
             .and_then(|d| {
                 let mut input = &d.nbt[..];
-                let mut budget = vanillite_nbt::Budget::file();
-                match vanillite_nbt::read::read_network(&mut input, &mut budget) {
+                let mut budget = soulshale_nbt::Budget::file();
+                match soulshale_nbt::read::read_network(&mut input, &mut budget) {
                     Ok(Some(Tag::Compound(c))) => Some(c),
                     _ => None,
                 }
             })
             .unwrap_or_default();
-        let id = vanillite_data::registry::BLOCK_ENTITY_TYPE
+        let id = soulshale_data::registry::BLOCK_ENTITY_TYPE
             .name(kind)
             .unwrap_or("minecraft:empty");
         nbt.insert("id", Tag::String(id.to_owned()));
@@ -1199,7 +1199,7 @@ impl Level {
     pub fn load_block_entity_nbt(&mut self, pos: BlockPos, nbt: &Compound) -> bool {
         let state = self.block(pos);
         let kind = state.block().info().block_entity;
-        if kind == u16::MAX && !state.is(vanillite_data::block::ids::MOVING_PISTON) {
+        if kind == u16::MAX && !state.is(soulshale_data::block::ids::MOVING_PISTON) {
             return false;
         }
         if modelled(state) {
@@ -1227,7 +1227,7 @@ impl Level {
             for key in ["id", "x", "y", "z"] {
                 data.remove(key);
             }
-            let id = vanillite_data::registry::BLOCK_ENTITY_TYPE
+            let id = soulshale_data::registry::BLOCK_ENTITY_TYPE
                 .name(kind)
                 .unwrap_or("minecraft:empty");
             data.insert("id", Tag::String(id.to_owned()));
@@ -1235,7 +1235,7 @@ impl Level {
             data.insert("y", Tag::Int(pos.y));
             data.insert("z", Tag::Int(pos.z));
             let mut bytes = Vec::new();
-            if vanillite_nbt::write::write_network_compound(&data, &mut bytes).is_err() {
+            if soulshale_nbt::write::write_network_compound(&data, &mut bytes).is_err() {
                 return false;
             }
             let Some(list) = self.chunks.block_entities_mut(pos.chunk()) else {
@@ -1270,14 +1270,14 @@ impl Level {
         for data in order.into_iter().map(|i| &stored[i]) {
             let state = self.block(data.pos);
             if data.kind != Some(state.block().info().block_entity)
-                && !state.is(vanillite_data::block::ids::MOVING_PISTON)
+                && !state.is(soulshale_data::block::ids::MOVING_PISTON)
             {
                 continue;
             }
             let mut input = &data.nbt[..];
-            let mut budget = vanillite_nbt::Budget::file();
+            let mut budget = soulshale_nbt::Budget::file();
             let Ok(Some(Tag::Compound(nbt))) =
-                vanillite_nbt::read::read_network(&mut input, &mut budget)
+                soulshale_nbt::read::read_network(&mut input, &mut budget)
             else {
                 continue;
             };
@@ -1317,11 +1317,11 @@ impl Level {
             self.listener_uuids(entity, &mut nbt);
             self.block_entities.add_kept(pos, &mut nbt);
             let mut bytes = Vec::new();
-            if vanillite_nbt::write::write_network_compound(&nbt, &mut bytes).is_err() {
+            if soulshale_nbt::write::write_network_compound(&nbt, &mut bytes).is_err() {
                 continue;
             }
             let kind = match nbt.get("id") {
-                Some(Tag::String(id)) => vanillite_data::registry::BLOCK_ENTITY_TYPE.id(id),
+                Some(Tag::String(id)) => soulshale_data::registry::BLOCK_ENTITY_TYPE.id(id),
                 _ => None,
             };
             list.push(BlockEntityData {
@@ -1348,11 +1348,11 @@ impl Level {
         let mut chunks = std::mem::take(&mut self.chunk_scratch);
         chunks.clear();
         self.chunks.unloading_next_tick(&mut chunks);
-        if let Some(hooks) = self.hooks_for(vanillite_abi::event::CHUNK_UNLOAD) {
+        if let Some(hooks) = self.hooks_for(soulshale_abi::event::CHUNK_UNLOAD) {
             for &chunk in &chunks {
                 let mut ev = crate::hooks::Event {
                     pos: BlockPos::new(chunk.x, 0, chunk.z),
-                    ..crate::hooks::Event::new(vanillite_abi::event::CHUNK_UNLOAD)
+                    ..crate::hooks::Event::new(soulshale_abi::event::CHUNK_UNLOAD)
                 };
                 hooks.event(crate::hooks::HookWorld::of(self), &mut ev);
             }
@@ -1382,7 +1382,7 @@ impl Level {
     /// became live, so they can be sent before the next tick. Only on the world's thread
     /// between ticks. Returns whether any chunk went live.
     ///
-    /// [`Chunks::promote_between_ticks`]: vanillite_world::chunks::Chunks::promote_between_ticks
+    /// [`Chunks::promote_between_ticks`]: soulshale_world::chunks::Chunks::promote_between_ticks
     pub fn promote_between_ticks(&mut self, chunks: &[ChunkPos]) -> bool {
         if !self.chunks.promote_between_ticks(chunks) {
             return false;
@@ -1401,14 +1401,14 @@ impl Level {
 
     /// Fires `CHUNK_LOAD` for chunks that became live (`flags` 1: generated now).
     pub(super) fn chunks_loaded_event(&self, chunks: &[ChunkPos]) {
-        let Some(hooks) = self.hooks_for(vanillite_abi::event::CHUNK_LOAD) else {
+        let Some(hooks) = self.hooks_for(soulshale_abi::event::CHUNK_LOAD) else {
             return;
         };
         for &chunk in chunks {
             let mut ev = crate::hooks::Event {
                 pos: BlockPos::new(chunk.x, 0, chunk.z),
                 flags: u32::from(self.chunks.generated_now(chunk)),
-                ..crate::hooks::Event::new(vanillite_abi::event::CHUNK_LOAD)
+                ..crate::hooks::Event::new(soulshale_abi::event::CHUNK_LOAD)
             };
             hooks.event(crate::hooks::HookWorld::of(self), &mut ev);
         }
@@ -1444,7 +1444,7 @@ impl Level {
     pub fn checkpoint(
         &mut self,
         chunks: &[ChunkPos],
-    ) -> Vec<vanillite_world::chunks::CheckpointChunk> {
+    ) -> Vec<soulshale_world::chunks::CheckpointChunk> {
         self.flush_poi_changes();
         chunks
             .iter()
@@ -1660,7 +1660,7 @@ pub fn collect_component(entity: &BlockEntity, id: u16) -> Option<Box<[u8]>> {
 
 /// `ItemContainerContents.fromItems`: always a value (empty contents are an empty list).
 fn container_value(items: &[ItemStack]) -> Box<[u8]> {
-    vanillite_protocol::item::encode_container_contents(items).unwrap_or_else(|| Box::new([0]))
+    soulshale_protocol::item::encode_container_contents(items).unwrap_or_else(|| Box::new([0]))
 }
 
 /// `CompoundTag.merge`: compounds merge key by key, everything else is replaced.
@@ -1678,14 +1678,14 @@ pub fn block_entity_data_contains(stack: &ItemStack, key: &str) -> bool {
     let Some(wire) = stack.component(components::BLOCK_ENTITY_DATA) else {
         return false;
     };
-    let mut reader = vanillite_protocol::codec::Reader::new(wire);
+    let mut reader = soulshale_protocol::codec::Reader::new(wire);
     if reader.varint().is_err() {
         return false;
     }
     let mut rest = reader.rest();
-    let mut budget = vanillite_nbt::Budget::file();
+    let mut budget = soulshale_nbt::Budget::file();
     matches!(
-        vanillite_nbt::read::read_network(&mut rest, &mut budget),
+        soulshale_nbt::read::read_network(&mut rest, &mut budget),
         Ok(Some(Tag::Compound(data))) if data.get(key).is_some()
     )
 }
@@ -1700,17 +1700,17 @@ pub fn apply_block_entity_data(
     stack: &ItemStack,
     game_master: bool,
 ) -> bool {
-    use vanillite_data::block::{BlockKind, ids};
+    use soulshale_data::block::{BlockKind, ids};
     let Some(wire) = stack.component(components::BLOCK_ENTITY_DATA) else {
         return false;
     };
-    let mut reader = vanillite_protocol::codec::Reader::new(wire);
+    let mut reader = soulshale_protocol::codec::Reader::new(wire);
     let Ok(type_id) = reader.varint() else {
         return false;
     };
     let mut rest = reader.rest();
-    let mut budget = vanillite_nbt::Budget::file();
-    let Ok(Some(Tag::Compound(data))) = vanillite_nbt::read::read_network(&mut rest, &mut budget)
+    let mut budget = soulshale_nbt::Budget::file();
+    let Ok(Some(Tag::Compound(data))) = soulshale_nbt::read::read_network(&mut rest, &mut budget)
     else {
         return false;
     };
@@ -1762,7 +1762,7 @@ fn apply_item_components(level: &mut Level, pos: BlockPos, stack: &ItemStack) {
     let contents = || {
         stack
             .component(components::CONTAINER)
-            .and_then(|v| vanillite_protocol::item::decode_container_contents(v).ok())
+            .and_then(|v| soulshale_protocol::item::decode_container_contents(v).ok())
     };
     if let Some(lock) = level
         .block_entity_mut(pos)
@@ -1864,20 +1864,22 @@ fn copy_into(items: &[ItemStack], target: &mut [ItemStack]) {
 /// The `custom_name` component of a stack.
 pub fn decode_name(stack: &ItemStack) -> Option<Component> {
     let bytes = stack.component(components::CUSTOM_NAME)?;
-    let mut r = vanillite_protocol::codec::Reader::new(bytes);
-    <Component as vanillite_protocol::codec::DecodeLimited>::decode_limited(&mut r, 2_097_152).ok()
+    let mut r = soulshale_protocol::codec::Reader::new(bytes);
+    <Component as soulshale_protocol::codec::DecodeLimited>::decode_limited(&mut r, 2_097_152).ok()
 }
 
 /// A `custom_name` component value.
 pub fn encode_name(name: Option<&Component>) -> Option<Box<[u8]>> {
-    use vanillite_protocol::codec::Encode;
+    use soulshale_protocol::codec::Encode;
     let mut out = Vec::new();
     name?.encode(&mut out);
     Some(out.into_boxed_slice())
 }
 
 /// Prefix of stored component values that have no persistent form (yet): their wire bytes.
-const WIRE_PREFIX: &str = "vanillite:";
+const WIRE_PREFIX: &str = "soulshale:";
+/// [`WIRE_PREFIX`] in block entities saved before the project was renamed (#480), still read.
+const LEGACY_WIRE_PREFIX: &str = "vanillite:";
 
 /// Stores a component value under `key` in its persistent form (or its wire bytes).
 pub fn save_component(out: &mut Compound, key: &str, type_id: u16, wire: &[u8]) {
@@ -1895,14 +1897,17 @@ pub fn load_component(nbt: &Compound, key: &str, type_id: u16) -> Option<Box<[u8
     if let Some(tag) = nbt.get(key) {
         return crate::item_nbt::component_from_nbt(type_id, tag);
     }
-    let Some(Tag::ByteArray(bytes)) = nbt.get(&format!("{WIRE_PREFIX}{key}")) else {
+    let Some(Tag::ByteArray(bytes)) = nbt
+        .get(&format!("{WIRE_PREFIX}{key}"))
+        .or_else(|| nbt.get(&format!("{LEGACY_WIRE_PREFIX}{key}")))
+    else {
         return None;
     };
     let wire: Vec<u8> = bytes.iter().map(|b| b.to_ne_bytes()[0]).collect();
-    vanillite_protocol::components::validate(
+    soulshale_protocol::components::validate(
         type_id,
         &wire,
-        &vanillite_protocol::item::InstalledRegistries,
+        &soulshale_protocol::item::InstalledRegistries,
     )
     .ok()?;
     Some(wire.into_boxed_slice())
@@ -1966,9 +1971,9 @@ pub(crate) fn fastutil_map_order(keys: &[BlockPos]) -> Vec<usize> {
 /// A `block_state` component value with one property.
 fn block_state_property(key: &str, value: &str) -> Box<[u8]> {
     let mut out = Vec::new();
-    vanillite_protocol::codec::write_varint(&mut out, 1);
-    vanillite_protocol::codec::write_str(&mut out, key);
-    vanillite_protocol::codec::write_str(&mut out, value);
+    soulshale_protocol::codec::write_varint(&mut out, 1);
+    soulshale_protocol::codec::write_str(&mut out, key);
+    soulshale_protocol::codec::write_str(&mut out, value);
     out.into_boxed_slice()
 }
 
@@ -2072,8 +2077,8 @@ pub fn pick_stack(level: &Level, pos: BlockPos, item: u16, include_data: bool) -
             } else {
                 nbt.sort_java_hash_order();
                 let mut wire = Vec::new();
-                vanillite_protocol::codec::write_varint(&mut wire, i32::from(kind));
-                if vanillite_nbt::write::write_network(&Tag::Compound(nbt), &mut wire).is_ok() {
+                soulshale_protocol::codec::write_varint(&mut wire, i32::from(kind));
+                if soulshale_nbt::write::write_network(&Tag::Compound(nbt), &mut wire).is_ok() {
                     stack.set_component(components::BLOCK_ENTITY_DATA, wire.into_boxed_slice());
                 }
             }

@@ -9,7 +9,7 @@
 //!   (blocks, heightmaps, post-processing, ticks, block entities with their NBT, the entities
 //!   its decoration added).
 //!
-//! `VANILLITE_STRUCTURE` (e.g. `minecraft:mansion`) limits both tests to one structure. Starts
+//! `SOULSHALE_STRUCTURE` (e.g. `minecraft:mansion`) limits both tests to one structure. Starts
 //! that other structures not ported in this tree may reach are reported as such (they still
 //! fail).
 
@@ -19,19 +19,19 @@ use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use serde_json::{Value, json};
-use vanillite_base::math::java_string_hash;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::feature::region::entity_pos;
-use vanillite_worldgen::proto::ProtoTick;
-use vanillite_worldgen::structure::structure::StructureKind;
-use vanillite_worldgen::structure::{
+use soulshale_base::math::java_string_hash;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::feature::region::entity_pos;
+use soulshale_worldgen::proto::ProtoTick;
+use soulshale_worldgen::structure::structure::StructureKind;
+use soulshale_worldgen::structure::{
     GenerationContext, LevelHeight, StructurePiece, StructureStart, StructureState,
 };
-use vanillite_worldgen::template::BoundingBox;
-use vanillite_worldgen::template::transform::direction_name;
-use vanillite_worldgen::{
+use soulshale_worldgen::template::BoundingBox;
+use soulshale_worldgen::template::transform::direction_name;
+use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, NeighbourStarts, ProtoChunk, ReferencedStarts,
     TerrainGenerator, TerrainJob,
 };
@@ -52,9 +52,9 @@ fn chunk_pos(v: &Value) -> ChunkPos {
     ChunkPos::new(int(&v[0]) as i32, int(&v[1]) as i32)
 }
 
-/// Whether `VANILLITE_STRUCTURE` (qualified or not) selects the structure.
+/// Whether `SOULSHALE_STRUCTURE` (qualified or not) selects the structure.
 fn selected(structure: &str) -> bool {
-    match std::env::var("VANILLITE_STRUCTURE") {
+    match std::env::var("SOULSHALE_STRUCTURE") {
         Ok(f) if f.contains(':') => f == structure,
         Ok(f) => structure.strip_prefix("minecraft:") == Some(f.as_str()),
         Err(_) => true,
@@ -126,7 +126,7 @@ fn label(start: &Value) -> String {
 // NBT
 
 /// Whether a value is an empty compound or list (Vanilla writes some defaults that way, e.g.
-/// `components: {}`, which Vanillite's block entity tags leave out).
+/// `components: {}`, which Soulshale's block entity tags leave out).
 fn is_empty_json(v: &Value) -> bool {
     v.as_object().is_some_and(serde_json::Map::is_empty) || v.as_array().is_some_and(Vec::is_empty)
 }
@@ -436,7 +436,7 @@ fn chunk_diff(chunk: &ProtoChunk, golden: &Value, out: &mut Vec<String>) {
         ));
     }
     let fluid_ticks = tick_hash(chunk.fluid_ticks().ticks(), |f| {
-        vanillite_data::registry::FLUID.name(*f).unwrap_or("")
+        soulshale_data::registry::FLUID.name(*f).unwrap_or("")
     });
     if fluid_ticks != pair(&golden["fluid_ticks"]) {
         out.push(format!(
@@ -501,7 +501,7 @@ fn entity_json(tag: &Compound) -> Value {
     json!([kind, x, y, z])
 }
 
-/// The entities one chunk's decoration added (Vanillite stores them per chunk, so the order of
+/// The entities one chunk's decoration added (Soulshale stores them per chunk, so the order of
 /// Vanilla's `addFreshEntity` calls is compared within each chunk only).
 fn entities_diff(mut actual: Vec<Value>, golden: &[Value], at: &str, out: &mut Vec<String>) {
     for e in golden {
@@ -622,7 +622,7 @@ fn decorate(
 }
 
 /// Structures not ported in this tree whose placement allows a start within 10 chunks of the
-/// decorated chunks with a fitting biome (Vanillite cannot know their extent without starts,
+/// decorated chunks with a fitting biome (Soulshale cannot know their extent without starts,
 /// so this only labels mismatches).
 fn unported_nearby(generator: &TerrainGenerator, decorated: &[ChunkPos]) -> Vec<String> {
     let registry = generator.structures();

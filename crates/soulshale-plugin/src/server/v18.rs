@@ -1,7 +1,7 @@
 //! [`Server`] functions added with ABI 1.8: extra worlds (Bukkit's `createWorld`,
 //! `unloadWorld`, `getWorlds`) and moving players between worlds from any thread.
 
-use vanillite_abi::{self as abi, status};
+use soulshale_abi::{self as abi, status};
 
 use super::Server;
 use crate::ffi::read_string;

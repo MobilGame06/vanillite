@@ -6,7 +6,7 @@
 //! commands can add theirs) and computes `AttributeInstance.calculateValue`. Attributes whose
 //! modifiers changed are marked dirty for `onAttributeUpdated` and the sync.
 
-use vanillite_data::entity::{ATTRIBUTES, EntityTypeId};
+use soulshale_data::entity::{ATTRIBUTES, EntityTypeId};
 
 use super::Operation;
 
@@ -350,7 +350,7 @@ pub fn encode_update(
     attributes: &[(Attribute, f64)],
     modifiers: &Modifiers,
 ) -> Vec<u8> {
-    use vanillite_protocol::codec::write_varint;
+    use soulshale_protocol::codec::write_varint;
     let mut out = Vec::with_capacity(16 + attributes.len() * 24);
     write_varint(&mut out, network_id);
     write_varint(&mut out, i32::try_from(attributes.len()).unwrap_or(0));
@@ -427,7 +427,7 @@ mod tests {
         ] {
             assert_eq!(a.name(), name);
             assert_eq!(
-                vanillite_data::registry::ATTRIBUTE.id(name),
+                soulshale_data::registry::ATTRIBUTE.id(name),
                 Some(u16::from(a.0))
             );
         }

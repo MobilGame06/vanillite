@@ -18,13 +18,13 @@ pub mod spellcaster;
 pub mod vex;
 pub mod witch;
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::entity::ATTRIBUTES;
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::entity::ATTRIBUTES;
+use soulshale_nbt::{Compound, Tag};
 
 use crate::item::ItemStack;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::super::common::{self, CommonGoal};
 use super::super::goals::{self, Goal as MobGoal, TargetState};
@@ -748,7 +748,7 @@ impl FamilyHooks for Hooks {
                     .filter(|i| !i.is_empty())
                     .map(|i| Tag::Compound(crate::item_nbt::stack_to_nbt(i)))
                     .collect();
-                out.insert("Inventory", vanillite_nbt::List(items));
+                out.insert("Inventory", soulshale_nbt::List(items));
             }
             Kind::Shulker => {
                 out.insert("AttachFace", i8::try_from(s.attach_face).unwrap_or(0));

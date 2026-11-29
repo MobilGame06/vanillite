@@ -21,7 +21,7 @@ use std::io;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use vanillite_base::ChunkPos;
+use soulshale_base::ChunkPos;
 
 use crate::slots::{ProtoChunk, WorldInfo};
 

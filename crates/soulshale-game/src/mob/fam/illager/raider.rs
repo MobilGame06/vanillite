@@ -2,11 +2,11 @@
 //! ground, retaliating) shared by the raiders, the family's generic goals (`RandomStrollGoal`,
 //! `LookAtPlayerGoal` for mobs) and the vindicator.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::super::super::goals::{self, Goal as MobGoal, MeleeKind, TargetState};
 use super::super::super::kinds::Kind;
@@ -159,7 +159,7 @@ pub fn ominous_banner() -> ItemStack {
     if s.is_empty() {
         return s;
     }
-    let reg = &vanillite_data::registry::DATA_COMPONENT_TYPE;
+    let reg = &soulshale_data::registry::DATA_COMPONENT_TYPE;
     if let Some(data) = crate::player::play::game_data() {
         for (name, color) in OMINOUS_BANNER_LAYERS {
             let id = data
@@ -178,8 +178,8 @@ pub fn ominous_banner() -> ItemStack {
     ) {
         // `TooltipDisplay.DEFAULT.withHidden(BANNER_PATTERNS, true)`.
         let mut value = vec![0u8];
-        vanillite_protocol::codec::write_varint(&mut value, 1);
-        vanillite_protocol::codec::write_varint(&mut value, i32::from(hidden));
+        soulshale_protocol::codec::write_varint(&mut value, 1);
+        soulshale_protocol::codec::write_varint(&mut value, i32::from(hidden));
         s.set_component(display, value.into_boxed_slice());
     }
     let mut name = Compound::new();
@@ -335,8 +335,8 @@ pub fn patrol_tick(t: &mut Tick<'_, '_>, p: &mut Patrol) {
         let d = pos - long;
         // `distance.yRot(90.0F)`: 90 radians, as Vanilla passes it.
         let (cos, sin) = (
-            f64::from(vanillite_base::math::cos(f64::from(90.0_f32))),
-            f64::from(vanillite_base::math::sin(f64::from(90.0_f32))),
+            f64::from(soulshale_base::math::cos(f64::from(90.0_f32))),
+            f64::from(soulshale_base::math::sin(f64::from(90.0_f32))),
         );
         let rotated = Vec3::new(d.x * cos + d.z * sin, d.y, d.z * cos - d.x * sin);
         let long = rotated * 0.4 + long;
@@ -554,7 +554,7 @@ fn alert_others(t: &mut Tick<'_, '_>, by: EntityId) {
                 id,
                 None,
                 Some(by),
-                vanillite_abi::target_reason::RETALIATE,
+                soulshale_abi::target_reason::RETALIATE,
             )
             && let Some(m) = t.ents.mob_mut(id)
         {
@@ -997,7 +997,7 @@ pub fn move_through_can_use(t: &mut Tick<'_, '_>, v: &mut MoveThroughVillage) ->
     let pos = t.block_pos();
     let mut random = std::mem::replace(
         &mut t.mob().random,
-        vanillite_base::random::LegacyRandom::new(0),
+        soulshale_base::random::LegacyRandom::new(0),
     );
     let home = t.ents.poi.get_random(
         |ty| ty == crate::poi::PoiType::Home,

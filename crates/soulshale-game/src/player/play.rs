@@ -3,15 +3,15 @@
 
 use std::collections::HashMap;
 
-use vanillite_base::math::{cos, floor, sin};
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::{BlockKind, BlockState, flags as block_flags};
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::components::ids;
-use vanillite_protocol::packets::play::clientbound::BlockUpdate;
-use vanillite_protocol::packets::play::serverbound::{DigAction, Hand};
-use vanillite_protocol::types::BlockPos as WirePos;
+use soulshale_base::math::{cos, floor, sin};
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::{BlockKind, BlockState, flags as block_flags};
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::components::ids;
+use soulshale_protocol::packets::play::clientbound::BlockUpdate;
+use soulshale_protocol::packets::play::serverbound::{DigAction, Hand};
+use soulshale_protocol::types::BlockPos as WirePos;
 
 use super::sink::PacketSink;
 use crate::advancements::trigger::Event;
@@ -81,7 +81,7 @@ pub struct GameData {
 }
 
 impl crate::predicate::EntityTags for GameData {
-    fn entity_in_tag(&self, kind: vanillite_data::entity::EntityTypeId, tag: &str) -> bool {
+    fn entity_in_tag(&self, kind: soulshale_data::entity::EntityTypeId, tag: &str) -> bool {
         self.entity_tags
             .get(tag)
             .is_some_and(|v| v.contains(&kind.0))
@@ -141,7 +141,7 @@ impl GameData {
     pub fn random_items(
         &self,
         table: &str,
-        origin: Option<vanillite_base::Vec3>,
+        origin: Option<soulshale_base::Vec3>,
         rng: &mut dyn crate::loot::LootRandom,
         out: &mut Vec<crate::item::ItemStack>,
     ) {
@@ -206,11 +206,11 @@ impl GameData {
         if registry == "minecraft:enchantment" {
             return self.enchantments.get(entry).copied().into_iter().collect();
         }
-        if let Some(r) = vanillite_data::registry::Registry::by_name(registry) {
+        if let Some(r) = soulshale_data::registry::Registry::by_name(registry) {
             return r.id(entry).map(u32::from).into_iter().collect();
         }
-        use vanillite_protocol::components_nbt::RegistryNames;
-        vanillite_protocol::item::InstalledRegistries
+        use soulshale_protocol::components_nbt::RegistryNames;
+        soulshale_protocol::item::InstalledRegistries
             .entry_id(registry, entry)
             .and_then(|id| u32::try_from(id).ok())
             .into_iter()
@@ -222,7 +222,7 @@ impl GameData {
 #[derive(Clone, Copy, Debug)]
 pub struct Actor {
     /// Entity id in the world (`None` in tests without a world).
-    pub entity: Option<vanillite_world::entity::EntityId>,
+    pub entity: Option<soulshale_world::entity::EntityId>,
     /// Entity network id.
     pub network_id: i32,
     /// UUID.
@@ -371,7 +371,7 @@ pub struct PlayContext<'a> {
     /// The player's experience (`None` in tests).
     pub xp: Option<&'a mut crate::survival::player::Experience>,
     /// The player's own random (`Entity.random`; `None` in tests: the level random).
-    pub random: Option<&'a mut vanillite_base::random::LegacyRandom>,
+    pub random: Option<&'a mut soulshale_base::random::LegacyRandom>,
     /// The player's food (`None` in tests).
     pub food: Option<&'a mut crate::survival::food::FoodData>,
     /// The player's recipe book (`None` in tests).
@@ -472,9 +472,9 @@ fn held_name(ctx: &PlayContext<'_>, hand: Hand) -> &'static str {
 }
 
 fn spawn_protection_message(sink: &dyn PacketSink, pos: BlockPos) {
-    use vanillite_protocol::text::{Arg, Color, Component, NamedColor};
+    use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
     sink.send(
-        &vanillite_protocol::packets::play::clientbound::SystemChat {
+        &soulshale_protocol::packets::play::clientbound::SystemChat {
             content: Component::translatable_args(
                 "build.spawn_protection",
                 vec![Arg::String(format!("{}, {}, {}", pos.x, pos.y, pos.z))],
@@ -492,7 +492,7 @@ fn was_block_placement_attempt(ctx: &PlayContext<'_>, stack: &ItemStack) -> bool
     }
     let id = item::item_id(stack);
     // `BucketItem` with a fluid: water and lava, and the mob buckets (water).
-    use vanillite_data::item::ids as i;
+    use soulshale_data::item::ids as i;
     let bucket = [
         i::WATER_BUCKET,
         i::LAVA_BUCKET,
@@ -513,14 +513,14 @@ fn was_block_placement_attempt(ctx: &PlayContext<'_>, stack: &ItemStack) -> bool
 
 /// `ServerPlayer.sendBuildLimitMessage`.
 fn build_limit_message(sink: &dyn PacketSink, too_high: bool, limit: i32) {
-    use vanillite_protocol::text::{Arg, Color, Component, NamedColor};
+    use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
     let key = if too_high {
         "build.tooHigh"
     } else {
         "build.tooLow"
     };
     sink.send(
-        &vanillite_protocol::packets::play::clientbound::SystemChat {
+        &soulshale_protocol::packets::play::clientbound::SystemChat {
             content: Component::translatable_args(key, vec![Arg::Int(limit)])
                 .color(Color::Named(NamedColor::Red)),
             overlay: true,
@@ -901,11 +901,11 @@ impl Digging {
                 }
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_BLOCK`: a cancelled hit leaves
                 // the block as it is and corrects the client.
-                if ctx.hooks.wants(vanillite_abi::event::PLAYER_INTERACT)
+                if ctx.hooks.wants(soulshale_abi::event::PLAYER_INTERACT)
                     && !ctx.hooks.player_interact(
                         ctx.level.hook_world(),
                         ctx.actor.uuid,
-                        vanillite_abi::interact::LEFT_CLICK_BLOCK,
+                        soulshale_abi::interact::LEFT_CLICK_BLOCK,
                         hand_index(Hand::MainHand),
                         held_name(ctx, Hand::MainHand),
                         Some((pos, u32::from(direction % 6), ctx.level.block(pos))),
@@ -1019,7 +1019,7 @@ impl Digging {
     ) -> bool {
         let state = ctx.level.block(pos);
         let tool = ctx.inventory.selected_item().clone();
-        if item::item_id(&tool) == vanillite_data::item::ids::DEBUG_STICK {
+        if item::item_id(&tool) == soulshale_data::item::ids::DEBUG_STICK {
             // `DebugStickItem.canDestroyBlock`: selects the next property instead.
             item_use::debug_stick(ctx, pos, false, Hand::MainHand, sink);
             return false;
@@ -1043,7 +1043,7 @@ impl Digging {
             return false;
         }
         // `CreakingHeartBlock.playerWillDestroy`: the creaking dies by the player's attack.
-        if state.block() == vanillite_data::block::ids::CREAKING_HEART
+        if state.block() == soulshale_data::block::ids::CREAKING_HEART
             && let Some(player) = ctx.actor.entity
             && let Some(level) = ctx.level.level_mut()
         {
@@ -1051,10 +1051,10 @@ impl Digging {
             crate::block::creaking_heart::player_will_destroy(level, pos, state, player, prevents);
         }
         // `TripWireBlock.playerWillDestroy`: shears in the main hand disarm the string first.
-        if state.block() == vanillite_data::block::ids::TRIPWIRE
+        if state.block() == soulshale_data::block::ids::TRIPWIRE
             && let Some(level) = ctx.level.level_mut()
         {
-            let shears = !tool.is_empty() && tool.item == vanillite_data::item::ids::SHEARS.0;
+            let shears = !tool.is_empty() && tool.item == soulshale_data::item::ids::SHEARS.0;
             crate::block::tripwire::wire_player_will_destroy(
                 level,
                 pos,
@@ -1070,7 +1070,7 @@ impl Digging {
         }
         // `DecoratedPotBlock.playerWillDestroy`: a tool that breaks pots cracks it (unless
         // enchanted against it); the cracked pot then breaks into its sherds.
-        let state = if state.block() == vanillite_data::block::ids::DECORATED_POT
+        let state = if state.block() == soulshale_data::block::ids::DECORATED_POT
             && ctx
                 .data
                 .item_in_tag(tool.item, "minecraft:breaks_decorated_pots")
@@ -1078,7 +1078,7 @@ impl Digging {
                 &tool,
                 "minecraft:prevents_decorated_pot_shattering",
             ) {
-            let cracked = vanillite_worldgen::behaviour::StateExt::set_flag(state, "cracked", true);
+            let cracked = soulshale_worldgen::behaviour::StateExt::set_flag(state, "cracked", true);
             ctx.level.set_block(
                 pos,
                 cracked,
@@ -1184,7 +1184,7 @@ impl Digging {
         let changed = ctx.level.set_block(pos, replacement, update::ALL);
         // `Block.destroy`: a moving block takes an extended piston base behind it along.
         if changed
-            && state.block() == vanillite_data::block::ids::MOVING_PISTON
+            && state.block() == soulshale_data::block::ids::MOVING_PISTON
             && let Some(level) = ctx.level.level_mut()
         {
             crate::block::piston::moving_destroyed(level, pos, state);
@@ -1207,7 +1207,7 @@ impl Digging {
                 drop_resources(ctx, state, pos, &tool, entity.as_ref(), kept.as_ref());
             }
             // `TurtleEggBlock.playerDestroy`: one egg less (`decreaseEggs`).
-            if state.block() == vanillite_data::block::ids::TURTLE_EGG
+            if state.block() == soulshale_data::block::ids::TURTLE_EGG
                 && let Some(level) = ctx.level.level_mut()
             {
                 crate::block::eggs::decrease_eggs(level, pos, state);
@@ -1243,7 +1243,7 @@ impl Digging {
         let damage = {
             let tool = ctx.inventory.selected_item();
             // `ShearsItem.mineBlock` skips only `#fire`, `Item.mineBlock` instant blocks.
-            let shears = item::item_id(tool) == vanillite_data::item::ids::SHEARS;
+            let shears = item::item_id(tool) == soulshale_data::item::ids::SHEARS;
             if (shears && crate::block::is_fire(state))
                 || (!shears && state.misc().destroy_speed == 0.0)
             {
@@ -1280,7 +1280,7 @@ impl Digging {
     pub fn use_item_on(
         &mut self,
         ctx: &mut PlayContext<'_>,
-        p: &vanillite_protocol::packets::play::serverbound::UseItemOn,
+        p: &soulshale_protocol::packets::play::serverbound::UseItemOn,
         sink: &dyn PacketSink,
     ) {
         self.ack(p.sequence.max(0));
@@ -1326,7 +1326,7 @@ impl Digging {
             } else if !ctx.hooks.player_interact(
                 ctx.level.hook_world(),
                 ctx.actor.uuid,
-                vanillite_abi::interact::USE_ON_BLOCK,
+                soulshale_abi::interact::USE_ON_BLOCK,
                 hand_index(p.hand),
                 held_name(ctx, p.hand),
                 Some((
@@ -1559,7 +1559,7 @@ impl Digging {
         };
         // `VaultBlock.useItemOn`: an active vault takes the key, the use is consumed.
         if !suppress_use
-            && state.block() == vanillite_data::block::ids::VAULT
+            && state.block() == soulshale_data::block::ids::VAULT
             && let Some(level) = ctx.level.level_mut()
             && let Some(taken) = crate::block::vault::use_item_on(
                 level,
@@ -1623,9 +1623,9 @@ impl Digging {
             }
             return ok;
         }
-        if used == vanillite_data::item::ids::COMPASS
+        if used == soulshale_data::item::ids::COMPASS
             && may_build
-            && ctx.level.block(pos).block() == vanillite_data::block::ids::LODESTONE
+            && ctx.level.block(pos).block() == soulshale_data::block::ids::LODESTONE
         {
             // `CompassItem.useOn`.
             ctx.level.play_sound(
@@ -1665,8 +1665,8 @@ impl Digging {
             any_block_use(ctx, hand, pos, self.use_before);
             return true;
         }
-        if used == vanillite_data::item::ids::FLINT_AND_STEEL
-            || used == vanillite_data::item::ids::ENDER_EYE
+        if used == soulshale_data::item::ids::FLINT_AND_STEEL
+            || used == soulshale_data::item::ids::ENDER_EYE
         {
             // `ItemStack.useOn`: adventure players need `can_place_on`.
             if ctx.actor.game_mode == GameMode::Adventure
@@ -1674,7 +1674,7 @@ impl Digging {
             {
                 return false;
             }
-            let done = if used == vanillite_data::item::ids::FLINT_AND_STEEL {
+            let done = if used == soulshale_data::item::ids::FLINT_AND_STEEL {
                 self.use_flint_and_steel(ctx, hand, pos, face)
             } else {
                 use_ender_eye(ctx, hand, pos)
@@ -1689,7 +1689,7 @@ impl Digging {
             }
             return done;
         }
-        if used == vanillite_data::item::ids::END_CRYSTAL {
+        if used == soulshale_data::item::ids::END_CRYSTAL {
             if !ctx.level.use_end_crystal(pos, ctx.actor.entity) {
                 return false;
             }
@@ -1710,7 +1710,7 @@ impl Digging {
         }
         // `BrushItem.useOn`: the click's ray hit this block, brushing starts (`CONSUME`: no
         // swing, but the statistic and the triggers of a used item).
-        if used == vanillite_data::item::ids::BRUSH {
+        if used == soulshale_data::item::ids::BRUSH {
             if ctx.actor.game_mode == GameMode::Adventure
                 && !item_use::can_place_on(ctx, &stack, pos)
             {
@@ -1751,8 +1751,8 @@ impl Digging {
             return false;
         };
         // `PlaceOnWaterBlockItem.useOn` passes: lily pads and frogspawn go on water by `use`.
-        if used == vanillite_data::item::ids::LILY_PAD
-            || used == vanillite_data::item::ids::FROGSPAWN
+        if used == soulshale_data::item::ids::LILY_PAD
+            || used == soulshale_data::item::ids::FROGSPAWN
         {
             return false;
         }
@@ -1838,16 +1838,16 @@ impl Digging {
     ) -> Option<bool> {
         use crate::decoration::hanging::Placed;
         let used = item::item_id(stack);
-        let kind = if used == vanillite_data::item::ids::ARMOR_STAND {
-            vanillite_data::entity::ids::ARMOR_STAND
-        } else if used == vanillite_data::item::ids::ITEM_FRAME {
-            vanillite_data::entity::ids::ITEM_FRAME
-        } else if used == vanillite_data::item::ids::GLOW_ITEM_FRAME {
-            vanillite_data::entity::ids::GLOW_ITEM_FRAME
-        } else if used == vanillite_data::item::ids::PAINTING {
-            vanillite_data::entity::ids::PAINTING
+        let kind = if used == soulshale_data::item::ids::ARMOR_STAND {
+            soulshale_data::entity::ids::ARMOR_STAND
+        } else if used == soulshale_data::item::ids::ITEM_FRAME {
+            soulshale_data::entity::ids::ITEM_FRAME
+        } else if used == soulshale_data::item::ids::GLOW_ITEM_FRAME {
+            soulshale_data::entity::ids::GLOW_ITEM_FRAME
+        } else if used == soulshale_data::item::ids::PAINTING {
+            soulshale_data::entity::ids::PAINTING
         } else if crate::decoration::cushion::color_of_item(stack).is_some() {
-            vanillite_data::entity::ids::CUSHION
+            soulshale_data::entity::ids::CUSHION
         } else {
             return None;
         };
@@ -1861,7 +1861,7 @@ impl Digging {
         let spectators = ctx.level.spectators();
         let level = ctx.level.level_mut()?;
         let mut held = stack.clone();
-        let result = if kind == vanillite_data::entity::ids::ARMOR_STAND {
+        let result = if kind == soulshale_data::entity::ids::ARMOR_STAND {
             if crate::decoration::stand::use_on(
                 level,
                 pos,
@@ -1876,7 +1876,7 @@ impl Digging {
             } else {
                 Placed::Fail
             }
-        } else if kind == vanillite_data::entity::ids::CUSHION {
+        } else if kind == soulshale_data::entity::ids::CUSHION {
             crate::decoration::cushion::use_on(
                 level, pos, face, hit.y, y_rot, &mut held, player, creative,
             )
@@ -1925,7 +1925,7 @@ impl Digging {
         for (player, pos, front) in editors {
             if Some(player) == ctx.actor.entity {
                 sink.send(
-                    &vanillite_protocol::packets::play::clientbound::OpenSignEditor {
+                    &soulshale_protocol::packets::play::clientbound::OpenSignEditor {
                         pos: wire(pos),
                         front,
                     },
@@ -1959,14 +1959,14 @@ impl Digging {
             }
         }
         // Bukkit's `BlockIgniteEvent` (`FLINT_AND_STEEL`): a cancelled use does nothing.
-        if ctx.hooks.wants(vanillite_abi::event::BLOCK_IGNITE) {
+        if ctx.hooks.wants(soulshale_abi::event::BLOCK_IGNITE) {
             let mut ev = crate::hooks::Event {
                 pos: target,
-                cause: vanillite_abi::ignite_cause::FLINT_AND_STEEL,
+                cause: soulshale_abi::ignite_cause::FLINT_AND_STEEL,
                 entity: ctx.actor.uuid,
                 player: ctx.actor.uuid,
                 state: Some(ctx.level.block(target)),
-                ..crate::hooks::Event::new(vanillite_abi::event::BLOCK_IGNITE)
+                ..crate::hooks::Event::new(soulshale_abi::event::BLOCK_IGNITE)
             };
             ctx.hooks.event(ctx.level.hook_world(), &mut ev);
             if ev.cancelled {
@@ -1974,7 +1974,7 @@ impl Digging {
             }
         }
         let pitch = ctx.level.random_float() * 0.4 + 0.8;
-        let sound = vanillite_data::registry::SOUND_EVENT
+        let sound = soulshale_data::registry::SOUND_EVENT
             .id("minecraft:item.flintandsteel.use")
             .unwrap_or(0);
         ctx.level.play_sound(
@@ -2035,7 +2035,7 @@ impl Digging {
             return false;
         }
         // `GameMasterBlockItem.getPlacementState`: no state without game master rights.
-        if vanillite_data::item::ItemId(stack.item)
+        if soulshale_data::item::ItemId(stack.item)
             .block()
             .is_some_and(|b| is_game_master_block(b.default_state()))
             && !crate::block::technical::can_use_game_master_blocks(
@@ -2051,18 +2051,18 @@ impl Digging {
         };
         // `PathBlock.getStateForPlacement`: a path that cannot survive is dirt and pushes the
         // entities in its top sixteenth up.
-        if state.block() == vanillite_data::block::ids::DIRT
-            && vanillite_data::item::ItemId(stack.item)
+        if state.block() == soulshale_data::block::ids::DIRT
+            && soulshale_data::item::ItemId(stack.item)
                 .block()
-                .is_some_and(|b| b.info().kind == vanillite_data::block::BlockKind::PathBlock)
+                .is_some_and(|b| b.info().kind == soulshale_data::block::BlockKind::PathBlock)
             && let Some(level) = ctx.level.level_mut()
         {
             crate::block::contact::push_entities_up(level, place_ctx.pos, 15.0 / 16.0);
         }
         // `GrowingPlantHeadBlock.getStateForPlacement`: a new head gets a random age.
         {
-            use vanillite_data::block::ids;
-            use vanillite_worldgen::behaviour::StateExt;
+            use soulshale_data::block::ids;
+            use soulshale_worldgen::behaviour::StateExt;
             if [
                 ids::KELP,
                 ids::WEEPING_VINES,
@@ -2077,8 +2077,8 @@ impl Digging {
         }
         // `CoralBlock.getStateForPlacement`: without water next to it the die tick is scheduled
         // (`scanForWater`).
-        if vanillite_worldgen::behaviour::class_of_block(state.block())
-            == vanillite_worldgen::behaviour::Class::Coral
+        if soulshale_worldgen::behaviour::class_of_block(state.block())
+            == soulshale_worldgen::behaviour::Class::Coral
             && !Direction::ALL
                 .iter()
                 .any(|&d| crate::mob::is_water(ctx.level.block(target.relative(d))))
@@ -2095,7 +2095,7 @@ impl Digging {
         }
         // `LecternBlock.getStateForPlacement`: a game master's lectern with a `Book` in its
         // block entity data is placed with the book.
-        if state.block() == vanillite_data::block::ids::LECTERN
+        if state.block() == soulshale_data::block::ids::LECTERN
             && crate::block::technical::can_use_game_master_blocks(
                 ctx.actor.creative(),
                 ctx.actor.permission_level,
@@ -2106,7 +2106,7 @@ impl Digging {
             state = with;
         }
         // `TestBlock.getStateForPlacement`: the mode of the item's block state.
-        if state.block() == vanillite_data::block::ids::TEST_BLOCK
+        if state.block() == soulshale_data::block::ids::TEST_BLOCK
             && let Some(placed) = apply_block_state_component(stack, state)
             && let Some(with) = placed.value("mode").and_then(|m| state.with("mode", m))
         {
@@ -2116,7 +2116,7 @@ impl Digging {
             state = crate::block::creaking_heart::placement_state(level, state);
             // `canSurvive` with the light the placement rules take as met: crops and pitcher
             // pods need light 8, mushrooms less than 13 (`getRawBrightness(pos, 0)`).
-            use vanillite_worldgen::behaviour::{Class, class_of_block};
+            use soulshale_worldgen::behaviour::{Class, class_of_block};
             if matches!(
                 class_of_block(state.block()),
                 Class::Crop | Class::Mushroom | Class::PitcherCrop
@@ -2202,25 +2202,25 @@ impl Digging {
                 target,
                 stack.component(ids::BLOCK_ENTITY_DATA).is_some(),
             );
-            if placed.block() == vanillite_data::block::ids::STRUCTURE_BLOCK {
+            if placed.block() == soulshale_data::block::ids::STRUCTURE_BLOCK {
                 crate::block::technical::structure_block::set_placed_by(
                     level,
                     target,
                     ctx.actor.entity,
                 );
             }
-            if placed.block() == vanillite_data::block::ids::TRIPWIRE_HOOK {
+            if placed.block() == soulshale_data::block::ids::TRIPWIRE_HOOK {
                 crate::block::tripwire::hook_set_placed_by(level, target, placed);
             }
             // `JukeboxBlock.setPlacedBy`: a record in the item's block entity data.
-            if placed.block() == vanillite_data::block::ids::JUKEBOX
+            if placed.block() == soulshale_data::block::ids::JUKEBOX
                 && crate::level::block_entity::block_entity_data_contains(stack, "RecordItem")
                 && let Some(with) = placed.with("has_record", "true")
             {
                 level.set_block(target, with, crate::level::update::CLIENTS);
             }
             // `DriedGhastBlock.setPlacedBy`: its own sound to everyone.
-            if placed.block() == vanillite_data::block::ids::DRIED_GHAST {
+            if placed.block() == soulshale_data::block::ids::DRIED_GHAST {
                 let sound = if placed.value("waterlogged") == Some("true") {
                     "block.dried_ghast.place_in_water"
                 } else {
@@ -2249,7 +2249,7 @@ impl Digging {
         }
         let sound = placed.block().sound();
         // `SolidBucketItem`: its own place sound, the empty bucket stays in the hand.
-        let solid_bucket = stack.item == vanillite_data::item::ids::POWDER_SNOW_BUCKET.0;
+        let solid_bucket = stack.item == soulshale_data::item::ids::POWDER_SNOW_BUCKET.0;
         ctx.level.play_sound(
             Some(ctx.actor.network_id),
             Vec3::new(
@@ -2280,7 +2280,7 @@ impl Digging {
             if let Some(slot) = slot {
                 slot.shrink(1);
                 if solid_bucket {
-                    *slot = ItemStack::new(vanillite_data::item::ids::BUCKET.0, 1);
+                    *slot = ItemStack::new(soulshale_data::item::ids::BUCKET.0, 1);
                 }
             }
         }
@@ -2321,8 +2321,8 @@ impl Digging {
         }
         if !level.spawner_env.spawner_blocks_work {
             sink.send(
-                &vanillite_protocol::packets::play::clientbound::SystemChat {
-                    content: vanillite_protocol::text::Component::translatable_args(
+                &soulshale_protocol::packets::play::clientbound::SystemChat {
+                    content: soulshale_protocol::text::Component::translatable_args(
                         "advMode.notEnabled.spawner",
                         Vec::new(),
                     ),
@@ -2334,11 +2334,11 @@ impl Digging {
         // An operator's egg with `entity_data` sets the whole entity data.
         let extra = (ctx.actor.permission_level > 0)
             .then(|| {
-                use vanillite_protocol::components::ids;
-                vanillite_protocol::components_nbt::to_nbt(
+                use soulshale_protocol::components::ids;
+                soulshale_protocol::components_nbt::to_nbt(
                     ids::ENTITY_DATA,
                     stack.component(ids::ENTITY_DATA)?,
-                    &vanillite_protocol::item::InstalledRegistries,
+                    &soulshale_protocol::item::InstalledRegistries,
                 )
                 .ok()
             })
@@ -2346,7 +2346,7 @@ impl Digging {
         let mut random = level.random().clone();
         if let Some(crate::level::BlockEntity::Spawner(spawner)) = level.block_entity_mut(pos) {
             match &extra {
-                Some(vanillite_nbt::Tag::Compound(data)) => {
+                Some(soulshale_nbt::Tag::Compound(data)) => {
                     spawner.set_entity_data(entity, data, &mut random);
                 }
                 _ => spawner.set_entity_id(entity, &mut random),
@@ -2358,8 +2358,8 @@ impl Digging {
             Some(crate::level::BlockEntity::TrialSpawner(_))
         ) {
             let extra = match &extra {
-                Some(vanillite_nbt::Tag::Compound(data)) => data.clone(),
-                _ => vanillite_nbt::Compound::new(),
+                Some(soulshale_nbt::Tag::Compound(data)) => data.clone(),
+                _ => soulshale_nbt::Compound::new(),
             };
             crate::block::trial_spawner::set_entity_id(level, pos, entity, &extra);
         }
@@ -2395,7 +2395,7 @@ impl Digging {
         if !ctx.hooks.player_interact(
             ctx.level.hook_world(),
             ctx.actor.uuid,
-            vanillite_abi::interact::USE_ITEM,
+            soulshale_abi::interact::USE_ITEM,
             hand_index(hand),
             held_name(ctx, hand),
             None,
@@ -2403,8 +2403,8 @@ impl Digging {
             // A plugin cancelled the use: nothing uses the item.
             return true;
         }
-        let y_rot = vanillite_base::math::wrap_degrees_f(y_rot);
-        let x_rot = vanillite_base::math::wrap_degrees_f(x_rot);
+        let y_rot = soulshale_base::math::wrap_degrees_f(y_rot);
+        let x_rot = soulshale_base::math::wrap_degrees_f(x_rot);
         match item_use::use_item(ctx, hand, y_rot, x_rot) {
             None => false,
             Some(item_use::UseAir::Done(result)) => {
@@ -2585,7 +2585,7 @@ fn apply_player_effects(ctx: &mut PlayContext<'_>, hand: Hand) {
 
 /// The statistic a block awards when it opens its menu (`getOpenChestStat`,
 /// `INTERACT_WITH_*`, `INSPECT_*`).
-fn open_stat(block: vanillite_data::block::BlockId) -> Option<Stat> {
+fn open_stat(block: soulshale_data::block::BlockId) -> Option<Stat> {
     let name = block.name().strip_prefix("minecraft:").unwrap_or("");
     Some(match name {
         "trapped_chest" => custom::TRIGGER_TRAPPED_CHEST,
@@ -2638,7 +2638,7 @@ fn open_menu(
 /// `CampfireBlock.canLight`, `CandleBlock.canLight` and `CandleCakeBlock.canLight`: an unlit
 /// (and, for campfires and candles, dry) one.
 fn can_light(state: BlockState) -> bool {
-    let blocks = &vanillite_worldgen::behaviour::tags().blocks;
+    let blocks = &soulshale_worldgen::behaviour::tags().blocks;
     let unlit = state.value("lit") == Some("false");
     let dry = state.value("waterlogged") == Some("false");
     if blocks.campfires.contains(state) || blocks.candles.contains(state) {
@@ -2651,7 +2651,7 @@ fn can_light(state: BlockState) -> bool {
 /// `EnderEyeItem.useOn`: an eye into an empty End portal frame.
 fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos) -> bool {
     let state = ctx.level.block(pos);
-    if state.block() != vanillite_data::block::ids::END_PORTAL_FRAME
+    if state.block() != soulshale_data::block::ids::END_PORTAL_FRAME
         || state.value("eye") != Some("false")
     {
         return false;
@@ -2662,7 +2662,7 @@ fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos) -> bool {
         let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
         crate::block::contact::push_entities_up_from(
             level,
-            vanillite_base::Aabb::new(x + 0.25, y + 0.8125, z + 0.25, x + 0.75, y + 1.0, z + 0.75),
+            soulshale_base::Aabb::new(x + 0.25, y + 0.8125, z + 0.25, x + 0.75, y + 1.0, z + 0.75),
         );
     }
     ctx.level.set_block(pos, filled, update::CLIENTS);
@@ -2774,7 +2774,7 @@ pub(crate) fn apply_block_state_component(
 /// `DoublePlantBlock` and its subclasses (tall flowers, tall grass, large fern, tall seagrass,
 /// small dripleaf, pitcher crop).
 fn is_double_plant(state: BlockState) -> bool {
-    use vanillite_data::block::BlockKind;
+    use soulshale_data::block::BlockKind;
     matches!(
         state.block().info().kind,
         BlockKind::DoublePlantBlock
@@ -2792,7 +2792,7 @@ fn drop_resources(
     pos: BlockPos,
     tool: &ItemStack,
     entity: Option<&crate::level::BlockEntity>,
-    kept: Option<&vanillite_nbt::Compound>,
+    kept: Option<&soulshale_nbt::Compound>,
 ) {
     let mut stacks = Vec::new();
     {
@@ -2815,7 +2815,7 @@ fn drop_resources(
             entity: None,
             block_entity: Some(&components),
             this_entity: breaker,
-            origin: Some(vanillite_base::Vec3::new(
+            origin: Some(soulshale_base::Vec3::new(
                 f64::from(pos.x) + 0.5,
                 f64::from(pos.y) + 0.5,
                 f64::from(pos.z) + 0.5,
@@ -2856,7 +2856,7 @@ fn drop_resources(
             }
         }
     }
-    if ctx.hooks.wants(vanillite_abi::event::BLOCK_DROP) {
+    if ctx.hooks.wants(soulshale_abi::event::BLOCK_DROP) {
         let xp = ctx.level.level_mut().map_or(0, |level| {
             crate::block::break_hooks::break_experience(level, state, tool)
         });
@@ -2956,9 +2956,9 @@ pub fn throw_motion(
     let sin_y = sin(f64::from(y_rot) * deg);
     let cos_y = cos(f64::from(y_rot) * deg);
     // The player's own random, not the level's.
-    let mut r = vanillite_base::random::LegacyRandom::from_state(*own_random);
+    let mut r = soulshale_base::random::LegacyRandom::from_state(*own_random);
     let (dir, pow2, spread) = {
-        use vanillite_base::RandomSource;
+        use soulshale_base::RandomSource;
         let dir = r.next_float() * std::f32::consts::TAU;
         let pow2 = 0.02 * r.next_float();
         let spread = r.next_float() - r.next_float();

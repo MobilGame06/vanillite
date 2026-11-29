@@ -2,12 +2,12 @@
 
 use std::sync::{Arc, Mutex};
 
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::ids;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::ids;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::spawner::{MobSpawner, SpawnData, SpawnPotentials};
 use super::trial_spawner::{ConfigRef, TrialConfig, TrialSpawner, TrialState};
@@ -37,7 +37,7 @@ impl PacketSink for NullSink {
 }
 
 pub(crate) fn add_player(level: &mut Level, pos: Vec3, game_mode: GameMode) -> EntityId {
-    let (_tx, inbound) = vanillite_protocol::inbound_queue(64);
+    let (_tx, inbound) = soulshale_protocol::inbound_queue(64);
     let data = PlayerData {
         profile: crate::player::GameProfile::default(),
         game_mode,

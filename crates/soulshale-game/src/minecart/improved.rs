@@ -3,11 +3,11 @@
 //! `max_minecart_speed` rule), records each step for the clients (`lerpSteps`, sent as
 //! `move_minecart_along_track`) and lets the blocks it passed react after each step.
 
-use vanillite_base::math::{floor, wrap_degrees_f};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockState, ids as block_ids};
-use vanillite_world::entity::{EntityFlags, EntityId, Rotation};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::math::{floor, wrap_degrees_f};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockState, ids as block_ids};
+use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::LerpStep;
 use super::movement::{
@@ -684,7 +684,7 @@ fn push_and_pickup_entities(c: &mut Cart<'_, '_>) -> bool {
 }
 
 /// The entities other than the minecart whose box meets `hitbox`.
-fn entities_in(c: &mut Cart<'_, '_>, hitbox: &vanillite_base::Aabb) -> Vec<EntityId> {
+fn entities_in(c: &mut Cart<'_, '_>, hitbox: &soulshale_base::Aabb) -> Vec<EntityId> {
     let mut near = std::mem::take(&mut c.cx.ids);
     near.clear();
     let id = c.id;
@@ -697,7 +697,7 @@ fn entities_in(c: &mut Cart<'_, '_>, hitbox: &vanillite_base::Aabb) -> Vec<Entit
 }
 
 /// `pickupEntities`: a rideable minecart takes in a mob it meets.
-fn pickup_entities(c: &mut Cart<'_, '_>, hitbox: vanillite_base::Aabb) -> bool {
+fn pickup_entities(c: &mut Cart<'_, '_>, hitbox: soulshale_base::Aabb) -> bool {
     if !c.data().rideable() || c.is_vehicle() {
         return false;
     }
@@ -712,7 +712,7 @@ fn pickup_entities(c: &mut Cart<'_, '_>, hitbox: vanillite_base::Aabb) -> bool {
             && c.ents
                 .store
                 .get(o)
-                .is_some_and(|e| e.kind() != vanillite_data::entity::ids::IRON_GOLEM)
+                .is_some_and(|e| e.kind() != soulshale_data::entity::ids::IRON_GOLEM)
             && c.ents.mob(o).is_some()
             && !c.is_vehicle()
             && c.ents.vehicle_of(o).is_none();
@@ -729,7 +729,7 @@ fn pickup_entities(c: &mut Cart<'_, '_>, hitbox: vanillite_base::Aabb) -> bool {
 }
 
 /// `pushEntities`: what the minecart bumps into is pushed away.
-fn push_entities(c: &mut Cart<'_, '_>, hitbox: vanillite_base::Aabb) -> bool {
+fn push_entities(c: &mut Cart<'_, '_>, hitbox: soulshale_base::Aabb) -> bool {
     let id = c.id;
     let near = entities_in(c, &hitbox);
     let mut pushed = false;
@@ -742,7 +742,7 @@ fn push_entities(c: &mut Cart<'_, '_>, hitbox: vanillite_base::Aabb) -> bool {
                 || c.ents
                     .store
                     .get(o)
-                    .is_some_and(|e| e.kind() == vanillite_data::entity::ids::IRON_GOLEM)
+                    .is_some_and(|e| e.kind() == soulshale_data::entity::ids::IRON_GOLEM)
                 || c.ents.minecart(o).is_some()
                 || c.is_vehicle()
                 || c.ents.vehicle_of(o).is_some();

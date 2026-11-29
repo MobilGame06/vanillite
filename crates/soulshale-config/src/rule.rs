@@ -35,7 +35,7 @@ pub enum Profile {
     Paper,
     /// Spigot's defaults.
     Spigot,
-    /// `paper` plus Vanillite's strongest optimizations that change Vanilla behaviour only a
+    /// `paper` plus Soulshale's strongest optimizations that change Vanilla behaviour only a
     /// little (activation range, merge radii, spawn and despawn tuning, overload protection, ...).
     Performance,
     /// `performance` plus crowd mode (`performance.crowd`): far players move less smoothly and
@@ -54,7 +54,7 @@ impl Profile {
         Profile::Crowd,
     ];
 
-    /// The name used in `vanillite.toml`.
+    /// The name used in `soulshale.toml`.
     pub fn name(self) -> &'static str {
         match self {
             Profile::Vanilla => "vanilla",
@@ -74,7 +74,7 @@ impl Profile {
             Profile::Paper => "behaves like a default Paper server",
             Profile::Spigot => "behaves like a default Spigot server",
             Profile::Performance => {
-                "paper plus Vanillite's strongest optimizations, deviates a little from Vanilla"
+                "paper plus Soulshale's strongest optimizations, deviates a little from Vanilla"
             }
             Profile::Crowd => "performance plus crowd mode for very many players in one place",
         }
@@ -393,12 +393,12 @@ impl RuleValue for RedstoneImplementation {
 /// Which build loads the plugins (`plugins.runtime`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum PluginRuntime {
-    /// The static build starts `vanillite-gnu` in its place when there are plugins.
+    /// The static build starts `soulshale-gnu` in its place when there are plugins.
     #[default]
     Auto,
-    /// The static build always starts `vanillite-gnu`.
+    /// The static build always starts `soulshale-gnu`.
     Gnu,
-    /// The static build never starts `vanillite-gnu`; plugins are not loaded.
+    /// The static build never starts `soulshale-gnu`; plugins are not loaded.
     Static,
 }
 
@@ -427,27 +427,32 @@ impl RuleValue for PluginRuntime {
 /// The format of the chunk, entity and POI files of a world (`storage.world-format`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum WorldFormat {
-    /// Vanillite's own format (`.vwr`): smaller and faster; `vanillite export` writes Anvil.
+    /// Soulshale's own format (`.vwr`): smaller and faster; `soulshale export` writes Anvil.
     #[default]
-    Vanillite,
+    Soulshale,
     /// Vanilla's Anvil region files (`.mca`).
     Anvil,
 }
 
 impl RuleValue for WorldFormat {
-    const SHAPE: ValueShape = ValueShape::one_of(&["vanillite", "anvil"]);
+    const SHAPE: ValueShape = ValueShape::one_of(&["soulshale", "anvil"]);
     fn from_toml(value: &toml::Value) -> Result<Self, String> {
         match value.as_str().map(str::trim) {
-            Some(s) if s.eq_ignore_ascii_case("vanillite") => Ok(WorldFormat::Vanillite),
+            // `vanillite`: the name before the rename (#480).
+            Some(s)
+                if s.eq_ignore_ascii_case("soulshale") || s.eq_ignore_ascii_case("vanillite") =>
+            {
+                Ok(WorldFormat::Soulshale)
+            }
             Some(s) if s.eq_ignore_ascii_case("anvil") => Ok(WorldFormat::Anvil),
             _ => Err(format!(
-                "expected \"vanillite\" or \"anvil\", found {value}"
+                "expected \"soulshale\" or \"anvil\", found {value}"
             )),
         }
     }
     fn to_toml(&self) -> toml::Value {
         let name = match self {
-            WorldFormat::Vanillite => "vanillite",
+            WorldFormat::Soulshale => "soulshale",
             WorldFormat::Anvil => "anvil",
         };
         toml::Value::String(name.to_owned())

@@ -2,7 +2,7 @@
 //! settings with a compiled cache.
 //!
 //! The Vanilla data pack is never shipped: [`vanilla::ensure_vanilla_pack`] fetches Mojang's
-//! server jar (pinned URL and SHA-1 from `vanillite_data::version`, or a local jar when offline)
+//! server jar (pinned URL and SHA-1 from `soulshale_data::version`, or a local jar when offline)
 //! and extracts its `data/` tree into the cache on first start. [`load`] then reads the Vanilla
 //! pack and user packs the same way.
 //!

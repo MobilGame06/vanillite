@@ -1,7 +1,7 @@
 //! NBT paths such as `Inventory[0].tag.display{a:1}` (Vanilla's `NbtPathArgument`), parsed
 //! iteratively with a node limit (SEC-04).
 
-use vanillite_nbt::Compound;
+use soulshale_nbt::Compound;
 
 use crate::error::CommandError;
 use crate::limits::Limits;

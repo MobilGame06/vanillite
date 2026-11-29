@@ -3,7 +3,7 @@
 //! The rules are server-wide like Vanilla's global game rules: one value per rule, saved in
 //! `data/minecraft/game_rules.dat`. Worlds read a [`GameRules`] copy once per tick.
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 /// Value type of a rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,12 +278,12 @@ impl Difficulty {
     }
 
     /// The server property value.
-    pub fn from_config(d: vanillite_config::Difficulty) -> Difficulty {
+    pub fn from_config(d: soulshale_config::Difficulty) -> Difficulty {
         match d {
-            vanillite_config::Difficulty::Peaceful => Difficulty::Peaceful,
-            vanillite_config::Difficulty::Easy => Difficulty::Easy,
-            vanillite_config::Difficulty::Normal => Difficulty::Normal,
-            vanillite_config::Difficulty::Hard => Difficulty::Hard,
+            soulshale_config::Difficulty::Peaceful => Difficulty::Peaceful,
+            soulshale_config::Difficulty::Easy => Difficulty::Easy,
+            soulshale_config::Difficulty::Normal => Difficulty::Normal,
+            soulshale_config::Difficulty::Hard => Difficulty::Hard,
         }
     }
 }
@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn rules_follow_the_registry() {
-        let registry = &vanillite_data::registry::GAME_RULE;
+        let registry = &soulshale_data::registry::GAME_RULE;
         assert_eq!(registry.len(), RULES.len());
         for (id, info) in RULES.iter().enumerate() {
             let name = registry.name(u16::try_from(id).unwrap_or(u16::MAX));

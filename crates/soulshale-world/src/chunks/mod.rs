@@ -1,6 +1,6 @@
 //! The chunk runtime of one world (architecture 9.2): chunk map, tickets and levels, the chunk
 //! scheduler, block access and saving. Sending chunks to players is the game's
-//! (`vanillite_game::player::chunks`); players keep their chunks loaded with tickets
+//! (`soulshale_game::player::chunks`); players keep their chunks loaded with tickets
 //! ([`Chunks::player_ticket_level`]).
 //!
 //! [`Chunks`] is owned by the world's thread. Everything slow runs as background jobs on the
@@ -56,16 +56,16 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::light::{ChunkLight, LightNibbles};
-use vanillite_chunk::packet::SectionMask;
-use vanillite_chunk::slots::{
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::light::{ChunkLight, LightNibbles};
+use soulshale_chunk::packet::SectionMask;
+use soulshale_chunk::slots::{
     ChunkCodec, ChunkGenerator, ChunkStore, Completion, CompletionTarget, DimensionId, LightEngine,
     Neighbours, Priority, RADIUS_AROUND_FULL, RecordKey, RecordMeta, StoreOp, StoreResult, Token,
     WorldInfo,
 };
-use vanillite_chunk::{
+use soulshale_chunk::{
     BlockStateId, ChunkStatus, ColdCodec, ColdPacking, ProtoChunk, SectionSummary,
 };
 
@@ -393,8 +393,8 @@ struct Submitted {
 #[derive(Debug)]
 pub struct CheckpointChunk {
     chunk: Arc<ProtoChunk>,
-    block_ticks: Vec<vanillite_chunk::slots::SavedTick>,
-    fluid_ticks: Vec<vanillite_chunk::slots::SavedTick>,
+    block_ticks: Vec<soulshale_chunk::slots::SavedTick>,
+    fluid_ticks: Vec<soulshale_chunk::slots::SavedTick>,
     inhabited_time: i64,
     last_update: i64,
 }
@@ -1033,12 +1033,12 @@ impl Chunks {
         self.holders.len()
     }
 
-    /// Number of full chunks (`/vanillite status`).
+    /// Number of full chunks (`/soulshale status`).
     pub fn full(&self) -> usize {
         self.holders.values().filter(|h| h.is_full()).count()
     }
 
-    /// Heap bytes of the loaded chunks' block, light and heightmap data (`/vanillite
+    /// Heap bytes of the loaded chunks' block, light and heightmap data (`/soulshale
     /// memory`); walks every chunk, only on demand.
     pub fn memory_bytes(&self) -> usize {
         self.holders
@@ -2854,7 +2854,7 @@ impl Chunks {
     pub fn block_entities_mut(
         &mut self,
         pos: ChunkPos,
-    ) -> Option<&mut Vec<vanillite_chunk::slots::BlockEntityData>> {
+    ) -> Option<&mut Vec<soulshale_chunk::slots::BlockEntityData>> {
         let holder = self.holders.map_mut().get_mut(&pos)?;
         if holder.busy {
             return None;
@@ -2876,7 +2876,7 @@ impl Chunks {
     pub fn stored_block_entities(
         &self,
         pos: ChunkPos,
-    ) -> Option<&[vanillite_chunk::slots::BlockEntityData]> {
+    ) -> Option<&[soulshale_chunk::slots::BlockEntityData]> {
         self.meta(pos).map(|c| &c.block_entities[..])
     }
 
@@ -3035,7 +3035,7 @@ impl Chunks {
     }
 
     /// Light the neighbours of an unloaded chunk only kept because of it is gone, as in
-    /// Vanilla's light engine ([`vanillite_chunk::light::forget_unkept_light`]). Like Vanilla,
+    /// Vanilla's light engine ([`soulshale_chunk::light::forget_unkept_light`]). Like Vanilla,
     /// clients are not told; they see it when the chunk is sent again.
     fn forget_unkept_light(&mut self, unloaded: &Arc<ProtoChunk>) {
         if unloaded.status < ChunkStatus::InitializeLight {
@@ -3072,10 +3072,10 @@ impl Chunks {
                     }
                 });
                 let unloaded_index = ((pos.z - center.z + 1) * 3 + (pos.x - center.x + 1)) as usize;
-                let area: [Option<&vanillite_chunk::Chunk>; 9] =
+                let area: [Option<&soulshale_chunk::Chunk>; 9] =
                     std::array::from_fn(|i| around[i].as_ref().map(|c| &c.chunk));
                 let mut light = around[4].as_ref().map(|c| c.chunk.light().clone()).unwrap();
-                if !vanillite_chunk::light::forget_unkept_light(&mut light, &area, unloaded_index) {
+                if !soulshale_chunk::light::forget_unkept_light(&mut light, &area, unloaded_index) {
                     continue;
                 }
                 drop(around);
@@ -3090,7 +3090,7 @@ impl Chunks {
     }
 
     /// The light the neighbours of a loaded chunk keep again because of it, as in Vanilla's
-    /// light engine ([`vanillite_chunk::light::restore_kept_light`]): like Vanilla, clients get
+    /// light engine ([`soulshale_chunk::light::restore_kept_light`]): like Vanilla, clients get
     /// the created sections.
     fn restore_kept_light(&mut self, pos: ChunkPos) {
         let lit = |holder: &Holder| {
@@ -3117,11 +3117,11 @@ impl Chunks {
                     self.holders.get(&at).and_then(lit)
                 });
                 let loaded_index = ((pos.z - center.z + 1) * 3 + (pos.x - center.x + 1)) as usize;
-                let area: [Option<&vanillite_chunk::Chunk>; 9] =
+                let area: [Option<&soulshale_chunk::Chunk>; 9] =
                     std::array::from_fn(|i| around[i].as_ref().map(|c| &c.chunk));
                 let mut light = around[4].as_ref().map(|c| c.chunk.light().clone()).unwrap();
                 let restored =
-                    vanillite_chunk::light::restore_kept_light(&mut light, &area, loaded_index);
+                    soulshale_chunk::light::restore_kept_light(&mut light, &area, loaded_index);
                 drop(around);
                 if restored.is_empty() {
                     continue;
@@ -3534,12 +3534,12 @@ impl Chunks {
             return;
         };
         match stage {
-            0 => vanillite_base::prefetch::read(&raw const c.chunk),
+            0 => soulshale_base::prefetch::read(&raw const c.chunk),
             1 => c.chunk.prefetch_sections(),
             2 => c.chunk.prefetch_ticking_sections(),
             _ => c
                 .chunk
-                .prefetch_sections_and(vanillite_chunk::heightmap::HeightmapKind::WorldSurface),
+                .prefetch_sections_and(soulshale_chunk::heightmap::HeightmapKind::WorldSurface),
         }
     }
 
@@ -3641,7 +3641,7 @@ impl Chunks {
         self.holders.epoch()
     }
 
-    /// Test hook of the stream-identity check (`vanillite-test`): with `true` the change
+    /// Test hook of the stream-identity check (`soulshale-test`): with `true` the change
     /// epoch stands still, so work done ahead counts as current even after changes; the check
     /// proves that its streams differ then.
     #[doc(hidden)]
@@ -4167,7 +4167,7 @@ const IDLE_TRIM_TICKS: u64 = 30 * 20;
 /// light job, in case a native library changed it (#291): logged once.
 fn ensure_fp_default() {
     static LOGGED: AtomicBool = AtomicBool::new(false);
-    if let Some(found) = vanillite_base::fpenv::ensure_default()
+    if let Some(found) = soulshale_base::fpenv::ensure_default()
         && !LOGGED.swap(true, Ordering::Relaxed)
     {
         log::warn!(

@@ -1,7 +1,7 @@
 //! The potions witches drink and throw (`Potions`), as `potion_contents` on potion items.
 
-use vanillite_protocol::codec::write_varint;
-use vanillite_protocol::components::ids;
+use soulshale_protocol::codec::write_varint;
+use soulshale_protocol::components::ids;
 
 use crate::effect::{EffectInstance, MobEffect};
 use crate::item::ItemStack;
@@ -87,7 +87,7 @@ impl Potion {
 
     /// The potion of a registry id.
     pub fn by_id(potion: u16) -> Option<Potion> {
-        let name = vanillite_data::registry::POTION
+        let name = soulshale_data::registry::POTION
             .entries
             .get(usize::from(potion))?;
         Potion::ALL.into_iter().find(|p| p.name() == *name)
@@ -96,7 +96,7 @@ impl Potion {
 
 /// A `potion_contents` value with only a potion.
 fn contents(potion: Potion) -> Option<Box<[u8]>> {
-    let id = vanillite_data::registry::POTION.id(potion.name())?;
+    let id = soulshale_data::registry::POTION.id(potion.name())?;
     let mut out = vec![1];
     write_varint(&mut out, i32::from(id));
     // No custom colour, effects or name.

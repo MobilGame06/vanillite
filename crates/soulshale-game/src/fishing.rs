@@ -4,14 +4,14 @@
 //! loot table (Luck of the Sea and luck raise the treasure chance, open water allows it). A
 //! hooked entity is pulled toward the player.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_nbt::Compound;
-use vanillite_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_nbt::Compound;
+use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
@@ -148,8 +148,8 @@ fn cast(ents: &mut Entities, network_ids: &NetworkIds, player: EntityId, luck: i
     let hook_uuid = crate::mob::new_uuid();
     let rad = crate::mob::DEG_TO_RAD;
     let pi = std::f32::consts::PI;
-    let sin = |a: f32| vanillite_base::math::sin(f64::from(a));
-    let cos = |a: f32| vanillite_base::math::cos(f64::from(a));
+    let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
+    let cos = |a: f32| soulshale_base::math::cos(f64::from(a));
     let y_cos = cos(-rot.y_rot * rad - pi);
     let y_sin = sin(-rot.y_rot * rad - pi);
     let x_cos = -cos(-rot.x_rot * rad);
@@ -511,7 +511,7 @@ enum Hit {
     Miss,
     Entity(EntityId),
     /// The block and where on it.
-    Block(vanillite_base::BlockPos, Vec3),
+    Block(soulshale_base::BlockPos, Vec3),
 }
 
 /// `ProjectileUtil.getHitResultOnMoveVector(this, canHitEntity)`: living entities, vehicles
@@ -591,18 +591,18 @@ fn catching_fish(
             }
             let angle = b.fish_angle * crate::mob::DEG_TO_RAD;
             let (s, c) = (
-                vanillite_base::math::sin(f64::from(angle)),
-                vanillite_base::math::cos(f64::from(angle)),
+                soulshale_base::math::sin(f64::from(angle)),
+                soulshale_base::math::cos(f64::from(angle)),
             );
             #[allow(clippy::cast_precision_loss)]
             let dist = b.time_until_hooked as f32 * 0.1;
             let fish = Vec3::new(
                 pos.x + f64::from(s * dist),
-                f64::from(vanillite_base::math::floor(pos.y)) + 1.0,
+                f64::from(soulshale_base::math::floor(pos.y)) + 1.0,
                 pos.z + f64::from(c * dist),
             );
             let below = BlockPos::containing(fish.x, fish.y - 1.0, fish.z);
-            if t.level.block(below).is(vanillite_data::block::ids::WATER) {
+            if t.level.block(below).is(soulshale_data::block::ids::WATER) {
                 if own.next_float() < 0.15 {
                     t.cx.send_particles(
                         crate::level::particles::simple("minecraft:bubble"),
@@ -678,17 +678,17 @@ fn catching_fish(
             let dist = 25.0 + own.next_float() * 35.0;
             let fish = Vec3::new(
                 pos.x
-                    + f64::from(vanillite_base::math::sin(f64::from(angle)))
+                    + f64::from(soulshale_base::math::sin(f64::from(angle)))
                         * f64::from(dist)
                         * 0.1,
-                f64::from(vanillite_base::math::floor(pos.y)) + 1.0,
+                f64::from(soulshale_base::math::floor(pos.y)) + 1.0,
                 pos.z
-                    + f64::from(vanillite_base::math::cos(f64::from(angle)))
+                    + f64::from(soulshale_base::math::cos(f64::from(angle)))
                         * f64::from(dist)
                         * 0.1,
             );
             let below = BlockPos::containing(fish.x, fish.y - 1.0, fish.z);
-            if t.level.block(below).is(vanillite_data::block::ids::WATER) {
+            if t.level.block(below).is(soulshale_data::block::ids::WATER) {
                 let count = 2 + own.next_int_bounded(2);
                 t.cx.send_particles(
                     crate::level::particles::simple("minecraft:splash"),
@@ -719,7 +719,7 @@ fn open_water(level: &Level, pos: BlockPos) -> bool {
     }
     let block_type = |p: BlockPos| {
         let state = level.block(p);
-        if state.is_air() || state.is(vanillite_data::block::ids::LILY_PAD) {
+        if state.is_air() || state.is(soulshale_data::block::ids::LILY_PAD) {
             return Layer::Above;
         }
         let fluid = state.fluid_state();
@@ -830,7 +830,7 @@ fn retrieve(
         env.out.push(crate::survival::Effect::Tracking {
             entity: bobber,
             with_self: false,
-            packet: vanillite_protocol::SharedPacket::of(&EntityEvent {
+            packet: soulshale_protocol::SharedPacket::of(&EntityEvent {
                 entity_id: network_id,
                 event: 31,
             }),
@@ -923,7 +923,7 @@ fn fishing_loot(
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
     let enchant_level = |name: &str| data.enchantment_level(rod, name);
     let this = crate::predicate::EntityFacts {
-        kind: Some(vanillite_data::entity::ids::FISHING_BOBBER),
+        kind: Some(soulshale_data::entity::ids::FISHING_BOBBER),
         fishing_hook: Some(b.open_water),
         ..Default::default()
     };
@@ -981,7 +981,7 @@ pub fn encode(w: &mut DataWriter<'_>, d: &MissileData) {
         8,
         crate::player::encode::serializer::INT,
         hooked == 0,
-        |o| vanillite_protocol::codec::write_varint(o, hooked),
+        |o| soulshale_protocol::codec::write_varint(o, hooked),
     );
     w.boolean(9, biting, false);
 }

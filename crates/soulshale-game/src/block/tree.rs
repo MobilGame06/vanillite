@@ -1,6 +1,6 @@
 //! Saplings growing into trees (`TreeGrower.growTree`).
 //!
-//! The tree is Vanilla's configured feature from `vanillite-worldgen`, placed in the live
+//! The tree is Vanilla's configured feature from `soulshale-worldgen`, placed in the live
 //! world like Vanilla places it into the `ServerLevel`: every block write goes to the level
 //! with its neighbour and shape updates and scheduled ticks, in the feature's order. The
 //! feature reads from a region of copies of the 3 × 3 chunks around the sapling, which follow
@@ -9,21 +9,21 @@
 
 use std::sync::Arc;
 
-use vanillite_base::BlockPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::random::{DecorationRandom, LegacyRandom, RandomSource};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_datapack::LoadedPacks;
-use vanillite_world::chunks::Chunks;
-use vanillite_worldgen::anchor::WorldGenerationContext;
-use vanillite_worldgen::behaviour::StateExt;
-use vanillite_worldgen::biome::BiomeRegistry;
-use vanillite_worldgen::feature::region::LiveLevel;
-use vanillite_worldgen::feature::{
+use soulshale_base::BlockPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_datapack::LoadedPacks;
+use soulshale_world::chunks::Chunks;
+use soulshale_worldgen::anchor::WorldGenerationContext;
+use soulshale_worldgen::behaviour::StateExt;
+use soulshale_worldgen::biome::BiomeRegistry;
+use soulshale_worldgen::feature::region::LiveLevel;
+use soulshale_worldgen::feature::{
     FeatureContext, FeatureEnv, FeatureId, FeatureParser, PlacedFeatureId, WorldGenRegion,
 };
-use vanillite_worldgen::proto::ProtoChunk;
-use vanillite_worldgen::random_state::RandomState;
+use soulshale_worldgen::proto::ProtoChunk;
+use soulshale_worldgen::random_state::RandomState;
 
 use super::block_tags;
 use crate::level::Level;
@@ -157,7 +157,7 @@ impl TreeFeatures {
         min_y: i32,
         height: i32,
         sea_level: i32,
-    ) -> Result<Self, vanillite_worldgen::Error> {
+    ) -> Result<Self, soulshale_worldgen::Error> {
         let random_state = RandomState::new(packs, seed, false)?;
         let mut parser = FeatureParser::new(packs, biomes, &random_state);
         let mut ids = FxHashMap::default();
@@ -347,7 +347,7 @@ pub fn grow_tree(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
 /// huge plant (`STRUCTURE_GROW`, Bukkit's `StructureGrowEvent`); `player` (0 for none) used
 /// bone meal on it. `true` when no plugin listens.
 pub fn structure_may_grow(level: &Level, pos: BlockPos, state: BlockState, player: u128) -> bool {
-    let Some(hooks) = level.hooks_for(vanillite_abi::event::STRUCTURE_GROW) else {
+    let Some(hooks) = level.hooks_for(soulshale_abi::event::STRUCTURE_GROW) else {
         return true;
     };
     let mut ev = crate::hooks::Event {
@@ -355,7 +355,7 @@ pub fn structure_may_grow(level: &Level, pos: BlockPos, state: BlockState, playe
         key: super::hook_events::state_text(state),
         state: Some(state),
         player,
-        ..crate::hooks::Event::new(vanillite_abi::event::STRUCTURE_GROW)
+        ..crate::hooks::Event::new(soulshale_abi::event::STRUCTURE_GROW)
     };
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     !ev.cancelled
@@ -504,7 +504,7 @@ fn place_with(
     let mut copies = Vec::with_capacity(9);
     for dz in -1..=1 {
         for dx in -1..=1 {
-            let pos = vanillite_base::ChunkPos::new(center.x + dx, center.z + dz);
+            let pos = soulshale_base::ChunkPos::new(center.x + dx, center.z + dz);
             let Some(chunk) = level.chunks.chunk(pos) else {
                 return false;
             };

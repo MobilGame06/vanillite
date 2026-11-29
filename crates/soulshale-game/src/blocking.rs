@@ -4,8 +4,8 @@
 
 use std::borrow::Cow;
 
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::components::ids;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::components::ids;
 
 use crate::consumable::{
     HolderSet, Patched, Sound, patched, read_bool, read_holder_set, read_optional_sound,
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn shield_defaults() {
         let shield = ItemStack::new(
-            vanillite_data::registry::ITEM
+            soulshale_data::registry::ITEM
                 .id("minecraft:shield")
                 .unwrap_or(0),
             1,

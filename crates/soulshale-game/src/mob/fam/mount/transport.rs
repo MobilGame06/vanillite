@@ -11,8 +11,8 @@
 //! five ticks); cats on chests do not block them; inline (unregistered) container locks are not
 //! modelled.
 
-use vanillite_base::{Aabb, BlockPos, ChunkPos, Direction, Vec3};
-use vanillite_data::block::BlockState;
+use soulshale_base::{Aabb, BlockPos, ChunkPos, Direction, Vec3};
+use soulshale_data::block::BlockState;
 
 use super::copper_golem::{GolemState, golem_mut};
 use crate::block::container::{ContainerRef, Kind as ContainerKind, kind_of};
@@ -406,13 +406,13 @@ fn picking_up(t: &Tick<'_, '_>) -> bool {
 /// `isWantedBlock`: copper chests to take from, chests and trapped chests to put into.
 fn wanted_block(t: &Tick<'_, '_>, state: BlockState) -> bool {
     if picking_up(t) {
-        vanillite_worldgen::behaviour::tags()
+        soulshale_worldgen::behaviour::tags()
             .blocks
             .copper_chests
             .contains(state)
     } else {
-        state.block() == vanillite_data::block::ids::CHEST
-            || state.block() == vanillite_data::block::ids::TRAPPED_CHEST
+        state.block() == soulshale_data::block::ids::CHEST
+            || state.block() == soulshale_data::block::ids::TRAPPED_CHEST
     }
 }
 

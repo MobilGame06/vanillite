@@ -1,7 +1,7 @@
 //! Syntax of the commands on the state of a world or the server: defaultgamemode, difficulty,
 //! forceload, locate, setworldspawn, spawnpoint, spreadplayers, tick, worldborder.
 
-use vanillite_command::{ArgumentType, Dispatcher, argument, literal};
+use soulshale_command::{ArgumentType, Dispatcher, argument, literal};
 
 use super::{CommandId, ForceLoadOp, LocateOp, TickOp, WorldBorderOp, level, suggest};
 

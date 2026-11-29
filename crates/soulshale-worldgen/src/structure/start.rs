@@ -4,9 +4,9 @@
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use vanillite_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos};
 
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 use super::piece::{PieceContext, StructurePiece, create_bounding_box, data_2d};
 use super::{StructureId, StructureRegistry};

@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden.data;
+package dev.soulshale.extractor.golden.data;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;

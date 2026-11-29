@@ -1,7 +1,7 @@
 //! [`Ctx`] functions added with ABI 1.27: plugin NPCs (mobs and player NPCs a plugin
 //! controls), straight movement and melee attacks of mobs.
 
-use vanillite_abi as abi;
+use soulshale_abi as abi;
 
 use super::Ctx;
 use crate::types::{Error, Uuid, Vec3, World};

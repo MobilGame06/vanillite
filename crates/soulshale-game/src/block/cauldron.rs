@@ -3,12 +3,12 @@
 //! washes dye off leather, banners and shulker boxes. Rain, snow and dripstone filling are in
 //! [`super::weather`] and [`super::dripstone`].
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::item::ids as items;
-use vanillite_protocol::components::ids as components;
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::item::ids as items;
+use soulshale_protocol::components::ids as components;
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, PlayerEffect, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -161,13 +161,13 @@ fn is_under_water(level: &Level, pos: BlockPos) -> bool {
 /// `potion.is(Potions.WATER)`.
 fn is_water_potion(stack: &ItemStack) -> bool {
     crate::recipe::potion_of(stack).is_some()
-        && crate::recipe::potion_of(stack) == vanillite_data::registry::POTION.id("minecraft:water")
+        && crate::recipe::potion_of(stack) == soulshale_data::registry::POTION.id("minecraft:water")
 }
 
 /// `PotionContents.createItemStack(Items.POTION, Potions.WATER)`.
 fn water_potion() -> ItemStack {
     let mut stack = ItemStack::new(items::POTION.0, 1);
-    if let Some(water) = vanillite_data::registry::POTION.id("minecraft:water") {
+    if let Some(water) = soulshale_data::registry::POTION.id("minecraft:water") {
         stack.set_component(
             components::POTION_CONTENTS,
             crate::recipe::potion_contents(water),
@@ -206,7 +206,7 @@ fn bottle_used(
     ctx: &UseContext,
     stack: &mut ItemStack,
     new: ItemStack,
-    used: vanillite_data::item::ItemId,
+    used: soulshale_data::item::ItemId,
 ) {
     filled_result(level, ctx, stack, new, true);
     level.award_stat(ctx.player, Stat::custom_named("minecraft:use_cauldron"), 1);
@@ -305,7 +305,7 @@ fn banner(
 /// `BannerPatternLayers.removeLast` of the wire value: `None` without layers, `Some(None)`
 /// when no layer is left, else the remaining layers.
 fn remove_last_layer(value: &[u8]) -> Option<Option<Box<[u8]>>> {
-    use vanillite_protocol::codec::Reader;
+    use soulshale_protocol::codec::Reader;
     let mut r = Reader::new(value);
     let count = usize::try_from(r.varint().ok()?).ok()?;
     if count == 0 {
@@ -315,7 +315,7 @@ fn remove_last_layer(value: &[u8]) -> Option<Option<Box<[u8]>>> {
         return Some(None);
     }
     let mut out = Vec::new();
-    vanillite_protocol::codec::write_varint(&mut out, i32::try_from(count - 1).ok()?);
+    soulshale_protocol::codec::write_varint(&mut out, i32::try_from(count - 1).ok()?);
     for _ in 0..count - 1 {
         let start = value.len() - r.remaining();
         // `Holder<BannerPattern>`: a registry id + 1, or 0 and the pattern inline.

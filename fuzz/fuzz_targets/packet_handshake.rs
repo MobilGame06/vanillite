@@ -4,7 +4,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use vanillite_protocol::sets::ServerboundHandshake;
+use soulshale_protocol::sets::ServerboundHandshake;
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(packet) = ServerboundHandshake::decode(data) {

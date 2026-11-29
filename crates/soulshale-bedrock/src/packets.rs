@@ -1,7 +1,7 @@
 //! Bedrock packet ids and the encoders and decoders the frontend needs, for every supported
 //! protocol ([`crate::version`]: functions taking a [`Version`] differ between releases). Field
 //! layouts follow the protocol as documented by the gophertunnel project (MIT); the code is
-//! written for Vanillite.
+//! written for Soulshale.
 
 use crate::io::{self, Reader, Result};
 use crate::version::Version;
@@ -1672,7 +1672,7 @@ pub struct EnchantOption {
 
 /// `player_enchant_options`: the options of the enchanting table.
 pub fn player_enchant_options(options: &[EnchantOption]) -> Vec<u8> {
-    const NAMES: [&str; 3] = ["vanillite ", "fire light ", "free elder "];
+    const NAMES: [&str; 3] = ["soulshale ", "fire light ", "free elder "];
     let mut out = Vec::new();
     io::write_len(&mut out, options.len());
     for (i, o) in options.iter().enumerate() {

@@ -7,12 +7,12 @@
 //!
 //! Spectral and tipped arrows fly as plain arrows (as from bows).
 
-use vanillite_base::Vec3;
-use vanillite_base::random::LegacyRandom;
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::components::ids;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityId, NetworkIds};
+use soulshale_base::Vec3;
+use soulshale_base::random::LegacyRandom;
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components::ids;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityId, NetworkIds};
 
 use crate::enchant::FloatRandom;
 use crate::entities::Entities;
@@ -106,7 +106,7 @@ pub fn charge_duration(crossbow: &ItemStack, random: &mut dyn FloatRandom) -> i3
             .crossbow_charge_time(crossbow, random, MAX_CHARGE_DURATION),
         None => MAX_CHARGE_DURATION,
     };
-    vanillite_base::math::floor(f64::from(secs * 20.0))
+    soulshale_base::math::floor(f64::from(secs * 20.0))
 }
 
 /// `CrossbowItem.ChargingSounds`.
@@ -244,7 +244,7 @@ pub fn mob_projectile(main: &ItemStack, off: &ItemStack) -> ItemStack {
     } else if is_held_projectile(main) {
         main.clone()
     } else {
-        vanillite_data::registry::ITEM
+        soulshale_data::registry::ITEM
             .id("minecraft:arrow")
             .map_or(ItemStack::EMPTY, |a| ItemStack::new(a, 1))
     }
@@ -256,7 +256,7 @@ pub fn shot_pitch(random: &mut LegacyRandom, index: usize) -> f32 {
         return 1.0;
     }
     let range = if index & 1 == 1 { 0.63 } else { 0.43 };
-    1.0 / (vanillite_base::random::RandomSource::next_float(random) * 0.5 + 1.8) + range
+    1.0 / (soulshale_base::random::RandomSource::next_float(random) * 0.5 + 1.8) + range
 }
 
 // --- JOML float vector math (`Vector3f`, `Quaternionf`) ---------------------------------------
@@ -577,7 +577,7 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, flags: &mut UseFlags, used
     {
         // `level.getRandom()`.
         let pitch = 1.0
-            / (vanillite_base::random::RandomSource::next_float(&mut *t.env.random) * 0.5 + 1.0)
+            / (soulshale_base::random::RandomSource::next_float(&mut *t.env.random) * 0.5 + 1.0)
             + 0.2;
         let seed = crate::survival::sound_seed();
         let source = t.mob_ref().sound_source();

@@ -1,11 +1,11 @@
 //! `TeleportRandomlyConsumeEffect` of a player (chorus fruit): up to 16 tries of
 //! `LivingEntity.randomTeleport` within the diameter around it.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::EntityId;
 
 use crate::entities::Entities;
 use crate::mob::physics::{self, Blocks as _};
@@ -126,8 +126,8 @@ pub fn teleport_randomly(
     env.out.push(crate::survival::Effect::Tracking {
         entity: player,
         with_self: true,
-        packet: vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::EntityEvent {
+        packet: soulshale_protocol::SharedPacket::of(
+            &soulshale_protocol::packets::play::clientbound::EntityEvent {
                 entity_id: network_id,
                 event: 46,
             },
@@ -163,10 +163,10 @@ pub fn teleport_randomly(
             ),
             range: 64.0,
             except: None,
-            packet: vanillite_protocol::SharedPacket::of(
-                &vanillite_protocol::packets::play::clientbound::LevelEvent {
+            packet: soulshale_protocol::SharedPacket::of(
+                &soulshale_protocol::packets::play::clientbound::LevelEvent {
                     event: 2017,
-                    pos: vanillite_protocol::types::BlockPos {
+                    pos: soulshale_protocol::types::BlockPos {
                         x: origin.x,
                         y: origin.y,
                         z: origin.z,
@@ -202,6 +202,6 @@ pub fn apply_pending_teleports(ents: &mut Entities, env: &mut Env<'_>, player: E
 
 /// Rotation and motion stay (`teleportTo(x, y, z)`: `Relative.union(DELTA, ROTATION)`).
 const ROTATION: i32 = {
-    use vanillite_protocol::packets::play::clientbound::relative::*;
+    use soulshale_protocol::packets::play::clientbound::relative::*;
     Y_ROT | X_ROT | DELTA_X | DELTA_Y | DELTA_Z | ROTATE_DELTA
 };

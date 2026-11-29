@@ -1,9 +1,9 @@
 //! `GroundPathNavigation` and the mob controls (`MoveControl`, `LookControl`, `JumpControl`,
 //! `BodyRotationControl`).
 
-use vanillite_base::math::wrap_degrees_f;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::BlockState;
+use soulshale_base::math::wrap_degrees_f;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockState;
 
 use super::path::{self, Evaluator, Path, PathMob, PathType, Search};
 use super::{Tick, atan2_deg, can_see_sky, is_water};
@@ -160,7 +160,7 @@ impl Navigation {
             time_last_recompute: 0,
             target_pos: None,
             reach_range: 0,
-            max_visited_nodes: vanillite_base::math::floor(follow_range * 16.0),
+            max_visited_nodes: soulshale_base::math::floor(follow_range * 16.0),
             required_path_length: 16.0,
             max_visited_nodes_multiplier: 1.0,
             path_to_position: None,
@@ -183,7 +183,7 @@ impl Navigation {
         self.required_path_length = length;
         #[allow(clippy::cast_possible_truncation)]
         let max = (follow_range as f32).max(length);
-        self.max_visited_nodes = vanillite_base::math::floor(f64::from(max * 16.0));
+        self.max_visited_nodes = soulshale_base::math::floor(f64::from(max * 16.0));
     }
 
     /// `isDone`.
@@ -247,15 +247,15 @@ pub fn is_stable_destination(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let solid_below = || {
         t.level
             .block(below)
-            .has(vanillite_data::block::flags::SOLID_RENDER)
+            .has(soulshale_data::block::flags::SOLID_RENDER)
     };
     match (nav.kind, nav.variant) {
         (NavKind::Water { .. }, _) => !t
             .level
             .block(pos)
-            .has(vanillite_data::block::flags::SOLID_RENDER),
+            .has(soulshale_data::block::flags::SOLID_RENDER),
         (NavKind::Amphibious, NavVariant::Turtle { to_water: true }) => {
-            t.level.block(pos).block() == vanillite_data::block::ids::WATER
+            t.level.block(pos).block() == soulshale_data::block::ids::WATER
         }
         (NavKind::Amphibious, _) | (NavKind::Flying, NavVariant::Bee) => {
             !t.level.block(below).is_air()
@@ -263,7 +263,7 @@ pub fn is_stable_destination(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
         // `entityCanStandOn`: a full top face.
         (NavKind::Flying, _) => t.level.block(pos).misc().sturdy_full & 2 != 0,
         (_, NavVariant::Strider) => {
-            t.level.block(pos).block() == vanillite_data::block::ids::LAVA || solid_below()
+            t.level.block(pos).block() == soulshale_data::block::ids::LAVA || solid_below()
         }
         _ => solid_below(),
     }
@@ -296,7 +296,7 @@ fn temp_mob_pos(t: &Tick<'_, '_>) -> Vec3 {
         NavKind::Ground | NavKind::WallClimber => {}
     }
     let y = if m.fluids.in_water() && m.nav.floats() {
-        let mut surface = vanillite_base::math::floor(p.y);
+        let mut surface = soulshale_base::math::floor(p.y);
         let mut steps = 0;
         loop {
             let state = t
@@ -308,13 +308,13 @@ fn temp_mob_pos(t: &Tick<'_, '_>) -> Vec3 {
             surface += 1;
             steps += 1;
             if steps > 16 {
-                surface = vanillite_base::math::floor(p.y);
+                surface = soulshale_base::math::floor(p.y);
                 break;
             }
         }
         surface
     } else {
-        vanillite_base::math::floor(p.y + 0.5)
+        soulshale_base::math::floor(p.y + 0.5)
     };
     Vec3::new(p.x, f64::from(y), p.z)
 }
@@ -640,7 +640,7 @@ pub struct PathQueue {
     /// Reserved nodes the searches did not use, for the next tick's budget.
     carry: u64,
     /// The waiting searches and their results by the mob whose navigation asked.
-    pending: vanillite_base::hash::FxHashMap<vanillite_world::entity::EntityId, Deferred>,
+    pending: soulshale_base::hash::FxHashMap<soulshale_world::entity::EntityId, Deferred>,
     /// The game time of the newest request.
     now: i64,
     /// Phases run, for the periodic sweep of old entries.
@@ -651,13 +651,13 @@ pub struct PathQueue {
 #[derive(Debug)]
 pub struct PathRequest {
     /// The mob whose navigation asked.
-    owner: vanillite_world::entity::EntityId,
+    owner: soulshale_world::entity::EntityId,
     ticket: u32,
     moving: bool,
     mob: PathMob,
     targets: Vec<BlockPos>,
     search: Search<'static>,
-    random: vanillite_base::random::LegacyRandom,
+    random: soulshale_base::random::LegacyRandom,
     /// Nodes charged to the budget (`None`: unlimited).
     reserved: Option<u64>,
 }
@@ -817,7 +817,7 @@ fn surface_position(t: &Tick<'_, '_>, mut pos: BlockPos) -> BlockPos {
 
 /// `BlockState.isSolid` (legacy solidity).
 pub fn is_solid(state: BlockState) -> bool {
-    state.has(vanillite_data::block::flags::SOLID)
+    state.has(soulshale_data::block::flags::SOLID)
 }
 
 /// `getNavigation().createPath(pos, reachRange)`: ground navigation paths to the surface of
@@ -1015,7 +1015,7 @@ fn recompute_path(t: &mut Tick<'_, '_>) {
 /// its path (`recomputePath`): at once if its last computation is more than 20 ticks ago,
 /// else on its next navigation tick.
 pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
-    let mut due: Vec<vanillite_world::entity::EntityId> = Vec::new();
+    let mut due: Vec<soulshale_world::entity::EntityId> = Vec::new();
     {
         let ents = &level.entities;
         for (id, m) in ents.mobs.iter() {
@@ -1126,9 +1126,9 @@ pub fn tick(t: &mut Tick<'_, '_>) {
             && !path.is_done()
         {
             let pos = path.next_entity_pos(width);
-            if b.x == vanillite_base::math::floor(pos.x)
-                && b.y == vanillite_base::math::floor(pos.y)
-                && b.z == vanillite_base::math::floor(pos.z)
+            if b.x == soulshale_base::math::floor(pos.x)
+                && b.y == soulshale_base::math::floor(pos.y)
+                && b.z == soulshale_base::math::floor(pos.z)
             {
                 path.next += 1;
             }
@@ -1143,8 +1143,8 @@ pub fn tick(t: &mut Tick<'_, '_>) {
             let pos = path.next_entity_pos(width);
             if mob_pos.y > pos.y
                 && !on_ground
-                && vanillite_base::math::floor(mob_pos.x) == vanillite_base::math::floor(pos.x)
-                && vanillite_base::math::floor(mob_pos.z) == vanillite_base::math::floor(pos.z)
+                && soulshale_base::math::floor(mob_pos.x) == soulshale_base::math::floor(pos.x)
+                && soulshale_base::math::floor(mob_pos.z) == soulshale_base::math::floor(pos.z)
             {
                 path.next += 1;
             }
@@ -1443,7 +1443,7 @@ pub fn movement_speed(t: &Tick<'_, '_>) -> f64 {
     let base = t.mob_ref().attrs.movement_speed;
     if t.core()
         .flags()
-        .contains(vanillite_world::entity::EntityFlags::SPRINTING)
+        .contains(soulshale_world::entity::EntityFlags::SPRINTING)
     {
         base * (1.0 + f64::from(0.3_f32))
     } else {
@@ -1514,8 +1514,8 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
             xa *= dist;
             za *= dist;
             let rad = f64::from(t.core().rot().y_rot * super::DEG_TO_RAD);
-            let sin = vanillite_base::math::sin(rad);
-            let cos = vanillite_base::math::cos(rad);
+            let sin = soulshale_base::math::sin(rad);
+            let cos = soulshale_base::math::cos(rad);
             let dx = xa * cos - za * sin;
             let dz = za * cos + xa * sin;
             let p = t.pos();
@@ -1593,7 +1593,7 @@ fn atan2_deg_f(y: f64, x: f64) -> f32 {
 
 /// `FlyingMoveControl.tick`.
 fn tick_flying_move_control(t: &mut Tick<'_, '_>, max_turn: i32, hovers: bool) {
-    use vanillite_world::entity::EntityFlags;
+    use soulshale_world::entity::EntityFlags;
     let ctl = t.mob_ref().move_ctl;
     if ctl.operation != Operation::MoveTo {
         if !hovers {
@@ -1694,8 +1694,8 @@ fn tick_smooth_swimming_move_control(
             rot.x_rot = rotate_towards(rot.x_rot, x_rot_d, 5.0);
         }
         let rad = rot.x_rot * (std::f32::consts::PI / 180.0);
-        let cos = vanillite_base::math::cos(f64::from(rad));
-        let sin = vanillite_base::math::sin(f64::from(rad));
+        let cos = soulshale_base::math::cos(f64::from(rad));
+        let sin = soulshale_base::math::sin(f64::from(rad));
         let m = t.mob();
         m.zza = cos * speed;
         m.yya = -sin * speed;
@@ -1878,10 +1878,10 @@ pub fn tick_body_rotation(t: &mut Tick<'_, '_>) {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::Aabb;
-    use vanillite_base::random::{LegacyRandom, RandomSource};
-    use vanillite_base::slot_map::{RawKey, SlotKey};
-    use vanillite_data::block::ids;
+    use soulshale_base::Aabb;
+    use soulshale_base::random::{LegacyRandom, RandomSource};
+    use soulshale_base::slot_map::{RawKey, SlotKey};
+    use soulshale_data::block::ids;
 
     use super::*;
     use crate::mob::physics::Blocks;
@@ -1926,7 +1926,7 @@ mod tests {
                     random.next_int_bounded(40) - 20,
                 );
                 PathRequest {
-                    owner: vanillite_world::entity::EntityId::from_raw(
+                    owner: soulshale_world::entity::EntityId::from_raw(
                         RawKey::from_bits(1 << 32 | 1).expect("live key"),
                     ),
                     ticket: i,

@@ -6,16 +6,16 @@
 
 use std::collections::VecDeque;
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args, BlockPredicateArg, BlockStateArg, GameValue};
-use vanillite_data::block::{BlockState, ids};
-use vanillite_game::commands::{CloneFilter, CloneMode, FillMode, SetBlockMode};
-use vanillite_game::level::{Level, update};
-use vanillite_game::survival::rules::Rule;
-use vanillite_protocol::packets::play::clientbound::{ChunkBiomeData, ChunksBiomes};
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_worldgen::behaviour as shared;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args, BlockPredicateArg, BlockStateArg, GameValue};
+use soulshale_data::block::{BlockState, ids};
+use soulshale_game::commands::{CloneFilter, CloneMode, FillMode, SetBlockMode};
+use soulshale_game::level::{Level, update};
+use soulshale_game::survival::rules::Rule;
+use soulshale_protocol::packets::play::clientbound::{ChunkBiomeData, ChunksBiomes};
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_worldgen::behaviour as shared;
 
 use super::execute::{block_matches, dimension, loaded_block_pos};
 use super::source::CommandSource;
@@ -287,7 +287,7 @@ fn clone_pos(
 struct CloneInfo {
     pos: BlockPos,
     state: BlockState,
-    entity: Option<vanillite_nbt::Compound>,
+    entity: Option<soulshale_nbt::Compound>,
     previous: BlockState,
 }
 
@@ -298,7 +298,7 @@ struct ClonePlan {
     max: BlockPos,
     offset: BlockPos,
     filter: CloneFilter,
-    pred: Option<vanillite_command::BlockPredicateArg>,
+    pred: Option<soulshale_command::BlockPredicateArg>,
     mode: CloneMode,
     strict: bool,
 }
@@ -313,7 +313,7 @@ struct CloneBlocks {
 }
 
 /// `saveCustomOnly`: the block entity data without `id`, `x`, `y`, `z`.
-fn custom_only(mut nbt: vanillite_nbt::Compound) -> vanillite_nbt::Compound {
+fn custom_only(mut nbt: soulshale_nbt::Compound) -> soulshale_nbt::Compound {
     for key in ["id", "x", "y", "z"] {
         nbt.remove(key);
     }
@@ -619,8 +619,8 @@ pub(super) fn fill_biome(
         .iter()
         .map(|b| match filter {
             None => true,
-            Some(vanillite_command::ResourceOrTag::Resource(id)) => *id == b.name,
-            Some(vanillite_command::ResourceOrTag::Tag(tag)) => {
+            Some(soulshale_command::ResourceOrTag::Resource(id)) => *id == b.name,
+            Some(soulshale_command::ResourceOrTag::Tag(tag)) => {
                 env.global
                     .systems
                     .in_tag("minecraft:worldgen/biome", tag, &b.name)
@@ -660,8 +660,8 @@ pub(crate) fn fill_biome_box(
     level: &mut Level,
     min: BlockPos,
     max: BlockPos,
-    biome: vanillite_chunk::BiomeId,
-    accepted: &dyn Fn(vanillite_chunk::BiomeId) -> bool,
+    biome: soulshale_chunk::BiomeId,
+    accepted: &dyn Fn(soulshale_chunk::BiomeId) -> bool,
 ) -> Result<i32, CommandError> {
     let mut chunks = Vec::new();
     for cz in (min.z >> 4)..=(max.z >> 4) {

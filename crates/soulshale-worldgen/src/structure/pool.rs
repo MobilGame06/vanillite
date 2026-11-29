@@ -6,8 +6,8 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_nbt::{Compound, List, Tag};
 
 use super::kinds::jigsaw::DEFAULT_LIQUID_SETTINGS;
 use super::kinds::jigsaw::element::PoolElement;

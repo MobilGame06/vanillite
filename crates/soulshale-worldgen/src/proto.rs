@@ -1,7 +1,7 @@
 //! `ProtoChunk`: a chunk while it is being generated.
 //!
-//! Block and biome data live in [`vanillite_chunk::Section`]s, so a finished proto chunk turns
-//! into a [`vanillite_chunk::Chunk`] without copying. Heightmaps are kept as plain `i32`s: up to
+//! Block and biome data live in [`soulshale_chunk::Section`]s, so a finished proto chunk turns
+//! into a [`soulshale_chunk::Chunk`] without copying. Heightmaps are kept as plain `i32`s: up to
 //! the terrain stage the two world generation heightmaps (`WORLD_SURFACE_WG`, `OCEAN_FLOOR_WG`)
 //! follow block changes; after it they are frozen and the four final heightmaps follow instead
 //! (`ChunkStatus.heightmapsAfter`).
@@ -9,13 +9,13 @@
 use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::{
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::{
     BiomeId, Chunk, ChunkLight, DenseBlocks, DensePool, HeightmapKind, PalettedContainer, Section,
     facts,
 };
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_nbt::Compound;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_nbt::Compound;
 
 use crate::structure::start::ChunkStarts;
 use crate::structure::{LongOpenHashSet, StructureId, StructureStart};
@@ -133,7 +133,7 @@ pub struct ProtoChunk {
     /// [`Self::end_dense`] or [`Self::end_terrain`]); the sections' blocks are stale meanwhile.
     columns: Option<ColumnBlocks>,
     /// The blocks from the end of the terrain stage until the chunk is packed
-    /// ([`Self::end_terrain`] to [`vanillite_chunk::Chunk::pack_blocks`]); the sections hold
+    /// ([`Self::end_terrain`] to [`soulshale_chunk::Chunk::pack_blocks`]); the sections hold
     /// only the biomes meanwhile (their blocks are air).
     dense: Option<DenseBlocks>,
 }

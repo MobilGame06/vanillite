@@ -3,10 +3,10 @@
 //! input and result slots belong to the menu ([`ContainerMenu::local`]); every change of an
 //! input slot computes the result again, like their `SimpleContainer.setChanged`.
 
-use vanillite_base::random::RandomSource;
-use vanillite_data::item::ids as items;
-use vanillite_protocol::components::ids as components;
-use vanillite_protocol::text::Component;
+use soulshale_base::random::RandomSource;
+use soulshale_data::item::ids as items;
+use soulshale_protocol::components::ids as components;
+use soulshale_protocol::text::Component;
 
 use super::container::{ContainerView, MenuKind};
 use super::{ClickContext, MenuSlots};
@@ -81,12 +81,12 @@ pub fn crafting_enchantments(stack: &ItemStack) -> Vec<(u32, i32)> {
 }
 
 /// `state.is(BlockTags.ANVIL)` (the anvil class without data packs).
-pub(crate) fn is_anvil_block(state: vanillite_data::block::BlockState) -> bool {
+pub(crate) fn is_anvil_block(state: soulshale_data::block::BlockState) -> bool {
     match crate::player::play::game_data() {
         Some(d) if d.block_tags.contains_key("minecraft:anvil") => {
             d.block_in_tag(state.block().0, "minecraft:anvil")
         }
-        _ => state.block().info().kind == vanillite_data::block::BlockKind::AnvilBlock,
+        _ => state.block().info().kind == soulshale_data::block::BlockKind::AnvilBlock,
     }
 }
 
@@ -138,14 +138,14 @@ fn set_repair_cost(stack: &mut ItemStack, cost: i32) {
 /// The plain text of a stack's custom name.
 fn custom_name(stack: &ItemStack) -> Option<String> {
     let bytes = stack.component(components::CUSTOM_NAME)?;
-    let mut r = vanillite_protocol::codec::Reader::new(bytes);
-    <Component as vanillite_protocol::codec::DecodeLimited>::decode_limited(&mut r, 2_097_152)
+    let mut r = soulshale_protocol::codec::Reader::new(bytes);
+    <Component as soulshale_protocol::codec::DecodeLimited>::decode_limited(&mut r, 2_097_152)
         .ok()
         .map(|c| c.plain())
 }
 
 fn set_custom_name(stack: &mut ItemStack, name: Option<&str>) {
-    use vanillite_protocol::codec::Encode;
+    use soulshale_protocol::codec::Encode;
     match name {
         Some(name) => {
             let mut out = Vec::new();
@@ -298,7 +298,7 @@ impl ContainerView<'_> {
         if self.menu.plugin {
             return;
         }
-        let Some(hooks) = self.level.hooks_for(vanillite_abi::event::ANVIL_PREPARE) else {
+        let Some(hooks) = self.level.hooks_for(soulshale_abi::event::ANVIL_PREPARE) else {
             return;
         };
         /// The highest level cost a plugin may set.
@@ -308,7 +308,7 @@ impl ContainerView<'_> {
             item: crate::hooks::item_snbt(&self.local(2)),
             value: i64::from(self.menu.data.first().copied().unwrap_or(0)),
             text: self.menu.item_name.clone().unwrap_or_default(),
-            ..crate::hooks::Event::new(vanillite_abi::event::ANVIL_PREPARE)
+            ..crate::hooks::Event::new(soulshale_abi::event::ANVIL_PREPARE)
         };
         hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
         if let Some(result) = ev.item_out.as_deref().and_then(crate::hooks::parse_item) {
@@ -515,16 +515,16 @@ impl ContainerView<'_> {
         let state = self.level.block(pos);
         let is_anvil = is_anvil_block(state);
         if !self.menu.state.creative && is_anvil && self.player_random_float() < 0.12 {
-            let damaged = if state.block() == vanillite_data::block::ids::ANVIL {
-                Some(vanillite_data::block::ids::CHIPPED_ANVIL)
-            } else if state.block() == vanillite_data::block::ids::CHIPPED_ANVIL {
-                Some(vanillite_data::block::ids::DAMAGED_ANVIL)
+            let damaged = if state.block() == soulshale_data::block::ids::ANVIL {
+                Some(soulshale_data::block::ids::CHIPPED_ANVIL)
+            } else if state.block() == soulshale_data::block::ids::CHIPPED_ANVIL {
+                Some(soulshale_data::block::ids::DAMAGED_ANVIL)
             } else {
                 None
             };
             match damaged {
                 Some(block) => {
-                    let new = vanillite_worldgen::behaviour::with_properties_of(block, state);
+                    let new = soulshale_worldgen::behaviour::with_properties_of(block, state);
                     self.level
                         .set_block(pos, new, crate::level::update::CLIENTS);
                     self.level.level_event(None, 1030, pos, 0);
@@ -929,11 +929,11 @@ fn smithing_result(
                     };
                     // `ArmorTrim`: material and pattern holders (registry id + 1).
                     let mut value = Vec::new();
-                    vanillite_protocol::codec::write_varint(
+                    soulshale_protocol::codec::write_varint(
                         &mut value,
                         i32::try_from(material).unwrap_or(0) + 1,
                     );
-                    vanillite_protocol::codec::write_varint(
+                    soulshale_protocol::codec::write_varint(
                         &mut value,
                         i32::try_from(pattern).unwrap_or(0) + 1,
                     );
@@ -968,12 +968,12 @@ impl ContainerView<'_> {
                     if x.abs() != 2 && z.abs() != 2 {
                         continue;
                     }
-                    let shelf = vanillite_base::BlockPos::new(pos.x + x, pos.y + y, pos.z + z);
+                    let shelf = soulshale_base::BlockPos::new(pos.x + x, pos.y + y, pos.z + z);
                     let between =
-                        vanillite_base::BlockPos::new(pos.x + x / 2, pos.y + y, pos.z + z / 2);
+                        soulshale_base::BlockPos::new(pos.x + x / 2, pos.y + y, pos.z + z / 2);
                     // `enchantment_power_provider` (bookshelves) with a
                     // `enchantment_power_transmitter` (replaceable) block between.
-                    let tags = &vanillite_worldgen::behaviour::tags().blocks;
+                    let tags = &soulshale_worldgen::behaviour::tags().blocks;
                     if tags
                         .enchantment_power_provider
                         .contains(self.level.block(shelf))
@@ -1012,7 +1012,7 @@ impl ContainerView<'_> {
         }
         let shelves = self.bookshelves().min(15);
         let seed = self.enchantment_seed();
-        let mut random = vanillite_base::random::LegacyRandom::new(i64::from(seed));
+        let mut random = soulshale_base::random::LegacyRandom::new(i64::from(seed));
         let mut costs = [0i32; 3];
         for (slot, cost) in costs.iter_mut().enumerate() {
             // `EnchantmentHelper.getEnchantmentCost`.
@@ -1093,7 +1093,7 @@ impl ContainerView<'_> {
         let enchantable = d.enchanting.enchantable(&item);
         let list = enchantment_list(
             &d.enchanting,
-            &mut vanillite_base::random::LegacyRandom::new(0),
+            &mut soulshale_base::random::LegacyRandom::new(0),
             &item,
             self.enchantment_seed(),
             slot,
@@ -1105,12 +1105,12 @@ impl ContainerView<'_> {
         }
         // Bukkit's `EnchantItemEvent`: a cancelled enchantment takes nothing.
         if !self.menu.plugin
-            && let Some(hooks) = self.level.hooks_for(vanillite_abi::event::ENCHANT_ITEM)
+            && let Some(hooks) = self.level.hooks_for(soulshale_abi::event::ENCHANT_ITEM)
         {
-            let mut chosen = vanillite_nbt::Compound::new();
+            let mut chosen = soulshale_nbt::Compound::new();
             for &(id, level) in &list {
                 if let Some(e) = d.enchanting.get(id) {
-                    chosen.insert(e.name.clone(), vanillite_nbt::Tag::Int(level));
+                    chosen.insert(e.name.clone(), soulshale_nbt::Tag::Int(level));
                 }
             }
             let mut ev = crate::hooks::Event {
@@ -1118,8 +1118,8 @@ impl ContainerView<'_> {
                 pos: self.menu.pos,
                 item: crate::hooks::item_snbt(&item),
                 value: i64::from(option_cost),
-                text: vanillite_nbt::snbt::to_string(&vanillite_nbt::Tag::Compound(chosen)),
-                ..crate::hooks::Event::new(vanillite_abi::event::ENCHANT_ITEM)
+                text: soulshale_nbt::snbt::to_string(&soulshale_nbt::Tag::Compound(chosen)),
+                ..crate::hooks::Event::new(soulshale_abi::event::ENCHANT_ITEM)
             };
             hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
             if ev.cancelled {
@@ -1190,14 +1190,14 @@ impl ContainerView<'_> {
 /// `random` is the menu's, reseeded with `seed + slot` (int arithmetic).
 fn enchantment_list(
     e: &Enchanting,
-    random: &mut vanillite_base::random::LegacyRandom,
+    random: &mut soulshale_base::random::LegacyRandom,
     item: &ItemStack,
     seed: i32,
     slot: usize,
     cost: i32,
     enchantable: i32,
 ) -> Vec<(u32, i32)> {
-    vanillite_base::random::RandomSource::set_seed(
+    soulshale_base::random::RandomSource::set_seed(
         random,
         i64::from(seed.wrapping_add(i32::try_from(slot).unwrap_or(0))),
     );

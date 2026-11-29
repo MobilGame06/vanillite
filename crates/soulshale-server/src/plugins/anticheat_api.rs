@@ -1,13 +1,13 @@
 //! The anti-cheat queries of plugin ABI 1.28: block collision boxes, box checks and movement
 //! collision with the physics the server's own movement check uses
-//! ([`vanillite_game::mob::physics`]), and a player's movement state. Reads only: they work on
+//! ([`soulshale_game::mob::physics`]), and a player's movement state. Reads only: they work on
 //! a world's owner and inside hooks that lend the level.
 
 use super::ReadWorld;
-use vanillite_abi::{self as abi, box_hit, move_flag, player_flag, status};
-use vanillite_base::{Aabb, Vec3};
-use vanillite_game::mob::physics::{self, Blocks, Collider};
-use vanillite_world::entity::EntityFlags;
+use soulshale_abi::{self as abi, box_hit, move_flag, player_flag, status};
+use soulshale_base::{Aabb, Vec3};
+use soulshale_game::mob::physics::{self, Blocks, Collider};
+use soulshale_world::entity::EntityFlags;
 
 type Result<T> = std::result::Result<T, i32>;
 
@@ -177,7 +177,7 @@ pub(super) fn player_state(w: &impl ReadWorld, player: u128) -> Result<abi::Play
         }
         state.fall_distance = p.survival.fall_distance;
         state.attack_strength =
-            vanillite_game::mob::attack::attack_strength_scale(entities, id, 0.5);
+            soulshale_game::mob::attack::attack_strength_scale(entities, id, 0.5);
         let i = p.connection.vehicle.input;
         for (on, bit) in [
             (i.forward, abi::input_key::FORWARD),

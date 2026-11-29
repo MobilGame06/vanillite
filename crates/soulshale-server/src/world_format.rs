@@ -8,10 +8,10 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use vanillite_chunk::slots::WorldInfo;
-use vanillite_config::{Config, RegionFileCompression};
-use vanillite_storage::format::{self, ConvertSettings, ConvertStats};
-use vanillite_storage::{Compression, WorldFormat, WorldLayout};
+use soulshale_chunk::slots::WorldInfo;
+use soulshale_config::{Config, RegionFileCompression};
+use soulshale_storage::format::{self, ConvertSettings, ConvertStats};
+use soulshale_storage::{Compression, WorldFormat, WorldLayout};
 
 use crate::dimensions::Dimensions;
 use crate::server::StartError;
@@ -19,16 +19,16 @@ use crate::server::StartError;
 /// The configured format of new worlds.
 pub(crate) fn configured(config: &Config) -> WorldFormat {
     match config.server.storage.world_format {
-        vanillite_config::WorldFormat::Vanillite => WorldFormat::Vanillite,
-        vanillite_config::WorldFormat::Anvil => WorldFormat::Anvil,
+        soulshale_config::WorldFormat::Soulshale => WorldFormat::Soulshale,
+        soulshale_config::WorldFormat::Anvil => WorldFormat::Anvil,
     }
 }
 
 /// The folder layout of the configuration.
 pub(crate) fn layout(config: &Config) -> WorldLayout {
     match config.server.storage.layout {
-        vanillite_config::StorageLayout::Vanilla => WorldLayout::Vanilla,
-        vanillite_config::StorageLayout::Spigot => WorldLayout::Spigot,
+        soulshale_config::StorageLayout::Vanilla => WorldLayout::Vanilla,
+        soulshale_config::StorageLayout::Spigot => WorldLayout::Spigot,
     }
 }
 
@@ -82,20 +82,20 @@ pub(crate) fn plan_in(
     {
         log::warn!(
             "An interrupted conversion of world \"{level_name}\" to the {} format is \
-             unfinished; the world stays in its format until `vanillite convert --to {}` (or \
+             unfinished; the world stays in its format until `soulshale convert --to {}` (or \
              storage.convert-world) runs it again",
             to.name(),
             to.name()
         );
     }
     let found = format::detect(&level_dir, dimension_dirs).map_err(error)?;
-    if found == Some(WorldFormat::Vanillite) {
+    if found == Some(WorldFormat::Soulshale) {
         // An own-format world of an older version: records are upgraded as they are saved.
         format::stamp_current(&level_dir).map_err(error)?;
     }
     let plan = match found {
         None => {
-            if wanted == WorldFormat::Vanillite {
+            if wanted == WorldFormat::Soulshale {
                 format::mark_own_format(&level_dir).map_err(error)?;
             }
             log::info!("New world \"{level_name}\" in the {} format", wanted.name());
@@ -115,7 +115,7 @@ pub(crate) fn plan_in(
         Some(found) => {
             log::info!(
                 "World \"{level_name}\" is in the {} format and stays so; set \
-                 storage.convert-world = true or run `vanillite convert` to convert it to {}",
+                 storage.convert-world = true or run `soulshale convert` to convert it to {}",
                 found.name(),
                 wanted.name()
             );
@@ -125,7 +125,7 @@ pub(crate) fn plan_in(
             }
         }
     };
-    if plan.format == WorldFormat::Vanillite {
+    if plan.format == WorldFormat::Soulshale {
         let stray: usize = dimension_dirs
             .iter()
             .map(|d| format::count_files(d, WorldFormat::Anvil))
@@ -250,7 +250,7 @@ fn threads() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from)
 }
 
-/// `vanillite convert`: converts the world of the server folder `dir` into `to` (default:
+/// `soulshale convert`: converts the world of the server folder `dir` into `to` (default:
 /// `storage.world-format`). The server must not run.
 pub fn convert_world(dir: &Path, to: Option<WorldFormat>) -> Result<ConvertStats, StartError> {
     let offline = open_offline(dir)?;
@@ -270,7 +270,7 @@ pub fn convert_world(dir: &Path, to: Option<WorldFormat>) -> Result<ConvertStats
     format::convert_world(dir, &level_dir, &offline.infos, to, &settings).map_err(error)
 }
 
-/// `vanillite export <target> [--to <format>]`: writes a copy of the world in `to` (default
+/// `soulshale export <target> [--to <format>]`: writes a copy of the world in `to` (default
 /// Anvil, Vanilla's format) into `target`. The server must not run.
 pub fn export_world(
     dir: &Path,
@@ -309,7 +309,7 @@ pub fn export_world(
     format::export_world(dir, &levels, &offline.infos, target, to, &settings).map_err(error)
 }
 
-/// `vanillite upgrade-world`: rewrites every chunk of an own-format world written by an older
+/// `soulshale upgrade-world`: rewrites every chunk of an own-format world written by an older
 /// Minecraft version in this server's version. The server must not run.
 pub fn upgrade_world(dir: &Path) -> Result<ConvertStats, StartError> {
     let offline = open_offline(dir)?;
@@ -317,7 +317,7 @@ pub fn upgrade_world(dir: &Path) -> Result<ConvertStats, StartError> {
     let dirs: Vec<PathBuf> = offline.infos.iter().map(|i| i.dir.clone()).collect();
     let error =
         |e: std::io::Error| StartError::Io(format!("world \"{}\": {e}", offline.level_name));
-    if format::detect(&level_dir, &dirs).map_err(error)? != Some(WorldFormat::Vanillite) {
+    if format::detect(&level_dir, &dirs).map_err(error)? != Some(WorldFormat::Soulshale) {
         return Err(StartError::Io(format!(
             "world \"{}\" is an Anvil world: it is read by name and needs no upgrade",
             offline.level_name

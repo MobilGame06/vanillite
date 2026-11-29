@@ -3,9 +3,9 @@
 use std::hint::black_box;
 
 use microbench::{BatchSize, Bench, bench_group, bench_main};
-use vanillite_chunk::facts::{self, Tables};
-use vanillite_chunk::packet::encode_chunk_with_light;
-use vanillite_chunk::{Chunk, LightNibbles, Section};
+use soulshale_chunk::facts::{self, Tables};
+use soulshale_chunk::packet::encode_chunk_with_light;
+use soulshale_chunk::{Chunk, LightNibbles, Section};
 
 const STATE_COUNT: usize = 35_723;
 static FLAGS: [u8; STATE_COUNT] = {

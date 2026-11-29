@@ -1,6 +1,6 @@
 # World access: reads, writes and chunk loads
 
-Crates: `vanillite-world` (`chunks`), `vanillite-game` (`level`, `mob`).
+Crates: `soulshale-world` (`chunks`), `soulshale-game` (`level`, `mob`).
 
 ## Two read paths
 
@@ -22,7 +22,7 @@ parity, so pick it by the Vanilla call it models.
 - `unknown` tickets: Vanilla resets one on a `getBlockState` that misses its chunk cache
   (`ServerChunkCache.lastChunkPos`), which is cleared at the end of every chunk source tick
   (modelled as right after the purge) and after every ticket level change. So the first read of the chunk after a purge always resets it and later reads change
-  nothing: a ticket lives on exactly when its chunk was read since the last purge. Vanillite
+  nothing: a ticket lives on exactly when its chunk was read since the last purge. Soulshale
   keeps that as one atomic flag per ticket (`Chunks::unknown`), so reads may run in any order
   and on any thread. Once every ticket was read in a tick, reads have no side effect at all
   (`Chunks::reads_are_pure`) and memos and palette shortcuts may skip them (#427).
@@ -33,7 +33,7 @@ parity, so pick it by the Vanilla call it models.
 
 ## Rule 1: an entity's world changes are applied after its tick
 
-The entity loop (`vanillite-server/src/mobs.rs`, `WorldMobs::tick_entities`) walks the tick list
+The entity loop (`soulshale-server/src/mobs.rs`, `WorldMobs::tick_entities`) walks the tick list
 once, in Vanilla's order. An entity tick gets the world read-only (`Tick { level: &Level, .. }`)
 and `&mut Entities`; every change of blocks or the level (`setBlock`, `destroyBlock`, explosions,
 game events, level events, block entity changes) is queued as a `mob::WorldAction` and applied

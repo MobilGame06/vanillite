@@ -3,9 +3,9 @@
 //! random stroll, `DoNothing`, `RunOne`) are the brain's own; the warden's plug in as
 //! [`FamBehavior::Warden`] and its entity sensor as [`FamSensor::Warden`].
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::{Dimensions, EntityFlags, EntityId, Pose};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Pose};
 
 use super::{
     DEFAULT_ANGER, can_target_entity, entity_angry_at, increase_anger_at, play_sound,

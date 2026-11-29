@@ -11,7 +11,7 @@ use std::fmt;
 
 use crate::codec::Encode;
 use serde_json::{Map, Number, Value};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 /// Maximum nesting of components (siblings, arguments, hover texts, separators) when decoding
 /// (SEC-04). Every component level takes two NBT levels, so Vanilla's NBT depth limit of 512
@@ -932,7 +932,7 @@ impl Component {
 
     /// Best-effort reading of a component from NBT: invalid input becomes its SNBT as text.
     pub fn from_nbt(tag: &Tag) -> Self {
-        Self::try_from_nbt(tag).unwrap_or_else(|_| Self::text(vanillite_nbt::snbt::to_string(tag)))
+        Self::try_from_nbt(tag).unwrap_or_else(|_| Self::text(soulshale_nbt::snbt::to_string(tag)))
     }
 
     /// Best-effort reading of a component from JSON: invalid input becomes its JSON as text.
@@ -1119,7 +1119,7 @@ fn hover_to_nbt(e: &HoverEvent) -> Tag {
             c.insert("id", id.as_str());
             c.insert(
                 "uuid",
-                Tag::IntArray(vanillite_nbt::snbt::uuid_to_ints(*uuid).to_vec()),
+                Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(*uuid).to_vec()),
             );
             if let Some(n) = name {
                 c.insert("name", n.to_nbt());
@@ -1410,7 +1410,7 @@ fn style_to_json(s: &Style, f: &mut Vec<(&'static str, Json)>) {
             }
             HoverEvent::ShowEntity { id, uuid, name } => {
                 c.push(("id", Json::str(id)));
-                let ints = vanillite_nbt::snbt::uuid_to_ints(*uuid);
+                let ints = soulshale_nbt::snbt::uuid_to_ints(*uuid);
                 c.push((
                     "uuid",
                     Json::Array(

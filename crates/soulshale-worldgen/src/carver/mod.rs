@@ -18,12 +18,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use vanillite_base::ChunkPos;
-use vanillite_base::math::floor;
-use vanillite_base::random::{
+use soulshale_base::ChunkPos;
+use soulshale_base::math::floor;
+use soulshale_base::random::{
     LegacyPositionalFactory, LegacyRandom, PositionalRandomFactory, RandomSource,
 };
-use vanillite_datapack::LoadedPacks;
+use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
 use crate::random::WorldgenRandom;

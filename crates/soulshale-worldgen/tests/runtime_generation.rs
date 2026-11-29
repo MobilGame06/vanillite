@@ -9,14 +9,14 @@ mod common;
 use std::sync::Arc;
 
 use serde_json::json;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::light::ChunkLight;
-use vanillite_chunk::slots::{
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::light::ChunkLight;
+use soulshale_chunk::slots::{
     LightEngine, Neighbours, NullCodec, NullStore, ProtoChunk, WorldInfo,
 };
-use vanillite_data::block::BlockState;
-use vanillite_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor};
-use vanillite_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
+use soulshale_data::block::BlockState;
+use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor};
+use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
 struct NoLight;
 

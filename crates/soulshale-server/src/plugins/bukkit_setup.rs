@@ -1,5 +1,5 @@
 //! One-step setup of Paper and Spigot plugins (`plugins.bukkit.auto-setup`): when `plugins/`
-//! holds Bukkit plugin jars, the Bukkit layer (vanillite-bukkit, a native plugin that hosts a
+//! holds Bukkit plugin jars, the Bukkit layer (soulshale-bukkit, a native plugin that hosts a
 //! JVM) and a Java 25 runtime are installed into `plugins/bukkit/` before the plugins load.
 //! The layer release is pinned with its SHA-256 per target (`bukkit-layer.txt`); the runtime is
 //! Eclipse Temurin from Adoptium, checked against the SHA-256 Adoptium publishes. Without
@@ -10,13 +10,13 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
-use vanillite_config::BukkitRules;
-use vanillite_plugin_host::loader;
+use soulshale_config::BukkitRules;
+use soulshale_plugin_host::loader;
 
 /// The pinned layer release (see the file).
 const PINS: &str = include_str!("../../bukkit-layer.txt");
 /// Where the layer releases are published.
-const RELEASES: &str = "https://github.com/hthoene/vanillite-bukkit/releases";
+const RELEASES: &str = "https://github.com/hthoene/soulshale-bukkit/releases";
 /// Java release the layer needs.
 const JAVA: u32 = 25;
 
@@ -48,7 +48,9 @@ fn pinned(target: &str) -> Option<Archive> {
             continue;
         };
         let file = file.trim().trim_start_matches('*');
-        if file == format!("vanillite-bukkit-{version}-{target}.tar.gz") {
+        // Releases before the rename (#480) name their archives `vanillite-bukkit-...`.
+        let name = |project: &str| format!("{project}-{version}-{target}.tar.gz");
+        if file == name("soulshale-bukkit") || file == name("vanillite-bukkit") {
             return Some(Archive {
                 url: format!("{RELEASES}/download/v{version}/{file}"),
                 file: file.to_owned(),
@@ -79,14 +81,14 @@ pub(crate) fn prepare(plugins: &Path, rules: &BukkitRules) {
         .collect::<Vec<_>>()
         .join(", ");
     log::info!(
-        "Found {} Paper/Spigot plugin(s) ({names}). They run on the Bukkit layer (vanillite-bukkit).",
+        "Found {} Paper/Spigot plugin(s) ({names}). They run on the Bukkit layer (soulshale-bukkit).",
         jars.len()
     );
     if !installed {
         let Some(archive) = pinned(loader::TARGET) else {
             log::warn!(
-                "There is no released Bukkit layer for this Vanillite version on {} yet. Build it \
-                 (https://github.com/hthoene/vanillite-bukkit, scripts/build.sh) and copy \
+                "There is no released Bukkit layer for this Soulshale version on {} yet. Build it \
+                 (https://github.com/hthoene/soulshale-bukkit, scripts/build.sh) and copy \
                  build/dist/plugins/bukkit/ to {}.",
                 loader::TARGET,
                 layer.display()
@@ -269,7 +271,7 @@ fn install_java(runtime: &Path) -> Result<String> {
 fn java_found(layer: &Path) -> bool {
     let configured = fs::read_to_string(layer.join("config.toml"))
         .ok()
-        .and_then(|text| text.parse::<vanillite_config::toml::Table>().ok())
+        .and_then(|text| text.parse::<soulshale_config::toml::Table>().ok())
         .and_then(|table| {
             table
                 .get("jvm")?
@@ -420,7 +422,7 @@ mod tests {
     #[test]
     fn pins_parse() {
         assert!(super::pinned("no-such-target").is_none());
-        let target = vanillite_plugin_host::loader::TARGET;
+        let target = soulshale_plugin_host::loader::TARGET;
         if let Some(archive) = super::pinned(target) {
             assert_eq!(archive.sha256.len(), 64);
             assert!(archive.url.ends_with(&archive.file));

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use vanillite_protocol::sets::ClientboundPlay;
+use soulshale_protocol::sets::ClientboundPlay;
 
 #[test]
 fn captured_vanilla_packets_round_trip() {

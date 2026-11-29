@@ -1,7 +1,7 @@
 //! Behaviour in a real region with the Vanilla data pack's tags.
 
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_data::block::BlockState;
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_data::block::BlockState;
 
 use super::*;
 use crate::blocks::parse_block_state;

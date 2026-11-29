@@ -1,7 +1,7 @@
 //! Local (regional) difficulty (`DifficultyInstance`, `ServerLevel.getCurrentDifficultyAt`):
 //! the base difficulty scaled by the overworld clock, the chunk's inhabited time and the moon.
 
-use vanillite_base::BlockPos;
+use soulshale_base::BlockPos;
 
 use crate::level::Level;
 use crate::survival::rules::Difficulty;

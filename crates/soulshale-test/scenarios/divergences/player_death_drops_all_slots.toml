@@ -1,3 +1,3 @@
 tick = 21
-cause = "Vanilla's addRespawnedPlayer pairs the new player with every tracked entity at once (ChunkMap.addEntity → updatePlayer), so its client gets the cursor and crafting grid drops at their spawn position before they move and merge. Vanillite pairs the new player at the next tracker update, after the drops moved and merged. The removals of the respawn (tick 20) and the drops of every slot match Vanilla"
+cause = "Vanilla's addRespawnedPlayer pairs the new player with every tracked entity at once (ChunkMap.addEntity → updatePlayer), so its client gets the cursor and crafting grid drops at their spawn position before they move and merge. Soulshale pairs the new player at the next tracker update, after the drops moved and merged. The removals of the respawn (tick 20) and the drops of every slot match Vanilla"
 owner = "architect #382"

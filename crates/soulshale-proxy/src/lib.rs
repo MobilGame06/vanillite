@@ -1,4 +1,4 @@
-//! `vanillite-proxy`: a Velocity-compatible proxy (architecture 14.4, phase 1).
+//! `soulshale-proxy`: a Velocity-compatible proxy (architecture 14.4, phase 1).
 //!
 //! The proxy terminates the client's encryption and compression, authenticates players with
 //! the session server, and logs them in to backends with Velocity "modern" forwarding. In play
@@ -6,11 +6,11 @@
 //! reconfiguration (`start_configuration` → configuration → play), so the client never
 //! reconnects. A lost backend sends the player to the next server of the try order.
 //!
-//! Vanillite backends accept a trusted link (negotiated with the forwarding secret): they
+//! Soulshale backends accept a trusted link (negotiated with the forwarding secret): they
 //! compress for the client's threshold, and the proxy passes their frames on unchanged instead
 //! of inflating and deflating every packet. Other backends keep the re-encoding relay.
 //!
-//! With `[bedrock]` enabled, the `vanillite-bedrock` frontend runs in the proxy: each Bedrock
+//! With `[bedrock]` enabled, the `soulshale-bedrock` frontend runs in the proxy: each Bedrock
 //! player becomes a virtual connection that the proxy logs in with the identity the frontend
 //! verified and forwards like a Java player.
 
@@ -28,12 +28,12 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
-use tokio::sync::Semaphore;
-use vanillite_net::{
+use soulshale_net::{
     Authenticator, ConnectionLimiter, KeyPair, SessionServer, StatusCache, StatusInfo,
 };
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::Uuid;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Uuid;
+use tokio::sync::Semaphore;
 
 pub use config::ProxyConfig;
 
@@ -76,7 +76,7 @@ pub(crate) struct Shared {
     pub(crate) players: Mutex<HashMap<Uuid, Online>>,
     pub(crate) status: StatusCache,
     /// Server list values of the Bedrock frontend.
-    bedrock_status: Arc<vanillite_bedrock::Status>,
+    bedrock_status: Arc<soulshale_bedrock::Status>,
     pub(crate) session_id: Uuid,
 }
 
@@ -224,7 +224,7 @@ pub struct Proxy {
     runtime: tokio::runtime::Runtime,
     shared: Arc<Shared>,
     local_addr: SocketAddr,
-    bedrock: Option<vanillite_bedrock::Frontend>,
+    bedrock: Option<soulshale_bedrock::Frontend>,
 }
 
 impl std::fmt::Debug for Proxy {
@@ -245,7 +245,7 @@ impl Proxy {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(threads)
             .max_blocking_threads(config.limits.max_concurrent_auth.max(1))
-            .thread_name("vanillite-proxy")
+            .thread_name("soulshale-proxy")
             .enable_io()
             .enable_time()
             .build()?;
@@ -269,11 +269,11 @@ impl Proxy {
             throttle: Mutex::new(HashMap::new()),
             players: Mutex::new(HashMap::new()),
             status: StatusCache::new(&StatusInfo::default()),
-            bedrock_status: Arc::new(vanillite_bedrock::Status::new(
+            bedrock_status: Arc::new(soulshale_bedrock::Status::new(
                 &config.motd,
                 u32::try_from(config.max_players).unwrap_or(0),
             )),
-            session_id: Uuid(u128::from_be_bytes(vanillite_net::rand_bytes())),
+            session_id: Uuid(u128::from_be_bytes(soulshale_net::rand_bytes())),
             config: RwLock::new(Arc::new(config)),
         });
         shared.update_status(&HashMap::new());
@@ -309,7 +309,7 @@ impl Proxy {
     pub fn bedrock_addr(&self) -> Option<SocketAddr> {
         self.bedrock
             .as_ref()
-            .map(vanillite_bedrock::Frontend::local_addr)
+            .map(soulshale_bedrock::Frontend::local_addr)
     }
 
     /// Closes all connections and stops.
@@ -327,10 +327,10 @@ impl Proxy {
 fn start_bedrock(
     shared: &Arc<Shared>,
     runtime: tokio::runtime::Handle,
-) -> std::io::Result<vanillite_bedrock::Frontend> {
+) -> std::io::Result<soulshale_bedrock::Frontend> {
     let proxy_config = shared.config();
     let b = &proxy_config.bedrock;
-    let config = vanillite_bedrock::BedrockConfig {
+    let config = soulshale_bedrock::BedrockConfig {
         bind: b.bind,
         online_mode: b.online_mode,
         min_protocol: b.min_protocol,
@@ -342,10 +342,10 @@ fn start_bedrock(
         max_view_distance: b.max_view_distance,
         chunk_cache_sections: b.chunk_cache_sections,
         identity_file: Some("bedrock-identity.key".into()),
-        ..vanillite_bedrock::BedrockConfig::default()
+        ..soulshale_bedrock::BedrockConfig::default()
     };
     let owner = Arc::clone(shared);
-    let connector: vanillite_bedrock::Connector = Arc::new(move |profile, address| {
+    let connector: soulshale_bedrock::Connector = Arc::new(move |profile, address| {
         let (to_server, from_client) = tokio::sync::mpsc::channel(256);
         let (to_client, from_server) = tokio::sync::mpsc::channel(1024);
         // The proxy's connection limits apply (SEC-18); a refused player sees its connection
@@ -360,12 +360,12 @@ fn start_bedrock(
                 profile,
             ));
         }
-        vanillite_net::VirtualConnection {
+        soulshale_net::VirtualConnection {
             to_server,
             from_server,
         }
     });
-    vanillite_bedrock::Frontend::start(
+    soulshale_bedrock::Frontend::start(
         config,
         connector,
         Arc::clone(&shared.bedrock_status),

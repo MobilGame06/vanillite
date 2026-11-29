@@ -1,12 +1,12 @@
 //! Item frames, glow item frames and paintings (`HangingEntity`, `ItemFrame`, `Painting`):
 //! placement, support checks, hits, item rotation, comparator output and framed maps.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityId, Rotation};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{Decor, DecorData, counter_clockwise, data_2d, from_3d, horizontal};
 use crate::entities::Entities;
@@ -211,7 +211,7 @@ fn level_collision(level: &Level, aabb: &Aabb) -> bool {
 }
 
 /// `isSolid() || DiodeBlock.isDiode(state)`.
-fn supporting(state: vanillite_data::block::BlockState) -> bool {
+fn supporting(state: soulshale_data::block::BlockState) -> bool {
     crate::block::is_solid(state) || crate::level::signal::is_diode(state)
 }
 
@@ -283,7 +283,7 @@ pub fn survives(
             let s = step(dir) * -0.5;
             let e = 1.0e-7;
             let b = pop.offset(s.x, s.y, s.z);
-            let floor = vanillite_base::math::floor;
+            let floor = soulshale_base::math::floor;
             let (x0, y0, z0) = (floor(b.min_x + e), floor(b.min_y + e), floor(b.min_z + e));
             let (x1, y1, z1) = (floor(b.max_x - e), floor(b.max_y - e), floor(b.max_z - e));
             for x in x0..=x1 {
@@ -349,7 +349,7 @@ pub fn use_on(
     };
     // `createDefaultStackConfig`: the custom name and the painting variant of the item.
     decor.name = stack
-        .component(vanillite_protocol::components::ids::CUSTOM_NAME)
+        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
     if let DecorData::Painting(p) = &mut decor.data
         && let Some(v) = item_variant(stack)
@@ -378,7 +378,7 @@ pub fn use_on(
     super::stand::apply_entity_data_component(&mut level.entities, id, stack);
     if !level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0)
+        .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
     {
         return Placed::Fail;
     }
@@ -426,9 +426,9 @@ pub(crate) fn sound_id(name: &str) -> u16 {
 
 /// The `painting/variant` component of an item: a registry variant.
 fn item_variant(stack: &ItemStack) -> Option<u32> {
-    let ty = vanillite_data::registry::DATA_COMPONENT_TYPE.id("minecraft:painting/variant")?;
+    let ty = soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:painting/variant")?;
     let value = stack.component(ty)?;
-    let mut r = vanillite_protocol::codec::Reader::new(value);
+    let mut r = soulshale_protocol::codec::Reader::new(value);
     let id = r.varint().ok()?;
     u32::try_from(id - 1).ok()
 }
@@ -948,8 +948,8 @@ pub fn save_painting(p: &Painting, out: &mut Compound) {
     #[allow(clippy::cast_possible_truncation)]
     out.insert("facing", data_2d(p.attached.direction) as i8);
     out.insert("block_pos", super::block_pos_tag(p.attached.pos));
-    use vanillite_protocol::components_nbt::RegistryNames;
-    if let Some(name) = vanillite_protocol::item::InstalledRegistries
+    use soulshale_protocol::components_nbt::RegistryNames;
+    if let Some(name) = soulshale_protocol::item::InstalledRegistries
         .entry_name("minecraft:painting_variant", p.variant as usize)
     {
         out.insert("variant", name.to_owned());
@@ -958,7 +958,7 @@ pub fn save_painting(p: &Painting, out: &mut Compound) {
 
 /// `Painting.readAdditionalSaveData`.
 pub fn load_painting(tag: &Compound, pos: Vec3) -> Painting {
-    use vanillite_protocol::components_nbt::RegistryNames;
+    use soulshale_protocol::components_nbt::RegistryNames;
     let direction = super::int(tag, "facing").map_or(Direction::South, super::from_2d);
     let variant = tag
         .get("variant")
@@ -969,7 +969,7 @@ pub fn load_painting(tag: &Compound, pos: Vec3) -> Painting {
             } else {
                 format!("minecraft:{n}")
             };
-            vanillite_protocol::item::InstalledRegistries
+            soulshale_protocol::item::InstalledRegistries
                 .entry_id("minecraft:painting_variant", &full)
         })
         .and_then(|v| u32::try_from(v).ok())

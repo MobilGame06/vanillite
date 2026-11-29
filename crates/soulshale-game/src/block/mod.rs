@@ -1,7 +1,7 @@
 //! Block behaviours (architecture 4.4): per block a table of plain functions that the level
 //! calls (`onPlace`, `affectNeighborsAfterRemoval`, `neighborChanged`, scheduled `tick`,
 //! `randomTick`, `triggerEvent`). Shape updates and survival checks are shared with world
-//! generation (`vanillite_worldgen::behaviour`).
+//! generation (`soulshale_worldgen::behaviour`).
 //!
 //! [`Behaviours::vanilla`] fills the table from the Vanilla class of every block; a plugin may
 //! replace entries before the world starts. Blocks whose class has no such behaviour have
@@ -77,10 +77,10 @@ pub mod tripwire;
 pub mod vault;
 pub mod weather;
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{self as shared, Class, class_of_block, tags};
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{self as shared, Class, class_of_block, tags};
 
 use crate::level::Level;
 
@@ -89,7 +89,7 @@ pub const VOID_AIR: BlockState = BlockState(ids_void_air());
 
 const fn ids_void_air() -> u16 {
     // `minecraft:void_air` has a single state.
-    vanillite_data::block::BLOCKS[ids::VOID_AIR.0 as usize].first_state
+    soulshale_data::block::BLOCKS[ids::VOID_AIR.0 as usize].first_state
 }
 
 /// `onPlace(state, level, pos, oldState, movedByPiston)`.
@@ -500,7 +500,7 @@ pub fn block_tags() -> &'static shared::BlockTags {
 /// with `minecraft:`); 0 for unknown names.
 pub fn sound_id(name: &str) -> u16 {
     if name.starts_with("minecraft:") {
-        return vanillite_data::registry::SOUND_EVENT.id(name).unwrap_or(0);
+        return soulshale_data::registry::SOUND_EVENT.id(name).unwrap_or(0);
     }
     let mut full = [0u8; 96];
     let prefix = b"minecraft:";
@@ -511,7 +511,7 @@ pub fn sound_id(name: &str) -> u16 {
     full[..prefix.len()].copy_from_slice(prefix);
     full[prefix.len()..len].copy_from_slice(name.as_bytes());
     let full = std::str::from_utf8(&full[..len]).unwrap_or_default();
-    vanillite_data::registry::SOUND_EVENT.id(full).unwrap_or(0)
+    soulshale_data::registry::SOUND_EVENT.id(full).unwrap_or(0)
 }
 
 /// `ItemStack.hurtAndBreak(amount, player, slot)` of a held tool: the `item_damage` effects
@@ -527,7 +527,7 @@ pub fn hurt_item(
     let creative = level
         .entities
         .player(player)
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
     hurt_used_item(level, stack, amount, player, slot, creative);
 }
 
@@ -588,7 +588,7 @@ pub fn find_blocks_in(
         for sz in (min_z >> 4)..=(max_z >> 4) {
             if level
                 .chunks
-                .chunk(vanillite_base::ChunkPos::new(sx, sz))
+                .chunk(soulshale_base::ChunkPos::new(sx, sz))
                 .is_none()
             {
                 continue;

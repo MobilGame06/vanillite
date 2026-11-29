@@ -2,11 +2,11 @@
 //! `knockback`, `die`), melee attacks of mobs (`Mob.doHurtTarget`) and of players
 //! (`Player.attack`), and experience drops (`ExperienceOrb.award`).
 
-use vanillite_base::Vec3;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{DamageEvent, EntityEvent};
-use vanillite_world::entity::{EntityFlags, EntityId, Pose};
+use soulshale_base::Vec3;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{DamageEvent, EntityEvent};
+use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::living::event;
 use super::{Kind, MobContext, kinds};
@@ -20,7 +20,7 @@ use crate::survival::damage::{DamageKind, DamageSource, tag};
 use crate::survival::player::{self, Env};
 use crate::survival::rules::Rule;
 use crate::survival::{Effect, play_sound};
-use vanillite_protocol::text::{Component, HoverEvent};
+use soulshale_protocol::text::{Component, HoverEvent};
 
 /// `LivingEntity.knockback(power, xd, zd)`: the new velocity, `None` when the resistance
 /// absorbs it.
@@ -107,7 +107,7 @@ pub fn hurt(
     if ents
         .store
         .get(target)
-        .is_some_and(|e| e.kind() == vanillite_data::entity::ids::LEASH_KNOT)
+        .is_some_and(|e| e.kind() == soulshale_data::entity::ids::LEASH_KNOT)
     {
         if source.cause.is_some_and(|c| ents.mob(c).is_some())
             && !env.rules.bool(Rule::MOB_GRIEFING)
@@ -263,7 +263,7 @@ fn with_blocking_facts(ents: &Entities, mut source: DamageSource) -> DamageSourc
     } else {
         ents.player(direct).and_then(|p| {
             let off_hand = p.survival.using_item.is_some_and(|u| {
-                u.hand == vanillite_protocol::packets::play::serverbound::Hand::OffHand
+                u.hand == soulshale_protocol::packets::play::serverbound::Hand::OffHand
             });
             (!off_hand).then(|| p.inventory.selected_item())
         })
@@ -330,7 +330,7 @@ fn invulnerable_to(
     let creative = source
         .cause
         .and_then(|c| ents.player(c))
-        .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+        .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
     m.removed
         || super::entity_nbt::is_invulnerable(ents, target)
             && !types.is(kind, tag::BYPASSES_INVULNERABILITY)
@@ -1217,7 +1217,7 @@ fn die(
             env.out.push(Effect::To {
                 player: owner,
                 packet: SharedPacket::of(
-                    &vanillite_protocol::packets::play::clientbound::SystemChat {
+                    &soulshale_protocol::packets::play::clientbound::SystemChat {
                         content: tracker.death_message(env.types, name, credit),
                         overlay: false,
                     },
@@ -1415,14 +1415,14 @@ fn die(
         {
             super::equipment::death_drops(m, killed_by_player, &chances, &mut loot);
             if m.saddled
-                && let Some(saddle) = vanillite_data::registry::ITEM.id("minecraft:saddle")
+                && let Some(saddle) = soulshale_data::registry::ITEM.id("minecraft:saddle")
             {
                 m.saddled = false;
                 loot.push(crate::item::ItemStack::new(saddle, 1));
             }
             if let Some(block) =
                 super::fam::classic::try_enderman_mut(m).and_then(|e| e.carried.take())
-                && let Some(item) = vanillite_data::registry::ITEM.id(block.block().info().name)
+                && let Some(item) = soulshale_data::registry::ITEM.id(block.block().info().name)
             {
                 loot.push(crate::item::ItemStack::new(item, 1));
             }
@@ -1436,7 +1436,7 @@ fn die(
         } else {
             0
         };
-    if let Some(hooks) = ents.hooks_for(vanillite_abi::event::ENTITY_DROPS)
+    if let Some(hooks) = ents.hooks_for(soulshale_abi::event::ENTITY_DROPS)
         && let Some(e) = ents.store.get(target)
     {
         let mut ev = crate::hooks::Event {
@@ -1450,7 +1450,7 @@ fn die(
             item: crate::hooks::items_snbt(&drops),
             value: i64::from(experience),
             to: crate::hooks::Place::at(pos),
-            ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_DROPS)
+            ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_DROPS)
         };
         hooks.event(crate::hooks::HookWorld::split(level, ents), &mut ev);
         if let Some(new) = crate::hooks::drops_out(&ev) {
@@ -1507,11 +1507,11 @@ pub fn create_wither_rose(
     if !killer.is_some_and(|k| ents.mob(k).is_some_and(|m| m.kind == Kind::Wither)) {
         return;
     }
-    use vanillite_data::block::ids;
-    let block_pos = vanillite_base::BlockPos::new(
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(pos.y),
-        vanillite_base::math::floor(pos.z),
+    use soulshale_data::block::ids;
+    let block_pos = soulshale_base::BlockPos::new(
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y),
+        soulshale_base::math::floor(pos.z),
     );
     let rose = ids::WITHER_ROSE.default_state();
     if env.rules.bool(Rule::MOB_GRIEFING)
@@ -1525,7 +1525,7 @@ pub fn create_wither_rose(
         ));
         return;
     }
-    let Some(item) = vanillite_data::registry::ITEM.id("minecraft:wither_rose") else {
+    let Some(item) = soulshale_data::registry::ITEM.id("minecraft:wither_rose") else {
         return;
     };
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
@@ -1561,8 +1561,8 @@ pub fn custom_name_of(ents: &Entities, id: EntityId) -> Option<Component> {
 /// A custom name as network NBT.
 fn nbt_name(bytes: &[u8]) -> Option<Component> {
     let mut input = bytes;
-    let mut budget = vanillite_nbt::Budget::file();
-    match vanillite_nbt::read::read_network(&mut input, &mut budget) {
+    let mut budget = soulshale_nbt::Budget::file();
+    match soulshale_nbt::read::read_network(&mut input, &mut budget) {
         Ok(Some(tag)) => Some(Component::from_nbt(&tag)),
         _ => None,
     }
@@ -1595,7 +1595,7 @@ pub fn attacker_name(ents: &Entities, env: &Env<'_>, id: EntityId) -> Option<Att
             uuid: e.uuid(),
             name: Some(name),
         })
-        .insertion(vanillite_protocol::types::Uuid(e.uuid()).to_string());
+        .insertion(soulshale_protocol::types::Uuid(e.uuid()).to_string());
     let item = ents
         .mob(id)
         .and_then(|m| custom_named_item(m.equipment.get(crate::item::EquipmentSlot::MainHand)));
@@ -1608,15 +1608,15 @@ pub fn attacker_name(ents: &Entities, env: &Env<'_>, id: EntityId) -> Option<Att
 /// `ItemStack.getDisplayName` of a stack with a custom name: the italic name in brackets in
 /// the rarity colour, showing the item on hover.
 pub(crate) fn custom_named_item(stack: &crate::item::ItemStack) -> Option<Component> {
-    use vanillite_data::item::Rarity;
-    use vanillite_protocol::codec::DecodeLimited as _;
-    use vanillite_protocol::text::{Color, NamedColor};
+    use soulshale_data::item::Rarity;
+    use soulshale_protocol::codec::DecodeLimited as _;
+    use soulshale_protocol::text::{Color, NamedColor};
     if stack.is_empty() {
         return None;
     }
-    let bytes = stack.component(vanillite_protocol::components::ids::CUSTOM_NAME)?;
+    let bytes = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME)?;
     let name = Component::decode_limited(
-        &mut vanillite_protocol::codec::Reader::new(bytes),
+        &mut soulshale_protocol::codec::Reader::new(bytes),
         bytes.len(),
     )
     .ok()?;
@@ -1634,7 +1634,7 @@ pub(crate) fn custom_named_item(stack: &crate::item::ItemStack) -> Option<Compon
         Component::translatable("chat.square_brackets", vec![name])
             .color(Color::Named(color))
             .hover(HoverEvent::ShowItem {
-                id: vanillite_data::registry::ITEM
+                id: soulshale_data::registry::ITEM
                     .name(stack.item)
                     .unwrap_or("minecraft:air")
                     .to_owned(),
@@ -1778,8 +1778,8 @@ pub fn base_mob_attack(t: &mut super::Tick<'_, '_>, target: EntityId) -> bool {
         if kb > 0.0 && living {
             let rad = f64::from(t.core().rot().y_rot * super::DEG_TO_RAD);
             let (sin, cos) = (
-                f64::from(vanillite_base::math::sin(rad)),
-                f64::from(vanillite_base::math::cos(rad)),
+                f64::from(soulshale_base::math::sin(rad)),
+                f64::from(soulshale_base::math::cos(rad)),
             );
             let by = Some((t.id, damage, true));
             knock_living(t.ents, t.env, target, f64::from(kb), sin, -cos, by);
@@ -1925,7 +1925,7 @@ fn named_table_loot(
     let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let empty = crate::item::ItemStack::default();
     let ctx = crate::loot::BlockLootContext {
-        state: vanillite_data::block::BlockState::AIR,
+        state: soulshale_data::block::BlockState::AIR,
         tool: &empty,
         enchantment_level: &none,
         item_in_tag: &in_tag,
@@ -1945,7 +1945,7 @@ fn named_table_loot(
         data.loot
             .roll_table(level, table, &ctx, env.random, &mut out);
     } else {
-        let mut random = vanillite_base::random::LegacyRandom::new(seed);
+        let mut random = soulshale_base::random::LegacyRandom::new(seed);
         data.loot.table_drops(table, &ctx, &mut random, &mut out);
     }
     Some(out)

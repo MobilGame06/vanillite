@@ -17,7 +17,7 @@
     {"tick": 1, "op": "command", "command": "data merge entity @e[type=minecraft:zombie,limit=1] {NoAI:1b,PersistenceRequired:1b}"},
     {"tick": 1, "op": "command", "command": "team add red"},
     {"tick": 1, "op": "command", "command": "team join red @e[type=minecraft:zombie,limit=1]"},
-    {"tick": 2, "op": "command", "command": "item replace entity steve weapon.mainhand with minecraft:iron_sword[minecraft:enchantments={\"vanillite_test:herd\":1}]"},
+    {"tick": 2, "op": "command", "command": "item replace entity steve weapon.mainhand with minecraft:iron_sword[minecraft:enchantments={\"soulshale_test:herd\":1}]"},
     {"tick": 3, "op": "attack_entity", "entity": "steve", "target": "zombie"},
     {"tick": 5, "op": "command", "command": "execute if entity @e[type=minecraft:cow,team=red]"},
     {"tick": 5, "op": "command", "command": "execute if entity @e[type=minecraft:cow,team=!red]"}

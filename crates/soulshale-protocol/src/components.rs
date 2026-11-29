@@ -14,8 +14,8 @@
 use crate::codec::{DecodeLimited, Error, Reader, Result};
 use crate::text::Component;
 use crate::types::MAX_STRING;
-use vanillite_data::registry::{DATA_COMPONENT_TYPE, Registry};
-use vanillite_nbt::{Budget, Compound, Tag};
+use soulshale_data::registry::{DATA_COMPONENT_TYPE, Registry};
+use soulshale_nbt::{Budget, Compound, Tag};
 
 /// Number of data component types.
 pub const TYPE_COUNT: usize = DATA_COMPONENT_TYPE.entries.len();
@@ -33,8 +33,8 @@ pub const MAX_LIST: usize = 1024;
 pub const MAX_HIDDEN_EFFECTS: usize = 32;
 
 /// NBT quota of one tag (`NbtAccounter.defaultQuota`, 2 MiB) and Vanilla's depth limit.
-const NBT_QUOTA: u64 = vanillite_nbt::read::NETWORK_QUOTA;
-const NBT_DEPTH: u32 = vanillite_nbt::read::MAX_DEPTH;
+const NBT_QUOTA: u64 = soulshale_nbt::read::NETWORK_QUOTA;
+const NBT_DEPTH: u32 = soulshale_nbt::read::MAX_DEPTH;
 
 /// NBT type id of a compound.
 const TAG_COMPOUND: u8 = 10;
@@ -66,7 +66,7 @@ impl Registries for StaticRegistries {
 
 /// Component type ids the server reads.
 pub mod ids {
-    use vanillite_data::registry::DATA_COMPONENT_TYPE;
+    use soulshale_data::registry::DATA_COMPONENT_TYPE;
 
     // Runs at compile time only.
     #[allow(
@@ -545,7 +545,7 @@ impl<'a> Validator<'a, '_> {
             return Err(Error::Invalid("expected compound tag"));
         }
         let mut budget = Budget::new(NBT_QUOTA, NBT_DEPTH);
-        let len = vanillite_nbt::read::skip_network(rest, &mut budget)?;
+        let len = soulshale_nbt::read::skip_network(rest, &mut budget)?;
         self.r.skip(len)
     }
 
@@ -554,7 +554,7 @@ impl<'a> Validator<'a, '_> {
         let mut input = self.r.rest();
         let before = input.len();
         let mut budget = Budget::new(NBT_QUOTA, NBT_DEPTH);
-        let tag = vanillite_nbt::read::read_network(&mut input, &mut budget)?;
+        let tag = soulshale_nbt::read::read_network(&mut input, &mut budget)?;
         self.r.skip(before.saturating_sub(input.len()))?;
         tag.ok_or(Error::Invalid("expected non-empty tag"))
     }
@@ -704,7 +704,7 @@ impl<'a> Validator<'a, '_> {
 
     /// `ConsumeEffect.STREAM_CODEC`: a `minecraft:consume_effect_type` and its fields.
     fn consume_effect(&mut self) -> Result<()> {
-        let types = &vanillite_data::registry::CONSUME_EFFECT_TYPE;
+        let types = &soulshale_data::registry::CONSUME_EFFECT_TYPE;
         let id = self.registry_id(types.name)?;
         let name = u16::try_from(id).ok().and_then(|id| types.name(id));
         match name {
@@ -1238,7 +1238,7 @@ fn check_map_decorations(tag: &Tag) -> Result<()> {
     for (_, entry) in compound_of(tag)?.iter() {
         let entry = compound_of(entry)?;
         let ty = identifier_of(entry.get("type").ok_or(Error::Invalid("map decoration"))?)?;
-        vanillite_data::registry::MAP_DECORATION_TYPE
+        soulshale_data::registry::MAP_DECORATION_TYPE
             .id(&with_namespace(ty))
             .ok_or(Error::Invalid("map decoration type"))?;
         number_of(entry.get("x"))?;
@@ -1250,7 +1250,7 @@ fn check_map_decorations(tag: &Tag) -> Result<()> {
 
 /// `DebugStickState.CODEC`: a map of block names to the name of one of their properties.
 fn check_debug_stick_state(tag: &Tag) -> Result<()> {
-    use vanillite_data::block::{BlockId, PROPERTIES};
+    use soulshale_data::block::{BlockId, PROPERTIES};
     for (block, property) in compound_of(tag)?.iter() {
         if !valid_identifier(block) {
             return Err(Error::Invalid("identifier"));
@@ -1333,7 +1333,7 @@ mod tests {
     }
 
     fn item(name: &str) -> i32 {
-        i32::from(vanillite_data::registry::ITEM.id(name).unwrap())
+        i32::from(soulshale_data::registry::ITEM.id(name).unwrap())
     }
 
     /// An item stack template with the given patch bytes.
@@ -1470,7 +1470,7 @@ mod tests {
         let data = [0, 0, 1, 2, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0];
         assert_eq!(check("minecraft:potion_contents", &data), Ok(()));
         // Unknown potion id.
-        let potions = i32::try_from(vanillite_data::registry::POTION.len()).unwrap();
+        let potions = i32::try_from(soulshale_data::registry::POTION.len()).unwrap();
         let mut data = vec![1];
         data.extend(varints(&[potions, 0, 0, 0]));
         assert!(check("minecraft:potion_contents", &data).is_err());
@@ -1486,7 +1486,7 @@ mod tests {
         let mut missing = vec![0, 17];
         missing.extend_from_slice(b"minecraft:missing");
         assert!(check("minecraft:repairable", &missing).is_err());
-        let items = i32::try_from(vanillite_data::registry::ITEM.len()).unwrap();
+        let items = i32::try_from(soulshale_data::registry::ITEM.len()).unwrap();
         assert!(check("minecraft:repairable", &varints(&[2, items])).is_err());
     }
 

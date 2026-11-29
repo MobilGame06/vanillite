@@ -8,8 +8,8 @@
 //! directory and renamed when complete, under a file lock, so parallel builds (build scripts,
 //! several checkouts) extract each version once.
 //!
-//! `<cache>` is `$VANILLITE_CACHE_DIR`, else `$XDG_CACHE_HOME/vanillite`, else
-//! `~/.cache/vanillite` (`%LOCALAPPDATA%\vanillite` on Windows). `$VANILLITE_DATA_DIR`
+//! `<cache>` is `$SOULSHALE_CACHE_DIR`, else `$XDG_CACHE_HOME/soulshale`, else
+//! `~/.cache/soulshale` (`%LOCALAPPDATA%\soulshale` on Windows). `$SOULSHALE_DATA_DIR`
 //! replaces the cache with a pre-extracted directory in the layout `vanilla/` (current version)
 //! and `multiversion/<id>/` (kept versions), e.g. made by `cargo xtask vanilla export <dir>`.
 
@@ -80,31 +80,46 @@ pub fn kept_pins(root: &Path) -> Result<Vec<Pin>> {
     dirs.iter().map(|d| Pin::load(d)).collect()
 }
 
-/// The cache root (see the module documentation).
+/// The cache root (see the module documentation). A cache of the old name (#480), a
+/// `vanillite` folder next to it, is moved there once and left as a link to it.
 pub fn cache_root(root: &Path) -> PathBuf {
+    let dir = cache_dir(root);
+    if !dir.exists()
+        && let Some(legacy) = dir.parent().map(|p| p.join("vanillite"))
+        && legacy.is_dir()
+        && !legacy.is_symlink()
+        && std::fs::rename(&legacy, &dir).is_ok()
+    {
+        #[cfg(unix)]
+        let _ = std::os::unix::fs::symlink(&dir, &legacy);
+    }
+    dir
+}
+
+fn cache_dir(root: &Path) -> PathBuf {
     let var = |k: &str| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
     };
-    if let Some(dir) = var("VANILLITE_CACHE_DIR") {
+    if let Some(dir) = var("SOULSHALE_CACHE_DIR") {
         return dir;
     }
     if let Some(dir) = var("XDG_CACHE_HOME") {
-        return dir.join("vanillite");
+        return dir.join("soulshale");
     }
     if let Some(home) = var("HOME") {
-        return home.join(".cache").join("vanillite");
+        return home.join(".cache").join("soulshale");
     }
     if let Some(dir) = var("LOCALAPPDATA") {
-        return dir.join("vanillite");
+        return dir.join("soulshale");
     }
-    root.join("target").join("vanillite-cache")
+    root.join("target").join("soulshale-cache")
 }
 
-/// The pre-extracted data directory of `$VANILLITE_DATA_DIR`, if set.
+/// The pre-extracted data directory of `$SOULSHALE_DATA_DIR`, if set.
 pub fn override_dir() -> Option<PathBuf> {
-    std::env::var_os("VANILLITE_DATA_DIR")
+    std::env::var_os("SOULSHALE_DATA_DIR")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
 }
@@ -159,7 +174,7 @@ fn checked(dir: &Path, pin: &Pin) -> Result<PathBuf> {
     let found = Pin::load(dir)?;
     if found.jar_sha1 != pin.jar_sha1 {
         return Err(format!(
-            "{}: data of server jar {} ({}), but {} is pinned to {} (VANILLITE_DATA_DIR)",
+            "{}: data of server jar {} ({}), but {} is pinned to {} (SOULSHALE_DATA_DIR)",
             dir.display(),
             found.jar_sha1,
             found.id,

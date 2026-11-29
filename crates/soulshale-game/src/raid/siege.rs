@@ -1,9 +1,9 @@
 //! Zombie sieges (`VillageSiege`): at midnight one night in ten, twenty zombies come to a
 //! village a player is in, from 32 blocks away.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_chunk::HeightmapKind;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_chunk::HeightmapKind;
 
 use crate::level::Level;
 use crate::mob::fam::SpawnReason;
@@ -82,7 +82,7 @@ fn try_to_setup(level: &mut Level, siege: &mut VillageSiege, input: &SiegeInput<
         .entities
         .players
         .iter()
-        .filter(|(_, p)| p.game_mode != vanillite_config::GameMode::Spectator)
+        .filter(|(_, p)| p.game_mode != soulshale_config::GameMode::Spectator)
         .filter_map(|(id, _)| level.entities.store.get(id).map(|e| e.pos()))
         .collect();
     for p in players {
@@ -97,12 +97,12 @@ fn try_to_setup(level: &mut Level, siege: &mut VillageSiege, input: &SiegeInput<
         for _ in 0..10 {
             let angle = level.random().next_float() * std::f32::consts::TAU;
             let x = center.x
-                + vanillite_base::math::floor(f64::from(
-                    vanillite_base::math::cos(f64::from(angle)) * 32.0,
+                + soulshale_base::math::floor(f64::from(
+                    soulshale_base::math::cos(f64::from(angle)) * 32.0,
                 ));
             let z = center.z
-                + vanillite_base::math::floor(f64::from(
-                    vanillite_base::math::sin(f64::from(angle)) * 32.0,
+                + soulshale_base::math::floor(f64::from(
+                    soulshale_base::math::sin(f64::from(angle)) * 32.0,
                 ));
             siege.spawn = BlockPos::new(x, center.y, z);
             if find_random_spawn_pos(level, siege.spawn, input).is_some() {

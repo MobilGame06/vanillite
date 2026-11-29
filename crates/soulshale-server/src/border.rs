@@ -1,12 +1,12 @@
 //! The world border of a world on the server: loaded from and saved as the dimension's saved
 //! data, and its packets (`PlayerList.addWorldborderListener`, `sendLevelInfo`).
 
-use vanillite_game::level::border::{Settings, WorldBorder};
-use vanillite_game::player::join::LevelPackets;
-use vanillite_protocol::Packet;
-use vanillite_protocol::packets::play::clientbound::{InitializeBorder, TickingState, TickingStep};
-use vanillite_storage::saved_data::SavedDataStore;
-use vanillite_world::entity::EntityId;
+use soulshale_game::level::border::{Settings, WorldBorder};
+use soulshale_game::player::join::LevelPackets;
+use soulshale_protocol::Packet;
+use soulshale_protocol::packets::play::clientbound::{InitializeBorder, TickingState, TickingStep};
+use soulshale_storage::saved_data::SavedDataStore;
+use soulshale_world::entity::EntityId;
 
 use crate::global::Global;
 
@@ -69,10 +69,10 @@ pub(crate) fn level_packets(border: &WorldBorder, global: &Global) -> LevelPacke
 
 /// `broadcastAll(packet, dimension)`: to the players of one world.
 pub(crate) fn broadcast_world<'a>(
-    players: impl Iterator<Item = (EntityId, &'a vanillite_game::player::PlayerData)>,
+    players: impl Iterator<Item = (EntityId, &'a soulshale_game::player::PlayerData)>,
     packet: &impl Packet,
 ) {
-    let shared = vanillite_protocol::SharedPacket::of(packet);
+    let shared = soulshale_protocol::SharedPacket::of(packet);
     for (_, player) in players {
         player.connection.sink.send_shared(&shared);
     }

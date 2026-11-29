@@ -27,10 +27,10 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
-use vanillite_chunk::slots::WorldInfo;
-use vanillite_chunk::store::{
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
+use soulshale_chunk::slots::WorldInfo;
+use soulshale_chunk::store::{
     ChunkStore, ChunkStoreProvider, CompletionTarget, DimensionId, Priority, RecordKey, RecordMeta,
     StoreOp, StoreResult, Stream, Token,
 };
@@ -258,7 +258,7 @@ impl OpenFile {
             WorldFormat::Anvil => {
                 RegionFile::open(path, create)?.map(|f| OpenFile::Anvil(Box::new(f)))
             }
-            WorldFormat::Vanillite => match VwrFile::open(path, create) {
+            WorldFormat::Soulshale => match VwrFile::open(path, create) {
                 // A damaged own-format file (#167): it is kept aside for recovery and a new
                 // one takes the writes, so the region's chunks are saved again.
                 Err(e) if create && e.kind() == io::ErrorKind::InvalidData => {
@@ -1253,10 +1253,10 @@ mod tests {
     use super::*;
     use crate::blocking;
     use crate::compression::Compression;
-    use vanillite_chunk::store::Completion;
+    use soulshale_chunk::store::Completion;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("vanillite-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -1279,7 +1279,7 @@ mod tests {
     #[test]
     fn read_your_writes() {
         read_your_writes_in(WorldFormat::Anvil);
-        read_your_writes_in(WorldFormat::Vanillite);
+        read_your_writes_in(WorldFormat::Soulshale);
     }
 
     fn read_your_writes_in(format: WorldFormat) {
@@ -1336,7 +1336,7 @@ mod tests {
     /// commit writes it once the disk takes it again (#167).
     #[test]
     fn failed_writes_are_kept_and_retried() {
-        for format in [WorldFormat::Anvil, WorldFormat::Vanillite] {
+        for format in [WorldFormat::Anvil, WorldFormat::Soulshale] {
             let dir = temp_dir(&format!("store-failed-{}", format.name()));
             std::fs::write(dir.join("region"), b"in the way").unwrap();
             let pool = IoPool::new(2).unwrap();
@@ -1385,15 +1385,15 @@ mod tests {
     }
 
     /// Writes that fail on the disk itself (run under a file size limit, `ulimit -f 512` with
-    /// `SIGXFSZ` ignored, and `VANILLITE_FSIZE_LIMITED` set; skipped otherwise): region files
+    /// `SIGXFSZ` ignored, and `SOULSHALE_FSIZE_LIMITED` set; skipped otherwise): region files
     /// cannot grow, writes fail midway, every record stays readable from memory, and a new
     /// store finds the last version that was written of every chunk undamaged (#167).
     #[test]
     fn writes_failing_on_the_disk_damage_nothing() {
-        if std::env::var_os("VANILLITE_FSIZE_LIMITED").is_none() {
+        if std::env::var_os("SOULSHALE_FSIZE_LIMITED").is_none() {
             return;
         }
-        for format in [WorldFormat::Anvil, WorldFormat::Vanillite] {
+        for format in [WorldFormat::Anvil, WorldFormat::Soulshale] {
             let dir = temp_dir(&format!("store-fsize-{}", format.name()));
             let pool = IoPool::new(2).unwrap();
             let store =
@@ -1445,16 +1445,16 @@ mod tests {
         }
     }
 
-    /// A process killed while it saves (`VANILLITE_KILL_TEST=<dir>`; skipped otherwise): with
-    /// `VANILLITE_KILL_MODE=write` it saves and commits until it is killed (`kill -9`), with
+    /// A process killed while it saves (`SOULSHALE_KILL_TEST=<dir>`; skipped otherwise): with
+    /// `SOULSHALE_KILL_MODE=write` it saves and commits until it is killed (`kill -9`), with
     /// `check` every chunk in the files must be one complete version (#167).
     #[test]
     fn killed_while_saving() {
-        let Some(root) = std::env::var_os("VANILLITE_KILL_TEST").map(PathBuf::from) else {
+        let Some(root) = std::env::var_os("SOULSHALE_KILL_TEST").map(PathBuf::from) else {
             return;
         };
-        let write = std::env::var("VANILLITE_KILL_MODE").as_deref() == Ok("write");
-        for format in [WorldFormat::Anvil, WorldFormat::Vanillite] {
+        let write = std::env::var("SOULSHALE_KILL_MODE").as_deref() == Ok("write");
+        for format in [WorldFormat::Anvil, WorldFormat::Soulshale] {
             let dir = root.join(format.name());
             let pool = IoPool::new(2).unwrap();
             let store =
@@ -1508,7 +1508,7 @@ mod tests {
         let pool = IoPool::new(1).unwrap();
         let store = RegionStore::new(
             dir.clone(),
-            WorldFormat::Vanillite,
+            WorldFormat::Soulshale,
             StoreSettings::default(),
             pool.clone(),
         );
@@ -1569,7 +1569,7 @@ mod tests {
     #[test]
     fn many_threads_many_regions() {
         many_threads_many_regions_in(WorldFormat::Anvil);
-        many_threads_many_regions_in(WorldFormat::Vanillite);
+        many_threads_many_regions_in(WorldFormat::Soulshale);
     }
 
     /// Own-format chunks with many biomes (and unused biome palette entries) written from many
@@ -1604,7 +1604,7 @@ mod tests {
             max_open_files: 4,
             ..StoreSettings::default()
         };
-        let store = RegionStore::new(dir.clone(), WorldFormat::Vanillite, settings, pool.clone());
+        let store = RegionStore::new(dir.clone(), WorldFormat::Soulshale, settings, pool.clone());
         std::thread::scope(|scope| {
             for t in 0..threads {
                 let (store, own) = (&store, &own);
@@ -1618,7 +1618,7 @@ mod tests {
             }
         });
         blocking::commit(&store).unwrap();
-        let fresh = RegionStore::new(dir.clone(), WorldFormat::Vanillite, settings, pool.clone());
+        let fresh = RegionStore::new(dir.clone(), WorldFormat::Soulshale, settings, pool.clone());
         let positions: Vec<ChunkPos> = (0..count).map(pos).collect();
         for (n, got) in (0..count).zip(blocking::load(&fresh, &own, DimensionId(0), &positions)) {
             let back = got.unwrap().expect("a saved chunk");

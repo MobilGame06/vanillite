@@ -31,11 +31,11 @@ mod update;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use vanillite_base::scratch::ScratchPool;
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
-use vanillite_chunk::slots::{LightEngine, LightEngineProvider, Neighbours, WorldInfo};
-use vanillite_chunk::{Chunk, ProtoChunk};
+use soulshale_base::scratch::ScratchPool;
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
+use soulshale_chunk::slots::{LightEngine, LightEngineProvider, Neighbours, WorldInfo};
+use soulshale_chunk::{Chunk, ProtoChunk};
 
 use crate::facts::LightFacts;
 
@@ -169,7 +169,7 @@ impl LightEngine for BfsLightEngine {
     /// which sections are empty, so a change that keeps all of them keeps every light level.
     fn changes_light(&self, old: u16, new: u16) -> bool {
         let air =
-            |state| vanillite_chunk::facts::block_flags(state) & vanillite_chunk::facts::AIR != 0;
+            |state| soulshale_chunk::facts::block_flags(state) & soulshale_chunk::facts::AIR != 0;
         let facts = LightFacts::get();
         LightFacts::light(old) != LightFacts::light(new)
             || air(old) != air(new)
@@ -184,7 +184,7 @@ impl LightEngine for BfsLightEngine {
         let lowest = if self.has_sky {
             let lit = area
                 .iter()
-                .filter(|chunk| chunk.status >= vanillite_chunk::ChunkStatus::InitializeLight);
+                .filter(|chunk| chunk.status >= soulshale_chunk::ChunkStatus::InitializeLight);
             self.note_lowest(lit.map(|chunk| &chunk.chunk), true)
         } else {
             i32::MAX

@@ -2,9 +2,9 @@
 //! offer selects the trade (the server moves the payment into the trade slots) and takes the
 //! result into the inventory, like a shift click on the Java result slot.
 
-use vanillite_protocol::codec::{Reader as JReader, write_varint};
-use vanillite_protocol::item::ItemStack;
-use vanillite_protocol::packets::play::serverbound::{self as psb, ContainerInput, HashedStack};
+use soulshale_protocol::codec::{Reader as JReader, write_varint};
+use soulshale_protocol::item::ItemStack;
+use soulshale_protocol::packets::play::serverbound::{self as psb, ContainerInput, HashedStack};
 
 use super::Session;
 use crate::forms::{Button, Form};
@@ -41,27 +41,27 @@ pub(super) struct Merchant {
 }
 
 /// Reads an `ItemCost`: item, count and the exact components (skipped).
-fn item_cost(r: &mut JReader<'_>) -> vanillite_protocol::codec::Result<Cost> {
+fn item_cost(r: &mut JReader<'_>) -> soulshale_protocol::codec::Result<Cost> {
     let item = u16::try_from(r.varint()?).unwrap_or(0);
     let count = r.varint()?;
     let n = r.varint()?;
     if !(0..=64).contains(&n) {
-        return Err(vanillite_protocol::codec::Error::Invalid("component count"));
+        return Err(soulshale_protocol::codec::Error::Invalid("component count"));
     }
     for _ in 0..n {
         let kind = u16::try_from(r.varint()?).unwrap_or(u16::MAX);
         let rest = r.rest();
-        let len = vanillite_protocol::components::value_len(kind, rest)?;
+        let len = soulshale_protocol::components::value_len(kind, rest)?;
         r.skip(len)?;
     }
     Ok((item, count))
 }
 
 /// Reads the offers of `merchant_offers` after the container id.
-fn read_offers(r: &mut JReader<'_>) -> vanillite_protocol::codec::Result<Vec<Offer>> {
+fn read_offers(r: &mut JReader<'_>) -> soulshale_protocol::codec::Result<Vec<Offer>> {
     let n = usize::try_from(r.varint()?).unwrap_or(usize::MAX);
     if n > MAX_OFFERS {
-        return Err(vanillite_protocol::codec::Error::Invalid("offer count"));
+        return Err(soulshale_protocol::codec::Error::Invalid("offer count"));
     }
     let mut offers = Vec::with_capacity(n);
     for _ in 0..n {
@@ -84,8 +84,8 @@ fn read_offers(r: &mut JReader<'_>) -> vanillite_protocol::codec::Result<Vec<Off
         } else {
             0
         };
-        let max = if usize::from(item) < vanillite_data::item::ITEMS.len() {
-            i32::from(vanillite_data::item::ItemId(item).info().max_stack_size).max(1)
+        let max = if usize::from(item) < soulshale_data::item::ITEMS.len() {
+            i32::from(soulshale_data::item::ItemId(item).info().max_stack_size).max(1)
         } else {
             64
         };
@@ -110,7 +110,7 @@ fn label((item, count): Cost) -> String {
 
 /// "Oak Planks" for an item id.
 pub(super) fn item_name(item: u16) -> String {
-    let name = vanillite_data::registry::ITEM
+    let name = soulshale_data::registry::ITEM
         .name(item)
         .map_or("?", |n| n.strip_prefix("minecraft:").unwrap_or(n));
     let mut pretty = String::with_capacity(name.len().saturating_add(4));
@@ -135,7 +135,7 @@ impl Session {
         };
         let merchant = u16::try_from(menu)
             .ok()
-            .and_then(|m| vanillite_data::registry::MENU.name(m))
+            .and_then(|m| soulshale_data::registry::MENU.name(m))
             == Some("minecraft:merchant");
         let title = crate::entity::component(r)
             .map(|c| c.plain())
@@ -146,7 +146,7 @@ impl Session {
             }
             let name = u16::try_from(menu)
                 .ok()
-                .and_then(|m| vanillite_data::registry::MENU.name(m))
+                .and_then(|m| soulshale_data::registry::MENU.name(m))
                 .unwrap_or("");
             self.open_menu(container, name, title);
             return;
@@ -260,7 +260,7 @@ impl Session {
         let mut body = Vec::with_capacity(8);
         write_varint(
             &mut body,
-            vanillite_protocol::ids::play::serverbound::SELECT_TRADE,
+            soulshale_protocol::ids::play::serverbound::SELECT_TRADE,
         );
         write_varint(&mut body, i32::try_from(i).unwrap_or(0));
         self.java_send_raw(body);
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn reads_offers_with_the_effective_price() {
-        let emerald = vanillite_data::registry::ITEM
+        let emerald = soulshale_data::registry::ITEM
             .id("minecraft:emerald")
             .unwrap_or(0);
         let mut b = Vec::new();

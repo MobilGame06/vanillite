@@ -2,9 +2,9 @@
 //! `startingToFallPosition`, `enteredNetherPosition`, `enteredLavaOnVehiclePosition`,
 //! `currentExplosionImpactPos`) and the triggers of `ServerPlayer.tick` that use them.
 
-use vanillite_base::Vec3;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::Vec3;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::trigger::{Event, Snapshot, TriggerKind};
 use crate::entities::Entities;
@@ -27,7 +27,7 @@ pub struct Tracking {
 }
 
 fn vec3_tag(v: Vec3) -> Tag {
-    Tag::List(vanillite_nbt::List(vec![
+    Tag::List(soulshale_nbt::List(vec![
         Tag::Double(v.x),
         Tag::Double(v.y),
         Tag::Double(v.z),

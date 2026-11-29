@@ -4,8 +4,8 @@
 //! the block actor; Java pots are blocks without a block entity), shulker box facings, piston
 //! arms, decorated pot sherds, campfire items, spawner mobs and the book of lecterns.
 
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound as JCompound, Tag};
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound as JCompound, Tag};
 
 use crate::nbt::Compound;
 
@@ -401,7 +401,7 @@ pub fn translate(
                 let java = item
                     .get("id")
                     .and_then(Tag::as_str)
-                    .and_then(vanillite_data::item::ItemId::by_name);
+                    .and_then(soulshale_data::item::ItemId::by_name);
                 let Some((bedrock, meta)) = java.and_then(|i| palette.items().name(i.0)) else {
                     continue;
                 };
@@ -544,7 +544,7 @@ mod tests {
         assert_eq!(skull_type("minecraft:skeleton_skull"), Some(0));
         assert_eq!(skull_type("minecraft:piglin_head"), Some(6));
         assert_eq!(skull_type("minecraft:piston_head"), None);
-        let pot = vanillite_data::block::BlockId::by_name("minecraft:potted_poppy")
+        let pot = soulshale_data::block::BlockId::by_name("minecraft:potted_poppy")
             .map(|b| u32::from(b.default_state().0))
             .unwrap_or(0);
         let plant = crate::data::V26_60.potted_plant(pot).unwrap_or_default();
@@ -556,7 +556,7 @@ mod tests {
     #[test]
     fn shulker_piston_and_lectern_from_state() {
         let state = |name: &str, props: &[(&str, &str)]| {
-            let block = vanillite_data::block::BlockId::by_name(name).unwrap();
+            let block = soulshale_data::block::BlockId::by_name(name).unwrap();
             let mut s = block.default_state();
             for (k, v) in props {
                 s = s.with(k, v).unwrap();
@@ -580,7 +580,7 @@ mod tests {
     fn sign_text_is_plain() {
         let line = Tag::Compound(JCompound::default().with("text", "Hello ").with(
             "extra",
-            Tag::List(vanillite_nbt::List(vec![Tag::from("world")])),
+            Tag::List(soulshale_nbt::List(vec![Tag::from("world")])),
         ));
         let mut out = String::new();
         plain(&line, &mut out, 8);

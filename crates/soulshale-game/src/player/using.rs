@@ -5,12 +5,12 @@
 //! ([`crate::consumable`], [`crate::blocking`]), and from the item for those with an own use
 //! ([`class_use_duration`]).
 
-use vanillite_base::Vec3;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_config::GameMode;
-use vanillite_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::EntityId;
+use soulshale_base::Vec3;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_config::GameMode;
+use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::EntityId;
 
 use crate::consumable::{Consumable, ConsumeEffect};
 use crate::entities::Entities;
@@ -138,7 +138,7 @@ fn mark(ents: &mut Entities, player: EntityId) {
 pub fn start(
     ents: &mut Entities,
     env: &mut Env<'_>,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     hand: Hand,
 ) {
@@ -276,7 +276,7 @@ pub fn start_hand(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, hand
 pub fn complete(
     ents: &mut Entities,
     env: &mut Env<'_>,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
 ) {
     let Some(u) = ents.player(player).and_then(|p| p.survival.using_item) else {
@@ -337,7 +337,7 @@ pub fn tick(ents: &mut Entities, env: &mut Env<'_>, player: EntityId) {
         && ents.vehicle_of(player).is_some()
         && ents.store.get(player).is_some_and(|e| {
             let p = e.pos();
-            let eye = vanillite_base::BlockPos::containing(
+            let eye = soulshale_base::BlockPos::containing(
                 p.x,
                 p.y + crate::survival::player::eye_height(e.dims().height),
                 p.z,
@@ -456,7 +456,7 @@ pub fn tick_brushes(level: &mut crate::level::Level) {
         // `spawnDustParticles`: the server shows no particles, but their count and deltas
         // draw from the level random.
         if dusts(state) {
-            use vanillite_base::random::RandomSource;
+            use soulshale_base::random::RandomSource;
             let random = level.random();
             for _ in 0..random.next_int_between(7, 12) {
                 random.next_double();
@@ -500,7 +500,7 @@ pub fn tick_brushes(level: &mut crate::level::Level) {
 }
 
 /// `shouldSpawnTerrainParticles` and a render shape other than `INVISIBLE`.
-fn dusts(state: vanillite_data::block::BlockState) -> bool {
+fn dusts(state: soulshale_data::block::BlockState) -> bool {
     let name = state.block().name();
     !matches!(
         name.strip_prefix("minecraft:").unwrap_or(name),
@@ -524,7 +524,7 @@ fn dusts(state: vanillite_data::block::BlockState) -> bool {
 fn brush_hit(
     level: &crate::level::Level,
     player: EntityId,
-) -> Option<(vanillite_base::BlockPos, vanillite_base::Direction)> {
+) -> Option<(soulshale_base::BlockPos, soulshale_base::Direction)> {
     // `blockInteractionRange()`: the attribute (creative players have its +0.5 modifier).
     let range = level.entities.player(player).map_or(4.5, |p| {
         crate::player::play::interaction_ranges(&p.inventory, p.game_mode).0
@@ -545,7 +545,7 @@ fn brush_hit(
     let (pos, at) = crate::mob::physics::clip(level, eye, to)?;
     // An entity on the way is hit first (`getEntityHitResult` with `isPickable`).
     let area =
-        vanillite_base::Aabb::new(eye.x, eye.y, eye.z, at.x, at.y, at.z).inflate(1.0, 1.0, 1.0);
+        soulshale_base::Aabb::new(eye.x, eye.y, eye.z, at.x, at.y, at.z).inflate(1.0, 1.0, 1.0);
     let mut entity_first = false;
     let store = &level.entities.store;
     store.for_each_in(&area, false, |other| {
@@ -576,9 +576,9 @@ fn brush_hit(
 fn pickable(
     level: &crate::level::Level,
     id: EntityId,
-    kind: vanillite_data::entity::EntityTypeId,
+    kind: soulshale_data::entity::EntityTypeId,
 ) -> bool {
-    use vanillite_data::entity::ids;
+    use soulshale_data::entity::ids;
     if let Some(p) = level.entities.player(id) {
         return p.game_mode != GameMode::Spectator && !p.survival.is_dead_or_dying();
     }
@@ -592,7 +592,7 @@ fn pickable(
 }
 
 /// The entry fraction of the segment `from + t * delta` (`t` in 0..=1) into the box.
-fn ray_box(from: Vec3, delta: Vec3, b: &vanillite_base::Aabb) -> Option<f64> {
+fn ray_box(from: Vec3, delta: Vec3, b: &soulshale_base::Aabb) -> Option<f64> {
     let mut t0 = 0.0_f64;
     let mut t1 = 1.0_f64;
     for (o, d, lo, hi) in [
@@ -619,8 +619,8 @@ fn ray_box(from: Vec3, delta: Vec3, b: &vanillite_base::Aabb) -> Option<f64> {
 
 /// The face of the block the ray entered at `at`: the side whose plane the hit point lies on,
 /// facing against the ray.
-fn hit_face(pos: vanillite_base::BlockPos, at: Vec3, view: Vec3) -> vanillite_base::Direction {
-    use vanillite_base::Direction;
+fn hit_face(pos: soulshale_base::BlockPos, at: Vec3, view: Vec3) -> soulshale_base::Direction {
+    use soulshale_base::Direction;
     let local = Vec3::new(
         at.x - f64::from(pos.x),
         at.y - f64::from(pos.y),
@@ -738,13 +738,13 @@ fn consume(
                 level: env.hook_world.level,
                 entities: Some(ents),
             },
-            vanillite_abi::event::PLAYER_ITEM_CONSUME,
+            soulshale_abi::event::PLAYER_ITEM_CONSUME,
             uuid,
             |e| {
                 e.item = crate::hooks::item_snbt(stack);
                 e.cause = match hand {
-                    Hand::MainHand => vanillite_abi::hand::MAIN,
-                    Hand::OffHand => vanillite_abi::hand::OFF,
+                    Hand::MainHand => soulshale_abi::hand::MAIN,
+                    Hand::OffHand => soulshale_abi::hand::OFF,
                 };
             },
         )
@@ -756,7 +756,7 @@ fn consume(
         }
         return false;
     }
-    let kind = vanillite_data::entity::ids::PLAYER;
+    let kind = soulshale_data::entity::ids::PLAYER;
     let pos = ents.store.get(player).map_or(Vec3::ZERO, |e| e.pos());
     let creative = ents
         .player(player)
@@ -988,7 +988,7 @@ fn crossbow_projectile(ents: &Entities, player: EntityId) -> Option<Ammo> {
     if let Some(i) = (0..36).find(|&i| crate::crossbow::is_arrow(p.inventory.get(i))) {
         return Some(Ammo::Slot(i));
     }
-    let arrow = vanillite_data::registry::ITEM.id("minecraft:arrow")?;
+    let arrow = soulshale_data::registry::ITEM.id("minecraft:arrow")?;
     (p.game_mode == GameMode::Creative).then(|| Ammo::Free(ItemStack::new(arrow, 1)))
 }
 
@@ -1094,7 +1094,7 @@ fn crossbow_load(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, hand:
 fn crossbow_shoot(
     ents: &mut Entities,
     env: &mut Env<'_>,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     hand: Hand,
 ) {
@@ -1176,7 +1176,7 @@ fn crossbow_shoot(
 /// sends the break event).
 fn hurt_held(
     ents: &mut Entities,
-    random: &mut vanillite_base::random::LegacyRandom,
+    random: &mut soulshale_base::random::LegacyRandom,
     player: EntityId,
     i: usize,
     amount: i32,
@@ -1208,7 +1208,7 @@ pub fn bow_power(ticks: i32) -> f32 {
 pub fn release(
     ents: &mut Entities,
     env: &mut Env<'_>,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
 ) {
     let Some(u) = ents.player(player).and_then(|p| p.survival.using_item) else {
@@ -1255,7 +1255,7 @@ pub fn release(
 fn shoot_bow(
     ents: &mut Entities,
     env: &mut Env<'_>,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     u: UsingItem,
     stack: &ItemStack,
@@ -1280,7 +1280,7 @@ fn shoot_bow(
         .and_then(|i| ents.player(player).map(|p| p.inventory.get(i).clone()))
         .unwrap_or_else(|| {
             ItemStack::new(
-                vanillite_data::registry::ITEM
+                soulshale_data::registry::ITEM
                     .id("minecraft:arrow")
                     .unwrap_or(0),
                 1,
@@ -1310,8 +1310,8 @@ fn shoot_bow(
     );
     // `shootFromRotation`: float angles through the sine table.
     let rad = std::f32::consts::PI / 180.0;
-    let sin = |a: f32| vanillite_base::math::sin(f64::from(a));
-    let cos = |a: f32| vanillite_base::math::cos(f64::from(a));
+    let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
+    let cos = |a: f32| soulshale_base::math::cos(f64::from(a));
     let dir = Vec3::new(
         f64::from(-sin(rot.y_rot * rad) * cos(rot.x_rot * rad)),
         f64::from(-sin(rot.x_rot * rad)),
@@ -1384,7 +1384,7 @@ mod tests {
     /// Fish buckets carry `food` without `consumable`: they are not eaten (#119).
     #[test]
     fn fish_buckets_are_not_eaten() {
-        use vanillite_data::item::ids;
+        use soulshale_data::item::ids;
         for bucket in [
             ids::COD_BUCKET,
             ids::SALMON_BUCKET,

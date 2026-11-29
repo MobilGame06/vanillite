@@ -16,12 +16,12 @@ pub mod phase;
 #[cfg(test)]
 mod sim_tests;
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::data;
 use crate::entities::Entities;
@@ -190,7 +190,7 @@ pub(crate) fn alive_crystals(t: &Tick<'_, '_>) -> i32 {
 pub fn height(level: &Level, kind: HeightmapKind, x: i32, z: i32) -> i32 {
     let Some(c) = level
         .chunks
-        .chunk(vanillite_base::ChunkPos::new(x >> 4, z >> 4))
+        .chunk(soulshale_base::ChunkPos::new(x >> 4, z >> 4))
     else {
         return level.min_y();
     };
@@ -211,19 +211,19 @@ pub(crate) fn podium(level: &Level, origin: BlockPos, kind: HeightmapKind) -> Bl
 pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
     let f = x_rot * (std::f32::consts::PI / 180.0);
     let g = -y_rot * (std::f32::consts::PI / 180.0);
-    let h = vanillite_base::math::cos(f64::from(g));
-    let i = vanillite_base::math::sin(f64::from(g));
-    let j = vanillite_base::math::cos(f64::from(f));
-    let k = vanillite_base::math::sin(f64::from(f));
+    let h = soulshale_base::math::cos(f64::from(g));
+    let i = soulshale_base::math::sin(f64::from(g));
+    let j = soulshale_base::math::cos(f64::from(f));
+    let k = soulshale_base::math::sin(f64::from(f));
     Vec3::new(f64::from(i * j), f64::from(-k), f64::from(h * j))
 }
 
 fn sin_deg(deg: f32) -> f32 {
-    vanillite_base::math::sin(f64::from(deg * (std::f32::consts::PI / 180.0)))
+    soulshale_base::math::sin(f64::from(deg * (std::f32::consts::PI / 180.0)))
 }
 
 fn cos_deg(deg: f32) -> f32 {
-    vanillite_base::math::cos(f64::from(deg * (std::f32::consts::PI / 180.0)))
+    soulshale_base::math::cos(f64::from(deg * (std::f32::consts::PI / 180.0)))
 }
 
 /// `Entity.getInputVector(input, speed, yRot)` for `moveRelative`.
@@ -326,7 +326,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
             s.flap_time += flap_speed;
         }
     }
-    let yr = vanillite_base::math::wrap_degrees_f(y_rot(t));
+    let yr = soulshale_base::math::wrap_degrees_f(y_rot(t));
     set_y_rot(t, yr);
     if t.mob_ref().no_ai {
         st(t).flap_time = 0.5;
@@ -361,7 +361,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
         }
         let v = t.velocity();
         t.set_velocity(Vec3::new(v.x, v.y + ydd * 0.01, v.z));
-        let yr = vanillite_base::math::wrap_degrees_f(y_rot(t));
+        let yr = soulshale_base::math::wrap_degrees_f(y_rot(t));
         set_y_rot(t, yr);
         let aim = (target - t.pos()).normalize();
         let dir = Vec3::new(
@@ -374,8 +374,8 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
         let dot = ((dir.dot(aim) as f32 + 0.5) / 1.5).max(0.0);
         if xdd.abs() > 1.0e-5 || zdd.abs() > 1.0e-5 {
             #[allow(clippy::cast_possible_truncation)]
-            let atan = vanillite_base::math::atan2(xdd, zdd) as f32;
-            let y_rot_d = vanillite_base::math::wrap_degrees_f(
+            let atan = soulshale_base::math::atan2(xdd, zdd) as f32;
+            let y_rot_d = soulshale_base::math::wrap_degrees_f(
                 180.0 - atan * (180.0 / std::f32::consts::PI) - y_rot(t),
             )
             .clamp(-50.0, 50.0);
@@ -422,10 +422,10 @@ fn move_parts(t: &mut Tick<'_, '_>) {
             * (std::f32::consts::PI / 180.0);
         (tilt, y_rot(t) * (std::f32::consts::PI / 180.0))
     };
-    let cc_tilt = vanillite_base::math::cos(f64::from(tilt));
-    let ss_tilt = vanillite_base::math::sin(f64::from(tilt));
-    let ss1 = vanillite_base::math::sin(f64::from(rot1));
-    let cc1 = vanillite_base::math::cos(f64::from(rot1));
+    let cc_tilt = soulshale_base::math::cos(f64::from(tilt));
+    let ss_tilt = soulshale_base::math::sin(f64::from(tilt));
+    let ss1 = soulshale_base::math::sin(f64::from(rot1));
+    let cc1 = soulshale_base::math::cos(f64::from(rot1));
     let set = |t: &mut Tick<'_, '_>, i: usize, x: f64, y: f64, z: f64| {
         st(t).parts[i] = Vec3::new(pos.x + x, pos.y + y, pos.z + z);
     };
@@ -452,8 +452,8 @@ fn move_parts(t: &mut Tick<'_, '_>) {
         }
     }
     let y_rot_a = st_ref(t).y_rot_a;
-    let ss2 = vanillite_base::math::sin(f64::from(rot1 - y_rot_a * 0.01));
-    let cc2 = vanillite_base::math::cos(f64::from(rot1 - y_rot_a * 0.01));
+    let ss2 = soulshale_base::math::sin(f64::from(rot1 - y_rot_a * 0.01));
+    let cc2 = soulshale_base::math::cos(f64::from(rot1 - y_rot_a * 0.01));
     let y_offset = head_y_offset(t);
     set(
         t,
@@ -473,11 +473,11 @@ fn move_parts(t: &mut Tick<'_, '_>) {
     for i in 0..3 {
         let p0 = st_ref(t).history.get(12 + i * 2);
         #[allow(clippy::cast_possible_truncation)]
-        let wrapped = vanillite_base::math::wrap_degrees(f64::from(p0.1 - p1.1)) as f32;
+        let wrapped = soulshale_base::math::wrap_degrees(f64::from(p0.1 - p1.1)) as f32;
         let rot =
             y_rot(t) * (std::f32::consts::PI / 180.0) + wrapped * (std::f32::consts::PI / 180.0);
-        let ss = vanillite_base::math::sin(f64::from(rot));
-        let cc = vanillite_base::math::cos(f64::from(rot));
+        let ss = soulshale_base::math::sin(f64::from(rot));
+        let cc = soulshale_base::math::cos(f64::from(rot));
         #[allow(clippy::cast_precision_loss)]
         let dd = (i + 1) as f32 * 2.0;
         set(
@@ -555,7 +555,7 @@ fn check_crystals(t: &mut Tick<'_, '_>) {
             let Some(e) = ents.store.get(id) else {
                 return;
             };
-            if e.kind() != vanillite_data::entity::ids::END_CRYSTAL {
+            if e.kind() != soulshale_data::entity::ids::END_CRYSTAL {
                 return;
             }
             let d = e.pos().distance_to_sqr(pos);
@@ -577,7 +577,7 @@ fn living_target(ents: &Entities, id: EntityId) -> bool {
     ents.player(id).is_some_and(|p| {
         !matches!(
             p.game_mode,
-            vanillite_config::GameMode::Creative | vanillite_config::GameMode::Spectator
+            soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
         )
     })
 }
@@ -664,14 +664,14 @@ fn hurt_touching(t: &mut Tick<'_, '_>, area: Aabb) {
 /// wall. `removed` holds the blocks this tick already broke (they count as air).
 fn check_walls(t: &mut Tick<'_, '_>, b: Aabb, removed: &mut Vec<BlockPos>) -> bool {
     let (x0, y0, z0) = (
-        vanillite_base::math::floor(b.min_x),
-        vanillite_base::math::floor(b.min_y),
-        vanillite_base::math::floor(b.min_z),
+        soulshale_base::math::floor(b.min_x),
+        soulshale_base::math::floor(b.min_y),
+        soulshale_base::math::floor(b.min_z),
     );
     let (x1, y1, z1) = (
-        vanillite_base::math::floor(b.max_x),
-        vanillite_base::math::floor(b.max_y),
-        vanillite_base::math::floor(b.max_z),
+        soulshale_base::math::floor(b.max_x),
+        soulshale_base::math::floor(b.max_y),
+        soulshale_base::math::floor(b.max_z),
     );
     let tags = crate::block::block_tags();
     let griefing = t.env.rules.bool(Rule::MOB_GRIEFING);

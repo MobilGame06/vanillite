@@ -10,14 +10,14 @@ use rsa::pkcs8::DecodePublicKey;
 use rsa::{Pkcs1v15Sign, PublicKey};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
-use vanillite_protocol::chat::{
+use soulshale_protocol::chat::{
     ChatSessionData, ChatTypeBound, FilterMask, LAST_SEEN_COUNT, LastSeenUpdate, MessageSignature,
     PackedSignature,
 };
-use vanillite_protocol::packets::common::ChatVisibility;
-use vanillite_protocol::packets::play::clientbound::{DisguisedChat, PlayerChat};
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::Uuid;
+use soulshale_protocol::packets::common::ChatVisibility;
+use soulshale_protocol::packets::play::clientbound::{DisguisedChat, PlayerChat};
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Uuid;
 
 use super::movement::Kick;
 use super::sink::PacketSink;

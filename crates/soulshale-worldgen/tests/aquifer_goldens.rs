@@ -4,12 +4,12 @@
 mod common;
 
 use serde_json::Value;
-use vanillite_data::block::BlockState;
-use vanillite_worldgen::RandomState;
-use vanillite_worldgen::aquifer::{Aquifer, AquiferFunctions, GlobalFluidPicker};
-use vanillite_worldgen::density::{DensityCompiler, SamplerContext};
-use vanillite_worldgen::settings::NoiseGeneratorSettings;
-use vanillite_worldgen::volume::DensityVolume;
+use soulshale_data::block::BlockState;
+use soulshale_worldgen::RandomState;
+use soulshale_worldgen::aquifer::{Aquifer, AquiferFunctions, GlobalFluidPicker};
+use soulshale_worldgen::density::{DensityCompiler, SamplerContext};
+use soulshale_worldgen::settings::NoiseGeneratorSettings;
+use soulshale_worldgen::volume::DensityVolume;
 
 fn int(v: &Value) -> i64 {
     v.as_i64().expect("int")

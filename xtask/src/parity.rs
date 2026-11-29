@@ -4,9 +4,9 @@
 //! the parity scenarios for the quick check (#257).
 //!
 //! Compiles the Java recorder on the pinned jar (like `golden regen`) and runs the
-//! `parity_fuzz` binary of `vanillite-test` with its class path; that binary generates (or
+//! `parity_fuzz` binary of `soulshale-test` with its class path; that binary generates (or
 //! converts a session recording), records, compares and shrinks (see
-//! `crates/vanillite-test/src/bin/parity_fuzz.rs`). Results go to `target/parity-fuzz/`
+//! `crates/soulshale-test/src/bin/parity_fuzz.rs`). Results go to `target/parity-fuzz/`
 //! (`found/*.json`, `summary.md`).
 
 use std::path::Path;
@@ -61,7 +61,7 @@ pub fn replay(root: &Path, args: &[&str]) -> Result<()> {
 /// Copies a recording of the test server instance on `port` into `target/recordings/`.
 fn fetch_recording(root: &Path, port: &str, name: &str) -> Result<std::path::PathBuf> {
     let host = crate::devenv::host();
-    let remote = format!("/opt/vanillite/{port}/recordings");
+    let remote = format!("/opt/soulshale/{port}/recordings");
     let name = if name == "latest" {
         let out = Command::new("ssh")
             .args([host.as_str(), &format!("ls -1 {remote} | sort | tail -n 1")])
@@ -120,7 +120,7 @@ pub(crate) fn recorder(root: &Path) -> Result<(String, std::path::PathBuf, std::
 }
 
 /// `cargo xtask parity soak`: the soak scenarios against Vanilla (#166), see
-/// `crates/vanillite-test/src/soak.rs`. Results go to `target/parity-soak/`.
+/// `crates/soulshale-test/src/soak.rs`. Results go to `target/parity-soak/`.
 pub fn soak(root: &Path, args: &[&str]) -> Result<()> {
     let (classpath, agent, work_dir) = recorder(root)?;
     let out = root.join("target/parity-soak");
@@ -134,7 +134,7 @@ pub fn soak(root: &Path, args: &[&str]) -> Result<()> {
                 "--profile",
                 "release-fast",
                 "-p",
-                "vanillite-test",
+                "soulshale-test",
                 "--bin",
                 "parity_soak",
                 "--",
@@ -154,14 +154,14 @@ pub fn soak(root: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// `cargo xtask parity quick [-- <command>...]`: the fast scenarios without the slow ones of
-/// `crates/vanillite-test/scenarios/quick-skip.txt` against their goldens (no Java needed) and
+/// `crates/soulshale-test/scenarios/quick-skip.txt` against their goldens (no Java needed) and
 /// the stream identity check. The workspace crates build at opt-level 1 (the ones the dev
 /// profile optimises further keep their level; debug assertions and overflow checks stay on):
 /// the scenarios then need half the CPU time for a few seconds more build time (#400).
 ///
 /// Both test binaries are built once; then three processes run side by side: the scenarios that
 /// share the process, the data pack scenarios that must run alone in theirs
-/// (`VANILLITE_SCENARIO_ALONE`), and the stream identity check. A given `command` (the quick
+/// (`SOULSHALE_SCENARIO_ALONE`), and the stream identity check. A given `command` (the quick
 /// check's clippy) runs beside them once the build is done, so it does not wait for the tests
 /// nor they for it; it fails the run like a failing test.
 pub fn quick(root: &Path, beside: &[&str]) -> Result<()> {
@@ -172,7 +172,7 @@ pub fn quick(root: &Path, beside: &[&str]) -> Result<()> {
             "test",
             "-q",
             "-p",
-            "vanillite-test",
+            "soulshale-test",
             "--locked",
             "--config",
             "profile.dev.opt-level=1",
@@ -208,14 +208,14 @@ pub fn quick(root: &Path, beside: &[&str]) -> Result<()> {
     };
     let (parity, stream) = (executable("parity")?, executable("stream_identity")?);
     // libtest runs each binary in its package directory, like `cargo test`.
-    let dir = root.join("crates/vanillite-test");
+    let dir = root.join("crates/soulshale-test");
     let test = |bin: &str, name: &str, alone: Option<&str>| {
         let mut cmd = Command::new(bin);
         cmd.current_dir(&dir)
             .args(["--ignored", "--exact", name])
             .stdin(std::process::Stdio::null());
         if let Some(a) = alone {
-            cmd.env("VANILLITE_SCENARIO_ALONE", a);
+            cmd.env("SOULSHALE_SCENARIO_ALONE", a);
         }
         cmd
     };
@@ -302,7 +302,7 @@ pub fn fuzz(root: &Path, args: &[&str]) -> Result<()> {
 
 /// Runs the `parity_fuzz` driver with the recorder's class path, with an extra environment
 /// variable (the coverage agent of `parity coverage`) if given; built with the cargo profile
-/// `VANILLITE_PARITY_PROFILE` (default `dev`; the nightly replays with `release-fast`).
+/// `SOULSHALE_PARITY_PROFILE` (default `dev`; the nightly replays with `release-fast`).
 pub(crate) fn driver(root: &Path, pass: &[&str], env: Option<(&str, String)>) -> Result<()> {
     driver_to(root, "parity-fuzz", pass, env)
 }
@@ -317,7 +317,7 @@ pub(crate) fn driver_to(
     let (classpath, agent, work_dir) = recorder(root)?;
     let out = root.join("target").join(out);
     remove_dir(&out)?;
-    let profile = std::env::var("VANILLITE_PARITY_PROFILE").unwrap_or_else(|_| "dev".to_owned());
+    let profile = std::env::var("SOULSHALE_PARITY_PROFILE").unwrap_or_else(|_| "dev".to_owned());
     let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()));
     if let Some((k, v)) = env {
         cmd.env(k, v);
@@ -330,7 +330,7 @@ pub(crate) fn driver_to(
             "--profile",
             &profile,
             "-p",
-            "vanillite-test",
+            "soulshale-test",
             "--bin",
             "parity_fuzz",
             "--",
@@ -351,7 +351,7 @@ pub(crate) fn driver_to(
 /// The found scenarios become fixed ones with their Vanilla goldens.
 fn adopt_found(root: &Path) -> Result<()> {
     let out = root.join("target/parity-fuzz");
-    let scenarios = root.join("crates/vanillite-test/scenarios");
+    let scenarios = root.join("crates/soulshale-test/scenarios");
     let mut names = Vec::new();
     let found = out.join("found");
     let mut files: Vec<_> = std::fs::read_dir(&found)

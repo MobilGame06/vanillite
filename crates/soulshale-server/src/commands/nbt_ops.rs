@@ -1,19 +1,19 @@
 //! Reading and changing NBT along a path (Vanilla's `NbtPathArgument.NbtPath` and its nodes,
 //! `NbtUtils.compareNbt`).
 
-use vanillite_command::Arg as ErrArg;
-use vanillite_command::error::CommandError;
-use vanillite_command::nbt_path::{NbtPath, PathNode};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_command::Arg as ErrArg;
+use soulshale_command::error::CommandError;
+use soulshale_command::nbt_path::{NbtPath, PathNode};
+use soulshale_nbt::{Compound, List, Tag};
 
 /// Vanilla's depth limit of data written with a path.
 const MAX_DEPTH: usize = 512;
 
 /// `NbtUtils.compareNbt(expected, actual, true)`.
-pub(crate) use vanillite_game::item_nbt::compare_nbt as matches;
+pub(crate) use soulshale_game::item_nbt::compare_nbt as matches;
 
 /// `compareNbt` of two compounds.
-pub(crate) use vanillite_game::item_nbt::compare_compounds as compound_matches;
+pub(crate) use soulshale_game::item_nbt::compare_compounds as compound_matches;
 
 /// Whether element `i` of a collection tag (lists and arrays) equals `value`.
 fn element_is(tag: &Tag, i: usize, value: &Tag) -> bool {

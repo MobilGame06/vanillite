@@ -38,7 +38,7 @@ mod spline;
 
 use std::sync::Arc;
 
-use vanillite_base::random::LegacyRandom;
+use soulshale_base::random::LegacyRandom;
 
 use crate::noise::{Noise, NormalNoise};
 use crate::random::AnyRandom;

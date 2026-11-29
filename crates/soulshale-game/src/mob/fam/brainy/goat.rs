@@ -2,11 +2,11 @@
 //! jumps (`LongJumpToRandomPos`, `LongJumpMidJump`, shared with frogs through
 //! `LongJumpToPreferredBlock`).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityId, Pose};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::{SpawnContext, entity_event, nbt_bool, spec, state, state_mut, voice_pitch};
 use crate::mob::animal::Interaction;
@@ -213,7 +213,7 @@ pub fn breed_offspring(
     parent: &MobData,
     partner: &MobData,
     child: &mut MobData,
-    random: &mut vanillite_base::random::LegacyRandom,
+    random: &mut soulshale_base::random::LegacyRandom,
 ) {
     init_memories(child, random);
     let selected = if random.next_boolean() {
@@ -958,7 +958,7 @@ fn acceptable_landing(t: &Tick<'_, '_>, jumper: Jumper, pos: BlockPos) -> bool {
 pub fn default_landing(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     t.level
         .block(BlockPos::new(pos.x, pos.y - 1, pos.z))
-        .has(vanillite_data::block::flags::SOLID_RENDER)
+        .has(soulshale_data::block::flags::SOLID_RENDER)
         && crate::mob::path::malus_of(
             t.mob_ref().kind.malus(),
             crate::mob::path::path_type_static(t.level, t.level.min_y(), pos.x, pos.y, pos.z),
@@ -1004,7 +1004,7 @@ fn pick_candidate(
 /// draws from a random of its own, not from the level's or the mob's.
 fn optimal_jump(t: &mut Tick<'_, '_>, target: Vec3) -> Option<Vec3> {
     let mut angles = [65, 70, 75, 80];
-    let mut random = vanillite_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed());
+    let mut random = soulshale_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed());
     for i in (1..angles.len()).rev() {
         let j = usize::try_from(random.next_int_bounded(i32::try_from(i + 1).unwrap_or(1)))
             .unwrap_or(0);
@@ -1131,21 +1131,21 @@ fn create_horn(uuid: u128, screaming: bool) -> crate::item::ItemStack {
         let hilo = ((uuid >> 64) as u64) ^ (uuid as u64);
         ((hilo >> 32) as i32) ^ (hilo as i32)
     };
-    let mut random = vanillite_base::random::LegacyRandom::new(i64::from(hash));
+    let mut random = soulshale_base::random::LegacyRandom::new(i64::from(hash));
     let len = i32::try_from(ids.len()).unwrap_or(i32::MAX);
-    let pick = usize::try_from(vanillite_base::random::RandomSource::next_int_bounded(
+    let pick = usize::try_from(soulshale_base::random::RandomSource::next_int_bounded(
         &mut random,
         len,
     ))
     .unwrap_or(0);
     if let Some(&id) = ids.get(pick) {
         let mut out = Vec::new();
-        vanillite_protocol::codec::write_varint(
+        soulshale_protocol::codec::write_varint(
             &mut out,
             i32::try_from(id).unwrap_or(-1).wrapping_add(1),
         );
         stack.set_component(
-            vanillite_protocol::components::ids::INSTRUMENT,
+            soulshale_protocol::components::ids::INSTRUMENT,
             out.into_boxed_slice(),
         );
     }

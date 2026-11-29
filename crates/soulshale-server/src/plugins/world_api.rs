@@ -7,18 +7,18 @@ use super::ReadWorld;
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
-use vanillite_abi::{effect_flag, game_mode, player_prop, status};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::entity::EntityTypeId;
-use vanillite_game::advancements::Grant;
-use vanillite_game::effect::{EffectInstance, MobEffect};
-use vanillite_game::entities::Entities;
-use vanillite_game::item::ItemStack;
-use vanillite_game::survival::player::MAX_AIR;
-use vanillite_nbt::Compound;
-use vanillite_plugin_host::Location;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_abi::{effect_flag, game_mode, player_prop, status};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::entity::EntityTypeId;
+use soulshale_game::advancements::Grant;
+use soulshale_game::effect::{EffectInstance, MobEffect};
+use soulshale_game::entities::Entities;
+use soulshale_game::item::ItemStack;
+use soulshale_game::survival::player::MAX_AIR;
+use soulshale_nbt::Compound;
+use soulshale_plugin_host::Location;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::PluginWorld;
 use crate::commands::exec;
@@ -158,7 +158,7 @@ fn set_player_time(
     #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
     let offset = value as i64;
     let time = (!relative || offset != 0)
-        .then_some(vanillite_game::survival::player::PlayerTime { offset, relative });
+        .then_some(soulshale_game::survival::player::PlayerTime { offset, relative });
     let uuid =
         w.0.entities()
             .store
@@ -216,7 +216,7 @@ fn set_player_weather(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Resu
 
 /// A statistic of a player by its criteria name.
 pub(super) fn player_statistic(w: &impl ReadWorld, player: u128, name: &str) -> Result<i32> {
-    let stat = vanillite_game::stats::Stat::by_criteria_name(name).ok_or(status::NOT_FOUND)?;
+    let stat = soulshale_game::stats::Stat::by_criteria_name(name).ok_or(status::NOT_FOUND)?;
     let entities = w.entities()?;
     let p = entities
         .player(player_id(entities, player)?)
@@ -231,7 +231,7 @@ pub(super) fn player_set_statistic(
     name: &str,
     value: i32,
 ) -> Result<()> {
-    let stat = vanillite_game::stats::Stat::by_criteria_name(name).ok_or(status::NOT_FOUND)?;
+    let stat = soulshale_game::stats::Stat::by_criteria_name(name).ok_or(status::NOT_FOUND)?;
     let id = player_id(w.0.entities(), player)?;
     let p = w.0.entities_mut().player_mut(id).ok_or(status::NOT_FOUND)?;
     p.stats.set_by_plugin(stat, value);
@@ -265,11 +265,11 @@ pub(super) fn player_set(
             let entities = w.0.entities_mut();
             let p = entities.player_mut(id).ok_or(status::NOT_FOUND)?;
             p.survival.abilities.walking_speed = speed;
-            vanillite_game::player::join::send_abilities(p.connection.sink.as_ref(), &p.survival);
-            return vanillite_game::effect::attribute_map::set_base(
+            soulshale_game::player::join::send_abilities(p.connection.sink.as_ref(), &p.survival);
+            return soulshale_game::effect::attribute_map::set_base(
                 entities,
                 id,
-                vanillite_game::effect::attribute::Attribute::MOVEMENT_SPEED,
+                soulshale_game::effect::attribute::Attribute::MOVEMENT_SPEED,
                 f64::from(speed),
                 false,
             )
@@ -288,7 +288,7 @@ pub(super) fn player_set(
             data_changed = true;
         }
         player_prop::FOOD => {
-            s.food.food_level = whole(value, 0..=vanillite_game::survival::food::MAX_FOOD)?;
+            s.food.food_level = whole(value, 0..=soulshale_game::survival::food::MAX_FOOD)?;
         }
         player_prop::SATURATION => {
             // `FoodData.setSaturation`'s cap is the food level.
@@ -311,25 +311,25 @@ pub(super) fn player_set(
                 return Err(status::INVALID_ARGUMENT);
             }
             s.flying = flying;
-            vanillite_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
+            soulshale_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
         }
         player_prop::MAY_FLY => {
             // CraftBukkit's `setAllowFlight`: taking flight away lands the player.
             let mayfly = whole(value, 0..=1)? == 1;
             s.abilities.mayfly = mayfly;
             s.flying &= mayfly;
-            vanillite_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
+            soulshale_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
         }
         player_prop::FLY_SPEED => {
             s.abilities.flying_speed = float(value, -1.0..=1.0)?;
-            vanillite_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
+            soulshale_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
         }
         player_prop::SELECTED_SLOT => {
             let slot = whole(value, 0..=8)?;
             p.inventory.selected = usize::try_from(slot).map_err(|_| status::INVALID_ARGUMENT)?;
             p.connection
                 .sink
-                .send(&vanillite_protocol::packets::play::clientbound::SetHeldSlot { slot });
+                .send(&soulshale_protocol::packets::play::clientbound::SetHeldSlot { slot });
         }
         player_prop::AIR => {
             s.air = whole(value, i32::MIN..=MAX_AIR)?;
@@ -409,7 +409,7 @@ pub(super) fn teleport(w: &mut PluginWorld<'_>, entity: u128, to: Location) -> R
             0,
             to.yaw,
             to.pitch,
-            vanillite_abi::teleport_cause::PLUGIN,
+            soulshale_abi::teleport_cause::PLUGIN,
         )
         .map_err(|_| status::INVALID_ARGUMENT);
     }
@@ -423,7 +423,7 @@ pub(super) fn teleport(w: &mut PluginWorld<'_>, entity: u128, to: Location) -> R
         destination,
         pos,
         Some((to.yaw, to.pitch)),
-        Some(vanillite_abi::teleport_cause::PLUGIN),
+        Some(soulshale_abi::teleport_cause::PLUGIN),
     );
     Ok(())
 }
@@ -455,7 +455,7 @@ pub(super) fn spawn_entity(
         pos,
         nbt,
         true,
-        vanillite_abi::spawn_reason::PLUGIN,
+        soulshale_abi::spawn_reason::PLUGIN,
     )
     .map(|target| target.uuid)
     .map_err(|_| status::INVALID_ARGUMENT)
@@ -478,7 +478,7 @@ pub(super) fn entities_in_box(
     min: [f64; 3],
     max: [f64; 3],
     kind: Option<&str>,
-    found: &mut dyn FnMut(vanillite_plugin_host::EntityInfo),
+    found: &mut dyn FnMut(soulshale_plugin_host::EntityInfo),
 ) {
     let kind = match kind {
         Some(name) => match EntityTypeId::by_name(&qualified(name)) {
@@ -491,13 +491,13 @@ pub(super) fn entities_in_box(
         return;
     };
     let store = &entities.store;
-    let area = vanillite_base::Aabb::new(min[0], min[1], min[2], max[0], max[1], max[2]);
+    let area = soulshale_base::Aabb::new(min[0], min[1], min[2], max[0], max[1], max[2]);
     store.for_each_in(&area, false, |id| {
         if let Some(e) = store.get(id)
             && kind.is_none_or(|k| e.kind() == k)
         {
             let (pos, rot) = (e.pos(), e.rot());
-            found(vanillite_plugin_host::EntityInfo {
+            found(soulshale_plugin_host::EntityInfo {
                 uuid: e.uuid(),
                 pos: [pos.x, pos.y, pos.z],
                 yaw: rot.y_rot,
@@ -533,7 +533,7 @@ pub(super) fn entities_near(
         return Vec::new();
     };
     let store = &entities.store;
-    let area = vanillite_base::Aabb::new(
+    let area = soulshale_base::Aabb::new(
         center.x - radius,
         center.y - radius,
         center.z - radius,
@@ -583,7 +583,7 @@ pub(super) fn merge_entity_nbt(
 
 /// A `minecraft:mob_effect` by id.
 fn mob_effect(name: &str) -> Result<MobEffect> {
-    vanillite_data::registry::MOB_EFFECT
+    soulshale_data::registry::MOB_EFFECT
         .id(&qualified(name))
         .and_then(|id| MobEffect::from_id(i32::from(id)))
         .ok_or(status::INVALID_ARGUMENT)
@@ -599,7 +599,7 @@ pub(super) fn add_effect(
     amplifier: i32,
     flags: u32,
 ) -> Result<()> {
-    use vanillite_game::effect::instance::INFINITE;
+    use soulshale_game::effect::instance::INFINITE;
     let known = effect_flag::AMBIENT | effect_flag::HIDE_PARTICLES | effect_flag::HIDE_ICON;
     if (duration <= 0 && duration != INFINITE)
         || !(0..=255).contains(&amplifier)
@@ -612,8 +612,8 @@ pub(super) fn add_effect(
     let id = any_entity(entities, entity)?;
     let kind = entities.store.get(id).ok_or(status::NOT_FOUND)?.kind();
     if entities.effects(id).is_none()
-        || !vanillite_game::effect::can_be_affected(kind, effect)
-        || vanillite_game::effect::refuses_all_effects(kind)
+        || !soulshale_game::effect::can_be_affected(kind, effect)
+        || soulshale_game::effect::refuses_all_effects(kind)
     {
         return Err(status::INVALID_ARGUMENT);
     }
@@ -625,7 +625,7 @@ pub(super) fn add_effect(
         flags & effect_flag::HIDE_PARTICLES == 0,
         flags & effect_flag::HIDE_ICON == 0,
     );
-    vanillite_game::effect::living::add_queued(entities, id, instance);
+    soulshale_game::effect::living::add_queued(entities, id, instance);
     Ok(())
 }
 
@@ -649,7 +649,7 @@ pub(super) fn remove_effect(
 
 /// An item stack from its NBT form; `INVALID_ARGUMENT` for an unknown item.
 fn stack(item: &Compound) -> Result<ItemStack> {
-    let stack = vanillite_game::inventory::stack_from_nbt(item);
+    let stack = soulshale_game::inventory::stack_from_nbt(item);
     if stack.is_empty() {
         Err(status::INVALID_ARGUMENT)
     } else {
@@ -667,7 +667,7 @@ pub(super) fn give_item(w: &mut PluginWorld<'_>, player: u128, item: &Compound) 
             .and_then(|n| i32::try_from(n).ok())
             .ok_or(status::INVALID_ARGUMENT)?,
     };
-    let max = vanillite_game::item::max_stack_size(&prototype);
+    let max = soulshale_game::item::max_stack_size(&prototype);
     if count < 1 || count > max.saturating_mul(100) {
         return Err(status::INVALID_ARGUMENT);
     }
@@ -679,7 +679,7 @@ pub(super) fn give_item(w: &mut PluginWorld<'_>, player: u128, item: &Compound) 
 
 /// The slot of an entity named as `/item` names it (`SlotArgument`: one slot only).
 fn entity_slot(entities: &Entities, id: EntityId, name: &str) -> Result<EntitySlot> {
-    match vanillite_command::slot_range(name).as_deref() {
+    match soulshale_command::slot_range(name).as_deref() {
         Some(&[index]) => items::entity_slot(entities, id, index).ok_or(status::INVALID_ARGUMENT),
         _ => Err(status::INVALID_ARGUMENT),
     }
@@ -694,7 +694,7 @@ pub(super) fn item(w: &impl ReadWorld, entity: u128, slot: &str) -> Result<Compo
     Ok(if stack.is_empty() {
         Compound::new()
     } else {
-        vanillite_game::inventory::stack_to_nbt(&stack)
+        soulshale_game::inventory::stack_to_nbt(&stack)
     })
 }
 
@@ -741,7 +741,7 @@ pub(super) fn merge_block_entity_nbt(
     // A foreign key (Bukkit's persistent data) is the plugin's whole value: it replaces the old
     // one, so a removed persistent data key goes; an empty compound removes the key.
     for (key, value) in nbt.iter() {
-        if vanillite_game::level::block_entity::foreign_key(key) {
+        if soulshale_game::level::block_entity::foreign_key(key) {
             merged.insert(key, value.clone());
         }
     }

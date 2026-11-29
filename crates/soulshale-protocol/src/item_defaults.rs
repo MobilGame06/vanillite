@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use crate::codec::Reader;
 use crate::components::ids;
@@ -32,7 +32,7 @@ pub fn json_to_nbt(v: &serde_json::Value) -> Tag {
             None => Tag::Double(n.as_f64().unwrap_or(0.0)),
         },
         Value::String(s) => Tag::String(s.clone()),
-        Value::Array(a) => Tag::List(vanillite_nbt::List(a.iter().map(json_to_nbt).collect())),
+        Value::Array(a) => Tag::List(soulshale_nbt::List(a.iter().map(json_to_nbt).collect())),
         Value::Object(o) => {
             let mut c = Compound::new();
             for (k, v) in o {
@@ -47,7 +47,7 @@ pub fn json_to_nbt(v: &serde_json::Value) -> Tag {
 fn item_lines() -> &'static HashMap<&'static str, &'static str> {
     static LINES: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     LINES.get_or_init(|| {
-        vanillite_data::raw::ITEMS_JSON
+        soulshale_data::raw::ITEMS_JSON
             .lines()
             .filter_map(|line| {
                 let rest = line.strip_prefix("{\"name\":\"")?;
@@ -60,7 +60,7 @@ fn item_lines() -> &'static HashMap<&'static str, &'static str> {
 
 /// Converts the default components of `item`.
 fn compute(item: u16) -> Defaults {
-    let Some(line) = vanillite_data::registry::ITEM
+    let Some(line) = soulshale_data::registry::ITEM
         .name(item)
         .and_then(|name| item_lines().get(name))
     else {
@@ -91,7 +91,7 @@ fn defaults(item: u16) -> Cow<'static, [(u16, Box<[u8]>)]> {
         return Cow::Owned(compute(item).into_vec());
     }
     let cache = CACHE.get_or_init(|| {
-        (0..vanillite_data::item::ITEMS.len())
+        (0..soulshale_data::item::ITEMS.len())
             .map(|_| OnceLock::new())
             .collect()
     });
@@ -170,8 +170,8 @@ fn enchantment_levels(data: &[u8]) -> Option<Vec<(i32, i32)>> {
 /// One network NBT tag (component values come from the server's own stores or were validated).
 fn read_nbt(r: &mut Reader<'_>) -> Option<Tag> {
     let mut rest = r.rest();
-    let mut budget = vanillite_nbt::read::Budget::new(2 * 1024 * 1024, 512);
-    let tag = vanillite_nbt::read::read_network(&mut rest, &mut budget).ok()??;
+    let mut budget = soulshale_nbt::read::Budget::new(2 * 1024 * 1024, 512);
+    let tag = soulshale_nbt::read::read_network(&mut rest, &mut budget).ok()??;
     let used = r.remaining().checked_sub(rest.len())?;
     r.take(used).ok()?;
     Some(tag)
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn defaults_of_a_tool_and_equality() {
-        let sword = vanillite_data::item::ids::DIAMOND_SWORD.0;
+        let sword = soulshale_data::item::ids::DIAMOND_SWORD.0;
         assert_eq!(
             default_component(sword, ids::DAMAGE).as_deref(),
             Some(&[0u8][..])
@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn default_values_leave_no_patch() {
         use crate::item::ItemStack;
-        let sword = vanillite_data::item::ids::DIAMOND_SWORD.0;
+        let sword = soulshale_data::item::ids::DIAMOND_SWORD.0;
         let mut repaired = ItemStack::new(sword, 1);
         repaired.set_component(ids::DAMAGE, vec![5].into_boxed_slice());
         assert!(repaired.patch().is_some());
@@ -268,7 +268,7 @@ mod tests {
         b.insert("x", 1);
         let enc = |c: &Compound| {
             let mut out = Vec::new();
-            vanillite_nbt::write::write_network(&Tag::Compound(c.clone()), &mut out).ok();
+            soulshale_nbt::write::write_network(&Tag::Compound(c.clone()), &mut out).ok();
             out
         };
         assert!(values_equal(ids::CUSTOM_DATA, &enc(&a), &enc(&b)));

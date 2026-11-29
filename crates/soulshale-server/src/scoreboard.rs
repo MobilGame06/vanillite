@@ -12,19 +12,19 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use vanillite_game::entities::Entities;
-use vanillite_game::player::PacketSink;
-use vanillite_game::player::join::team_display_name;
-use vanillite_game::scoreboard::{
+use soulshale_game::entities::Entities;
+use soulshale_game::player::PacketSink;
+use soulshale_game::player::join::team_display_name;
+use soulshale_game::scoreboard::{
     CriteriaKind, DISPLAY_SLOTS, Objective, Score, ScoreEvent, Scoreboard, Visibility,
 };
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{
     ObjectiveAction, ObjectiveParameters, ResetScore, SetDisplayObjective, SetObjective,
     SetPlayerTeam, SetScore, TeamAction,
 };
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::EntityId;
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::EntityId;
 
 use crate::commands::teams::{add_packet, parameters};
 use crate::global::Global;
@@ -45,8 +45,8 @@ fn objective_parameters(o: &Objective) -> Box<ObjectiveParameters> {
     Box::new(ObjectiveParameters {
         display_name: o.display_name.clone(),
         render_type: match o.render_type {
-            vanillite_game::scoreboard::RenderType::Integer => 0,
-            vanillite_game::scoreboard::RenderType::Hearts => 1,
+            soulshale_game::scoreboard::RenderType::Integer => 0,
+            soulshale_game::scoreboard::RenderType::Hearts => 1,
         },
         number_format: o.number_format.clone(),
     })
@@ -270,24 +270,24 @@ pub(crate) fn display_name(global: &Global, name: &str, uuid: u128) -> Component
 }
 
 /// `Entity.getTeam` of a score holder (a player's name, another entity's UUID string).
-pub fn entity_team(global: &Global, holder: &str) -> Option<vanillite_game::scoreboard::TeamFacts> {
+pub fn entity_team(global: &Global, holder: &str) -> Option<soulshale_game::scoreboard::TeamFacts> {
     let board = global.systems.scoreboard();
     if !board.has_team_members() {
         return None;
     }
     board
         .team_of(holder)
-        .map(vanillite_game::scoreboard::Team::facts)
+        .map(soulshale_game::scoreboard::Team::facts)
 }
 
 /// This tick's team collision rules for `pushEntities` (one scoreboard lock per world tick).
-pub fn team_push(global: &Global) -> Option<vanillite_game::scoreboard::TeamPush> {
+pub fn team_push(global: &Global) -> Option<soulshale_game::scoreboard::TeamPush> {
     global.systems.scoreboard().team_push()
 }
 
 /// Swaps the server's scoreboard with `board`: a headless caller (the parity harness) keeps
 /// one scoreboard per level and lends it to the server while its commands run.
-pub fn swap_scoreboard(global: &Global, board: &mut vanillite_game::scoreboard::Scoreboard) {
+pub fn swap_scoreboard(global: &Global, board: &mut soulshale_game::scoreboard::Scoreboard) {
     std::mem::swap(&mut *global.systems.scoreboard(), board);
 }
 
@@ -324,7 +324,7 @@ fn holder_name(entities: &Entities, id: EntityId) -> Option<(String, u128, bool)
     match entities.player(id) {
         Some(p) => Some((p.profile.name.clone(), uuid, true)),
         None => Some((
-            vanillite_protocol::types::Uuid(uuid).to_string(),
+            soulshale_protocol::types::Uuid(uuid).to_string(),
             uuid,
             false,
         )),
@@ -332,8 +332,8 @@ fn holder_name(entities: &Entities, id: EntityId) -> Option<(String, u128, bool)
 }
 
 /// A custom statistic by its name (`minecraft:mob_kills`).
-fn custom_stat(name: &str) -> Option<vanillite_game::stats::Stat> {
-    vanillite_game::stats::Stat::by_criteria_name(&format!(
+fn custom_stat(name: &str) -> Option<soulshale_game::stats::Stat> {
+    soulshale_game::stats::Stat::by_criteria_name(&format!(
         "minecraft.custom:{}",
         name.replace(':', ".")
     ))
@@ -347,7 +347,7 @@ pub(crate) fn died(
     entities: &mut Entities,
     victim: EntityId,
     killer: Option<EntityId>,
-    killer_kind: Option<vanillite_data::entity::EntityTypeId>,
+    killer_kind: Option<soulshale_data::entity::EntityTypeId>,
     message: Option<&Component>,
 ) {
     let Some((name, uuid, victim_player)) = holder_name(entities, victim) else {
@@ -399,7 +399,7 @@ pub(crate) fn died(
         && let Some(p) = entities.player_mut(victim)
     {
         p.stats.award(
-            vanillite_game::stats::Stat::of(vanillite_game::stats::StatType::KilledBy, kind.0),
+            soulshale_game::stats::Stat::of(soulshale_game::stats::StatType::KilledBy, kind.0),
             1,
         );
     }
@@ -415,7 +415,7 @@ pub(crate) fn died(
     if let Some(p) = killer_id.and_then(|id| entities.player_mut(id)) {
         if let Some(kind) = victim_kind {
             p.stats.award(
-                vanillite_game::stats::Stat::of(vanillite_game::stats::StatType::Killed, kind.0),
+                soulshale_game::stats::Stat::of(soulshale_game::stats::StatType::Killed, kind.0),
                 1,
             );
         }
@@ -459,7 +459,7 @@ pub(crate) fn died(
 /// which keep theirs): their scores are reset and they leave their team.
 pub(crate) fn entities_destroyed(
     global: &crate::global::Global,
-    entities: &mut vanillite_game::entities::Entities,
+    entities: &mut soulshale_game::entities::Entities,
 ) {
     let destroyed = entities.take_destroyed();
     if destroyed.is_empty() {
@@ -467,7 +467,7 @@ pub(crate) fn entities_destroyed(
     }
     let mut board = global.systems.scoreboard();
     for uuid in destroyed {
-        let holder = vanillite_protocol::types::Uuid(uuid).to_string();
+        let holder = soulshale_protocol::types::Uuid(uuid).to_string();
         board.reset_all(&holder);
         board.leave_team(&holder);
     }
@@ -476,11 +476,11 @@ pub(crate) fn entities_destroyed(
 /// `convertCommon`'s team: the converted mob (UUID `to`) joins the team of the mob it was
 /// (`from`), which leaves it.
 pub fn convert_team(global: &Global, from: u128, to: u128, leave: bool) {
-    let from = vanillite_protocol::types::Uuid(from).to_string();
+    let from = soulshale_protocol::types::Uuid(from).to_string();
     let Some(team) = entity_team(global, &from).map(|t| t.name) else {
         return;
     };
-    let to = vanillite_protocol::types::Uuid(to).to_string();
+    let to = soulshale_protocol::types::Uuid(to).to_string();
     {
         let mut board = global.systems.scoreboard();
         board.join_team(&to, &team);
@@ -495,7 +495,7 @@ pub fn convert_team(global: &Global, from: u128, to: u128, leave: bool) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use vanillite_game::scoreboard::RenderType;
+    use soulshale_game::scoreboard::RenderType;
 
     fn objective(name: &str) -> Objective {
         Objective {
@@ -512,7 +512,7 @@ mod tests {
         packets
             .iter()
             .map(|p| {
-                vanillite_protocol::codec::Reader::new(p.body())
+                soulshale_protocol::codec::Reader::new(p.body())
                     .varint()
                     .unwrap()
             })
@@ -521,7 +521,7 @@ mod tests {
 
     #[test]
     fn objectives_are_sent_only_while_displayed() {
-        use vanillite_protocol::Packet;
+        use soulshale_protocol::Packet;
         let (add, score, display, reset) = (
             SetObjective::ID,
             SetScore::ID,

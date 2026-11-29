@@ -10,8 +10,8 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-protocol.workspace = true
-vanillite-data.workspace = true
+soulshale-protocol.workspace = true
+soulshale-data.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 

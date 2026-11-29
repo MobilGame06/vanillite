@@ -4,7 +4,7 @@
 //! and, in `update_recipes`, only the item sets and stonecutter recipes; between two such
 //! versions the displays are rewritten ([`Items::recipe_book_add`] and friends). Clients before
 //! 1.21.2 know full recipes instead: the step 1.21.1 ↔ 1.21.2 builds them from the displays
-//! ([`OldBook`]), names them `vanillite:book/<display id>` and unlocks them with `recipe`.
+//! ([`OldBook`]), names them `soulshale:book/<display id>` and unlocks them with `recipe`.
 
 use std::collections::BTreeMap;
 
@@ -12,8 +12,8 @@ use crate::Result;
 use crate::io;
 use crate::portable::Items;
 use crate::step::{V1_21_5, V26_1};
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_str, write_varint};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_str, write_varint};
 
 /// Nesting limit of slot displays.
 const MAX_DEPTH: u8 = 16;
@@ -450,7 +450,7 @@ const ADD: i32 = 1;
 const REMOVE: i32 = 2;
 
 /// Prefix of the names of the recipes built from displays.
-const BOOK: &str = "vanillite:book/";
+const BOOK: &str = "soulshale:book/";
 
 fn write_old_ingredient(out: &mut Vec<u8>, stacks: &[Vec<u8>]) {
     io::write_len(out, stacks.len());
@@ -520,7 +520,7 @@ impl Cutter {
 /// version sorts stonecutter recipes by it.
 fn description_key(protocol: i32, item: i32) -> Option<String> {
     let id = crate::step::to_newest("minecraft:item", protocol, item)?;
-    let item = vanillite_data::item::ItemId(id);
+    let item = soulshale_data::item::ItemId(id);
     Some(match item.block() {
         Some(block) => format!("block.{}", block.name().replacen(':', ".", 1)),
         None => format!("item.{}", item.name().replacen(':', ".", 1)),
@@ -605,7 +605,7 @@ impl OldBook {
             };
             self.cutter.push((inputs, key));
             let mut recipe = Vec::new();
-            write_str(&mut recipe, &format!("vanillite:stonecutter/{i}"));
+            write_str(&mut recipe, &format!("soulshale:stonecutter/{i}"));
             write_varint(&mut recipe, STONECUTTING);
             write_str(&mut recipe, "");
             write_old_ingredient(&mut recipe, &input);
@@ -830,7 +830,7 @@ impl OldBook {
             serializer = cooking;
         }
         let group = match group.checked_sub(1) {
-            Some(g) if g >= 0 => format!("vanillite:{g}"),
+            Some(g) if g >= 0 => format!("soulshale:{g}"),
             _ => String::new(),
         };
         write_str(&mut data, &format!("{BOOK}{id}"));

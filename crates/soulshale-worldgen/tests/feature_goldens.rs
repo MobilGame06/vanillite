@@ -1,7 +1,7 @@
 //! Features stage parity with Vanilla, against the goldens recorded by `FeatureGoldens.java`.
 //!
 //! - [`placed_features_match_vanilla`]: every placed feature of the Vanilla pack, run once (as
-//!   `FeaturePlacer` runs it) on the 3×3 terrain chunks of its area. Set `VANILLITE_FEATURE`
+//!   `FeaturePlacer` runs it) on the 3×3 terrain chunks of its area. Set `SOULSHALE_FEATURE`
 //!   (e.g. `minecraft:ore_iron_upper`) to run one feature. Prints how many match and what
 //!   differs for the others.
 //! - [`decoration_matches_vanilla`]: `applyBiomeDecoration` for the 3×3 chunks around a centre in
@@ -16,13 +16,13 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use serde_json::{Value, json};
-use vanillite_base::math::java_string_hash;
-use vanillite_base::random::DecorationRandom;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::Tag;
-use vanillite_worldgen::proto::ProtoTick;
-use vanillite_worldgen::{
+use soulshale_base::math::java_string_hash;
+use soulshale_base::random::DecorationRandom;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::Tag;
+use soulshale_worldgen::proto::ProtoTick;
+use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, ProtoChunk, ReferencedStarts, TerrainGenerator, TerrainJob,
 };
 
@@ -192,7 +192,7 @@ impl Snapshot {
             block_entities,
             block_ticks: tick_hash(chunk.block_ticks().ticks(), |b| b.name()),
             fluid_ticks: tick_hash(chunk.fluid_ticks().ticks(), |f| {
-                vanillite_data::registry::FLUID.name(f).unwrap_or("")
+                soulshale_data::registry::FLUID.name(f).unwrap_or("")
             }),
         }
     }
@@ -344,7 +344,7 @@ fn report(what: &str, total: usize, skipped: &[String], failures: &[(String, Vec
 #[test]
 fn placed_features_match_vanilla() {
     let golden = common::golden("feature");
-    let filter = std::env::var("VANILLITE_FEATURE").ok().map(|f| {
+    let filter = std::env::var("SOULSHALE_FEATURE").ok().map(|f| {
         if f.contains(':') {
             f
         } else {
@@ -535,9 +535,9 @@ fn decoration_matches_vanilla() {
 /// first golden area like Vanilla.
 #[test]
 fn slot_decoration_matches_vanilla() {
+    use soulshale_chunk::slots::{self, ChunkGenerator, ChunkStatus, Neighbours, WorldInfo};
+    use soulshale_worldgen::VanillaChunkGenerator;
     use std::sync::Arc;
-    use vanillite_chunk::slots::{self, ChunkGenerator, ChunkStatus, Neighbours, WorldInfo};
-    use vanillite_worldgen::VanillaChunkGenerator;
 
     let golden = common::golden("feature");
     let area = &list(&golden["decorations"])[0];

@@ -23,11 +23,11 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos, SectionPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_data::registry::GAME_EVENT;
-use vanillite_world::entity::EntityId;
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos, SectionPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_data::registry::GAME_EVENT;
+use soulshale_world::entity::EntityId;
 
 use super::Level;
 

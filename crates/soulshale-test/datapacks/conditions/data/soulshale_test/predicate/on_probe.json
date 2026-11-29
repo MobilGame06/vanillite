@@ -1,1 +1,1 @@
-{"type": "minecraft:location_check", "offsetY": -1, "predicate": {"block": {"blocks": "#vanillite_test:probe"}}}
+{"type": "minecraft:location_check", "offsetY": -1, "predicate": {"block": {"blocks": "#soulshale_test:probe"}}}

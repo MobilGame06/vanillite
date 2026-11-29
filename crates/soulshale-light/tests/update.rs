@@ -3,7 +3,7 @@
 //! (`BfsLightEngine::relight_area`): random terrain with caves, overhangs, transparent, shaped
 //! and glowing blocks, random batches of changes, and every light level must be the same.
 //!
-//! `VANILLITE_LIGHT_ROUNDS` sets the number of random worlds (default 12).
+//! `SOULSHALE_LIGHT_ROUNDS` sets the number of random worlds (default 12).
 
 mod common;
 
@@ -11,11 +11,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::light::LightNibbles;
-use vanillite_chunk::slots::{ChunkStatus, LightEngine, Neighbours, ProtoChunk, WorldInfo};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_light::BfsLightEngine;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::light::LightNibbles;
+use soulshale_chunk::slots::{ChunkStatus, LightEngine, Neighbours, ProtoChunk, WorldInfo};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_light::BfsLightEngine;
 
 const HEIGHT: i32 = 80;
 /// The world is 7 × 7 chunks; blocks change in the 3 × 3 in its middle, whose light reaches the
@@ -179,7 +179,7 @@ fn update_equals_recomputation() {
         ..common::world_info(Path::new(""))
     };
     let palette = palette();
-    let rounds: u64 = std::env::var("VANILLITE_LIGHT_ROUNDS")
+    let rounds: u64 = std::env::var("SOULSHALE_LIGHT_ROUNDS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(12);

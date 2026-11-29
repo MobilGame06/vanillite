@@ -9,17 +9,17 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use soulshale_protocol::codec::{Decode, Reader, write_varint};
+use soulshale_protocol::commands::{NodeKind, Parser, ParserProps, StringKind};
+use soulshale_protocol::frame::RawFrame;
+use soulshale_protocol::ids;
+use soulshale_protocol::packets::{configuration as cfg, play};
+use soulshale_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_protocol::types::{GameProfile, Identifier, RawBytes};
+use soulshale_protocol::{Packet, State};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
-use vanillite_protocol::codec::{Decode, Reader, write_varint};
-use vanillite_protocol::commands::{NodeKind, Parser, ParserProps, StringKind};
-use vanillite_protocol::frame::RawFrame;
-use vanillite_protocol::ids;
-use vanillite_protocol::packets::{configuration as cfg, play};
-use vanillite_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
-use vanillite_protocol::types::{GameProfile, Identifier, RawBytes};
-use vanillite_protocol::{Packet, State};
 
 use crate::backend::{self, Backend, Refusal};
 use crate::client::{End, Registered, reason};
@@ -210,7 +210,7 @@ pub(crate) async fn run(
 }
 
 /// The packet id at the start of a body.
-fn packet_id(body: &[u8]) -> vanillite_protocol::Result<i32> {
+fn packet_id(body: &[u8]) -> soulshale_protocol::Result<i32> {
     Reader::new(body).varint()
 }
 
@@ -596,7 +596,7 @@ impl Session {
         let Ok(root) = usize::try_from(tree.root) else {
             return;
         };
-        let add = |tree: &mut vanillite_protocol::commands::CommandTree,
+        let add = |tree: &mut soulshale_protocol::commands::CommandTree,
                    literal: &str,
                    argument: Option<(&str, StringKind)>| {
             let Some(root_node) = tree.nodes.get(root) else {
@@ -618,7 +618,7 @@ impl Session {
             if argument.is_some() {
                 children.push(index.saturating_add(1));
             }
-            tree.nodes.push(vanillite_protocol::commands::Node {
+            tree.nodes.push(soulshale_protocol::commands::Node {
                 kind: NodeKind::Literal(literal.to_owned()),
                 executable: true,
                 restricted: false,
@@ -626,7 +626,7 @@ impl Session {
                 redirect: None,
             });
             if let Some((name, kind)) = argument {
-                tree.nodes.push(vanillite_protocol::commands::Node {
+                tree.nodes.push(soulshale_protocol::commands::Node {
                     kind: NodeKind::Argument {
                         name: name.to_owned(),
                         parser: Parser {

@@ -9,7 +9,7 @@ yanked = "deny"
 
 [licenses]
 version = 2
-# Permissive licences only: Vanillite is Apache-2.0 and ships as one static binary.
+# Permissive licences only: Soulshale is Apache-2.0 and ships as one static binary.
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",

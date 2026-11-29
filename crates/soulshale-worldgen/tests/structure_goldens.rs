@@ -15,7 +15,7 @@
 //! Every test prints a summary per structure id ("N of M … match", the mismatching items and
 //! their first difference) and fails if anything differs. Structures whose type is still a
 //! stub (`structure/kinds/unported.rs`) are listed apart as "not ported in this tree"; they fail
-//! too. Set `VANILLITE_STRUCTURE` (e.g. `minecraft:igloo`) to check one structure id.
+//! too. Set `SOULSHALE_STRUCTURE` (e.g. `minecraft:igloo`) to check one structure id.
 
 mod common;
 
@@ -24,20 +24,20 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use vanillite_base::math::java_string_hash;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::HeightmapKind;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_worldgen::feature::region::entity_pos;
-use vanillite_worldgen::proto::{ProtoTick, WgHeightmap};
-use vanillite_worldgen::structure::structure::StructureKind;
-use vanillite_worldgen::structure::{
+use soulshale_base::math::java_string_hash;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::HeightmapKind;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_worldgen::feature::region::entity_pos;
+use soulshale_worldgen::proto::{ProtoTick, WgHeightmap};
+use soulshale_worldgen::structure::structure::StructureKind;
+use soulshale_worldgen::structure::{
     Beardifier, GenerationContext, LevelHeight, StructurePiece, StructurePlacement, StructureStart,
     StructureState, TerrainAdjustment,
 };
-use vanillite_worldgen::template::BoundingBox;
-use vanillite_worldgen::template::transform::direction_name;
-use vanillite_worldgen::{
+use soulshale_worldgen::template::BoundingBox;
+use soulshale_worldgen::template::transform::direction_name;
+use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, NeighbourStarts, ProtoChunk, ReferencedStarts,
     TerrainGenerator, TerrainJob, TerrainStep,
 };
@@ -45,9 +45,9 @@ use vanillite_worldgen::{
 /// Differences listed per mismatching structure before the rest is summarised.
 const MAX_DIFFS: usize = 8;
 
-/// [`MAX_DIFFS`], or `VANILLITE_STRUCTURE_DIFFS` (a number) to see more.
+/// [`MAX_DIFFS`], or `SOULSHALE_STRUCTURE_DIFFS` (a number) to see more.
 fn max_diffs() -> usize {
-    std::env::var("VANILLITE_STRUCTURE_DIFFS")
+    std::env::var("SOULSHALE_STRUCTURE_DIFFS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(MAX_DIFFS)
@@ -137,9 +137,9 @@ impl Generators {
     }
 }
 
-/// `VANILLITE_STRUCTURE`, qualified.
+/// `SOULSHALE_STRUCTURE`, qualified.
 fn structure_filter() -> Option<String> {
-    std::env::var("VANILLITE_STRUCTURE").ok().map(|f| {
+    std::env::var("SOULSHALE_STRUCTURE").ok().map(|f| {
         if f.contains(':') {
             f
         } else {
@@ -155,7 +155,7 @@ fn selected(filter: &Option<String>, structure: &str) -> bool {
 /// The registry name of a structure id.
 fn structure_name(
     generator: &TerrainGenerator,
-    id: vanillite_worldgen::structure::StructureId,
+    id: soulshale_worldgen::structure::StructureId,
 ) -> &str {
     &generator.structures().structure(id).name
 }
@@ -379,7 +379,7 @@ impl Summary {
                 + self.unported.values().map(|t| t.total).sum::<usize>()
                 > 0
                 || !self.general.is_empty(),
-            "{what}: nothing compared (check VANILLITE_STRUCTURE)"
+            "{what}: nothing compared (check SOULSHALE_STRUCTURE)"
         );
         assert!(
             ported == 0 && unported == 0 && self.general.is_empty(),
@@ -414,7 +414,7 @@ fn box_json(bb: &BoundingBox) -> Value {
 }
 
 /// Whether a value is an empty compound or list (Vanilla writes some defaults that way, e.g.
-/// `components: {}`, which Vanillite's block entity tags leave out).
+/// `components: {}`, which Soulshale's block entity tags leave out).
 fn is_empty_json(v: &Value) -> bool {
     v.as_object().is_some_and(serde_json::Map::is_empty) || v.as_array().is_some_and(Vec::is_empty)
 }
@@ -965,7 +965,7 @@ fn terrain_snapshot_diff(chunk: &ProtoChunk, golden: &Value, out: &mut Vec<Strin
     }
 }
 
-fn section_hash(section: &vanillite_chunk::Section) -> i64 {
+fn section_hash(section: &soulshale_chunk::Section) -> i64 {
     let mut hash = 0_i64;
     for y in 0..16 {
         for z in 0..16 {
@@ -1256,7 +1256,7 @@ fn decorated_chunk_diff(chunk: &ProtoChunk, golden: &Value, out: &mut Vec<String
         ));
     }
     let fluid_ticks = tick_hash(chunk.fluid_ticks().ticks(), |f| {
-        vanillite_data::registry::FLUID.name(*f).unwrap_or("")
+        soulshale_data::registry::FLUID.name(*f).unwrap_or("")
     });
     if fluid_ticks != pair(&golden["fluid_ticks"]) {
         out.push(format!(
@@ -1332,7 +1332,7 @@ fn block_entities_diff(chunk: &ProtoChunk, golden: &[Value], at: &str, out: &mut
 
 /// Unported structures that may reach the decorated area: for chunks within `radius` of
 /// `center` whose placement selects a set with an unported structure that may have a valid
-/// biome in that chunk's middle column. Vanillite has no starts for them, so it cannot know
+/// biome in that chunk's middle column. Soulshale has no starts for them, so it cannot know
 /// their extent; this is only used to label mismatches.
 fn unported_nearby(generator: &TerrainGenerator, center: ChunkPos, radius: i32) -> Vec<String> {
     let registry = generator.structures();
@@ -1422,7 +1422,7 @@ impl Entity {
 }
 
 /// Entities by decorated chunk, type and position (within one decorated chunk the order of
-/// Vanilla's `addFreshEntity` calls is not compared: Vanillite stores entities per chunk).
+/// Vanilla's `addFreshEntity` calls is not compared: Soulshale stores entities per chunk).
 fn entities_diff(actual: &[Entity], golden: &[Value], out: &mut Vec<String>) {
     let sort = |list: &mut Vec<Entity>| {
         list.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));

@@ -1,6 +1,6 @@
 //! Syntax of the block and generation commands: clone, fill, fillbiome, place, setblock.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, argument, literal};
 
 use super::{CloneFilter, CloneMode, CommandId, FillMode, PlaceOp, SetBlockMode, level, suggest};
 

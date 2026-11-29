@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-packet-bench"
+name = "soulshale-packet-bench"
 description = "Measurement plugin for load tests: packet listeners on the hottest clientbound packets, per receiver or per broadcast."
 version.workspace = true
 edition.workspace = true
@@ -14,7 +14,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-vanillite-plugin.workspace = true
+soulshale-plugin.workspace = true
 
 [lints]
 workspace = true

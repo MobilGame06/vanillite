@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_datapack::LoadedPacks;
+use soulshale_base::BlockPos;
+use soulshale_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_datapack::LoadedPacks;
 
 use super::rule::ProcessorRule;
 use super::settings::{StructurePlaceSettings, TemplateRandom};
@@ -235,7 +235,7 @@ impl StructureProcessor {
                     return Some(info);
                 };
                 let final_state = match nbt.get("final_state") {
-                    Some(vanillite_nbt::Tag::String(s)) => s.as_str(),
+                    Some(soulshale_nbt::Tag::String(s)) => s.as_str(),
                     _ => "minecraft:air",
                 };
                 let state = parse_state_string(final_state)?;
@@ -260,7 +260,7 @@ impl StructureProcessor {
             Self::Rule(rules) => {
                 let pos = info.pos;
                 let mut random =
-                    LegacyRandom::new(vanillite_base::math::get_seed(pos.x, pos.y, pos.z));
+                    LegacyRandom::new(soulshale_base::math::get_seed(pos.x, pos.y, pos.z));
                 for rule in rules {
                     if rule.test(
                         level,

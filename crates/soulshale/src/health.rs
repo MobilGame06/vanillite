@@ -1,4 +1,4 @@
-//! `vanillite health`: a status ping against the local server, for container health checks.
+//! `soulshale health`: a status ping against the local server, for container health checks.
 
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vanillite_config::{PROPERTIES_FILE, env_name, properties};
+use soulshale_config::{PROPERTIES_FILE, env_name, properties};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// The largest status response read (Vanilla's string limit, in bytes).

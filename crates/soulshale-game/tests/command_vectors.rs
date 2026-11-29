@@ -2,12 +2,12 @@
 //! `commands` packet for an operator (level 4) and a player (level 0), and the answers to
 //! `command_suggestion` requests.
 
-use vanillite_command::{Args, Source, SuggestionsBuilder};
-use vanillite_game::commands::{self, suggest};
-use vanillite_protocol::codec::{Decode, Reader};
-use vanillite_protocol::commands::{CommandTree, NodeKind};
-use vanillite_protocol::packets::play::clientbound::CommandSuggestions;
-use vanillite_protocol::text::{Component, Content};
+use soulshale_command::{Args, Source, SuggestionsBuilder};
+use soulshale_game::commands::{self, suggest};
+use soulshale_protocol::codec::{Decode, Reader};
+use soulshale_protocol::commands::{CommandTree, NodeKind};
+use soulshale_protocol::packets::play::clientbound::CommandSuggestions;
+use soulshale_protocol::text::{Component, Content};
 
 const OUR_COMMANDS: &[&str] = &[
     "advancement",

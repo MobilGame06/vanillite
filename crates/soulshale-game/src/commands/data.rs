@@ -1,6 +1,6 @@
 //! Syntax of `data` and `tag`.
 
-use vanillite_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
+use soulshale_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
 
 use super::{CommandId, ComputeType, DataOp, ModifyOp, ModifySource, TagOp, level, suggest};
 

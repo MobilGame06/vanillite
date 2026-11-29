@@ -4,7 +4,7 @@
 
 use std::ffi::c_void;
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use super::{Ctx, Server, Task, TaskId, collect_with, drop_task, run_task};
 use crate::ffi::read_string;

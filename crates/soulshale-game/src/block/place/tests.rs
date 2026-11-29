@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::item::ItemId;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::item::ItemId;
 
 use super::util::StateExt;
 use super::{BlockReader, PlaceContext};

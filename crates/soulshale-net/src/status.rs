@@ -1,8 +1,8 @@
 //! The cached server list status (SEC-18: answering a ping never touches the game).
 
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Uuid;
 use std::sync::{Arc, RwLock};
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::Uuid;
 
 /// Status values the server updates.
 #[derive(Debug, Clone)]
@@ -20,7 +20,7 @@ pub struct StatusInfo {
 impl Default for StatusInfo {
     fn default() -> Self {
         Self {
-            description: Component::text("A Vanillite Server"),
+            description: Component::text("A Soulshale Server"),
             max_players: 20,
             online_players: 0,
             sample: Vec::new(),
@@ -70,7 +70,7 @@ fn render(info: &StatusInfo) -> Arc<str> {
         .map(|(name, id)| json!({ "name": name, "id": id.to_string() }))
         .collect();
     let mut v = json!({
-        "version": { "name": vanillite_protocol::VERSION_ID, "protocol": vanillite_protocol::PROTOCOL_VERSION },
+        "version": { "name": soulshale_protocol::VERSION_ID, "protocol": soulshale_protocol::PROTOCOL_VERSION },
         "players": { "max": info.max_players, "online": info.online_players },
         "description": info.description.to_json(),
         "enforcesSecureChat": info.enforces_secure_chat,

@@ -2,16 +2,16 @@
 //! menu ([`crate::menu::container::MenuKind::Lectern`]); a page turn gives a 2 tick pulse,
 //! comparators read the page.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::ItemStack;
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 /// The data of a `LecternBlockEntity`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -36,7 +36,7 @@ impl Lectern {
         let has_book = crate::book::has_writable_content(&self.book)
             || self
                 .book
-                .component(vanillite_protocol::components::ids::WRITTEN_BOOK_CONTENT)
+                .component(soulshale_protocol::components::ids::WRITTEN_BOOK_CONTENT)
                 .is_some();
         (progress * 14.0).floor() as i32 + i32::from(has_book)
     }
@@ -67,8 +67,8 @@ impl Lectern {
 
 /// `getPageCount`: the pages of a written or writable book.
 pub fn page_count(book: &ItemStack) -> i32 {
-    use vanillite_protocol::codec::Reader;
-    use vanillite_protocol::components::ids;
+    use soulshale_protocol::codec::Reader;
+    use soulshale_protocol::components::ids;
     if let Some(value) = book.component(ids::WRITTEN_BOOK_CONTENT) {
         // `WrittenBookContent`: title (filterable string), author, generation, pages.
         let mut r = Reader::new(value);
@@ -86,7 +86,7 @@ pub fn page_count(book: &ItemStack) -> i32 {
 }
 
 /// Skips a `Filterable<String>` (raw, optional filtered).
-fn filterable_string(r: &mut vanillite_protocol::codec::Reader<'_>) -> Option<()> {
+fn filterable_string(r: &mut soulshale_protocol::codec::Reader<'_>) -> Option<()> {
     r.string(32767).ok()?;
     if r.u8().ok()? != 0 {
         r.string(32767).ok()?;
@@ -144,7 +144,7 @@ fn use_without_item(
             player: Some(ctx.player),
             menu: crate::menu::container::MenuKind::Lectern,
             storage: crate::menu::container::Storage::Block(pos),
-            title: vanillite_protocol::text::Component::translatable("container.lectern", vec![]),
+            title: soulshale_protocol::text::Component::translatable("container.lectern", vec![]),
             pos,
             block: ids::LECTERN,
         });
@@ -187,7 +187,7 @@ pub fn drop_book(level: &mut Level, pos: BlockPos, state: BlockState, lectern: &
     }
     let direction = state.direction("facing").unwrap_or(Direction::North);
     let [dx, _, dz] = direction.normal();
-    let at = vanillite_base::Vec3::new(
+    let at = soulshale_base::Vec3::new(
         f64::from(pos.x) + 0.5 + f64::from(0.25 * dx as f32),
         f64::from(pos.y) + 1.0,
         f64::from(pos.z) + 0.5 + f64::from(0.25 * dz as f32),

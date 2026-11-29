@@ -7,6 +7,19 @@ use crate::limits::{ConnectionGuard, RateLimiter};
 use crate::outbound::{Out, Outbound};
 use crate::player::{Injected, Joined, Latency, LoginAnswer, LoginCheck};
 use crate::velocity;
+use soulshale_protocol::Inbound;
+use soulshale_protocol::frame::FrameDecoder;
+use soulshale_protocol::packets::common::{ClientInfo, ResourcePackAction};
+use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::{configuration as cfg, login, play, status};
+use soulshale_protocol::sets::{
+    ServerboundConfiguration, ServerboundHandshake, ServerboundLogin, ServerboundPlay,
+    ServerboundStatus,
+};
+use soulshale_protocol::tap::{PacketTap, Peer, Verdict};
+use soulshale_protocol::text::{Component, JsonComponent};
+use soulshale_protocol::types::{GameProfile, Identifier, RawBytes, Uuid};
+use soulshale_protocol::{Bucket, Direction, Error, State};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -14,19 +27,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
-use vanillite_protocol::Inbound;
-use vanillite_protocol::frame::FrameDecoder;
-use vanillite_protocol::packets::common::{ClientInfo, ResourcePackAction};
-use vanillite_protocol::packets::handshake::Intent;
-use vanillite_protocol::packets::{configuration as cfg, login, play, status};
-use vanillite_protocol::sets::{
-    ServerboundConfiguration, ServerboundHandshake, ServerboundLogin, ServerboundPlay,
-    ServerboundStatus,
-};
-use vanillite_protocol::tap::{PacketTap, Peer, Verdict};
-use vanillite_protocol::text::{Component, JsonComponent};
-use vanillite_protocol::types::{GameProfile, Identifier, RawBytes, Uuid};
-use vanillite_protocol::{Bucket, Direction, Error, State};
 
 /// Why a connection ends.
 #[derive(Debug)]
@@ -126,7 +126,7 @@ pub(crate) struct Conn {
     /// An in-process client that takes all chunks at once (Vanilla's `memoryConnection`).
     memory: bool,
     /// Translates the packets of a client of an older version (multi-version layer).
-    adapter: Option<vanillite_multiversion::ServerboundHalf>,
+    adapter: Option<soulshale_multiversion::ServerboundHalf>,
     /// Wakes the read loop when the adapter answered a packet in the client's place.
     adapter_wake: Option<Arc<tokio::sync::Notify>>,
     packet_rate: PacketRate,
@@ -136,7 +136,7 @@ pub(crate) struct Conn {
     peer: Peer,
     /// Packets plugins feed in as if the client sent them (play only).
     injected: Option<Arc<Injected>>,
-    /// Protocol, brand and packet counts for `/vanillite debug`.
+    /// Protocol, brand and packet counts for `/soulshale debug`.
     details: Arc<crate::player::ClientDetails>,
 }
 
@@ -396,7 +396,7 @@ impl Conn {
     }
 
     /// Receives and decodes the next packet and counts it for `rate-limit`.
-    async fn recv<T>(&mut self, decode: fn(&[u8]) -> vanillite_protocol::Result<T>) -> Result<T> {
+    async fn recv<T>(&mut self, decode: fn(&[u8]) -> soulshale_protocol::Result<T>) -> Result<T> {
         let packet = self.recv_packet(decode).await?;
         self.details.count_received();
         self.count_packet()?;
@@ -460,7 +460,7 @@ impl Conn {
     /// Receives and decodes the next packet, handling timeouts and keepalives while waiting.
     async fn recv_packet<T>(
         &mut self,
-        decode: fn(&[u8]) -> vanillite_protocol::Result<T>,
+        decode: fn(&[u8]) -> soulshale_protocol::Result<T>,
     ) -> Result<T> {
         loop {
             // Packets a plugin fed in: validated and counted like the client's own.
@@ -605,7 +605,7 @@ impl Conn {
         }
     }
 
-    fn rate(&mut self, cost: (vanillite_protocol::Bucket, u16)) -> Result<()> {
+    fn rate(&mut self, cost: (soulshale_protocol::Bucket, u16)) -> Result<()> {
         if self.rate.take(cost.0, cost.1) {
             Ok(())
         } else {
@@ -630,7 +630,7 @@ impl Conn {
             Intent::Login | Intent::Transfer => {
                 self.enter(State::Login, Some(self.shared.config.login_timeout));
                 self.details.set_protocol(hs.protocol_version);
-                if hs.protocol_version != vanillite_protocol::PROTOCOL_VERSION
+                if hs.protocol_version != soulshale_protocol::PROTOCOL_VERSION
                     && let Some(adapter) = self
                         .shared
                         .config
@@ -644,7 +644,7 @@ impl Conn {
                     self.adapter_wake = Some(wake);
                     self.adapter = Some(serverbound);
                     self.out.control(Out::Adapter(Box::new(clientbound)));
-                } else if hs.protocol_version != vanillite_protocol::PROTOCOL_VERSION {
+                } else if hs.protocol_version != soulshale_protocol::PROTOCOL_VERSION {
                     let key = if hs.protocol_version < 754 {
                         "multiplayer.disconnect.outdated_client"
                     } else {
@@ -652,7 +652,7 @@ impl Conn {
                     };
                     return Err(kick(Component::translatable(
                         key,
-                        vec![Component::text(vanillite_protocol::VERSION_ID)],
+                        vec![Component::text(soulshale_protocol::VERSION_ID)],
                     )));
                 }
                 if hs.intent == Intent::Transfer && !self.shared.config.accepts_transfers {
@@ -683,10 +683,10 @@ impl Conn {
                     self.shared.hint_join();
                     let json = self.shared.status.get();
                     // Clients of an accepted older version see the server as compatible.
-                    let json = if protocol != vanillite_protocol::PROTOCOL_VERSION
+                    let json = if protocol != soulshale_protocol::PROTOCOL_VERSION
                         && self.shared.config.multiversion.version(protocol).is_some()
                     {
-                        vanillite_multiversion::status_json(&json, protocol)
+                        soulshale_multiversion::status_json(&json, protocol)
                     } else {
                         json.to_string()
                     };
@@ -721,7 +721,7 @@ impl Conn {
         let profile = if let Some(profile) = self.vouched.clone() {
             profile
         } else if let Some((profile, link)) = self.forwarded(&hello.name).await? {
-            // A trusted Vanillite proxy relays frames unchanged if they are compressed for its
+            // A trusted Soulshale proxy relays frames unchanged if they are compressed for its
             // client: use its threshold.
             if let Some(t) = link {
                 threshold = t;
@@ -928,7 +928,7 @@ impl Conn {
         );
         let data = self.shared.configuration();
         let mut brand = Vec::new();
-        vanillite_protocol::codec::write_str(&mut brand, &self.shared.config.brand);
+        soulshale_protocol::codec::write_str(&mut brand, &self.shared.config.brand);
         self.out.send(&cfg::clientbound::CustomPayload {
             channel: Identifier::vanilla("brand"),
             data: RawBytes(brand),
@@ -977,7 +977,7 @@ impl Conn {
                 ServerboundConfiguration::CustomPayload(p) => {
                     if p.channel.as_str() == "minecraft:brand"
                         && let Ok(brand) =
-                            vanillite_protocol::codec::Reader::new(&p.data.0).string(128)
+                            soulshale_protocol::codec::Reader::new(&p.data.0).string(128)
                     {
                         self.details.set_brand(brand);
                     }
@@ -1061,7 +1061,7 @@ impl Conn {
     ) -> Result<()> {
         self.enter(State::Play, None);
         self.joined = Some((Instant::now(), profile.name.clone()));
-        let (tx, rx) = vanillite_protocol::inbound_queue(self.shared.config.max_inbound_packets);
+        let (tx, rx) = soulshale_protocol::inbound_queue(self.shared.config.max_inbound_packets);
         let injected = Injected::new(self.shared.config.max_inbound_packets);
         let joined = Joined {
             profile,

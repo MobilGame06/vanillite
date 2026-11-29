@@ -19,12 +19,12 @@ pub mod undead;
 pub mod village;
 pub mod wildlife;
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::animal::Interaction;
 use super::kinds::{DefaultSound, FarmClimate, Kind};
@@ -91,9 +91,9 @@ pub enum SpawnReason {
 }
 
 impl SpawnReason {
-    /// The plugin code (`vanillite_abi::spawn_reason`; `LOAD` never fires an event).
+    /// The plugin code (`soulshale_abi::spawn_reason`; `LOAD` never fires an event).
     pub fn abi(self) -> u32 {
-        use vanillite_abi::spawn_reason as r;
+        use soulshale_abi::spawn_reason as r;
         match self {
             SpawnReason::Natural => r::NATURAL,
             SpawnReason::ChunkGeneration => r::CHUNK_GENERATION,
@@ -1083,14 +1083,14 @@ pub fn reload_brain(m: &mut MobData, tag: &Compound) {
 /// the default `bucket_entity_data` the kind adds to before [`set_bucket_data`].
 pub(crate) fn bucket_default(
     m: &MobData,
-    flags: vanillite_world::entity::EntityFlags,
+    flags: soulshale_world::entity::EntityFlags,
     item: &str,
 ) -> (ItemStack, Compound) {
-    use vanillite_world::entity::EntityFlags;
+    use soulshale_world::entity::EntityFlags;
     let mut stack = super::equipment::stack(item);
     if let Some(name) = m.custom_name.as_deref() {
         stack.set_component(
-            vanillite_protocol::components::ids::CUSTOM_NAME,
+            soulshale_protocol::components::ids::CUSTOM_NAME,
             name.into(),
         );
     }
@@ -1120,8 +1120,8 @@ pub(crate) fn bucket_default(
 /// The `bucket_entity_data` component of a filled bucket.
 pub(crate) fn set_bucket_data(stack: &mut ItemStack, data: Compound) {
     if let (Some(id), Some(bytes)) = (
-        vanillite_data::registry::DATA_COMPONENT_TYPE.id("minecraft:bucket_entity_data"),
-        crate::mob::nbt::tag_component(&vanillite_nbt::Tag::Compound(data)),
+        soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:bucket_entity_data"),
+        crate::mob::nbt::tag_component(&soulshale_nbt::Tag::Compound(data)),
     ) {
         stack.set_component(id, bytes);
     }
@@ -1130,8 +1130,8 @@ pub(crate) fn set_bucket_data(stack: &mut ItemStack, data: Compound) {
 /// `loadDefaultDataFromBucketTag`'s entity flags (`NoGravity`, `Glowing`, `Invulnerable`) of
 /// the bucket's `bucket_entity_data` on the spawned mob.
 pub fn load_bucket_flags(ents: &mut crate::entities::Entities, id: EntityId, stack: &ItemStack) {
-    use vanillite_world::entity::EntityFlags;
-    let Some(vanillite_nbt::Tag::Compound(tag)) = vanillite_data::registry::DATA_COMPONENT_TYPE
+    use soulshale_world::entity::EntityFlags;
+    let Some(soulshale_nbt::Tag::Compound(tag)) = soulshale_data::registry::DATA_COMPONENT_TYPE
         .id("minecraft:bucket_entity_data")
         .and_then(|c| stack.component(c))
         .and_then(crate::mob::nbt::component_tag)
@@ -1166,17 +1166,17 @@ pub fn load_bucket_flags(ents: &mut crate::entities::Entities, id: EntityId, sta
 /// [`crate::mob::item_components::apply_spawn_item`]); the entity flags follow with
 /// [`load_bucket_flags`].
 pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
-    let tag = vanillite_data::registry::DATA_COMPONENT_TYPE
+    let tag = soulshale_data::registry::DATA_COMPONENT_TYPE
         .id("minecraft:bucket_entity_data")
         .and_then(|c| stack.component(c))
         .and_then(crate::mob::nbt::component_tag);
     let empty = Compound::new();
     let tag = match &tag {
-        Some(vanillite_nbt::Tag::Compound(c)) => c,
+        Some(soulshale_nbt::Tag::Compound(c)) => c,
         _ => &empty,
     };
     let flag = |key: &str| match tag.get(key) {
-        Some(vanillite_nbt::Tag::Byte(v)) => Some(*v != 0),
+        Some(soulshale_nbt::Tag::Byte(v)) => Some(*v != 0),
         _ => None,
     };
     if let Some(v) = flag("NoAI") {
@@ -1188,7 +1188,7 @@ pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
     if flag("PersistenceRequired") == Some(true) {
         m.persistent = true;
     }
-    if let Some(vanillite_nbt::Tag::Float(h)) = tag.get("Health") {
+    if let Some(soulshale_nbt::Tag::Float(h)) = tag.get("Health") {
         m.health = *h;
     }
     match m.kind {
@@ -1196,7 +1196,7 @@ pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
             wildlife::fish::from_bucket(m);
         }
         Kind::Axolotl => {
-            if let Some(vanillite_nbt::Tag::Int(age)) = tag.get("Age") {
+            if let Some(soulshale_nbt::Tag::Int(age)) = tag.get("Age") {
                 m.age = *age;
                 m.baby = m.age < 0;
             }
@@ -1205,7 +1205,7 @@ pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
                 let cooldown = super::brain::MemoryType::HasHuntingCooldown;
                 match tag
                     .get("HuntingCooldown")
-                    .and_then(vanillite_nbt::Tag::as_i64)
+                    .and_then(soulshale_nbt::Tag::as_i64)
                 {
                     Some(t) => b.set_with_expiry(cooldown, super::brain::MemValue::Bool(true), t),
                     None => b.erase(cooldown),
@@ -1215,7 +1215,7 @@ pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
         }
         Kind::Tadpole => {
             let s = brainy::state_mut(m);
-            if let Some(vanillite_nbt::Tag::Int(age)) = tag.get("Age") {
+            if let Some(soulshale_nbt::Tag::Int(age)) = tag.get("Age") {
                 s.tadpole_age = *age;
             }
             s.from_bucket = true;
@@ -1223,7 +1223,7 @@ pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
         }
         Kind::SulfurCube => {
             let age = match tag.get("age") {
-                Some(vanillite_nbt::Tag::Int(age)) => *age,
+                Some(soulshale_nbt::Tag::Int(age)) => *age,
                 _ => 0,
             };
             undead::cubes::load_from_bucket(m, age, flag("age_locked").unwrap_or(false));

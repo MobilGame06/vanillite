@@ -6,8 +6,8 @@
 //! order they were added. Multi-neighbour updates run one neighbour per step, in
 //! `NeighborUpdater.UPDATE_ORDER` (west, east, down, up, north, south).
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
 
 use super::Level;
 use super::redstone_memo::Known;
@@ -492,10 +492,10 @@ impl Level {
         {
             return false;
         }
-        let wire = vanillite_worldgen::behaviour::wire_properties();
+        let wire = soulshale_worldgen::behaviour::wire_properties();
         let side = wire.side_of(direction).index(state);
         side == wire.side
-            && !vanillite_worldgen::behaviour::HORIZONTAL
+            && !soulshale_worldgen::behaviour::HORIZONTAL
                 .into_iter()
                 .all(|d| wire.connected(state, d))
             && self.is_wire_at(pos.relative(direction))
@@ -520,7 +520,7 @@ impl Level {
 /// (`BlockBehaviour.updateShape` without override; the level's extra work for beehives and
 /// potent sulfur aside).
 fn is_plain(state: BlockState) -> bool {
-    use vanillite_worldgen::behaviour::{Class, class_of};
+    use soulshale_worldgen::behaviour::{Class, class_of};
     class_of(state) == Class::Plain
         && state.block() != ids::POTENT_SULFUR
         && !crate::block::beehive::is_beehive(state.block())

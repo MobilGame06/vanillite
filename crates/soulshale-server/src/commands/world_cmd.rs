@@ -3,20 +3,20 @@
 //! (`DifficultyCommand`), `defaultgamemode` (`DefaultGameModeCommands`), `spreadplayers`
 //! (`SpreadPlayersCommand`) and `tick` (`TickCommand`).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args};
-use vanillite_data::block::BlockState;
-use vanillite_game::commands::{ForceLoadOp, TickOp};
-use vanillite_game::level::Level;
-use vanillite_game::player::join::display_name;
-use vanillite_game::survival::player::RespawnConfig;
-use vanillite_game::survival::rules::Difficulty;
-use vanillite_protocol::packets::play::clientbound::SetDefaultSpawnPosition;
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_protocol::types::{GlobalPos, Identifier};
-use vanillite_storage::level_dat::Spawn;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args};
+use soulshale_data::block::BlockState;
+use soulshale_game::commands::{ForceLoadOp, TickOp};
+use soulshale_game::level::Level;
+use soulshale_game::player::join::display_name;
+use soulshale_game::survival::player::RespawnConfig;
+use soulshale_game::survival::rules::Difficulty;
+use soulshale_protocol::packets::play::clientbound::SetDefaultSpawnPosition;
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_protocol::types::{GlobalPos, Identifier};
+use soulshale_storage::level_dat::Spawn;
 
 use super::blocks_cmd::{missing, this_world};
 use super::border_cmd::java_fixed;
@@ -45,8 +45,8 @@ fn column(args: &Args, name: &str, source: &CommandSource) -> Result<(i32, i32),
     let c = args.coordinates(name).ok_or_else(|| missing(name))?;
     let pos = exec::resolve_position(source, c);
     Ok((
-        vanillite_base::math::floor(pos.x),
-        vanillite_base::math::floor(pos.z),
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.z),
     ))
 }
 
@@ -207,9 +207,9 @@ fn spawn_pos(args: &Args, source: &CommandSource) -> Result<BlockPos, CommandErr
     let Some(c) = args.coordinates("pos") else {
         let p = source.pos;
         return Ok(BlockPos::new(
-            vanillite_base::math::floor(p.x),
-            vanillite_base::math::floor(p.y),
-            vanillite_base::math::floor(p.z),
+            soulshale_base::math::floor(p.x),
+            soulshale_base::math::floor(p.y),
+            soulshale_base::math::floor(p.z),
         ));
     };
     let pos = super::data::block_pos(source, c);
@@ -263,7 +263,7 @@ pub(crate) fn set_respawn(global: &Global, dimension: &str, pos: BlockPos, yaw: 
                 &SetDefaultSpawnPosition {
                     pos: GlobalPos {
                         dimension,
-                        pos: vanillite_protocol::types::BlockPos {
+                        pos: soulshale_protocol::types::BlockPos {
                             x: pos.x,
                             y: pos.y,
                             z: pos.z,
@@ -499,8 +499,8 @@ impl Spot {
     /// `getSpawnY`: above the highest block with two air blocks over it, below `max_height`.
     fn spawn_y(self, level: &Level, max_height: i32) -> i32 {
         let (x, z) = (
-            vanillite_base::math::floor(self.x),
-            vanillite_base::math::floor(self.z),
+            soulshale_base::math::floor(self.x),
+            soulshale_base::math::floor(self.z),
         );
         let air = |y: i32| level.block(BlockPos::new(x, y, z)).is_air();
         let mut y = max_height.saturating_add(1);
@@ -523,13 +523,13 @@ impl Spot {
     fn is_safe(self, level: &Level, global: &Global, max_height: i32) -> bool {
         let y = self.spawn_y(level, max_height).saturating_sub(1);
         let pos = BlockPos::new(
-            vanillite_base::math::floor(self.x),
+            soulshale_base::math::floor(self.x),
             y,
-            vanillite_base::math::floor(self.z),
+            soulshale_base::math::floor(self.z),
         );
         let state: BlockState = level.block(pos);
         y < max_height
-            && !vanillite_game::block::is_liquid(state)
+            && !soulshale_game::block::is_liquid(state)
             && global.systems.in_tag(
                 "minecraft:block",
                 "minecraft:entities_can_teleport_to",
@@ -648,9 +648,9 @@ pub(super) fn spread_players(
             continue;
         };
         let pos = Vec3::new(
-            f64::from(vanillite_base::math::floor(spot.x)) + 0.5,
+            f64::from(soulshale_base::math::floor(spot.x)) + 0.5,
             f64::from(spot.spawn_y(env.level, max_height)),
-            f64::from(vanillite_base::math::floor(spot.z)) + 0.5,
+            f64::from(soulshale_base::math::floor(spot.z)) + 0.5,
         );
         move_entity(env, target, pos)?;
         let closest = spots
@@ -704,7 +704,7 @@ fn move_entity(env: &mut Env<'_>, target: &Target, pos: Vec3) -> Result<(), Comm
             0,
             y_rot,
             x_rot,
-            vanillite_abi::teleport_cause::COMMAND,
+            soulshale_abi::teleport_cause::COMMAND,
         );
     }
     let entities = &mut env.level.entities;

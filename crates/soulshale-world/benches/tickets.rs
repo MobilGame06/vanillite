@@ -4,8 +4,8 @@
 use std::hint::black_box;
 
 use microbench::{Bench, bench_group, bench_main};
-use vanillite_base::ChunkPos;
-use vanillite_world::chunks::{BLOCK_TICKING_LEVEL, LevelChange, MAX_TICKET_LEVEL, TicketLevels};
+use soulshale_base::ChunkPos;
+use soulshale_world::chunks::{BLOCK_TICKING_LEVEL, LevelChange, MAX_TICKET_LEVEL, TicketLevels};
 
 /// Player ticket level at view distance 10.
 const PLAYER: u8 = 22;

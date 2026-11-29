@@ -1,11 +1,11 @@
 //! First start in a Bukkit, Spigot or Paper server folder (#364).
 //!
-//! When `vanillite.toml` is missing and the folder holds `bukkit.yml`, `spigot.yml` or Paper's
-//! `config/paper-*.yml`, the `vanillite.toml` written on the first start carries what that
+//! When `soulshale.toml` is missing and the folder holds `bukkit.yml`, `spigot.yml` or Paper's
+//! `config/paper-*.yml`, the `soulshale.toml` written on the first start carries what that
 //! server was configured to do: the profile `paper` (or `spigot`), every setting of
 //! `bukkit.yml`, `spigot.yml`, `config/paper-global.yml`, `config/paper-world-defaults.yml`
 //! and the per-world files (`world-settings.<world>` of `spigot.yml`, `paper-world.yml`) that
-//! has a Vanillite equivalent and differs from the profile, each with a comment naming its
+//! has a Soulshale equivalent and differs from the profile, each with a comment naming its
 //! source, the plugin generators of `bukkit.yml` and the extra worlds (Multiverse's
 //! `worlds.yml`, world folders next to the default world, the worlds Paper 26 keeps in
 //! `<level>/dimensions/minecraft/<name>/`). Settings without an equivalent are listed once in
@@ -32,8 +32,8 @@ const PAPER_WORLD_DEFAULTS: &str = "config/paper-world-defaults.yml";
 const PAPER_WORLD: &str = "paper-world.yml";
 /// Multiverse-Core's worlds.
 const MULTIVERSE_WORLDS: &str = "plugins/Multiverse-Core/worlds.yml";
-/// Where the original `server.properties` is kept before Vanillite writes it back.
-pub const BACKUP_DIR: &str = "vanillite-migration";
+/// Where the original `server.properties` is kept before Soulshale writes it back.
+pub const BACKUP_DIR: &str = "soulshale-migration";
 
 /// Whether `dir` is the folder of a Bukkit, Spigot or Paper server.
 pub fn is_bukkit_folder(dir: &Path) -> bool {
@@ -51,13 +51,13 @@ pub fn is_bukkit_folder(dir: &Path) -> bool {
 /// The result of a migration.
 #[derive(Clone, Debug)]
 pub struct Migration {
-    /// The `vanillite.toml` to write.
+    /// The `soulshale.toml` to write.
     pub toml: String,
     /// What the log of the first start says about it, one line each.
     pub log: Vec<String>,
 }
 
-/// The `vanillite.toml` of the Bukkit, Spigot or Paper server in `dir`; `None` if `dir` is no
+/// The `soulshale.toml` of the Bukkit, Spigot or Paper server in `dir`; `None` if `dir` is no
 /// such folder.
 pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     if !is_bukkit_folder(dir) {
@@ -186,7 +186,7 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     }
 
     let kind = if paper { "Paper" } else { "Spigot" };
-    let mut text = crate::vanillite_toml(profile, &m.global_overrides(), &intro(kind));
+    let mut text = crate::soulshale_toml(profile, &m.global_overrides(), &intro(kind));
     m.render_worlds(&mut text, &extra);
     // A migration never stops the server: an unloadable result falls back to the default.
     let check = text
@@ -198,16 +198,16 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     if let Err(e) = check {
         let mut log = m.log;
         log.push(format!(
-            "The migrated vanillite.toml is invalid ({e}); writing the default one instead"
+            "The migrated soulshale.toml is invalid ({e}); writing the default one instead"
         ));
         return Some(Migration {
-            toml: crate::default_vanillite_toml(),
+            toml: crate::default_soulshale_toml(),
             log,
         });
     }
 
     let mut log = vec![format!(
-        "First start in a {kind} server folder: writing vanillite.toml with profile \"{profile}\" \
+        "First start in a {kind} server folder: writing soulshale.toml with profile \"{profile}\" \
          and the settings of {}; the original files are not changed",
         m.files_read().join(", ")
     )];
@@ -223,12 +223,12 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
         .collect();
     if migrated.is_empty() {
         log.push(format!(
-            "Every setting with a Vanillite equivalent matches the profile \"{profile}\""
+            "Every setting with a Soulshale equivalent matches the profile \"{profile}\""
         ));
     } else {
         log.push(format!(
             "Migrated {} setting(s) that differ from the profile \"{profile}\" (see the comments \
-             in vanillite.toml): {}",
+             in soulshale.toml): {}",
             migrated.len(),
             migrated.join(", ")
         ));
@@ -237,7 +237,7 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     for (file, keys) in &m.unmapped {
         if !keys.is_empty() {
             log.push(format!(
-                "{file}: {} setting(s) have no Vanillite equivalent and are not used: {}",
+                "{file}: {} setting(s) have no Soulshale equivalent and are not used: {}",
                 keys.len(),
                 keys.iter().cloned().collect::<Vec<_>>().join(", ")
             ));
@@ -262,13 +262,13 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     Some(Migration { toml: text, log })
 }
 
-/// The comment at the top of a migrated `vanillite.toml`.
+/// The comment at the top of a migrated `soulshale.toml`.
 fn intro(kind: &str) -> String {
     format!(
         "#\n\
          # Written on the first start in a {kind} server folder: the profile and the keys set\n\
          # below come from bukkit.yml, spigot.yml and Paper's config/ files (each with its\n\
-         # source); they are only read, never changed. Settings without a Vanillite equivalent\n\
+         # source); they are only read, never changed. Settings without a Soulshale equivalent\n\
          # are listed in the log of the first start.\n"
     )
 }
@@ -393,7 +393,7 @@ fn find_worlds(
     fn push(found: &mut Vec<FoundWorld>, log: &mut Vec<String>, world: ExtraWorld, source: String) {
         if !crate::valid_world_name(&world.name) {
             log.push(format!(
-                "World {:?} ({source}) is not registered: Vanillite's world names are letters, \
+                "World {:?} ({source}) is not registered: Soulshale's world names are letters, \
                  digits, _, - and .",
                 world.name
             ));
@@ -429,7 +429,7 @@ fn find_worlds(
             if !entry.auto_load {
                 log.push(format!(
                     "Multiverse world {name} is not loaded at startup (auto-load: false): add \
-                     [extra-worlds.\"{name}\"] to vanillite.toml to load it"
+                     [extra-worlds.\"{name}\"] to soulshale.toml to load it"
                 ));
                 continue;
             }
@@ -452,7 +452,7 @@ fn find_worlds(
             {
                 log.push(format!(
                     "World {place} is not one of Multiverse's: not registered (add \
-                     [extra-worlds.\"{name}\"] to vanillite.toml to load it)"
+                     [extra-worlds.\"{name}\"] to soulshale.toml to load it)"
                 ));
             }
         }
@@ -465,7 +465,7 @@ fn find_worlds(
                 None => {
                     log.push(format!(
                         "{place} may be a dimension of a zipped data pack or a world: not \
-                         registered (add [extra-worlds.\"{name}\"] to vanillite.toml if it is a \
+                         registered (add [extra-worlds.\"{name}\"] to soulshale.toml if it is a \
                          world)"
                     ));
                     continue;
@@ -616,7 +616,7 @@ enum Conv {
     Blocks,
 }
 
-/// A setting with a Vanillite equivalent: its YAML path (below the section) and the rules it
+/// A setting with a Soulshale equivalent: its YAML path (below the section) and the rules it
 /// sets.
 struct Mapping {
     path: &'static str,
@@ -1175,7 +1175,7 @@ impl Migrator {
                         let mut probe = self.server.clone();
                         if probe.set(key, value).is_ok() && probe.get(key) != self.server.get(key) {
                             self.problems.push(format!(
-                                "{source} is not migrated: {key} is server-wide in Vanillite, \
+                                "{source} is not migrated: {key} is server-wide in Soulshale, \
                                  the server keeps {}",
                                 self.server
                                     .get(key)
@@ -1265,7 +1265,7 @@ impl Migrator {
                 (true, Some(other)) => {
                     self.problems.push(format!(
                         "{file}: anticheat.anti-xray.engine-mode = {other} is not migrated: \
-                         Vanillite has the modes 1 (hide) and 2 (obfuscate)"
+                         Soulshale has the modes 1 (hide) and 2 (obfuscate)"
                     ));
                     None
                 }
@@ -1354,7 +1354,7 @@ impl Migrator {
         }
     }
 
-    /// The top-level overrides for [`crate::vanillite_toml`].
+    /// The top-level overrides for [`crate::soulshale_toml`].
     fn global_overrides(&self) -> BTreeMap<String, (toml::Value, String)> {
         self.global
             .iter()
@@ -1494,7 +1494,7 @@ fn convert(value: &Yaml, conv: Conv) -> Result<Option<toml::Value>, String> {
                     "VANILLA" => Ok(Some(T::String("vanilla".to_owned()))),
                     "ALTERNATE_CURRENT" => Ok(Some(T::String("alternate-current".to_owned()))),
                     other => Err(format!(
-                        "{other} has no equivalent (Vanillite has VANILLA and ALTERNATE_CURRENT)"
+                        "{other} has no equivalent (Soulshale has VANILLA and ALTERNATE_CURRENT)"
                     )),
                 },
                 Conv::Blocks => unreachable!("handled above"),

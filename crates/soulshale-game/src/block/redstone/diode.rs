@@ -1,10 +1,10 @@
 //! Repeaters and comparators (`DiodeBlock`, `RepeaterBlock`, `ComparatorBlock`), and the
 //! analog outputs a comparator reads from a block's state alone.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_world::ticks::TickPriority;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_world::ticks::TickPriority;
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::block::{AnalogFn, Interaction, UseContext, drops};
 use crate::level::block_entity::BlockEntity;

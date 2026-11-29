@@ -1,11 +1,11 @@
 //! Connection limits (SEC-18) and per-connection rate limiting (SEC-16).
 
 use crate::config::RateLimit;
+use soulshale_protocol::Bucket;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use vanillite_protocol::Bucket;
 
 /// Counts open connections in total and pending (not yet playing) connections per IP.
 #[derive(Debug)]

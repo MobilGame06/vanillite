@@ -1,9 +1,9 @@
 //! Root placers (`rootplacers/`): Vanilla has one, the mangrove root placer.
 
 use serde_json::Value;
-use vanillite_base::random::{DecorationRandom, RandomSource};
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::BlockState;
+use soulshale_base::random::{DecorationRandom, RandomSource};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::BlockState;
 
 use super::{HORIZONTAL, TreeWriter, dist_manhattan, has_property, is_water, try_set_bool};
 use crate::Error;

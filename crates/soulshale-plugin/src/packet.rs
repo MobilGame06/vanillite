@@ -1,8 +1,8 @@
 //! Packet listeners: observe, cancel, rewrite and send packets.
 //!
 //! ```no_run
-//! use vanillite_plugin::prelude::*;
-//! use vanillite_plugin::packet::PacketFilter;
+//! use soulshale_plugin::prelude::*;
+//! use soulshale_plugin::packet::PacketFilter;
 //!
 //! # struct Quiet;
 //! # impl Plugin for Quiet {
@@ -57,7 +57,7 @@
 
 use std::ffi::c_void;
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use crate::ffi::{guard, read_string};
 use crate::server::Server;
@@ -160,19 +160,19 @@ impl PacketFilter {
         Self::new(Direction::Serverbound, None)
     }
 
-    /// The packet type `P` of `vanillite-protocol`.
+    /// The packet type `P` of `soulshale-protocol`.
     #[cfg(feature = "packets")]
-    pub fn of<P: vanillite_protocol::Packet>() -> PacketFilter {
+    pub fn of<P: soulshale_protocol::Packet>() -> PacketFilter {
         let direction = match P::DIRECTION {
-            vanillite_protocol::Direction::Clientbound => Direction::Clientbound,
-            vanillite_protocol::Direction::Serverbound => Direction::Serverbound,
+            soulshale_protocol::Direction::Clientbound => Direction::Clientbound,
+            soulshale_protocol::Direction::Serverbound => Direction::Serverbound,
         };
         let state = match P::STATE {
-            vanillite_protocol::State::Handshake => State::Handshake,
-            vanillite_protocol::State::Status => State::Status,
-            vanillite_protocol::State::Login => State::Login,
-            vanillite_protocol::State::Configuration => State::Configuration,
-            vanillite_protocol::State::Play => State::Play,
+            soulshale_protocol::State::Handshake => State::Handshake,
+            soulshale_protocol::State::Status => State::Status,
+            soulshale_protocol::State::Login => State::Login,
+            soulshale_protocol::State::Configuration => State::Configuration,
+            soulshale_protocol::State::Play => State::Play,
         };
         Self::new(direction, Some(P::NAME)).state(state)
     }
@@ -375,15 +375,15 @@ impl PacketEvent<'_> {
         self.transaction(abi::packet_place::AFTER)
     }
 
-    /// The packet as type `P` of `vanillite-protocol`. `None` when it is another packet,
+    /// The packet as type `P` of `soulshale-protocol`. `None` when it is another packet,
     /// the server speaks another protocol version than this plugin was built for, or the
     /// body does not decode.
     #[cfg(feature = "packets")]
-    pub fn decode<P: vanillite_protocol::Packet>(&self) -> Option<P> {
-        if self.protocol() != vanillite_protocol::PROTOCOL_VERSION {
+    pub fn decode<P: soulshale_protocol::Packet>(&self) -> Option<P> {
+        if self.protocol() != soulshale_protocol::PROTOCOL_VERSION {
             return None;
         }
-        let mut reader = vanillite_protocol::Reader::new(self.body());
+        let mut reader = soulshale_protocol::Reader::new(self.body());
         if reader.varint().ok()? != P::ID {
             return None;
         }
@@ -392,8 +392,8 @@ impl PacketEvent<'_> {
 
     /// Replaces the packet with a typed one ([`PacketEvent::replace`]).
     #[cfg(feature = "packets")]
-    pub fn replace_with<P: vanillite_protocol::Packet>(&mut self, packet: &P) -> Result<(), Error> {
-        self.replace(vanillite_protocol::frame::encode_body(packet))
+    pub fn replace_with<P: soulshale_protocol::Packet>(&mut self, packet: &P) -> Result<(), Error> {
+        self.replace(soulshale_protocol::frame::encode_body(packet))
     }
 }
 
@@ -466,10 +466,10 @@ impl Server {
         Ok(PacketListener(handle))
     }
 
-    /// Adds a listener for the packet type `P` of `vanillite-protocol`, called with the
+    /// Adds a listener for the packet type `P` of `soulshale-protocol`, called with the
     /// decoded packet. Packets that do not decode are skipped. Since ABI 1.7.
     #[cfg(feature = "packets")]
-    pub fn on_packet_of<P: vanillite_protocol::Packet>(
+    pub fn on_packet_of<P: soulshale_protocol::Packet>(
         &self,
         filter: PacketFilter,
         listener: impl Fn(&mut PacketEvent<'_>, P) + Send + Sync + 'static,
@@ -575,26 +575,26 @@ impl Server {
         })
     }
 
-    /// Feeds a typed serverbound play packet of `vanillite-protocol` into a player's
+    /// Feeds a typed serverbound play packet of `soulshale-protocol` into a player's
     /// connection ([`Server::receive_packet`]). Since ABI 1.8.
     #[cfg(feature = "packets")]
-    pub fn receive<P: vanillite_protocol::Packet>(
+    pub fn receive<P: soulshale_protocol::Packet>(
         &self,
         player: Uuid,
         packet: &P,
     ) -> Result<(), Error> {
-        self.receive_packet(player, &vanillite_protocol::frame::encode_body(packet))
+        self.receive_packet(player, &soulshale_protocol::frame::encode_body(packet))
     }
 
-    /// Sends a typed play packet of `vanillite-protocol` to a player
+    /// Sends a typed play packet of `soulshale-protocol` to a player
     /// ([`Server::send_packet`]). Since ABI 1.7.
     #[cfg(feature = "packets")]
-    pub fn send<P: vanillite_protocol::Packet>(
+    pub fn send<P: soulshale_protocol::Packet>(
         &self,
         player: Uuid,
         packet: &P,
     ) -> Result<(), Error> {
-        self.send_packet(player, &vanillite_protocol::frame::encode_body(packet))
+        self.send_packet(player, &soulshale_protocol::frame::encode_body(packet))
     }
 }
 

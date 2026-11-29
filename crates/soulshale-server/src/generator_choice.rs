@@ -10,10 +10,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use vanillite_chunk::slots::{ChunkGenerator, ChunkGeneratorProvider, WorldInfo};
-use vanillite_config::{GenerationRules, GeneratorEngine, plugin_generator};
-use vanillite_plugin_host::PluginHost;
-use vanillite_storage::level_dat::GeneratorRecord;
+use soulshale_chunk::slots::{ChunkGenerator, ChunkGeneratorProvider, WorldInfo};
+use soulshale_config::{GenerationRules, GeneratorEngine, plugin_generator};
+use soulshale_plugin_host::PluginHost;
+use soulshale_storage::level_dat::GeneratorRecord;
 
 /// What the configuration asks for: an extra world's `generator` when it names a plugin
 /// generator, else `generation.generator`, else the plugin generator a Bukkit server gave the
@@ -116,7 +116,7 @@ fn describe(record: &GeneratorRecord) -> String {
 
 /// The generator `world` starts with, and whether it has to be stored: the stored choice, the
 /// configured one for a new world (`new_world`) or with `switch`. A world without a stored
-/// choice that is not new was created by Vanilla, another server or an older Vanillite: it
+/// choice that is not new was created by Vanilla, another server or an older Soulshale: it
 /// keeps the exact engine and takes the configured generator (a world imported from a Bukkit
 /// server names its plugin generator so).
 pub(crate) fn resolve(
@@ -278,8 +278,8 @@ mod tests {
     fn extra_worlds_name_plugin_generators_directly() {
         let rules = GenerationRules {
             generator: "plugin:a".to_owned(),
-            ..<vanillite_config::WorldRules as vanillite_config::RuleSet>::for_profile(
-                vanillite_config::Profile::Vanilla,
+            ..<soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(
+                soulshale_config::Profile::Vanilla,
             )
             .generation
         };

@@ -2,7 +2,7 @@
 //! two ways Vanilla instantiates them.
 
 use serde_json::{Map, Value};
-use vanillite_base::random::{PositionalRandomFactory, RandomSource};
+use soulshale_base::random::{PositionalRandomFactory, RandomSource};
 
 use super::perlin::PerlinNoise;
 use super::stack::{Layer, NoiseStack, legacy_nether_biome_stack};

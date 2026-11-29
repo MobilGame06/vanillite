@@ -2,8 +2,8 @@
 //! Bedrock counterpart.
 
 use rustc_hash::FxHashSet;
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::item::ItemStack;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::item::ItemStack;
 
 /// Java entity names whose Bedrock identifier differs (all others keep their name when the
 /// client knows it).
@@ -181,16 +181,16 @@ mod serializer {
 
 /// Reads a particle list (`PARTICLES`) and returns the colour of its first
 /// `minecraft:entity_effect` (0 when there is none).
-fn effect_particles(r: &mut Reader<'_>) -> vanillite_protocol::codec::Result<i32> {
-    use vanillite_protocol::codec::Decode;
+fn effect_particles(r: &mut Reader<'_>) -> soulshale_protocol::codec::Result<i32> {
+    use soulshale_protocol::codec::Decode;
     let n = r.varint()?;
     if !(0..=256).contains(&n) {
-        return Err(vanillite_protocol::codec::Error::Invalid("particle count"));
+        return Err(soulshale_protocol::codec::Error::Invalid("particle count"));
     }
-    let effect = vanillite_data::registry::PARTICLE_TYPE.id("minecraft:entity_effect");
+    let effect = soulshale_data::registry::PARTICLE_TYPE.id("minecraft:entity_effect");
     let mut color = 0;
     for _ in 0..n {
-        let p = vanillite_protocol::packets::play::clientbound::Particle::decode(r)?;
+        let p = soulshale_protocol::packets::play::clientbound::Particle::decode(r)?;
         if color == 0
             && effect.is_some_and(|e| i32::from(e) == p.kind)
             && let Some(argb) = p.options.first_chunk::<4>()
@@ -205,7 +205,7 @@ fn effect_particles(r: &mut Reader<'_>) -> vanillite_protocol::codec::Result<i32
 /// the first value of a serializer it does not know (the rest is skipped).
 #[allow(clippy::too_many_lines)]
 pub fn read_data(raw: &[u8], kind: &str) -> Data {
-    use vanillite_protocol::codec::Decode;
+    use soulshale_protocol::codec::Decode;
     let is_item = kind == "minecraft:item";
     let is_tnt = kind == "minecraft:tnt";
     let is_sheep = kind == "minecraft:sheep";
@@ -298,7 +298,7 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
                 }
                 Ok(_) => r.i64().map(|v| {
                     if index == 14 {
-                        let p = vanillite_protocol::types::BlockPos::unpack(v);
+                        let p = soulshale_protocol::types::BlockPos::unpack(v);
                         d.sleeping_pos = Some(Some([p.x, p.y, p.z]));
                     }
                 }),
@@ -310,7 +310,7 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
                 Err(e) => Err(e),
             },
             serializer::PARTICLE => {
-                vanillite_protocol::packets::play::clientbound::Particle::decode(&mut r).map(|_| ())
+                soulshale_protocol::packets::play::clientbound::Particle::decode(&mut r).map(|_| ())
             }
             serializer::PARTICLES => effect_particles(&mut r).map(|c| {
                 if index == 10 {
@@ -413,7 +413,7 @@ pub fn painting_title(java: &str) -> String {
 }
 
 pub fn villager_variants(data: [i32; 3]) -> (i32, i32) {
-    use vanillite_data::registry::Registry;
+    use soulshale_data::registry::Registry;
     let name = |registry: &str, id: i32| {
         u16::try_from(id)
             .ok()
@@ -454,8 +454,8 @@ pub fn villager_variants(data: [i32; 3]) -> (i32, i32) {
 /// Reads a network text component (NBT).
 pub fn component(
     r: &mut Reader<'_>,
-) -> vanillite_protocol::codec::Result<vanillite_protocol::text::Component> {
-    <vanillite_protocol::text::Component as vanillite_protocol::codec::DecodeLimited>::decode_limited(
+) -> soulshale_protocol::codec::Result<soulshale_protocol::text::Component> {
+    <soulshale_protocol::text::Component as soulshale_protocol::codec::DecodeLimited>::decode_limited(
         r,
         1 << 18,
     )
@@ -512,7 +512,7 @@ const EFFECT_NAMES: &[&str] = &[
 pub fn java_effect(bedrock: i32) -> Option<i32> {
     let i = usize::try_from(bedrock.checked_sub(1)?).ok()?;
     let java = EFFECT_NAMES.get(i)?;
-    let id = vanillite_data::registry::Registry::by_name("minecraft:mob_effect")?
+    let id = soulshale_data::registry::Registry::by_name("minecraft:mob_effect")?
         .id(&format!("minecraft:{java}"))?;
     Some(i32::from(id))
 }
@@ -530,7 +530,7 @@ mod tests {
                 "{java} -> {bedrock} unknown"
             );
         }
-        let r = vanillite_data::registry::Registry::by_name("minecraft:entity_type");
+        let r = soulshale_data::registry::Registry::by_name("minecraft:entity_type");
         let names: Vec<&str> = r
             .map(|r| {
                 (0..r.len())

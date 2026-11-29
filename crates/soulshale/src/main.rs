@@ -1,4 +1,4 @@
-//! The Vanillite server binary: a thin CLI over `vanillite-server`.
+//! The Soulshale server binary: a thin CLI over `soulshale-server`.
 
 mod cpu;
 mod health;
@@ -10,10 +10,10 @@ mod terminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use vanillite_server::{ServerBuilder, StartError};
+use soulshale_server::{ServerBuilder, StartError};
 
 // musl's allocator is slow with many threads; the static (Docker) build uses mimalloc, and so
-// does its glibc build for plugins (vanillite-gnu, feature `mimalloc`).
+// does its glibc build for plugins (soulshale-gnu, feature `mimalloc`).
 #[cfg(any(target_env = "musl", feature = "mimalloc"))]
 #[global_allocator]
 static GLOBAL: Allocator = Allocator;
@@ -144,7 +144,7 @@ fn release_thread_memory() {
 }
 
 const USAGE: &str = "\
-Usage: vanillite [command] [options]
+Usage: soulshale [command] [options]
 
 Commands:
   run              Start the server (default)
@@ -163,26 +163,27 @@ Options of run, health, convert, export and upgrade-world:
   --dir <path>   Server folder with config files and worlds (default: current folder)
 
 Options of convert:
-  --to <format>  vanillite or anvil (default: storage.world-format of vanillite.toml).
+  --to <format>  soulshale or anvil (default: storage.world-format of soulshale.toml).
                  The new files are verified before the old ones are moved into
                  world-format-backup/ (storage.keep-converted-files) or deleted.
                  An interrupted conversion is resumed by running it again
 
 Options of export:
-  --to <format>  anvil (default) or vanillite
+  --to <format>  anvil (default) or soulshale
 
 Options of health:
-  --port <port>  Port to ping (default: VANILLITE_SERVER_PORT, else server-port of
+  --port <port>  Port to ping (default: SOULSHALE_SERVER_PORT, else server-port of
                  server.properties, else 25565)
 
 Environment:
-  VANILLITE_LOG=<level>   error, warn, info (default), debug or trace
-  VANILLITE_COLOR=<mode>  auto (default), always or never: console colours
+  SOULSHALE_LOG=<level>   error, warn, info (default), debug or trace
+  SOULSHALE_COLOR=<mode>  auto (default), always or never: console colours
                           (NO_COLOR also turns them off)
-  VANILLITE_<KEY>=<value> Overrides a key of vanillite.toml or server.properties
-                          (e.g. VANILLITE_SERVER_PORT, VANILLITE_MOTD)";
+  SOULSHALE_<KEY>=<value> Overrides a key of soulshale.toml or server.properties
+                          (e.g. SOULSHALE_SERVER_PORT, SOULSHALE_MOTD)";
 
 fn main() -> ExitCode {
+    soulshale_config::adopt_legacy_env();
     let mut args = std::env::args().skip(1);
     let command = args.next();
     match command.as_deref() {
@@ -232,7 +233,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
         }
     }
     // The CPU build first, then the plugin runtime: with plugins, the static build gives way to
-    // `vanillite-gnu`. In this order the process that logs is the one that decided.
+    // `soulshale-gnu`. In this order the process that logs is the one that decided.
     let baseline = cpu::dispatch();
     let runtime = runtime::dispatch(&dir, &version());
     logger::init();
@@ -296,17 +297,17 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     }
 }
 
-/// `Vanillite <version> (Minecraft <id>, <commit>)`.
+/// `Soulshale <version> (Minecraft <id>, <commit>)`.
 fn version() -> String {
     format!(
-        "Vanillite {} (Minecraft {}, {})",
+        "Soulshale {} (Minecraft {}, {})",
         env!("CARGO_PKG_VERSION"),
-        vanillite_data::version::VERSION_ID,
-        env!("VANILLITE_COMMIT")
+        soulshale_data::version::VERSION_ID,
+        env!("SOULSHALE_COMMIT")
     )
 }
 
-/// The author, website and licence line of `vanillite --version`.
+/// The author, website and licence line of `soulshale --version`.
 fn about() -> String {
     format!(
         "by {}, {}, licensed under {}",
@@ -316,15 +317,17 @@ fn about() -> String {
     )
 }
 
-/// `vanillite convert [--to <format>] [--dir <path>]`.
+/// `soulshale convert [--to <format>] [--dir <path>]`.
 fn convert(mut args: impl Iterator<Item = String>) -> ExitCode {
     let mut dir = PathBuf::from(".");
     let mut to = None;
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next().as_deref()) {
             ("--dir", Some(path)) => dir = PathBuf::from(path),
-            ("--to", Some("vanillite")) => to = Some(vanillite_storage::WorldFormat::Vanillite),
-            ("--to", Some("anvil")) => to = Some(vanillite_storage::WorldFormat::Anvil),
+            ("--to", Some("soulshale" | "vanillite")) => {
+                to = Some(soulshale_storage::WorldFormat::Soulshale)
+            }
+            ("--to", Some("anvil")) => to = Some(soulshale_storage::WorldFormat::Anvil),
             _ => {
                 eprintln!("Invalid option {arg:?}\n\n{USAGE}");
                 return ExitCode::FAILURE;
@@ -332,7 +335,7 @@ fn convert(mut args: impl Iterator<Item = String>) -> ExitCode {
         }
     }
     logger::init();
-    match vanillite_server::convert_world(&dir, to) {
+    match soulshale_server::convert_world(&dir, to) {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("Conversion failed: {e}");
@@ -341,7 +344,7 @@ fn convert(mut args: impl Iterator<Item = String>) -> ExitCode {
     }
 }
 
-/// `vanillite upgrade-world [--dir <path>]`.
+/// `soulshale upgrade-world [--dir <path>]`.
 fn upgrade_world(mut args: impl Iterator<Item = String>) -> ExitCode {
     let mut dir = PathBuf::from(".");
     while let Some(arg) = args.next() {
@@ -354,7 +357,7 @@ fn upgrade_world(mut args: impl Iterator<Item = String>) -> ExitCode {
         }
     }
     logger::init();
-    match vanillite_server::upgrade_world(&dir) {
+    match soulshale_server::upgrade_world(&dir) {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("Upgrade failed: {e}");
@@ -363,11 +366,11 @@ fn upgrade_world(mut args: impl Iterator<Item = String>) -> ExitCode {
     }
 }
 
-/// `vanillite export <target> [--to <format>] [--dir <path>]`.
+/// `soulshale export <target> [--to <format>] [--dir <path>]`.
 fn export(mut args: impl Iterator<Item = String>) -> ExitCode {
     let mut dir = PathBuf::from(".");
     let mut target = None;
-    let mut to = vanillite_storage::WorldFormat::Anvil;
+    let mut to = soulshale_storage::WorldFormat::Anvil;
     while let Some(arg) = args.next() {
         match (arg.as_str(), target.is_none()) {
             ("--dir", _) => {
@@ -378,10 +381,10 @@ fn export(mut args: impl Iterator<Item = String>) -> ExitCode {
                 dir = PathBuf::from(path);
             }
             ("--to", _) => match args.next().as_deref() {
-                Some("anvil") => to = vanillite_storage::WorldFormat::Anvil,
-                Some("vanillite") => to = vanillite_storage::WorldFormat::Vanillite,
+                Some("anvil") => to = soulshale_storage::WorldFormat::Anvil,
+                Some("soulshale" | "vanillite") => to = soulshale_storage::WorldFormat::Soulshale,
                 _ => {
-                    eprintln!("--to needs anvil or vanillite\n\n{USAGE}");
+                    eprintln!("--to needs anvil or soulshale\n\n{USAGE}");
                     return ExitCode::FAILURE;
                 }
             },
@@ -397,7 +400,7 @@ fn export(mut args: impl Iterator<Item = String>) -> ExitCode {
         return ExitCode::FAILURE;
     };
     logger::init();
-    match vanillite_server::export_world(&dir, &target, to) {
+    match soulshale_server::export_world(&dir, &target, to) {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("Export failed: {e}");

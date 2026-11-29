@@ -1,8 +1,8 @@
 //! CPU level dispatch: the Linux x86-64 release archives and the Docker image ship the baseline
-//! build (`vanillite`, runs on every x86-64 CPU) and an x86-64-v3 build (`vanillite-x86-64-v3`,
+//! build (`soulshale`, runs on every x86-64 CPU) and an x86-64-v3 build (`soulshale-x86-64-v3`,
 //! AVX2/BMI2/FMA, bit-identical results, fewer instructions). The static baseline build starts the v3
-//! build in its place when the CPU has its features; `VANILLITE_CPU=baseline` turns that off.
-//! `vanillite-gnu` (plugins, see runtime.rs) never does: it runs as it is.
+//! build in its place when the CPU has its features; `SOULSHALE_CPU=baseline` turns that off.
+//! `soulshale-gnu` (plugins, see runtime.rs) never does: it runs as it is.
 
 /// The CPU level this binary was built for.
 pub fn level() -> &'static str {
@@ -16,7 +16,7 @@ pub fn level() -> &'static str {
 }
 
 /// Replaces this process with the x86-64-v3 build when it lies next to this binary, the CPU
-/// supports it and `VANILLITE_CPU` is not `baseline`. Returns why it did not (for the log);
+/// supports it and `SOULSHALE_CPU` is not `baseline`. Returns why it did not (for the log);
 /// `None` where there is nothing to choose.
 #[cfg(all(
     target_os = "linux",
@@ -28,15 +28,15 @@ pub fn dispatch() -> Option<String> {
     use std::os::unix::process::CommandExt as _;
 
     /// File name of the x86-64-v3 build next to the baseline binary.
-    const V3_BINARY: &str = "vanillite-x86-64-v3";
+    const V3_BINARY: &str = "soulshale-x86-64-v3";
 
     let exe = std::env::current_exe().ok()?;
     let v3 = exe.with_file_name(V3_BINARY);
     if exe.file_name().is_some_and(|n| n == V3_BINARY) || !v3.is_file() {
         return None;
     }
-    if std::env::var("VANILLITE_CPU").is_ok_and(|v| v == "baseline") {
-        return Some("x86-64-v3 build present, VANILLITE_CPU=baseline".to_owned());
+    if std::env::var("SOULSHALE_CPU").is_ok_and(|v| v == "baseline") {
+        return Some("x86-64-v3 build present, SOULSHALE_CPU=baseline".to_owned());
     }
     // The x86-64-v3 level (see the psABI): what `-C target-cpu=x86-64-v3` lets the compiler use.
     let supported = std::arch::is_x86_feature_detected!("avx2")

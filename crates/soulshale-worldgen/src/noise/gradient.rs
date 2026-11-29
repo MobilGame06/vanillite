@@ -1,7 +1,7 @@
 //! `GradientNoise`: the permutation table, coordinate offsets and gradient vectors shared by
 //! Perlin and simplex noise.
 
-use vanillite_base::random::RandomSource;
+use soulshale_base::random::RandomSource;
 
 /// `GradientNoise.GRADIENT` as `float`s (Java converts the `int` components with `i2f`/`i2d`,
 /// which is exact).

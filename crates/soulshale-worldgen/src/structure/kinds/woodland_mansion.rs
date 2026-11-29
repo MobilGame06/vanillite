@@ -11,11 +11,11 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_data::block::{BlockState, flags, ids};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_data::block::{BlockState, flags, ids};
 
-use vanillite_nbt::Compound;
+use soulshale_nbt::Compound;
 
 use super::ocean_monument::mob_finalize_spawn;
 use crate::Error;

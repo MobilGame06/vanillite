@@ -41,7 +41,7 @@ impl ItemCost {
             && !stack.is_empty()
             && self.components.iter().all(|(t, v)| {
                 crate::item_nbt::effective_component(stack, *t)
-                    .is_some_and(|a| vanillite_protocol::item_defaults::values_equal(*t, &a, v))
+                    .is_some_and(|a| soulshale_protocol::item_defaults::values_equal(*t, &a, v))
             })
     }
 }

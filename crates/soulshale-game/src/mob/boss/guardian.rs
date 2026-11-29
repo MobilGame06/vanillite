@@ -1,14 +1,14 @@
 //! Guardians and elder guardians (`Guardian`, `ElderGuardian`): swimming, the beam attack,
 //! thorns and the elders' mining fatigue.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::flags;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::GameEvent;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::flags;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::GameEvent;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::data;
 use crate::effect::{EffectInstance, MobEffect};
@@ -611,9 +611,9 @@ fn direction_within_radians(
     z_dir: f64,
     max_radians: f64,
 ) -> Option<(i32, i32, i32)> {
-    let center = vanillite_base::math::atan2(z_dir, x_dir) - f64::from(std::f32::consts::FRAC_PI_2);
+    let center = soulshale_base::math::atan2(z_dir, x_dir) - f64::from(std::f32::consts::FRAC_PI_2);
     let y_radians = center + f64::from(2.0 * random.next_float() - 1.0) * max_radians;
-    let dist = vanillite_base::math::lerp(random.next_double().sqrt(), 0.0, max_horizontal)
+    let dist = soulshale_base::math::lerp(random.next_double().sqrt(), 0.0, max_horizontal)
         * f64::from(std::f32::consts::SQRT_2);
     let xt = -dist * y_radians.sin();
     let zt = dist * y_radians.cos();
@@ -939,7 +939,7 @@ pub fn death_loot(m: &mut MobData, killed_by_player: bool) -> Vec<crate::item::I
         .zip(counts)
         .filter(|&(_, c)| c > 0)
         .filter_map(|(n, c)| {
-            vanillite_data::registry::ITEM
+            soulshale_data::registry::ITEM
                 .id(n)
                 .map(|id| crate::item::ItemStack::new(id, c))
         })
@@ -1146,7 +1146,7 @@ mod tests {
         for seed in 0..50 {
             let mut m = MobData::new(Kind::Guardian, seed);
             for stack in death_loot(&mut m, false) {
-                let name = vanillite_data::registry::ITEM
+                let name = soulshale_data::registry::ITEM
                     .name(stack.item)
                     .unwrap_or("");
                 assert!(

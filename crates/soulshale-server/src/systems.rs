@@ -8,15 +8,15 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
-use vanillite_base::Vec3;
-use vanillite_game::advancements::Advancements;
-use vanillite_game::scoreboard::Scoreboard;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_storage::saved_data::SavedDataStore;
+use soulshale_base::Vec3;
+use soulshale_game::advancements::Advancements;
+use soulshale_game::scoreboard::Scoreboard;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_storage::saved_data::SavedDataStore;
 
 use crate::command_state::{Profiling, Stopwatches, TimerQueue, WaypointIcon};
 use crate::commands::functions::FunctionLibrary;
-use vanillite_game::level::{RandomSequences, SharedRandomSequences};
+use soulshale_game::level::{RandomSequences, SharedRandomSequences};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -125,7 +125,7 @@ impl CommandStorage {
 /// The game systems of the server.
 pub(crate) struct GameSystems {
     /// The mob spawn table of the data packs, for `/summon`'s biome variants.
-    pub(crate) mob_spawns: std::sync::OnceLock<Arc<vanillite_game::mob::spawn::SpawnTable>>,
+    pub(crate) mob_spawns: std::sync::OnceLock<Arc<soulshale_game::mob::spawn::SpawnTable>>,
     scoreboard: Mutex<Scoreboard>,
     /// What the clients know of the scoreboard; locked before the scoreboard.
     scoreboard_sync: Mutex<crate::scoreboard::ScoreboardSync>,
@@ -157,7 +157,7 @@ pub(crate) struct GameSystems {
 }
 
 /// Registry tags: registry name → tag id → resolved entry ids.
-pub(crate) type RegistryTags = vanillite_datapack::Tags;
+pub(crate) type RegistryTags = soulshale_datapack::Tags;
 
 impl std::fmt::Debug for GameSystems {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -275,8 +275,8 @@ impl GameSystems {
         }
         // Paper 26 keeps the scheduled functions in the overworld's folder.
         let paper = || {
-            let overworld = vanillite_storage::dimension_dir(data.dir(), "minecraft:overworld");
-            vanillite_storage::read_saved_data(&overworld, SCHEDULED_EVENTS).unwrap_or_else(|e| {
+            let overworld = soulshale_storage::dimension_dir(data.dir(), "minecraft:overworld");
+            soulshale_storage::read_saved_data(&overworld, SCHEDULED_EVENTS).unwrap_or_else(|e| {
                 log::error!("Cannot read {SCHEDULED_EVENTS} of the overworld: {e}");
                 None
             })
@@ -290,7 +290,7 @@ impl GameSystems {
         if let Some(c) = read(STOPWATCHES) {
             *self.stopwatches() = Stopwatches::from_nbt(&c);
         }
-        if let Some(c) = read(vanillite_game::random_sequences::SAVED_DATA) {
+        if let Some(c) = read(soulshale_game::random_sequences::SAVED_DATA) {
             let mut sequences = self.random_sequences();
             *sequences = RandomSequences::load(sequences.world_seed(), &c);
         }
@@ -300,13 +300,13 @@ impl GameSystems {
             _ => None,
         });
         if let Some(c) = bars {
-            let mut random = vanillite_base::random::LegacyRandom::new(
+            let mut random = soulshale_base::random::LegacyRandom::new(
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| i64::try_from(d.as_nanos() % (1 << 62)).unwrap_or(0)),
             );
             *self.bossbars() = crate::bossbars::CustomBossEvents::load(&c, &mut || {
-                vanillite_game::mob::random_uuid(&mut random)
+                soulshale_game::mob::random_uuid(&mut random)
             });
         }
     }
@@ -336,7 +336,7 @@ impl GameSystems {
             sequences.take_dirty().then(|| sequences.to_nbt())
         };
         if let Some(c) = sequences {
-            data.write(vanillite_game::random_sequences::SAVED_DATA, c);
+            data.write(soulshale_game::random_sequences::SAVED_DATA, c);
         }
         for (id, c) in self.storage().take_dirty() {
             data.write(&id, c);
@@ -537,13 +537,13 @@ fn legacy_scheduled_events(legacy: &dyn Fn(&str) -> Option<Tag>) -> Option<Compo
         })
         .collect();
     let mut c = Compound::new();
-    c.insert("events", Tag::List(vanillite_nbt::List(events)));
+    c.insert("events", Tag::List(soulshale_nbt::List(events)));
     Some(c)
 }
 
 #[cfg(test)]
 mod legacy_tests {
-    use vanillite_nbt::{Compound, List, Tag};
+    use soulshale_nbt::{Compound, List, Tag};
 
     #[test]
     fn scheduled_events_of_old_level_dat() {

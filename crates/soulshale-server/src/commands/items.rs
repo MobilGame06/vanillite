@@ -6,29 +6,29 @@
 //! the outcome does not depend on their state (`give`); commands that count what they change
 //! (`clear`, `item`, `enchant`) see the entities of the command's world only.
 
-use vanillite_base::Vec3;
-use vanillite_base::random::RandomSource as _;
-use vanillite_command::error::CommandError;
-use vanillite_command::{
+use soulshale_base::Vec3;
+use soulshale_base::random::RandomSource as _;
+use soulshale_command::error::CommandError;
+use soulshale_command::{
     Arg as ErrArg, ArgValue, Args, GameValue, ItemArg, ItemPredicateArg, ItemTest, ResourceOrTag,
     SlotSourceArg,
 };
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_data::item::{ItemId, Rarity};
-use vanillite_data::registry::{BLOCK, DATA_COMPONENT_TYPE, ITEM};
-use vanillite_game::block::container::ContainerRef;
-use vanillite_game::commands::ItemOp;
-use vanillite_game::entities::Entities;
-use vanillite_game::inventory::OFFHAND;
-use vanillite_game::item::{self, EquipmentSlot, ItemStack};
-use vanillite_game::level::Level;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::codec::{DecodeLimited as _, Encode as _, Reader, write_varint};
-use vanillite_protocol::components::ids as component_ids;
-use vanillite_protocol::components_nbt;
-use vanillite_protocol::item::InstalledRegistries;
-use vanillite_protocol::text::{Arg, Color, Component, HoverEvent, NamedColor, OpaqueNbt};
-use vanillite_world::entity::EntityId;
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_data::item::{ItemId, Rarity};
+use soulshale_data::registry::{BLOCK, DATA_COMPONENT_TYPE, ITEM};
+use soulshale_game::block::container::ContainerRef;
+use soulshale_game::commands::ItemOp;
+use soulshale_game::entities::Entities;
+use soulshale_game::inventory::OFFHAND;
+use soulshale_game::item::{self, EquipmentSlot, ItemStack};
+use soulshale_game::level::Level;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::codec::{DecodeLimited as _, Encode as _, Reader, write_varint};
+use soulshale_protocol::components::ids as component_ids;
+use soulshale_protocol::components_nbt;
+use soulshale_protocol::item::InstalledRegistries;
+use soulshale_protocol::text::{Arg, Color, Component, HoverEvent, NamedColor, OpaqueNbt};
+use soulshale_world::entity::EntityId;
 
 use super::Env;
 use super::source::CommandSource;
@@ -188,7 +188,7 @@ pub(crate) fn encode_component(
     value: &Tag,
     global: &crate::global::Global,
 ) -> Result<Vec<u8>, String> {
-    let shown = |tag: &Tag| vanillite_nbt::snbt::to_string(tag);
+    let shown = |tag: &Tag| soulshale_nbt::snbt::to_string(tag);
     let malformed = || shown(value);
     // `Codec.INT`: any number, narrowed like `Number.intValue`.
     let number = |tag: &Tag| -> Result<i32, String> {
@@ -280,7 +280,7 @@ pub(crate) fn encode_component(
         }
         "minecraft:custom_data" => match value {
             Tag::Compound(_) => {
-                vanillite_nbt::write::write_network(value, &mut out).map_err(|_| malformed())?;
+                soulshale_nbt::write::write_network(value, &mut out).map_err(|_| malformed())?;
             }
             Tag::String(_) => return Err(malformed()),
             _ => {
@@ -297,7 +297,7 @@ pub(crate) fn encode_component(
         }
     }
     let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;
-    vanillite_protocol::components::validate(type_id, &out, &ServerNames(global.game()))
+    soulshale_protocol::components::validate(type_id, &out, &ServerNames(global.game()))
         .map_err(|_| malformed())?;
     Ok(out)
 }
@@ -305,9 +305,9 @@ pub(crate) fn encode_component(
 /// The registry names of this server: its enchantments (data packs can add some), the
 /// installed registries otherwise. The installed ones are the first server's of the process,
 /// which differ from this one's when parity scenarios load other packs.
-struct ServerNames(std::sync::Arc<vanillite_game::player::play::GameData>);
+struct ServerNames(std::sync::Arc<soulshale_game::player::play::GameData>);
 
-impl vanillite_protocol::components::Registries for ServerNames {
+impl soulshale_protocol::components::Registries for ServerNames {
     fn size(&self, registry: &str) -> Option<usize> {
         if registry == "minecraft:enchantment" {
             return Some(self.0.enchantments.len());
@@ -315,11 +315,11 @@ impl vanillite_protocol::components::Registries for ServerNames {
         if registry == "minecraft:block_transformer" {
             return Some(self.0.block_transformers.entries.len());
         }
-        vanillite_protocol::components::Registries::size(&InstalledRegistries, registry)
+        soulshale_protocol::components::Registries::size(&InstalledRegistries, registry)
     }
 
     fn has_tag(&self, registry: &str, tag: &str) -> bool {
-        vanillite_protocol::components::Registries::has_tag(&InstalledRegistries, registry, tag)
+        soulshale_protocol::components::Registries::has_tag(&InstalledRegistries, registry, tag)
     }
 }
 
@@ -466,12 +466,12 @@ fn spawn_drop(level: &mut Level, id: EntityId, stack: ItemStack) -> Option<Entit
     let eye = f64::from(entity_ids::PLAYER.info().eye_height);
     let deg = std::f64::consts::PI / 180.0;
     let (sin_x, cos_x) = (
-        vanillite_base::math::sin(f64::from(rot.x_rot) * deg),
-        vanillite_base::math::cos(f64::from(rot.x_rot) * deg),
+        soulshale_base::math::sin(f64::from(rot.x_rot) * deg),
+        soulshale_base::math::cos(f64::from(rot.x_rot) * deg),
     );
     let (sin_y, cos_y) = (
-        vanillite_base::math::sin(f64::from(rot.y_rot) * deg),
-        vanillite_base::math::cos(f64::from(rot.y_rot) * deg),
+        soulshale_base::math::sin(f64::from(rot.y_rot) * deg),
+        soulshale_base::math::cos(f64::from(rot.y_rot) * deg),
     );
     // The player's own random (`createItemStackToDrop`).
     let random = level
@@ -487,7 +487,7 @@ fn spawn_drop(level: &mut Level, id: EntityId, stack: ItemStack) -> Option<Entit
         f64::from(cos_y * cos_x * 0.3) + f64::from(dir).sin() * f64::from(pow2),
     );
     let at = Vec3::new(pos.x, pos.y + eye - 0.3, pos.z);
-    vanillite_game::block::drops::spawn_item(level, at, stack, velocity, 0, None)
+    soulshale_game::block::drops::spawn_item(level, at, stack, velocity, 0, None)
 }
 
 /// `GiveCommand.giveItem` for one player: stacks into the inventory, the rest dropped.
@@ -506,7 +506,7 @@ pub(crate) fn give_to(
         let Some(player) = level.entities.player_mut(id) else {
             return;
         };
-        let infinite = player.game_mode == vanillite_config::GameMode::Creative;
+        let infinite = player.game_mode == soulshale_config::GameMode::Creative;
         let added = player.inventory.add(None, &mut stack, infinite);
         if !(added && stack.is_empty()) {
             drop_for(level, id, stack);
@@ -530,7 +530,7 @@ pub(crate) fn give_to(
         };
         let pitch = ((random.next_float() - random.next_float()) * 0.7 + 1.0) * 2.0;
         if let Some(sound) =
-            vanillite_data::registry::SOUND_EVENT.id("minecraft:entity.item.pickup")
+            soulshale_data::registry::SOUND_EVENT.id("minecraft:entity.item.pickup")
         {
             // `SoundSource.PLAYERS`.
             level.play_sound(None, pos.x, pos.y, pos.z, sound, 7, 0.2, pitch);
@@ -609,7 +609,7 @@ enum ItemCheck {
     Enchantments(Vec<(Option<Vec<u32>>, IntBounds)>),
     /// The other predicate types: Vanilla's full item predicate with the registry tags.
     Full(
-        Box<vanillite_game::advancements::predicate::ItemPredicate>,
+        Box<soulshale_game::advancements::predicate::ItemPredicate>,
         std::sync::Arc<crate::systems::RegistryTags>,
     ),
     Not(Box<ItemCheck>),
@@ -618,16 +618,16 @@ enum ItemCheck {
 /// The registry tags as the full item predicates read them (no level).
 struct TagWorld<'a>(&'a crate::systems::RegistryTags);
 
-impl vanillite_game::advancements::predicate::World for TagWorld<'_> {
+impl soulshale_game::advancements::predicate::World for TagWorld<'_> {
     fn dimension(&self) -> &str {
         ""
     }
 
-    fn block(&self, _pos: vanillite_base::BlockPos) -> Option<vanillite_data::block::BlockState> {
+    fn block(&self, _pos: soulshale_base::BlockPos) -> Option<soulshale_data::block::BlockState> {
         None
     }
 
-    fn biome(&self, _pos: vanillite_base::BlockPos) -> Option<String> {
+    fn biome(&self, _pos: soulshale_base::BlockPos) -> Option<String> {
         None
     }
 
@@ -708,8 +708,8 @@ fn malformed(kind: &str, name: &str) -> CommandError {
 
 /// A persistent component type by name.
 fn component_type(name: &str) -> Result<u16, CommandError> {
-    vanillite_protocol::components_nbt::type_by_name(name)
-        .filter(|&t| !vanillite_protocol::components_nbt::is_transient(t))
+    soulshale_protocol::components_nbt::type_by_name(name)
+        .filter(|&t| !soulshale_protocol::components_nbt::is_transient(t))
         .ok_or_else(|| {
             error(
                 "arguments.item.component.unknown",
@@ -720,7 +720,7 @@ fn component_type(name: &str) -> Result<u16, CommandError> {
 
 /// The enchantment ids of a holder set (an id, `#tag` or a list).
 fn enchantment_set(tag: &Tag, env: &Env<'_>) -> Option<Vec<u32>> {
-    let data = vanillite_game::player::play::game_data()?;
+    let data = soulshale_game::player::play::game_data()?;
     let id = |name: &str| data.enchantments.get(&qualified(name)).copied();
     match tag {
         Tag::String(s) => match s.strip_prefix('#') {
@@ -760,7 +760,7 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
                 ItemCheck::Count(int_bounds(value).ok_or_else(|| malformed("component", &name))?)
             } else {
                 let t = component_type(&name)?;
-                let wire = vanillite_game::item_nbt::component_from_nbt(t, value)
+                let wire = soulshale_game::item_nbt::component_from_nbt(t, value)
                     .ok_or_else(|| malformed("component", &name))?;
                 ItemCheck::Equals(t, wire)
             }
@@ -782,7 +782,7 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
                 }
                 "minecraft:custom_data" => ItemCheck::CustomData(match value {
                     Tag::Compound(c) => c.clone(),
-                    Tag::String(s) => vanillite_nbt::snbt::parse_compound(s).map_err(|_| bad())?,
+                    Tag::String(s) => soulshale_nbt::snbt::parse_compound(s).map_err(|_| bad())?,
                     _ => return Err(bad()),
                 }),
                 "minecraft:enchantments" => {
@@ -822,7 +822,7 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
                     let json = serde_json::json!({
                         "predicates": { name.as_str(): crate::world_setup::nbt_to_json(value) }
                     });
-                    let p = vanillite_game::advancements::predicate::ItemPredicate::parse(&json)
+                    let p = soulshale_game::advancements::predicate::ItemPredicate::parse(&json)
                         .map_err(|_| bad())?;
                     if !p.is_supported() {
                         return Err(unsupported(&format!("item predicate {name}")));
@@ -831,7 +831,7 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
                 }
                 // A component without a predicate type: its existence (`Unit`, `{}`).
                 _ => {
-                    let t = vanillite_protocol::components_nbt::type_by_name(&name).ok_or_else(
+                    let t = soulshale_protocol::components_nbt::type_by_name(&name).ok_or_else(
                         || {
                             error(
                                 "arguments.item.predicate.unknown",
@@ -851,7 +851,7 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
 
 /// The effective wire value of a component: the patch, else the item's default.
 fn effective_component(stack: &ItemStack, type_id: u16) -> Option<Box<[u8]>> {
-    vanillite_game::item_nbt::effective_component(stack, type_id).map(|v| v.into_owned().into())
+    soulshale_game::item_nbt::effective_component(stack, type_id).map(|v| v.into_owned().into())
 }
 
 impl ItemCheck {
@@ -877,7 +877,7 @@ impl ItemCheck {
                 let actual = DATA_COMPONENT_TYPE
                     .id("minecraft:custom_data")
                     .and_then(|t| Some((t, stack.component(t)?)))
-                    .and_then(|(t, v)| vanillite_game::item_nbt::component_to_nbt(t, v));
+                    .and_then(|(t, v)| soulshale_game::item_nbt::component_to_nbt(t, v));
                 let empty = Compound::new();
                 let actual = match &actual {
                     Some(Tag::Compound(c)) => c,
@@ -1079,13 +1079,13 @@ pub(crate) fn entity_slot(entities: &Entities, id: EntityId, index: i32) -> Opti
     if kind == entity_ids::ITEM {
         return (index == 0).then_some(EntitySlot::ItemEntity);
     }
-    if vanillite_game::decoration::hanging::held_item(entities, id).is_some() {
+    if soulshale_game::decoration::hanging::held_item(entities, id).is_some() {
         return (index == 0).then_some(EntitySlot::Frame);
     }
     if let Some(m) = entities.mob(id) {
         // `SimpleContainer.getSlot(slot - 300)` of the inventory carriers.
         if let Some(i) = index.checked_sub(300).and_then(|i| usize::try_from(i).ok())
-            && vanillite_game::mob::inventory(m).is_some_and(|inv| i < inv.len())
+            && soulshale_game::mob::inventory(m).is_some_and(|inv| i < inv.len())
         {
             return Some(EntitySlot::MobInventory(i));
         }
@@ -1127,10 +1127,10 @@ pub(crate) fn slot_get(entities: &Entities, id: EntityId, slot: EntitySlot) -> I
         EntitySlot::Cursor => entities.player(id).map(|p| &p.inventory.menu.carried),
         EntitySlot::Craft(i) => entities.player(id).and_then(|p| p.inventory.craft.get(i)),
         EntitySlot::Equipment(e) => entities.mob(id).map(|m| m.equipment.get(e)),
-        EntitySlot::Frame => vanillite_game::decoration::hanging::held_item(entities, id),
+        EntitySlot::Frame => soulshale_game::decoration::hanging::held_item(entities, id),
         EntitySlot::MobInventory(i) => entities
             .mob(id)
-            .and_then(|m| vanillite_game::mob::inventory(m)?.get(i)),
+            .and_then(|m| soulshale_game::mob::inventory(m)?.get(i)),
     };
     stack.cloned().unwrap_or_default()
 }
@@ -1149,12 +1149,12 @@ pub(crate) fn slot_set(
         });
     }
     if let EntitySlot::Frame = slot {
-        return vanillite_game::decoration::hanging::set_frame_item(entities, id, stack);
+        return soulshale_game::decoration::hanging::set_frame_item(entities, id, stack);
     }
     if let EntitySlot::MobInventory(i) = slot {
         return entities
             .mob_mut(id)
-            .and_then(|m| vanillite_game::mob::inventory_mut(m)?.get_mut(i))
+            .and_then(|m| soulshale_game::mob::inventory_mut(m)?.get_mut(i))
             .is_some_and(|s| {
                 *s = stack;
                 true
@@ -1230,10 +1230,10 @@ fn slots_arg(args: &Args, name: &str, env: &Env<'_>) -> Result<SlotsArg, Command
         Some(GameValue::SlotSource(SlotSourceArg::Range(..))) => Ok(SlotsArg::Range),
         Some(GameValue::SlotSource(SlotSourceArg::Source(value))) => {
             let (id, json) = match value {
-                vanillite_command::game_values::InlineOrId::Id(id) => {
+                soulshale_command::game_values::InlineOrId::Id(id) => {
                     (Some(id.clone()), serde_json::Value::String(id.clone()))
                 }
-                vanillite_command::game_values::InlineOrId::Inline(tag) => {
+                soulshale_command::game_values::InlineOrId::Inline(tag) => {
                     (None, crate::world_setup::nbt_to_json(tag))
                 }
             };
@@ -1522,7 +1522,7 @@ pub(crate) fn selected_stacks(
                 .coordinates("source")
                 .ok_or_else(|| missing("source"))?;
             let p = super::exec::resolve_position(source, c);
-            let pos = vanillite_base::BlockPos::containing(p.x, p.y, p.z);
+            let pos = soulshale_base::BlockPos::containing(p.x, p.y, p.z);
             if !env.level.is_loaded(pos) {
                 return Err(error("argument.pos.unloaded", vec![]));
             }
@@ -1548,11 +1548,11 @@ pub(crate) fn selected_stacks(
             .coordinates("source")
             .ok_or_else(|| missing("source"))?;
         let p = super::exec::resolve_position(source, c);
-        let pos = vanillite_base::BlockPos::containing(p.x, p.y, p.z);
+        let pos = soulshale_base::BlockPos::containing(p.x, p.y, p.z);
         if !env.level.is_loaded(pos) {
             return Err(error("argument.pos.unloaded", vec![]));
         }
-        let Some(container) = vanillite_game::block::container::ContainerRef::at(env.level, pos)
+        let Some(container) = soulshale_game::block::container::ContainerRef::at(env.level, pos)
         else {
             return Err(error(
                 "commands.item.source.not_a_container",
@@ -1560,8 +1560,8 @@ pub(crate) fn selected_stacks(
             ));
         };
         let container = match container {
-            vanillite_game::block::container::ContainerRef::Double(..) => {
-                vanillite_game::block::container::ContainerRef::Block(pos)
+            soulshale_game::block::container::ContainerRef::Double(..) => {
+                soulshale_game::block::container::ContainerRef::Block(pos)
             }
             other => other,
         };
@@ -1595,7 +1595,7 @@ fn block_container(
     source: &CommandSource,
     env: &Env<'_>,
     target: bool,
-) -> Result<(vanillite_base::BlockPos, ContainerRef), CommandError> {
+) -> Result<(soulshale_base::BlockPos, ContainerRef), CommandError> {
     let pos = execute::loaded_block_pos(args, name, source, env)?;
     match ContainerRef::at(env.level, pos) {
         Some(ContainerRef::Block(_) | ContainerRef::Double(..)) => {

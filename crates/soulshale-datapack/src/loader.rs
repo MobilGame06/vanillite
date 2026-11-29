@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use serde_json::value::RawValue;
-use vanillite_data::dynamic_registries::{DIMENSION, WORLD};
-use vanillite_data::registry::Registry;
+use soulshale_data::dynamic_registries::{DIMENSION, WORLD};
+use soulshale_data::registry::Registry;
 
 use crate::{Error, io_err};
 
@@ -310,7 +310,7 @@ fn with_tags(
             .collect(),
         packs: packs.to_vec(),
     };
-    let tagged: Vec<&'static str> = vanillite_data::registry::ALL
+    let tagged: Vec<&'static str> = soulshale_data::registry::ALL
         .iter()
         .map(|r| r.name)
         .chain(WORLD.iter().copied())

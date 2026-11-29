@@ -8,7 +8,7 @@
 
 use std::sync::OnceLock;
 
-use vanillite_base::random::LegacyRandom;
+use soulshale_base::random::LegacyRandom;
 
 use super::BiomeData;
 use crate::noise::Noise;

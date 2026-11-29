@@ -1,18 +1,18 @@
 //! Fire (`FireBlock`, `SoulFireBlock`, `BaseFireBlock`): the scheduled fire tick that ages,
 //! burns out and spreads fire, and lava setting its surroundings on fire (`LavaFluid.randomTick`).
 //! Placement, survival and shape updates of fire are shared block behaviour
-//! (`vanillite_worldgen::behaviour`); the portal check of `onPlace` is in [`super::portal`].
+//! (`soulshale_worldgen::behaviour`); the portal check of `onPlace` is in [`super::portal`].
 
 use std::sync::OnceLock;
 
-use vanillite_abi::event::{BLOCK_BURN, BLOCK_FADE, BLOCK_SPREAD};
-use vanillite_abi::ignite_cause;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_config::GameMode;
-use vanillite_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
-use vanillite_data::fluid::FluidState;
-use vanillite_worldgen::behaviour::{PosExt, StateExt, fire_state_with_age, tags};
+use soulshale_abi::event::{BLOCK_BURN, BLOCK_FADE, BLOCK_SPREAD};
+use soulshale_abi::ignite_cause;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_config::GameMode;
+use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
+use soulshale_data::fluid::FluidState;
+use soulshale_worldgen::behaviour::{PosExt, StateExt, fire_state_with_age, tags};
 
 use super::hook_events as he;
 use crate::level::{Level, update};

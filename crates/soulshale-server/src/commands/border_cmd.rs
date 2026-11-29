@@ -1,16 +1,16 @@
 //! `worldborder` (`WorldBorderCommand`) on the border of the world the command runs on; every
 //! change goes to that world's players like `PlayerList.addWorldborderListener`.
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args};
-use vanillite_game::commands::WorldBorderOp;
-use vanillite_game::level::border::{MAX_CENTER_COORDINATE, MAX_SIZE};
-use vanillite_protocol::Packet;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args};
+use soulshale_game::commands::WorldBorderOp;
+use soulshale_game::level::border::{MAX_CENTER_COORDINATE, MAX_SIZE};
+use soulshale_protocol::Packet;
+use soulshale_protocol::packets::play::clientbound::{
     SetBorderCenter, SetBorderLerpSize, SetBorderSize, SetBorderWarningDelay,
     SetBorderWarningDistance,
 };
-use vanillite_protocol::text::{Arg, Component};
+use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;
 use super::blocks_cmd::{missing, this_world};
@@ -237,7 +237,7 @@ pub(super) fn run(
                 ),
                 false,
             );
-            Ok(vanillite_base::math::floor(size + 0.5))
+            Ok(soulshale_base::math::floor(size + 0.5))
         }
         WorldBorderOp::WarningDistance => {
             let distance = args

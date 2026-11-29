@@ -6,9 +6,9 @@
 //! chest is the companion state's inventory. The client opens the screen from
 //! `mount_screen_open` and finds the mob by its id.
 
-use vanillite_base::BlockPos;
-use vanillite_base::random::RandomSource;
-use vanillite_world::entity::EntityId;
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
+use soulshale_world::entity::EntityId;
 
 use super::container::{ContainerView, MenuKind, MenuRequest, Storage};
 use super::{ClickContext, MenuSlots};
@@ -80,9 +80,9 @@ pub fn request(ents: &Entities, mount: EntityId, player: EntityId) -> Option<Men
             columns: columns(m),
         },
         storage: Storage::Mount(mount),
-        title: vanillite_protocol::text::Component::text(""),
+        title: soulshale_protocol::text::Component::text(""),
         pos: BlockPos::containing(pos.x, pos.y, pos.z),
-        block: vanillite_data::block::BlockId(0),
+        block: soulshale_data::block::BlockId(0),
     })
 }
 
@@ -160,10 +160,10 @@ fn on_equip(
     let sound = equippable.as_ref().filter(|_| !m.silent).map(|e| {
         let seed = m.random.next_long();
         let sound = if matches!(
-            item::patched(new, vanillite_protocol::components::ids::EQUIPPABLE),
+            item::patched(new, soulshale_protocol::components::ids::EQUIPPABLE),
             item::Patched::Value(_)
         ) {
-            vanillite_data::registry::SOUND_EVENT
+            soulshale_data::registry::SOUND_EVENT
                 .id(&e.equip_sound)
                 .unwrap_or(0)
         } else {

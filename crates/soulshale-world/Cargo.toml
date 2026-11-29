@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-world"
+name = "soulshale-world"
 description = "World runtime infrastructure: chunk map, tickets, chunk scheduler, block access and updates, scheduled ticks and the entity store. No gameplay."
 version.workspace = true
 edition.workspace = true
@@ -11,13 +11,13 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-base.workspace = true
-vanillite-data.workspace = true
+soulshale-base.workspace = true
+soulshale-data.workspace = true
 rustc-hash.workspace = true
 log.workspace = true
-vanillite-chunk.workspace = true
-vanillite-datapack.workspace = true
-vanillite-config.workspace = true
+soulshale-chunk.workspace = true
+soulshale-datapack.workspace = true
+soulshale-config.workspace = true
 
 [lints]
 workspace = true

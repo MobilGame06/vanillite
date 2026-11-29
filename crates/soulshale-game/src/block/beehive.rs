@@ -7,15 +7,15 @@
 //! `IGNORED_BEE_TAGS`) and leaves the world; leaving creates a new bee from that data in front
 //! of the hive.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::entity::{EntityTypeId, ids as entity_ids};
-use vanillite_data::item::ids as items;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::components::ids as components;
-use vanillite_world::entity::{EntityFlags, EntityId};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
+use soulshale_data::item::ids as items;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::components::ids as components;
+use soulshale_world::entity::{EntityFlags, EntityId};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, block_tags, sound_id};
 use crate::item::ItemStack;
@@ -161,7 +161,7 @@ impl Beehive {
 /// The `minecraft:bees` wire value: per bee its entity type, entity data (without `id`), ticks
 /// in the hive and the minimum ticks.
 fn encode_bees(bees: &[Occupant]) -> Box<[u8]> {
-    use vanillite_protocol::codec::{write_len, write_varint};
+    use soulshale_protocol::codec::{write_len, write_varint};
     let mut out = Vec::new();
     write_len(&mut out, bees.len());
     for b in bees {
@@ -174,7 +174,7 @@ fn encode_bees(bees: &[Occupant]) -> Box<[u8]> {
         write_varint(&mut out, i32::from(kind.0));
         let mut tag = b.entity_data.clone();
         tag.remove("id");
-        let _ = vanillite_nbt::write::write_network_compound(&tag, &mut out);
+        let _ = soulshale_nbt::write::write_network_compound(&tag, &mut out);
         write_varint(&mut out, b.ticks_in_hive);
         write_varint(&mut out, b.min_ticks_in_hive);
     }
@@ -199,8 +199,8 @@ fn decode_bees(mut data: &[u8]) -> Option<Vec<Occupant>> {
     let mut out = Vec::with_capacity(count.min(MAX_OCCUPANTS));
     for _ in 0..count {
         let kind = EntityTypeId(u16::try_from(varint(&mut data)?).ok()?);
-        let mut budget = vanillite_nbt::Budget::network();
-        let tag = vanillite_nbt::read::read_network(&mut data, &mut budget).ok()??;
+        let mut budget = soulshale_nbt::Budget::network();
+        let tag = soulshale_nbt::read::read_network(&mut data, &mut budget).ok()??;
         let Tag::Compound(mut entity_data) = tag else {
             return None;
         };
@@ -624,7 +624,7 @@ pub fn anger_nearby_bees(level: &mut Level, pos: BlockPos) {
     ents.store.for_each_in(&area, true, |id| {
         if ents
             .player(id)
-            .is_some_and(|p| p.game_mode != vanillite_config::GameMode::Spectator)
+            .is_some_and(|p| p.game_mode != soulshale_config::GameMode::Spectator)
         {
             players.push(id);
         }
@@ -828,9 +828,9 @@ pub fn creative_drop(level: &mut Level, pos: BlockPos, state: BlockState) {
     }
     stack.set_component(components::BEES, bees);
     let mut block_state = Vec::new();
-    vanillite_protocol::codec::write_len(&mut block_state, 1);
-    vanillite_protocol::codec::write_str(&mut block_state, "honey_level");
-    vanillite_protocol::codec::write_str(&mut block_state, &honey.to_string());
+    soulshale_protocol::codec::write_len(&mut block_state, 1);
+    soulshale_protocol::codec::write_str(&mut block_state, "honey_level");
+    soulshale_protocol::codec::write_str(&mut block_state, &honey.to_string());
     stack.set_component(components::BLOCK_STATE, block_state.into_boxed_slice());
     let at = Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
     super::drops::spawn_item_moving(level, at, stack, None, 10, None);

@@ -9,8 +9,8 @@
 
 use std::collections::VecDeque;
 
-use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashMap;
 
 /// Number of levels (`SimulationChunkTracker`: `super(34, ...)`).
 const LEVEL_COUNT: u8 = 34;

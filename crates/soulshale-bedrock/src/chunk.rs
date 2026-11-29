@@ -527,15 +527,15 @@ fn block_entities(
                 c.get(usize::try_from(i).unwrap_or(0))
             });
         let rest = r.rest();
-        let mut budget = vanillite_nbt::Budget::network();
+        let mut budget = soulshale_nbt::Budget::network();
         let (nbt, used) = if crate::blockentity::needs_nbt(state) {
             let mut input = rest;
-            match vanillite_nbt::read::read_network(&mut input, &mut budget) {
+            match soulshale_nbt::read::read_network(&mut input, &mut budget) {
                 Ok(tag) => (tag, rest.len().saturating_sub(input.len())),
                 Err(_) => break,
             }
         } else {
-            match vanillite_nbt::read::skip_network(rest, &mut budget) {
+            match soulshale_nbt::read::skip_network(rest, &mut budget) {
                 Ok(used) => (None, used),
                 Err(_) => break,
             }
@@ -547,7 +547,7 @@ fn block_entities(
             cz.wrapping_mul(16).wrapping_add(lz),
         ];
         let compound = match &nbt {
-            Some(vanillite_nbt::Tag::Compound(c)) => Some(c),
+            Some(soulshale_nbt::Tag::Compound(c)) => Some(c),
             _ => None,
         };
         if let Some(textures) = compound.and_then(crate::blockentity::head_textures) {
@@ -670,9 +670,9 @@ mod tests {
     /// A Java section: `non_air`, fluids, blocks container, biomes container (single values).
     fn java_single(block: u32, biome: u32) -> Vec<u8> {
         let mut v = vec![0, 0, 0, 0, 0];
-        vanillite_protocol::codec::write_varint(&mut v, i32::try_from(block).unwrap());
+        soulshale_protocol::codec::write_varint(&mut v, i32::try_from(block).unwrap());
         v.push(0);
-        vanillite_protocol::codec::write_varint(&mut v, i32::try_from(biome).unwrap());
+        soulshale_protocol::codec::write_varint(&mut v, i32::try_from(biome).unwrap());
         v
     }
 
@@ -691,7 +691,7 @@ mod tests {
     fn chunk(sections: &[Vec<u8>]) -> Vec<u8> {
         let mut v = vec![0];
         let data: Vec<u8> = sections.concat();
-        vanillite_protocol::codec::write_varint(&mut v, i32::try_from(data.len()).unwrap());
+        soulshale_protocol::codec::write_varint(&mut v, i32::try_from(data.len()).unwrap());
         v.extend_from_slice(&data);
         v.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0]);
         v

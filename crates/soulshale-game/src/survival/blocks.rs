@@ -1,17 +1,17 @@
 //! What survival needs to know about blocks: tags, fluids, suffocation and the blocks an entity
 //! touches (Vanilla's `EntityFluidInteraction`, `Entity.isInWall`, `checkInsideBlocks`).
 
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockId, BlockState, flags};
-use vanillite_data::fluid::FluidState;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockId, BlockState, flags};
+use soulshale_data::fluid::FluidState;
+use soulshale_worldgen::behaviour::StateExt;
 
 /// Block state access of a world. `None` outside loaded chunks.
 pub trait BlockAccess {
     /// The block state at `pos`.
     fn block_state(&self, pos: BlockPos) -> Option<BlockState>;
     /// A number that stays the same while every block state reads the same
-    /// ([`vanillite_world::chunks::Chunks::change_epoch`]); `None` when that cannot be told.
+    /// ([`soulshale_world::chunks::Chunks::change_epoch`]); `None` when that cannot be told.
     fn stamp(&self) -> Option<u64> {
         None
     }
@@ -22,7 +22,7 @@ pub trait BlockAccess {
         &self,
         _pos: BlockPos,
         _out: &mut Vec<[f64; 6]>,
-    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
+    ) -> Option<&'static soulshale_data::block::CollisionGrid> {
         None
     }
     /// [`BlockAccess::block_state`] of every position in the box from `min` to `max`
@@ -52,7 +52,7 @@ pub struct BlockFacts {
 
 /// Blocks with own behaviour.
 mod special {
-    use vanillite_data::block::{BlockId, ids};
+    use soulshale_data::block::{BlockId, ids};
 
     pub const FIRE: BlockId = ids::FIRE;
     pub const SOUL_FIRE: BlockId = ids::SOUL_FIRE;
@@ -84,7 +84,7 @@ pub fn never_suffocating(block: BlockId) -> bool {
 /// `Block.getBounceRestitution`: slime blocks, beds and shelf mushrooms bounce entities that
 /// land on them.
 pub fn bounce_restitution(block: BlockId) -> f32 {
-    use vanillite_data::block::BlockKind;
+    use soulshale_data::block::BlockKind;
     if block == special::SLIME_BLOCK {
         1.0
     } else if matches!(
@@ -133,7 +133,7 @@ impl BlockFacts {
         lava: [u16; 2],
     ) -> BlockFacts {
         let set = |ids: &[u32]| {
-            let mut v = vec![false; vanillite_data::block::BLOCK_COUNT];
+            let mut v = vec![false; soulshale_data::block::BLOCK_COUNT];
             for &id in ids {
                 if let Some(slot) = usize::try_from(id).ok().and_then(|i| v.get_mut(i)) {
                     *slot = true;
@@ -152,7 +152,7 @@ impl BlockFacts {
 
     /// Facts without tags, for servers without data packs: water and lava by Vanilla's ids.
     pub fn without_tags() -> BlockFacts {
-        let fluid = |name: &str| vanillite_data::registry::FLUID.id(name).unwrap_or(u16::MAX);
+        let fluid = |name: &str| soulshale_data::registry::FLUID.id(name).unwrap_or(u16::MAX);
         BlockFacts::new(
             &[],
             &[],
@@ -200,8 +200,8 @@ impl BlockFacts {
         if special::ALWAYS_SUFFOCATING.contains(&block) {
             return true;
         }
-        if block == vanillite_data::block::ids::PISTON
-            || block == vanillite_data::block::ids::STICKY_PISTON
+        if block == soulshale_data::block::ids::PISTON
+            || block == soulshale_data::block::ids::STICKY_PISTON
         {
             return state.value("extended") == Some("false");
         }
@@ -224,9 +224,9 @@ impl BlockFacts {
             && state.value("thickness") == Some("tip")
         {
             Landing::Stalagmite
-        } else if block == vanillite_data::block::ids::FARMLAND {
+        } else if block == soulshale_data::block::ids::FARMLAND {
             Landing::Farmland
-        } else if block == vanillite_data::block::ids::POWDER_SNOW {
+        } else if block == soulshale_data::block::ids::POWDER_SNOW {
             Landing::PowderSnow
         } else if bounce_restitution(block) > 0.0 && block != special::SLIME_BLOCK {
             Landing::Bed
@@ -310,7 +310,7 @@ impl FluidContact {
 }
 
 fn floor(v: f64) -> i32 {
-    vanillite_base::math::floor(v)
+    soulshale_base::math::floor(v)
 }
 
 /// `Mth.ceil`.
@@ -530,10 +530,10 @@ pub type InsideAhead = super::inside::WalkAhead<(Inside, Vec<super::inside::Cell
 pub fn inside_blocks_ahead(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
-    dims: vanillite_world::entity::Dimensions,
+    dims: soulshale_world::entity::Dimensions,
     fast_fall: bool,
     movements: &[super::inside::Movement],
-    pos: vanillite_base::Vec3,
+    pos: soulshale_base::Vec3,
     out: &mut InsideAhead,
 ) {
     if let Some((path, (inside, cells))) = out.start(blocks, dims, fast_fall, movements, pos) {
@@ -549,7 +549,7 @@ pub fn inside_blocks_ahead(
 pub fn inside_blocks(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
-    dims: vanillite_world::entity::Dimensions,
+    dims: soulshale_world::entity::Dimensions,
     fast_fall: bool,
     movements: &[super::inside::Movement],
     mut each: impl FnMut(&super::inside::Cell),
@@ -572,41 +572,41 @@ pub fn inside_blocks(
         let (state, pos) = (cell.state, cell.pos);
         if cell.in_block {
             let block = state.block();
-            if block == vanillite_data::block::ids::LAVA_CAULDRON {
+            if block == soulshale_data::block::ids::LAVA_CAULDRON {
                 // `LavaCauldronBlock.entityInside`: `LAVA_IGNITE` and `lavaHurt`.
                 step.clear_freeze = true;
                 step.lava_blocks = step.lava_blocks.saturating_add(1);
-            } else if block == vanillite_data::block::ids::WATER_CAULDRON
-                || block == vanillite_data::block::ids::POWDER_SNOW_CAULDRON
+            } else if block == soulshale_data::block::ids::WATER_CAULDRON
+                || block == soulshale_data::block::ids::POWDER_SNOW_CAULDRON
             {
                 step.extinguish = true;
                 step.cauldron.get_or_insert(pos);
             }
             match block.info().kind {
-                vanillite_data::block::BlockKind::CactusBlock => out.cactus = true,
-                vanillite_data::block::BlockKind::SweetBerryBushBlock => {
+                soulshale_data::block::BlockKind::CactusBlock => out.cactus = true,
+                soulshale_data::block::BlockKind::SweetBerryBushBlock => {
                     let grown = state.int("age").unwrap_or(0) != 0;
                     out.berry_bush = Some(out.berry_bush.unwrap_or(false) || grown);
                 }
-                vanillite_data::block::BlockKind::CampfireBlock if state.flag("lit") => {
-                    let damage = if block == vanillite_data::block::ids::SOUL_CAMPFIRE {
+                soulshale_data::block::BlockKind::CampfireBlock if state.flag("lit") => {
+                    let damage = if block == soulshale_data::block::ids::SOUL_CAMPFIRE {
                         2.0
                     } else {
                         1.0
                     };
                     out.campfire.get_or_insert(damage);
                 }
-                vanillite_data::block::BlockKind::WitherRoseBlock => out.wither_rose = true,
-                vanillite_data::block::BlockKind::EyeblossomBlock => {
+                soulshale_data::block::BlockKind::WitherRoseBlock => out.wither_rose = true,
+                soulshale_data::block::BlockKind::EyeblossomBlock => {
                     out.eyeblossom |= crate::mob::fam::wildlife::bee::attracts_bees(state);
                 }
-                vanillite_data::block::BlockKind::PowderSnowBlock => {
+                soulshale_data::block::BlockKind::PowderSnowBlock => {
                     out.powder_snow.get_or_insert(pos);
                     step.melt_snow.get_or_insert(pos);
                     step.freeze = true;
                     step.extinguish = true;
                 }
-                vanillite_data::block::BlockKind::WebBlock => out.cobweb = true,
+                soulshale_data::block::BlockKind::WebBlock => out.cobweb = true,
                 _ => {}
             }
             if let Some(damage) = facts.fire_damage(state) {
@@ -661,8 +661,8 @@ pub fn portal_cells(swept: Aabb) -> impl Iterator<Item = BlockPos> {
 
 /// Whether a portal block ([`inside_portals`]) may be in the sections of `swept`'s blocks
 /// by their palettes; `false` only if none can be there.
-pub fn portal_may_be_in(chunks: &vanillite_world::chunks::ChunkView<'_>, swept: Aabb) -> bool {
-    use vanillite_data::block::ids;
+pub fn portal_may_be_in(chunks: &soulshale_world::chunks::ChunkView<'_>, swept: Aabb) -> bool {
+    use soulshale_data::block::ids;
     let b = portal_box(swept);
     let (x0, y0, z0) = (
         floor(b.min_x) >> 4,
@@ -683,7 +683,7 @@ pub fn portal_may_be_in(chunks: &vanillite_world::chunks::ChunkView<'_>, swept: 
             (y0..=y1).any(|sy| {
                 // Outside full chunks and the build height the reads give (void) air.
                 chunks
-                    .section_may_contain(vanillite_base::ChunkPos::new(cx, cz), sy, portal)
+                    .section_may_contain(soulshale_base::ChunkPos::new(cx, cz), sy, portal)
                     .unwrap_or(false)
             })
         })
@@ -692,7 +692,7 @@ pub fn portal_may_be_in(chunks: &vanillite_world::chunks::ChunkView<'_>, swept: 
 
 /// The portal blocks inside `swept`, the box an entity covered on its way this tick.
 pub fn inside_portals(blocks: &dyn BlockAccess, swept: Aabb) -> InsidePortals {
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
     let b = portal_box(swept);
     let mut out = InsidePortals::default();
     for pos in cells(b) {

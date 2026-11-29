@@ -5,9 +5,9 @@
 //! stack's patch or the item's default component) and shows
 //! the totem animation (entity event 35).
 
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::packets::play::clientbound::EntityEvent;
-use vanillite_world::entity::EntityId;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::packets::play::clientbound::EntityEvent;
+use soulshale_world::entity::EntityId;
 
 use crate::effect::EffectHost;
 use crate::effect::consume::ConsumeEffect;
@@ -20,7 +20,7 @@ pub fn death_protection(stack: &ItemStack) -> Option<Vec<ConsumeEffect>> {
     if stack.is_empty() {
         return None;
     }
-    let id = vanillite_data::registry::DATA_COMPONENT_TYPE.id("minecraft:death_protection")?;
+    let id = soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:death_protection")?;
     if let Some(p) = stack.patch() {
         if let Some(v) = p.get(id) {
             return Some(decode_effects(v));
@@ -61,7 +61,7 @@ pub fn protecting_hand(
 /// through `teleport`.
 pub fn apply_effects(
     effects: &[ConsumeEffect],
-    kind: vanillite_data::entity::EntityTypeId,
+    kind: soulshale_data::entity::EntityTypeId,
     host: &mut dyn EffectHost,
     random: &mut dyn FnMut() -> f32,
     sound: &mut dyn FnMut(&str),
@@ -80,14 +80,14 @@ pub fn apply_effects(
 /// entity.getSoundSource(), 1, 1)`.
 pub fn play_consume_sound(
     out: &mut Vec<Effect>,
-    pos: vanillite_base::Vec3,
+    pos: soulshale_base::Vec3,
     sound: &str,
-    source: vanillite_protocol::packets::play::clientbound::SoundSource,
+    source: soulshale_protocol::packets::play::clientbound::SoundSource,
 ) {
     crate::survival::play_sound(
         out,
         None,
-        vanillite_base::Vec3::new(
+        soulshale_base::Vec3::new(
             pos.x.floor() + 0.5,
             pos.y.floor() + 0.5,
             pos.z.floor() + 0.5,
@@ -105,7 +105,7 @@ pub fn animation(out: &mut Vec<Effect>, entity: EntityId, network_id: i32) {
     out.push(Effect::Tracking {
         entity,
         with_self: true,
-        packet: vanillite_protocol::SharedPacket::of(&EntityEvent {
+        packet: soulshale_protocol::SharedPacket::of(&EntityEvent {
             entity_id: network_id,
             event: 35,
         }),

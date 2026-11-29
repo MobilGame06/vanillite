@@ -1,20 +1,21 @@
-//! Vanillite's own commands (#250): `vanillite <sub>` (`vl`, also `vanillite:`): `version`,
+//! Soulshale's own commands (#250): `soulshale <sub>` (`ss`, also `soulshale:`; the old names
+//! `vanillite` and `vl`): `version`,
 //! `status`, `tps`, `mspt`, `profile`, `chunks`, `entities`, `memory`, `reload config` and
 //! `debug`, `session [mark [<note>]]`. They cost nothing while nobody runs them: everything is read when asked, and what
 //! needs every world runs on the worlds between their ticks and answers a moment later.
 //!
-//! Texts are translatable (`vanillite.command.*`) with their English text as the fallback.
+//! Texts are translatable (`soulshale.command.*`) with their English text as the fallback.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use vanillite_base::ChunkPos;
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Parsed, Requirement, Source as _};
-use vanillite_data::entity::EntityTypeId;
-use vanillite_game::commands::{CommandId, VanilliteOp};
-use vanillite_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_base::ChunkPos;
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Parsed, Requirement, Source as _};
+use soulshale_data::entity::EntityTypeId;
+use soulshale_game::commands::{CommandId, SoulshaleOp};
+use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
 
 use super::Env;
 use super::plugins_cmd::{AUTHOR, LICENSE, WEBSITE};
@@ -34,9 +35,9 @@ const PROFILE_SECONDS: i32 = 10;
 /// Entity types `entities` lists.
 const TYPES_SHOWN: usize = 15;
 
-/// A text of these commands: key `vanillite.command.<key>`, English fallback.
+/// A text of these commands: key `soulshale.command.<key>`, English fallback.
 fn t(key: &str, fallback: &str, args: Vec<Arg>) -> Component {
-    Component::translatable_args(format!("vanillite.command.{key}"), args).fallback(fallback)
+    Component::translatable_args(format!("soulshale.command.{key}"), args).fallback(fallback)
 }
 
 fn named(text: impl Into<String>, color: NamedColor) -> Component {
@@ -59,7 +60,7 @@ fn header(c: Component) -> Component {
     c.color(Color::Named(NamedColor::Gold))
 }
 
-/// A failure with a text of these commands (the client knows no `vanillite.*` key, `%s`
+/// A failure with a text of these commands (the client knows no `soulshale.*` key, `%s`
 /// passes the translatable text with its fallback on).
 fn err(key: &str, fallback: &str) -> CommandError {
     CommandError::new(
@@ -68,44 +69,44 @@ fn err(key: &str, fallback: &str) -> CommandError {
     )
 }
 
-/// Runs a `vanillite` subcommand.
+/// Runs a `soulshale` subcommand.
 pub(crate) fn run(
-    op: VanilliteOp,
+    op: SoulshaleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
     let global = env.global;
     match op {
-        VanilliteOp::Help => {
+        SoulshaleOp::Help => {
             for line in help_lines(source) {
                 source.send_system(global, line);
             }
             Ok(1)
         }
-        VanilliteOp::Version => {
+        SoulshaleOp::Version => {
             source.send_system(global, version_line(&global.version));
             Ok(1)
         }
-        VanilliteOp::Tps => {
+        SoulshaleOp::Tps => {
             let (windows, rate) = windows(global);
             source.send_system(global, tps_line(&windows, rate));
             Ok(windows.first().map_or(0, |w| w.tps.round() as i32))
         }
-        VanilliteOp::Mspt => {
+        SoulshaleOp::Mspt => {
             let (windows, rate) = windows(global);
             for line in mspt_lines(&windows, rate) {
                 source.send_system(global, line);
             }
             Ok(windows.first().map_or(0, |w| w.mean.round() as i32))
         }
-        VanilliteOp::Status => on_server(global, source, Detail::Counts, None, status),
-        VanilliteOp::Memory => on_server(global, source, Detail::Memory, None, memory),
-        VanilliteOp::Chunks => {
+        SoulshaleOp::Status => on_server(global, source, Detail::Counts, None, status),
+        SoulshaleOp::Memory => on_server(global, source, Detail::Memory, None, memory),
+        SoulshaleOp::Chunks => {
             let world = world_arg(parsed, global)?;
             on_server(global, source, Detail::Chunks, world, chunks)
         }
-        VanilliteOp::Entities => {
+        SoulshaleOp::Entities => {
             let world = world_arg(parsed, global)?;
             let only = match parsed.args.identifier("type") {
                 Some(id) => Some(EntityTypeId::by_name(id).ok_or_else(|| {
@@ -121,22 +122,22 @@ pub(crate) fn run(
             };
             on_server(global, source, Detail::Entities(only), world, entities)
         }
-        VanilliteOp::Profile => profile(parsed, source, global),
-        VanilliteOp::ReloadConfig => reload(source, global),
-        VanilliteOp::Debug => debug(parsed, source, env),
-        VanilliteOp::Session => session(None, source, global),
-        VanilliteOp::SessionMark => {
+        SoulshaleOp::Profile => profile(parsed, source, global),
+        SoulshaleOp::ReloadConfig => reload(source, global),
+        SoulshaleOp::Debug => debug(parsed, source, env),
+        SoulshaleOp::Session => session(None, source, global),
+        SoulshaleOp::SessionMark => {
             let note = parsed.args.string("note").map_or("", String::as_str);
             session(Some(note.to_owned()), source, global)
         }
-        VanilliteOp::Replay => replay(parsed, source, global),
+        SoulshaleOp::Replay => replay(parsed, source, global),
     }
 }
 
-/// `vanillite`: the subcommands the source may use, each a click away.
+/// `soulshale`: the subcommands the source may use, each a click away.
 fn help_lines(source: &CommandSource) -> Vec<Component> {
-    let mut lines = vec![header(t("help", "Vanillite commands:", vec![]))];
-    for (_, name, node, level) in VanilliteOp::SUBCOMMANDS {
+    let mut lines = vec![header(t("help", "Soulshale commands:", vec![]))];
+    for (_, name, node, level) in SoulshaleOp::SUBCOMMANDS {
         let requirement = Requirement {
             level,
             permission: Some(node),
@@ -155,7 +156,7 @@ fn help_lines(source: &CommandSource) -> Vec<Component> {
             "replay" => " [list|load|play|pause|speed|seek|follow|info|stop]",
             _ => "",
         };
-        let command = format!("/vanillite {name}");
+        let command = format!("/soulshale {name}");
         lines.push(
             named(format!(" {command}{usage}"), NamedColor::Yellow)
                 .click(ClickEvent::SuggestCommand(command))
@@ -165,7 +166,7 @@ fn help_lines(source: &CommandSource) -> Vec<Component> {
     lines
 }
 
-/// `vanillite version`: `Vanillite 0.1.0 (Minecraft 26.3, abc1234) by … · … · …`.
+/// `soulshale version`: `Soulshale 0.1.0 (Minecraft 26.3, abc1234) by … · … · …`.
 fn version_line(version: &str) -> Component {
     let dot = || named(" · ", NamedColor::DarkGray);
     named(version, NamedColor::Green)
@@ -329,7 +330,7 @@ fn field(key: &str, label: &str, value: Component) -> Component {
     t(key, label, vec![arg(value)]).color(Color::Named(NamedColor::Gray))
 }
 
-/// `vanillite status`.
+/// `soulshale status`.
 fn status(
     global: &Global,
     facts: &ServerFacts,
@@ -339,7 +340,7 @@ fn status(
 ) -> Vec<Component> {
     let (windows, rate) = windows(global);
     let process = diagnostics::process();
-    let mut lines = vec![header(t("status", "Vanillite status", vec![]))];
+    let mut lines = vec![header(t("status", "Soulshale status", vec![]))];
     lines.push(field(
         "status.version",
         "Version: %s",
@@ -449,7 +450,7 @@ fn status(
                 "Click for the top chunks",
             )))
             .click(ClickEvent::RunCommand(format!(
-                "/vanillite chunks {}",
+                "/soulshale chunks {}",
                 w.dimension
             ))),
         );
@@ -470,7 +471,7 @@ fn status(
     lines
 }
 
-/// `vanillite memory`.
+/// `soulshale memory`.
 fn memory(
     _: &Global,
     facts: &ServerFacts,
@@ -486,7 +487,7 @@ fn memory_impl(
     worlds: &[WorldSnapshot],
     process: diagnostics::ProcessStats,
 ) -> Vec<Component> {
-    let mut lines = vec![header(t("memory", "Vanillite memory", vec![]))];
+    let mut lines = vec![header(t("memory", "Soulshale memory", vec![]))];
     let rss = process.rss.unwrap_or(0);
     lines.push(
         t(
@@ -610,7 +611,7 @@ fn top_chunks(worlds: &[WorldSnapshot]) -> Vec<(&str, &diagnostics::ChunkCount)>
     all
 }
 
-/// `vanillite chunks [<world>]`.
+/// `soulshale chunks [<world>]`.
 fn chunks(
     _: &Global,
     _: &ServerFacts,
@@ -654,7 +655,7 @@ fn chunks_impl(worlds: &[WorldSnapshot], only: Option<&str>) -> Vec<Component> {
     lines
 }
 
-/// `vanillite entities [<world> [<type>]]`.
+/// `soulshale entities [<world> [<type>]]`.
 fn entities(
     _: &Global,
     _: &ServerFacts,
@@ -695,7 +696,7 @@ fn entities_impl(worlds: &[WorldSnapshot], detail: Detail, only: Option<&str>) -
                     "Click for the chunks with the most of them",
                 )))
                 .click(ClickEvent::RunCommand(format!(
-                    "/vanillite entities {world} {}",
+                    "/soulshale entities {world} {}",
                     kind.name()
                 ))),
         );
@@ -719,7 +720,7 @@ fn entities_impl(worlds: &[WorldSnapshot], detail: Detail, only: Option<&str>) -
     lines
 }
 
-/// `vanillite profile [<seconds>]`.
+/// `soulshale profile [<seconds>]`.
 fn profile(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
@@ -853,8 +854,8 @@ fn profile_lines(report: &Report, file: Option<&Path>) -> Vec<Component> {
     lines
 }
 
-/// `vanillite reload config`.
-/// `vanillite replay [<args>]`: the replay viewer (`server/replay.rs`).
+/// `soulshale reload config`.
+/// `soulshale replay [<args>]`: the replay viewer (`server/replay.rs`).
 fn replay(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
@@ -899,7 +900,7 @@ fn reload_lines(result: &Result<crate::server::ReloadReport, String>) -> Vec<Com
             return vec![
                 t(
                     "reload.failed",
-                    "Reloading vanillite.toml failed, the old values stay: %s",
+                    "Reloading soulshale.toml failed, the old values stay: %s",
                     vec![plain(e.clone())],
                 )
                 .color(Color::Named(NamedColor::Red)),
@@ -909,7 +910,7 @@ fn reload_lines(result: &Result<crate::server::ReloadReport, String>) -> Vec<Com
     let mut lines = vec![
         t(
             "reload.done",
-            "Reloaded vanillite.toml: %s changes apply now, %s need a restart",
+            "Reloaded soulshale.toml: %s changes apply now, %s need a restart",
             vec![
                 value(report.applied.len().to_string()),
                 value(report.restart.len().to_string()),
@@ -949,7 +950,7 @@ struct PlayerView {
     language: String,
 }
 
-/// `vanillite debug <player>`: the facts at once, then the packet rates over one second.
+/// `soulshale debug <player>`: the facts at once, then the packet rates over one second.
 fn debug(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
@@ -1016,7 +1017,7 @@ fn debug(
     Ok(1)
 }
 
-/// `vanillite session [mark [<note>]]`: the overworld's session recording, or marks its
+/// `soulshale session [mark [<note>]]`: the overworld's session recording, or marks its
 /// running session for checking (`mark` in `meta.json`).
 fn session(
     mark: Option<String>,
@@ -1075,7 +1076,7 @@ fn session_line(state: &crate::session_recording::RecordingState) -> Component {
 }
 
 /// The edition and client version of a player.
-fn client_text(bedrock: bool, details: Option<&vanillite_net::ClientDetails>) -> String {
+fn client_text(bedrock: bool, details: Option<&soulshale_net::ClientDetails>) -> String {
     if bedrock {
         return "Bedrock (through the Bedrock frontend)".to_owned();
     }
@@ -1087,13 +1088,13 @@ fn client_text(bedrock: bool, details: Option<&vanillite_net::ClientDetails>) ->
 
 /// A Java client of `protocol`.
 fn java_text(protocol: i32) -> String {
-    if protocol == vanillite_protocol::PROTOCOL_VERSION {
+    if protocol == soulshale_protocol::PROTOCOL_VERSION {
         return format!(
             "Java {} (protocol {protocol})",
-            vanillite_protocol::VERSION_ID
+            soulshale_protocol::VERSION_ID
         );
     }
-    let name = vanillite_multiversion::Accepted::all()
+    let name = soulshale_multiversion::Accepted::all()
         .version(protocol)
         .map_or_else(|| "?".to_owned(), |v| v.names.join("/"));
     format!("Java {name} (protocol {protocol}, through the multi-version layer)")
@@ -1169,10 +1170,10 @@ mod tests {
 
     #[test]
     fn version_names_author_website_and_licence() {
-        let line = version_line("Vanillite 0.1.0 (Minecraft 26.3, abc1234)");
+        let line = version_line("Soulshale 0.1.0 (Minecraft 26.3, abc1234)");
         assert_eq!(
             english(&line),
-            "Vanillite 0.1.0 (Minecraft 26.3, abc1234) by Hannes Thöne · https://vanillite.org · Apache-2.0"
+            "Soulshale 0.1.0 (Minecraft 26.3, abc1234) by Hannes Thöne · https://soulshale.org · Apache-2.0"
         );
         assert!(line.to_json_string().contains("open_url"));
     }
@@ -1189,7 +1190,7 @@ mod tests {
         );
         let json = line.to_json_string();
         assert!(json.contains("green") && json.contains("red"), "{json}");
-        assert!(line.to_json_string().contains("vanillite.command.tps"));
+        assert!(line.to_json_string().contains("soulshale.command.tps"));
     }
 
     #[test]
@@ -1303,14 +1304,14 @@ mod tests {
         );
         assert_eq!(client_text(false, None), "Java (in-process connection)");
         assert_eq!(
-            java_text(vanillite_protocol::PROTOCOL_VERSION),
+            java_text(soulshale_protocol::PROTOCOL_VERSION),
             format!(
                 "Java {} (protocol {})",
-                vanillite_protocol::VERSION_ID,
-                vanillite_protocol::PROTOCOL_VERSION
+                soulshale_protocol::VERSION_ID,
+                soulshale_protocol::PROTOCOL_VERSION
             )
         );
-        let older = vanillite_multiversion::Accepted::all().versions()[0];
+        let older = soulshale_multiversion::Accepted::all().versions()[0];
         let text = java_text(older.protocol);
         assert!(text.contains(older.names[0]), "{text}");
         assert!(text.ends_with("through the multi-version layer)"), "{text}");
@@ -1326,7 +1327,7 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "Reloaded vanillite.toml: 1 changes apply now, 1 need a restart",
+                "Reloaded soulshale.toml: 1 changes apply now, 1 need a restart",
                 " Applied: performance.tick.max-relights",
                 " After a restart: network.threads",
             ]
@@ -1334,7 +1335,7 @@ mod tests {
         let failed = reload_lines(&Err("bad value".into()));
         assert_eq!(
             english(&failed[0]),
-            "Reloading vanillite.toml failed, the old values stay: bad value"
+            "Reloading soulshale.toml failed, the old values stay: bad value"
         );
     }
 

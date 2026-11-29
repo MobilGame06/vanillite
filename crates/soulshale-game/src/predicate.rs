@@ -4,7 +4,7 @@
 //! (they are reported by the parser).
 
 use serde_json::Value;
-use vanillite_data::entity::EntityTypeId;
+use soulshale_data::entity::EntityTypeId;
 
 use crate::survival::damage::{DamageKind, DamageTypes, tag};
 
@@ -57,7 +57,7 @@ fn qualify(s: &str) -> String {
 }
 
 fn type_id(name: &str) -> Option<u16> {
-    vanillite_data::registry::ENTITY_TYPE.id(&qualify(name))
+    soulshale_data::registry::ENTITY_TYPE.id(&qualify(name))
 }
 
 /// The entity facts predicates test.
@@ -105,10 +105,10 @@ pub struct EntityFacts {
     /// `tickCount` (`periodic_tick`).
     pub tick_count: i32,
     /// `getKnownMovement()` in blocks per tick (`movement`).
-    pub movement: vanillite_base::Vec3,
+    pub movement: soulshale_base::Vec3,
     /// The block below that affects the movement (`movement_affected_by`), where the level is
     /// known.
-    pub movement_block: Option<vanillite_data::block::BlockState>,
+    pub movement_block: Option<soulshale_data::block::BlockState>,
 }
 
 /// `EntityPredicate`: the parts the game evaluates (`type`, `flags`); other parts are
@@ -580,7 +580,7 @@ fn int_bounds(v: &Value) -> Option<(Option<i32>, Option<i32>)> {
 
 /// A `villager_type` holder set of ids (a single id or a list; tags are not supported).
 fn villager_types(v: &Value) -> Option<Vec<u16>> {
-    let one = |s: &str| vanillite_data::registry::VILLAGER_TYPE.id(&qualify(s));
+    let one = |s: &str| soulshale_data::registry::VILLAGER_TYPE.id(&qualify(s));
     match v {
         Value::String(s) if !s.starts_with('#') => Some(vec![one(s)?]),
         Value::Array(list) => list.iter().map(|e| e.as_str().and_then(one)).collect(),
@@ -733,7 +733,7 @@ mod tests {
             ..EntityFacts::default()
         };
         assert!(!jockey.test(Some(&e), &NoTags));
-        e.vehicle = Some(vanillite_data::entity::ids::CHICKEN);
+        e.vehicle = Some(soulshale_data::entity::ids::CHICKEN);
         assert!(jockey.test(Some(&e), &NoTags));
 
         let big = parse(serde_json::json!(

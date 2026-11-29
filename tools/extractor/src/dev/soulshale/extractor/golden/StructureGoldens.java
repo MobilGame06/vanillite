@@ -1,14 +1,14 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import dev.vanillite.extractor.golden.FeatureGoldens.Dimension;
-import dev.vanillite.extractor.golden.FeatureGoldens.Region;
-import dev.vanillite.extractor.golden.FeatureGoldens.Snapshot;
+import dev.soulshale.extractor.golden.FeatureGoldens.Dimension;
+import dev.soulshale.extractor.golden.FeatureGoldens.Region;
+import dev.soulshale.extractor.golden.FeatureGoldens.Snapshot;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;

@@ -1,11 +1,11 @@
 //! `WorldGenRegion`: the 3×3 chunks a feature stage step may read and write.
 
-use vanillite_base::random::PositionalRandomFactory;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::{BiomeId, HeightmapKind};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_data::fluid::FluidState;
-use vanillite_nbt::{Compound, Tag};
+use soulshale_base::random::PositionalRandomFactory;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::{BiomeId, HeightmapKind};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::fluid::FluidState;
+use soulshale_nbt::{Compound, Tag};
 
 use crate::anchor::WorldGenerationContext;
 use crate::biome::BiomeManager;
@@ -483,7 +483,7 @@ pub fn block_entity_type(state: BlockState) -> Option<&'static str> {
     if id == u16::MAX {
         return None;
     }
-    vanillite_data::registry::Registry::by_name("minecraft:block_entity_type")
+    soulshale_data::registry::Registry::by_name("minecraft:block_entity_type")
         .and_then(|r| r.name(id))
 }
 
@@ -501,7 +501,7 @@ impl std::fmt::Debug for WorldGenRegion<'_> {
 pub fn entity_tag(id: &str, x: f64, y: f64, z: f64) -> Compound {
     Compound::new().with("id", id).with(
         "Pos",
-        vanillite_nbt::List(vec![Tag::Double(x), Tag::Double(y), Tag::Double(z)]),
+        soulshale_nbt::List(vec![Tag::Double(x), Tag::Double(y), Tag::Double(z)]),
     )
 }
 

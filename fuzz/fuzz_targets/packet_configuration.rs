@@ -4,7 +4,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use vanillite_protocol::sets::ServerboundConfiguration;
+use soulshale_protocol::sets::ServerboundConfiguration;
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(packet) = ServerboundConfiguration::decode(data) {

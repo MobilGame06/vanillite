@@ -1,7 +1,7 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden.data;
+package dev.soulshale.extractor.golden.data;
 
-import dev.vanillite.extractor.golden.ParityServer;
+import dev.soulshale.extractor.golden.ParityServer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import net.minecraft.server.WorldStem;

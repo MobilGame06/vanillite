@@ -14,16 +14,16 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use vanillite_base::BlockPos;
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::codec::{Reader, write_varint};
-use vanillite_protocol::components::ids as components;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::BlockPos;
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components::ids as components;
+use soulshale_protocol::packets::play::clientbound::{
     MapDecoration as WireDecoration, MapItemData, MapPatch,
 };
-use vanillite_protocol::text::Component;
+use soulshale_protocol::text::Component;
 
 use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level};
@@ -67,7 +67,7 @@ fn packed(color: u8, brightness: Brightness) -> i8 {
 
 /// The registry id of a map decoration type (`minecraft:map_decoration_type`).
 fn decoration_type(name: &str) -> u16 {
-    vanillite_data::registry::MAP_DECORATION_TYPE
+    soulshale_data::registry::MAP_DECORATION_TYPE
         .id(name)
         .unwrap_or(0)
 }
@@ -86,7 +86,7 @@ fn player_types() -> [u16; 3] {
 
 /// `MapDecorationType.trackCount`.
 fn track_count(kind: u16) -> bool {
-    let name = vanillite_data::registry::MAP_DECORATION_TYPE
+    let name = soulshale_data::registry::MAP_DECORATION_TYPE
         .name(kind)
         .unwrap_or("");
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
@@ -1093,7 +1093,7 @@ pub fn set_post_processing(stack: &mut ItemStack, value: PostProcessing) {
 pub fn is_map_item(item: u16) -> bool {
     static IDS: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
     IDS.get_or_init(|| {
-        vanillite_data::registry::ITEM
+        soulshale_data::registry::ITEM
             .entries
             .iter()
             .enumerate()
@@ -1124,19 +1124,19 @@ pub fn create(
     );
     let id = maps.free_id();
     maps.set(id, data);
-    let mut stack = ItemStack::new(vanillite_data::item::ids::FILLED_MAP.0, 1);
+    let mut stack = ItemStack::new(soulshale_data::item::ids::FILLED_MAP.0, 1);
     set_map_id(&mut stack, id);
     stack
 }
 
 /// The `map_decorations` of a stack: key, type, x, z and rotation.
 pub fn static_decorations(stack: &ItemStack) -> Vec<(String, u16, f64, f64, f32)> {
-    use vanillite_protocol::codec::DecodeLimited;
+    use soulshale_protocol::codec::DecodeLimited;
     let Some(value) = stack.component(components::MAP_DECORATIONS) else {
         return Vec::new();
     };
-    let Ok(vanillite_protocol::types::Nbt(Some(Tag::Compound(c)))) =
-        vanillite_protocol::types::Nbt::decode_limited(&mut Reader::new(value), 1 << 21)
+    let Ok(soulshale_protocol::types::Nbt(Some(Tag::Compound(c)))) =
+        soulshale_protocol::types::Nbt::decode_limited(&mut Reader::new(value), 1 << 21)
     else {
         return Vec::new();
     };
@@ -1161,7 +1161,7 @@ pub fn static_decorations(stack: &ItemStack) -> Vec<(String, u16, f64, f64, f32)
             } else {
                 format!("minecraft:{kind}")
             };
-            let kind = vanillite_data::registry::MAP_DECORATION_TYPE.id(&kind)?;
+            let kind = soulshale_data::registry::MAP_DECORATION_TYPE.id(&kind)?;
             Some((
                 key.to_string(),
                 kind,
@@ -1175,11 +1175,11 @@ pub fn static_decorations(stack: &ItemStack) -> Vec<(String, u16, f64, f64, f32)
 
 /// The stack's `map_decorations` as a compound (empty without).
 fn decorations_nbt(stack: &ItemStack) -> Compound {
-    use vanillite_protocol::codec::DecodeLimited;
+    use soulshale_protocol::codec::DecodeLimited;
     stack
         .component(components::MAP_DECORATIONS)
         .and_then(|v| {
-            vanillite_protocol::types::Nbt::decode_limited(&mut Reader::new(v), 1 << 21).ok()
+            soulshale_protocol::types::Nbt::decode_limited(&mut Reader::new(v), 1 << 21).ok()
         })
         .and_then(|n| match n.0 {
             Some(Tag::Compound(c)) => Some(c),
@@ -1191,7 +1191,7 @@ fn decorations_nbt(stack: &ItemStack) -> Compound {
 /// Copies the `map_id` of `from` onto `stack` and adds `from`'s decorations to the stack's
 /// (`ExplorationMapFunction.run` on a stack that is not empty: its item stays).
 pub fn take_exploration_map(stack: &mut ItemStack, from: &ItemStack) {
-    use vanillite_protocol::codec::Encode;
+    use soulshale_protocol::codec::Encode;
     if let Some(id) = from.component(components::MAP_ID) {
         stack.set_component(components::MAP_ID, id.into());
     }
@@ -1204,14 +1204,14 @@ pub fn take_exploration_map(stack: &mut ItemStack, from: &ItemStack) {
         c.insert(k, v.clone());
     }
     let mut out = Vec::new();
-    vanillite_protocol::types::Nbt(Some(Tag::Compound(c))).encode(&mut out);
+    soulshale_protocol::types::Nbt(Some(Tag::Compound(c))).encode(&mut out);
     stack.set_component(components::MAP_DECORATIONS, out.into_boxed_slice());
 }
 
 /// `MapItemSavedData.addTargetDecoration`: a decoration at `pos` in the stack's
 /// `map_decorations`.
 pub fn add_target_decoration(stack: &mut ItemStack, pos: BlockPos, key: &str, kind: &str) {
-    use vanillite_protocol::codec::Encode;
+    use soulshale_protocol::codec::Encode;
     let mut c = decorations_nbt(stack);
     let mut entry = Compound::new();
     entry.insert("type", Tag::String(kind.to_owned()));
@@ -1220,7 +1220,7 @@ pub fn add_target_decoration(stack: &mut ItemStack, pos: BlockPos, key: &str, ki
     entry.insert("rotation", Tag::Float(180.0));
     c.insert(key, Tag::Compound(entry));
     let mut out = Vec::new();
-    vanillite_protocol::types::Nbt(Some(Tag::Compound(c))).encode(&mut out);
+    soulshale_protocol::types::Nbt(Some(Tag::Compound(c))).encode(&mut out);
     stack.set_component(components::MAP_DECORATIONS, out.into_boxed_slice());
 }
 
@@ -1299,10 +1299,10 @@ fn map_color(state: BlockState) -> u8 {
 fn fluid_corrected(state: BlockState) -> BlockState {
     let fluid = state.fluid_state();
     if !fluid.is_empty()
-        && !vanillite_worldgen::behaviour::is_face_sturdy(
+        && !soulshale_worldgen::behaviour::is_face_sturdy(
             state,
-            vanillite_base::Direction::Up,
-            vanillite_worldgen::behaviour::SupportType::Full,
+            soulshale_base::Direction::Up,
+            soulshale_worldgen::behaviour::SupportType::Full,
         )
     {
         fluid.block_state()
@@ -1326,8 +1326,8 @@ pub fn update(
     let scale = 1i32 << data.scale;
     let center_x = data.x_center;
     let center_z = data.z_center;
-    let player_x = (vanillite_base::math::floor(carrier.x) - center_x) / scale + 64;
-    let player_y = (vanillite_base::math::floor(carrier.z) - center_z) / scale + 64;
+    let player_x = (soulshale_base::math::floor(carrier.x) - center_x) / scale + 64;
+    let player_y = (soulshale_base::math::floor(carrier.z) - center_z) / scale + 64;
     let mut radius = 128 / scale;
     if has_ceiling {
         radius /= 2;
@@ -1358,7 +1358,7 @@ pub fn update(
             let dither_black = dist > (radius - 2) * (radius - 2);
             let min_x = (center_x / scale + img_x - 64) * scale;
             let min_z = (center_z / scale + img_y - 64) * scale;
-            let chunk = vanillite_base::ChunkPos::new(min_x >> 4, min_z >> 4);
+            let chunk = soulshale_base::ChunkPos::new(min_x >> 4, min_z >> 4);
             level.load_chunk(chunk);
             if !level.chunks.is_loaded_full(chunk) {
                 continue;
@@ -1397,7 +1397,7 @@ pub fn update(
                             level.heightmap_y(HeightmapKind::WorldSurface, BlockPos::new(x, 0, z));
                         let mut state;
                         if y <= min_y {
-                            state = vanillite_data::block::ids::BEDROCK.default_state();
+                            state = soulshale_data::block::ids::BEDROCK.default_state();
                         } else {
                             loop {
                                 y -= 1;
@@ -1502,7 +1502,7 @@ pub fn render_biome_preview(
                 new = color::COLOR_ORANGE;
                 if water > 7 && mz % 2 == 0 {
                     let wave =
-                        (mx + (vanillite_base::math::sin(f64::from(mz)) * 7.0) as i32) / 8 % 5;
+                        (mx + (soulshale_base::math::sin(f64::from(mz)) * 7.0) as i32) / 8 % 5;
                     match wave {
                         0 | 4 => brightness = Brightness::Low,
                         1 | 3 => brightness = Brightness::Normal,
@@ -1540,7 +1540,7 @@ pub trait Explorer: Send + Sync {
     #[allow(clippy::too_many_arguments)]
     fn nearest_structure(
         &self,
-        terrain: &vanillite_worldgen::generator::TerrainGenerator,
+        terrain: &soulshale_worldgen::generator::TerrainGenerator,
         destination: &[String],
         origin: BlockPos,
         radius: i32,
@@ -1551,7 +1551,7 @@ pub trait Explorer: Send + Sync {
     /// A test whether the biome at a position is in `#water_on_map_outlines`.
     fn water_on_map_outlines<'a>(
         &'a self,
-        terrain: &'a vanillite_worldgen::generator::TerrainGenerator,
+        terrain: &'a soulshale_worldgen::generator::TerrainGenerator,
     ) -> Box<dyn FnMut(BlockPos) -> bool + 'a>;
 }
 
@@ -1572,7 +1572,7 @@ pub fn exploration_map(
     height: i32,
     sea_level: i32,
     request: &crate::loot::ExplorationMap,
-    origin: vanillite_base::Vec3,
+    origin: soulshale_base::Vec3,
     refs: &crate::level::structure_refs::StructureReferences,
 ) -> Option<ItemStack> {
     let explorer = EXPLORER.get()?;
@@ -1580,9 +1580,9 @@ pub fn exploration_map(
         return None;
     }
     let at = BlockPos::new(
-        vanillite_base::math::floor(origin.x),
-        vanillite_base::math::floor(origin.y),
-        vanillite_base::math::floor(origin.z),
+        soulshale_base::math::floor(origin.x),
+        soulshale_base::math::floor(origin.y),
+        soulshale_base::math::floor(origin.z),
     );
     let terrain = generation.terrain();
     let found = explorer.nearest_structure(

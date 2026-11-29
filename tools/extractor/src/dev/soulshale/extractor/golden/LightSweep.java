@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
@@ -43,11 +43,11 @@ import net.minecraft.world.level.material.FluidState;
 
 /**
  * Light sweep (#237): Vanilla 26.3 generates and lights whole areas of a world in-process, then
- * changes blocks in them by a script, and Vanillite's {@code vanilla_light_sweep} test lights
+ * changes blocks in them by a script, and Soulshale's {@code vanilla_light_sweep} test lights
  * the same blocks and replays the same changes. Compared is the light a client receives. Not a
  * golden: nothing is committed, the output is written per run.
  *
- * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries> dev.vanillite.extractor.golden.LightSweep
+ * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries> dev.soulshale.extractor.golden.LightSweep
  * <out dir> <kind>:<seed>:<min chunk x>:<min chunk z>:<size>...} with the kinds of {@link
  * WorldSweep}. Each job writes {@code <out>/<kind>_<seed>_<x>_<z>_<size>.bin.gz}.
  *
@@ -64,7 +64,7 @@ import net.minecraft.world.level.material.FluidState;
  * saved as {@code SerializableChunkData} does), blocks changed two chunks from it and the chunk
  * loaded again with its saved light. Blocks next to an unloaded chunk are not changed: a server
  * does not tick those chunks, and Vanilla's light engine keeps and reuses the light of unloaded
- * chunks there, which Vanillite does not keep. Each batch's blocks are set with {@code ProtoChunk.setBlockState} (section status, sky
+ * chunks there, which Soulshale does not keep. Each batch's blocks are set with {@code ProtoChunk.setBlockState} (section status, sky
  * light sources and {@code checkBlock}, as {@code LevelChunk.setBlockState}), then one {@code
  * runLightUpdates}, as a server tick.
  *

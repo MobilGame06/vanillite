@@ -2,9 +2,9 @@
 //! `EntitySelectorParser` and `EntitySelectorOptions`). The parser builds a typed
 //! [`EntitySelector`]; the game evaluates it against its entities.
 
-use vanillite_data::registry::ENTITY_TYPE;
-use vanillite_nbt::Compound;
-use vanillite_protocol::text::Component;
+use soulshale_data::registry::ENTITY_TYPE;
+use soulshale_nbt::Compound;
+use soulshale_protocol::text::Component;
 
 use crate::bounds::{self, DoubleRange, FloatRange, IntRange};
 use crate::error::{Arg, CommandError};

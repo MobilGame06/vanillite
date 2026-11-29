@@ -6,7 +6,7 @@
 //! Each world has its own regulator (no shared state, tile-ready); without overload it costs
 //! one comparison per tick.
 
-use vanillite_config::OverloadRules;
+use soulshale_config::OverloadRules;
 
 /// One level of the regulator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -246,7 +246,7 @@ impl MemoryRelief {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_config::{Profile, RuleSet, WorldRules};
+    use soulshale_config::{Profile, RuleSet, WorldRules};
 
     use super::*;
 

@@ -1,8 +1,8 @@
 //! Small features: `FillLayerFeature`, `OverlayFeature` and `ReplaceBlockFeature`.
 
 use serde_json::Value;
-use vanillite_base::BlockPos;
-use vanillite_data::block::BlockState;
+use soulshale_base::BlockPos;
+use soulshale_data::block::BlockState;
 
 use super::rule_test::BlockReplacement;
 use super::state_field;

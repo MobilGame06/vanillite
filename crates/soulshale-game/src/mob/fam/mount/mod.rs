@@ -16,11 +16,11 @@ pub mod nautilus;
 pub mod transport;
 pub mod wind;
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::entities::Entities;
@@ -140,7 +140,7 @@ fn load_ageable(m: &mut MobData, tag: &Compound, can_be_baby: bool) {
 /// `AgeableMob.finalizeSpawn` with `AgeableMobGroupData(babyChance)`: later members of a
 /// group spawn as babies by chance.
 fn finalize_ageable(m: &mut MobData, ctx: &SpawnContext<'_>, baby_chance: f32) {
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     if ctx.group_index > 0 && m.random.next_float() <= baby_chance {
         m.age = -24000;
         m.baby = true;
@@ -307,7 +307,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn experience_reward(m: &mut MobData) -> i32 {
-        use vanillite_base::random::RandomSource;
+        use soulshale_base::random::RandomSource;
         match m.kind {
             Kind::Breeze => 10,
             Kind::Creaking | Kind::Allay | Kind::CopperGolem => 0,

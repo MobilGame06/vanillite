@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Signs vanillite.exe in the Windows archives and the bare Windows executables of a published
+Signs soulshale.exe in the Windows archives and the bare Windows executables of a published
 GitHub release.
 
 .DESCRIPTION
@@ -8,21 +8,21 @@ The release workflow publishes the Windows build unsigned. This script runs on a
 with the code signing certificate in Certum SimplySign (SimplySign Desktop, logged in) and,
 for one release tag:
 
-  1. downloads the Windows zip archives, the bare executables (vanillite-*-windows-*.exe, named
+  1. downloads the Windows zip archives, the bare executables (soulshale-*-windows-*.exe, named
      like the archive) and SHA256SUMS of the release (gh) and checks them against SHA256SUMS,
-  2. signs vanillite.exe in each archive with signtool (SHA-256 file digest, RFC 3161
+  2. signs soulshale.exe in each archive with signtool (SHA-256 file digest, RFC 3161
      timestamp from Certum) and verifies the signature (signtool verify /pa),
   3. packs each archive again with the same layout, replaces the bare executable of the
-     archive with the signed vanillite.exe and updates SHA256SUMS,
+     archive with the signed soulshale.exe and updates SHA256SUMS,
   4. uploads the archives, executables and SHA256SUMS to the release, replacing the old ones,
   5. replaces the "signature follows shortly" sentence of the release notes with
-     "vanillite.exe is code-signed".
+     "soulshale.exe is code-signed".
 
 With -ArchiveDir instead of -Tag it only signs, verifies and packs again the Windows zip
 archives in that folder and replaces their bare executables there, in place, without GitHub: the signing job of the release workflow
 uses it before the release is published.
 
-An archive whose vanillite.exe already has a valid signature is left as it is (its bare
+An archive whose soulshale.exe already has a valid signature is left as it is (its bare
 executable is still replaced if that one is unsigned), so the script
 can run again after a failure. -DryRun does everything but the upload and the notes edit, and
 prints what it would change.
@@ -33,7 +33,7 @@ Steps and prerequisites: docs/development.md, "Signing the Windows build".
 The release tag, e.g. v0.1.0-beta.1+mc26.3.
 
 .PARAMETER ArchiveDir
-A folder with vanillite-*-windows-*.zip archives (and their vanillite-*-windows-*.exe) to sign
+A folder with soulshale-*-windows-*.zip archives (and their soulshale-*-windows-*.exe) to sign
 in place, instead of -Tag.
 
 .PARAMETER CertificateSubject
@@ -76,7 +76,7 @@ param(
     [Parameter(Mandatory = $true, ParameterSetName = 'Thumbprint')]
     [string] $Thumbprint,
 
-    [string] $Repository = 'hthoene/vanillite',
+    [string] $Repository = 'hthoene/soulshale',
 
     [string] $TimestampUrl = 'http://time.certum.pl',
 
@@ -172,8 +172,8 @@ function Read-Checksum([string] $Path) {
 # The sentences of the release notes (.github/workflows/release.yml) before and after signing.
 # The script stays ASCII: Windows PowerShell 5.1 reads a file without BOM as ANSI.
 $Publisher = 'Open Source Developer Hannes Th' + [char] 0x00F6 + 'ne'
-$NoteUnsigned = '`vanillite.exe` code signature follows shortly (publisher: ' + $Publisher + '); until then Windows SmartScreen may warn on the first start.'
-$NoteSigned = '`vanillite.exe` is code-signed (publisher: ' + $Publisher + ').'
+$NoteUnsigned = '`soulshale.exe` code signature follows shortly (publisher: ' + $Publisher + '); until then Windows SmartScreen may warn on the first start.'
+$NoteSigned = '`soulshale.exe` is code-signed (publisher: ' + $Publisher + ').'
 
 # Replaces $NoteUnsigned with $NoteSigned in the notes of the release (with -DryRun: says so).
 function Sync-ReleaseNote([string] $Tag, [string] $Repository, [string] $WorkDir, [switch] $DryRun) {
@@ -187,7 +187,7 @@ function Sync-ReleaseNote([string] $Tag, [string] $Repository, [string] $WorkDir
         [Console]::OutputEncoding = $encoding
     }
     if (-not $body.Contains($NoteUnsigned)) {
-        if ($body.Contains($NoteSigned)) { Write-Host '  The release notes already say that vanillite.exe is code-signed.' }
+        if ($body.Contains($NoteSigned)) { Write-Host '  The release notes already say that soulshale.exe is code-signed.' }
         else { Write-Host "  WARNING: the release notes have neither sentence; edit them by hand if needed:`n    $NoteSigned" -ForegroundColor Yellow }
         return
     }
@@ -198,7 +198,7 @@ function Sync-ReleaseNote([string] $Tag, [string] $Repository, [string] $WorkDir
     $notes = Join-Path $WorkDir 'notes.md'
     [IO.File]::WriteAllText($notes, $body.Replace($NoteUnsigned, $NoteSigned) + "`n", (New-Object Text.UTF8Encoding $false))
     Invoke-Native gh @('release', 'edit', $Tag, '--repo', $Repository, '--notes-file', $notes)
-    Write-Host '  Release notes now say that vanillite.exe is code-signed.'
+    Write-Host '  Release notes now say that soulshale.exe is code-signed.'
 }
 
 function Write-Checksum([string] $Path, $Sums) {
@@ -239,14 +239,14 @@ Write-Host "               thumbprint $($certificate.Thumbprint), valid until $(
 
 if (-not $ArchiveDir) { & gh release view $Tag --repo $Repository --json tagName *> $null }
 if (-not $ArchiveDir -and $LASTEXITCODE -ne 0) {
-    Exit-WithFix "Release $Tag not found in $Repository." 'Check the tag (gh release list --repo hthoene/vanillite) and that the release workflow has finished.'
+    Exit-WithFix "Release $Tag not found in $Repository." 'Check the tag (gh release list --repo hthoene/soulshale) and that the release workflow has finished.'
 }
 
 # --- Download --------------------------------------------------------------------------------
 
 if (-not $WorkDir) {
     $name = if ($Tag) { $Tag } else { 'local' }
-    $WorkDir = Join-Path ([IO.Path]::GetTempPath()) ("vanillite-sign-" + ($name -replace '[^0-9A-Za-z.+-]', '_'))
+    $WorkDir = Join-Path ([IO.Path]::GetTempPath()) ("soulshale-sign-" + ($name -replace '[^0-9A-Za-z.+-]', '_'))
 }
 if (Test-Path -LiteralPath $WorkDir) { Remove-Item -LiteralPath $WorkDir -Recurse -Force }
 $download = Join-Path $WorkDir 'download'
@@ -255,20 +255,20 @@ $out = Join-Path $WorkDir 'signed'
 New-Item -ItemType Directory -Path $download, $unpack, $out -Force | Out-Null
 
 if ($ArchiveDir) {
-    $zips = @(Get-ChildItem -LiteralPath $ArchiveDir -Filter 'vanillite-*-windows-*.zip')
-    if ($zips.Count -eq 0) { Exit-WithFix "No vanillite-*-windows-*.zip in $ArchiveDir." 'Pass the folder holding the Windows zip archives.' }
+    $zips = @(Get-ChildItem -LiteralPath $ArchiveDir -Filter 'soulshale-*-windows-*.zip')
+    if ($zips.Count -eq 0) { Exit-WithFix "No soulshale-*-windows-*.zip in $ArchiveDir." 'Pass the folder holding the Windows zip archives.' }
     $sums = [ordered]@{}
 }
 else {
     Write-Step "Downloading the Windows archives of $Tag"
     Invoke-Native gh @('release', 'download', $Tag, '--repo', $Repository, '--dir', $download,
-        '--pattern', 'vanillite-*-windows-*.zip', '--pattern', 'vanillite-*-windows-*.exe', '--pattern', 'SHA256SUMS')
-    $zips = @(Get-ChildItem -LiteralPath $download -Filter 'vanillite-*-windows-*.zip')
+        '--pattern', 'soulshale-*-windows-*.zip', '--pattern', 'soulshale-*-windows-*.exe', '--pattern', 'SHA256SUMS')
+    $zips = @(Get-ChildItem -LiteralPath $download -Filter 'soulshale-*-windows-*.zip')
     $sumsPath = Join-Path $download 'SHA256SUMS'
     if ($zips.Count -eq 0) { Exit-WithFix "Release $Tag has no Windows zip archive." 'Check the release assets on GitHub; the release workflow builds them.' }
     if (-not (Test-Path -LiteralPath $sumsPath)) { Exit-WithFix "Release $Tag has no SHA256SUMS." 'Check the release assets on GitHub; the release workflow creates it.' }
     $sums = Read-Checksum $sumsPath
-    foreach ($file in @($zips) + @(Get-ChildItem -LiteralPath $download -Filter 'vanillite-*-windows-*.exe')) {
+    foreach ($file in @($zips) + @(Get-ChildItem -LiteralPath $download -Filter 'soulshale-*-windows-*.exe')) {
         if (-not $sums.Contains($file.Name)) { throw "SHA256SUMS has no entry for $($file.Name)." }
         if ((Get-Sha256 $file.FullName) -ne $sums[$file.Name]) { throw "$($file.Name) does not match SHA256SUMS: download again." }
         Write-Host "  $($file.Name): checksum OK"
@@ -277,7 +277,7 @@ else {
 
 # --- Sign and pack ---------------------------------------------------------------------------
 
-# Puts the signed vanillite.exe of an archive under the name of its bare executable into $Out,
+# Puts the signed soulshale.exe of an archive under the name of its bare executable into $Out,
 # records its checksum and returns its path.
 function Copy-SignedExe([string] $Exe, [string] $Bare, [string] $Out, $Sums) {
     $signedExe = Join-Path $Out ([IO.Path]::GetFileName($Bare))
@@ -293,23 +293,23 @@ foreach ($zip in $zips) {
     Write-Step "Signing $($zip.Name)"
     $dir = Join-Path $unpack $zip.BaseName
     [IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $dir)
-    # The layout of package.sh: one folder named like the archive holding vanillite.exe.
+    # The layout of package.sh: one folder named like the archive holding soulshale.exe.
     $roots = @(Get-ChildItem -LiteralPath $dir -Force)
     if ($roots.Count -ne 1 -or -not $roots[0].PSIsContainer) { throw "$($zip.Name): expected one top-level folder." }
-    $exe = Join-Path $roots[0].FullName 'vanillite.exe'
-    if (-not (Test-Path -LiteralPath $exe)) { throw "$($zip.Name): $($roots[0].Name)\vanillite.exe not found." }
+    $exe = Join-Path $roots[0].FullName 'soulshale.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { throw "$($zip.Name): $($roots[0].Name)\soulshale.exe not found." }
 
     # The bare executable of the archive (package.sh), if the release has one.
     $bare = Join-Path $zip.DirectoryName "$($zip.BaseName).exe"
     if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -eq 'Valid') {
-        Write-Host '  vanillite.exe is already signed; archive left as it is.'
+        Write-Host '  soulshale.exe is already signed; archive left as it is.'
         if ((Test-Path -LiteralPath $bare) -and (Get-AuthenticodeSignature -LiteralPath $bare).Status -ne 'Valid') {
             $changed += Copy-SignedExe $exe $bare $out $sums
         }
         continue
     }
     Invoke-Native $signtoolExe @('sign', '/sha1', $certificate.Thumbprint, '/fd', 'sha256',
-        '/tr', $TimestampUrl, '/td', 'sha256', '/d', 'Vanillite', '/du', "https://github.com/$Repository", $exe)
+        '/tr', $TimestampUrl, '/td', 'sha256', '/d', 'Soulshale', '/du', "https://github.com/$Repository", $exe)
     Invoke-Native $signtoolExe @('verify', '/pa', '/v', $exe)
 
     # Entries are written one by one with '/' as separator: CreateFromDirectory of Windows
@@ -359,4 +359,4 @@ Write-Step "Uploading to release $Tag (replacing the unsigned archives and execu
 Invoke-Native gh (@('release', 'upload', $Tag, '--repo', $Repository, '--clobber') + $assets)
 Write-Step 'Updating the release notes'
 Sync-ReleaseNote -Tag $Tag -Repository $Repository -WorkDir $WorkDir
-Write-Step "Done: vanillite.exe of $Tag is signed. Files kept in $WorkDir"
+Write-Step "Done: soulshale.exe of $Tag is signed. Files kept in $WorkDir"

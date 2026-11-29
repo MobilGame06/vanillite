@@ -14,10 +14,10 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rustc_hash::FxHashMap;
-use vanillite_base::math::{clamp, clamped_map, floor, map};
-use vanillite_base::random::{PositionalRandomFactory, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_data::block::{BlockId, BlockState, ids};
+use soulshale_base::math::{clamp, clamped_map, floor, map};
+use soulshale_base::random::{PositionalRandomFactory, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_data::block::{BlockId, BlockState, ids};
 
 use crate::density::{DensityCompiler, FnId, Program, SamplerContext};
 use crate::mth::floor_f;

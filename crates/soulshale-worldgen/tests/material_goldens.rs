@@ -4,15 +4,15 @@
 mod common;
 
 use serde_json::Value;
-use vanillite_base::random::{PositionalRandomFactory, RandomSource as _};
-use vanillite_worldgen::RandomState;
-use vanillite_worldgen::biome::BiomeRegistry;
-use vanillite_worldgen::density::DensityCompiler;
-use vanillite_worldgen::material::{
+use soulshale_base::random::{PositionalRandomFactory, RandomSource as _};
+use soulshale_worldgen::RandomState;
+use soulshale_worldgen::biome::BiomeRegistry;
+use soulshale_worldgen::density::DensityCompiler;
+use soulshale_worldgen::material::{
     MaterialSystem, VerticalAnchor, WorldGenerationContext, generate_bands,
 };
-use vanillite_worldgen::random::AnyRandom;
-use vanillite_worldgen::settings::NoiseGeneratorSettings;
+use soulshale_worldgen::random::AnyRandom;
+use soulshale_worldgen::settings::NoiseGeneratorSettings;
 
 fn int(v: &Value) -> i32 {
     v.as_i64().expect("int") as i32

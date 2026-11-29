@@ -1,9 +1,9 @@
 //! `cargo xtask parity worlds`: complex real-world worlds and schematics (redstone, farms,
-//! machines) in Vanilla and Vanillite, compared tick by tick (#244).
+//! machines) in Vanilla and Soulshale, compared tick by tick (#244).
 //!
-//! The corpus is `crates/vanillite-test/parity-worlds.toml` (format there): URL, SHA-256,
+//! The corpus is `crates/soulshale-test/parity-worlds.toml` (format there): URL, SHA-256,
 //! licence and contents of every world. Nothing of it is in the repository; the files are
-//! downloaded into `<cache>/parity-worlds/<name>/` (`~/.cache/vanillite/parity-worlds/`) and
+//! downloaded into `<cache>/parity-worlds/<name>/` (`~/.cache/soulshale/parity-worlds/`) and
 //! verified by their SHA-256.
 //!
 //! 1. Prepare (once per world, file and Minecraft version): the pinned Vanilla server upgrades
@@ -15,7 +15,7 @@
 //!    snapshot, its region, rules, triggers (actions) and ticks; frames hold the blocks, block
 //!    and fluid ticks, the entities created while it runs and the block entities with their
 //!    full data. `parity_soak --dir` runs them: Vanilla's per-tick checksums are recorded once
-//!    into the bulk store, Vanillite compares every tick and the first diverging tick gets a
+//!    into the bulk store, Soulshale compares every tick and the first diverging tick gets a
 //!    full diff (`target/parity-worlds/<name>.md`, `summary.md`).
 
 use std::io::{BufRead, Write as _};
@@ -117,7 +117,7 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
             name => only.push(name.to_owned()),
         }
     }
-    let manifest = root.join("crates/vanillite-test/parity-worlds.toml");
+    let manifest = root.join("crates/soulshale-test/parity-worlds.toml");
     let all = read_manifest(&manifest)?;
     if let Some(n) = only.iter().find(|n| !all.iter().any(|w| &w.name == *n)) {
         return Err(format!("no world {n} in {}", manifest.display()));
@@ -129,7 +129,7 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
 
     let (classpath, agent, work_dir) = crate::parity::recorder(root)?;
     let key = golden::Key::current(root)?;
-    let cache = vanillite_datagen::cache::cache_root(root).join("parity-worlds");
+    let cache = soulshale_datagen::cache::cache_root(root).join("parity-worlds");
     let out = root.join("target/parity-worlds");
     remove_dir(&out)?;
     let scenarios = out.join("scenarios");
@@ -234,7 +234,7 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
                 "--profile",
                 "release-fast",
                 "-p",
-                "vanillite-test",
+                "soulshale-test",
                 "--bin",
                 "parity_soak",
                 "--",
@@ -478,7 +478,7 @@ fn world_prep(work_dir: &Path, classpath: &str, args: &[&Path]) -> Result<String
         .arg("-Xmx3G")
         .arg("-cp")
         .arg(classpath)
-        .arg("dev.vanillite.extractor.golden.WorldPrep")
+        .arg("dev.soulshale.extractor.golden.WorldPrep")
         .args(args)
         .output()
         .map_err(|e| format!("java: {e}"))?;

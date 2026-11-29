@@ -13,9 +13,9 @@
 
 use std::collections::BTreeMap;
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_data::registry::{self, Registry};
-use vanillite_protocol::packets::play::clientbound::{AwardStats, StatValue};
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_data::registry::{self, Registry};
+use soulshale_protocol::packets::play::clientbound::{AwardStats, StatValue};
 
 /// The stat types in `minecraft:stat_type` order (`Stats`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -287,7 +287,7 @@ impl StatsCounter {
         hooks: &dyn crate::hooks::GameHooks,
         player: u128,
     ) {
-        use vanillite_abi::event;
+        use soulshale_abi::event;
         if changes.is_empty() || !hooks.wants(event::PLAYER_STATISTIC) {
             return;
         }
@@ -387,7 +387,7 @@ impl StatsCounter {
         }
         out.push_str(&format!(
             "\n  }},\n  \"DataVersion\": {}\n}}",
-            vanillite_data::version::DATA_VERSION
+            soulshale_data::version::DATA_VERSION
         ));
         out
     }

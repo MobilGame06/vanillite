@@ -1,4 +1,4 @@
-//! Packet listeners: the plugins' side of the packet tap ([`vanillite_protocol::tap`]).
+//! Packet listeners: the plugins' side of the packet tap ([`soulshale_protocol::tap`]).
 //!
 //! The host keeps the listeners per protocol state and direction, sorted by priority, and
 //! publishes the packet types that have one as the tap's bit mask. The network layer tests
@@ -19,13 +19,13 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 use std::time::Instant;
 
-use vanillite_abi::{self as abi, Status, status};
-use vanillite_protocol::Packet as _;
-use vanillite_protocol::packets::play::{clientbound::Ping, serverbound::Pong};
-use vanillite_protocol::tap::{
+use soulshale_abi::{self as abi, Status, status};
+use soulshale_protocol::Packet as _;
+use soulshale_protocol::packets::play::{clientbound::Ping, serverbound::Pong};
+use soulshale_protocol::tap::{
     Around, Interceptor, Mask, PacketTap, Peer, Stage, Verdict, packet_id,
 };
-use vanillite_protocol::{Direction, State};
+use soulshale_protocol::{Direction, State};
 
 use crate::api::CallCtx;
 use crate::{Inner, PluginHost, SendPtr, crash};
@@ -119,7 +119,7 @@ pub(crate) struct Transactions {
 
 /// The id a `ping` or `pong` body carries when it is one of the host's transactions.
 fn transaction_of(body: &[u8]) -> Option<i32> {
-    let mut reader = vanillite_protocol::Reader::new(body);
+    let mut reader = soulshale_protocol::Reader::new(body);
     reader.varint().ok()?;
     let id = i32::from_be_bytes(reader.array::<4>().ok()?);
     (id >= abi::transaction_id::FIRST).then_some(id)
@@ -184,7 +184,7 @@ impl Transactions {
 
     /// The `ping` body of a transaction.
     pub(crate) fn body(id: i32) -> Vec<u8> {
-        vanillite_protocol::frame::encode_body(&Ping { id })
+        soulshale_protocol::frame::encode_body(&Ping { id })
     }
 }
 
@@ -248,7 +248,7 @@ fn state_of(state: u32) -> Option<State> {
 
 /// The packet names of a state and direction, by id.
 fn names(direction: Direction, state: State) -> &'static [&'static str] {
-    use vanillite_data::packets as p;
+    use soulshale_data::packets as p;
     match (state, direction) {
         (State::Handshake, Direction::Serverbound) => &p::handshake::serverbound::NAMES,
         (State::Handshake, Direction::Clientbound) => &[],
@@ -300,7 +300,7 @@ pub(crate) fn sendable(body: &[u8]) -> bool {
 /// after the packet listeners).
 pub(crate) fn receivable(body: &[u8]) -> bool {
     body.len() <= abi::packet_limits::MAX_BODY as usize
-        && vanillite_protocol::sets::ServerboundPlay::decode(body).is_ok()
+        && soulshale_protocol::sets::ServerboundPlay::decode(body).is_ok()
 }
 
 impl Packets {
@@ -716,7 +716,7 @@ impl Inner {
                 id: packet_id(current).unwrap_or(id),
                 cancelled,
                 flags,
-                protocol: vanillite_protocol::PROTOCOL_VERSION,
+                protocol: soulshale_protocol::PROTOCOL_VERSION,
                 connection: peer.connection,
                 player: abi::Uuid::from_u128(peer.player),
                 body: abi::Bytes {

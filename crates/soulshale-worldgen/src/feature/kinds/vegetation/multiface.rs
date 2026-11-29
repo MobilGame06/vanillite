@@ -3,9 +3,9 @@
 //! and pale moss carpets share.
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, Shape, flags as block_flags, ids};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, Shape, flags as block_flags, ids};
 
 use super::util::{
     axis, bool_value, dist_manhattan, is_water_fluid, is_water_source, shuffle, with_bool,

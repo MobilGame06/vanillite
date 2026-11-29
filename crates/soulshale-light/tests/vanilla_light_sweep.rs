@@ -10,13 +10,13 @@
 //! as the client reads them (a missing sky layer continues the bottom row of the next one above,
 //! 15 above all; a missing block layer is dark).
 //!
-//! `VANILLITE_SWEEP_DIR=<dir with *.bin.gz>` and `VANILLITE_SWEEP_REPORT=<markdown file>`.
+//! `SOULSHALE_SWEEP_DIR=<dir with *.bin.gz>` and `SOULSHALE_SWEEP_REPORT=<markdown file>`.
 //! Each snapshot is compared and then taken over as our light, so every batch is judged on its
 //! own from Vanilla's light before it.
 //!
-//! `VANILLITE_SWEEP_LINES=<n>` lists n differing cells per area (default 60) and
-//! `VANILLITE_SWEEP_FILTER=<text>` compares only the files whose name contains the text.
-//! `VANILLITE_SWEEP_COLUMN=x,z[,y0,y1]` prints that column of both after every snapshot and the
+//! `SOULSHALE_SWEEP_LINES=<n>` lists n differing cells per area (default 60) and
+//! `SOULSHALE_SWEEP_FILTER=<text>` compares only the files whose name contains the text.
+//! `SOULSHALE_SWEEP_COLUMN=x,z[,y0,y1]` prints that column of both after every snapshot and the
 //! block changes within 16 blocks of it.
 
 mod common;
@@ -27,21 +27,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
-use vanillite_chunk::slots::{LightEngine, Neighbours};
-use vanillite_chunk::{Chunk, ChunkStatus, PalettedContainer, ProtoChunk, Section, WorldInfo};
-use vanillite_data::block::BlockState;
-use vanillite_light::BfsLightEngine;
-use vanillite_storage::{Codec, Compression};
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
+use soulshale_chunk::slots::{LightEngine, Neighbours};
+use soulshale_chunk::{Chunk, ChunkStatus, PalettedContainer, ProtoChunk, Section, WorldInfo};
+use soulshale_data::block::BlockState;
+use soulshale_light::BfsLightEngine;
+use soulshale_storage::{Codec, Compression};
 
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
 fn max_lines() -> usize {
-    env("VANILLITE_SWEEP_LINES").map_or(60, |n| n.parse().unwrap_or(60))
+    env("SOULSHALE_SWEEP_LINES").map_or(60, |n| n.parse().unwrap_or(60))
 }
 
 /// Cells listed per snapshot.
@@ -178,7 +178,7 @@ impl Area {
         info: &WorldInfo,
         batch: usize,
     ) {
-        if let Some(column) = env("VANILLITE_SWEEP_COLUMN") {
+        if let Some(column) = env("SOULSHALE_SWEEP_COLUMN") {
             print_column(&column, stage, batch, vanilla, chunks, info);
         }
         let entry = self.stages.entry(stage.to_owned()).or_default();
@@ -245,7 +245,7 @@ impl Area {
     }
 }
 
-/// Debugging: `VANILLITE_SWEEP_COLUMN=x,z[,y0,y1]` prints that column of both after every
+/// Debugging: `SOULSHALE_SWEEP_COLUMN=x,z[,y0,y1]` prints that column of both after every
 /// snapshot that holds its chunk (sky/block, ours/Vanilla, block state).
 fn print_column(
     column: &str,
@@ -394,7 +394,7 @@ fn forget_unkept(
             });
             let index = ((pos.z - center.z + 1) * 3 + (pos.x - center.x + 1)) as usize;
             let mut light = chunk.chunk.light().clone();
-            if vanillite_chunk::light::forget_unkept_light(&mut light, &area, index) {
+            if soulshale_chunk::light::forget_unkept_light(&mut light, &area, index) {
                 out.push((center, light));
             }
         }
@@ -420,7 +420,7 @@ fn restore_kept(
             });
             let index = ((pos.z - center.z + 1) * 3 + (pos.x - center.x + 1)) as usize;
             let mut light = chunk.chunk.light().clone();
-            if !vanillite_chunk::light::restore_kept_light(&mut light, &area, index).is_empty() {
+            if !soulshale_chunk::light::restore_kept_light(&mut light, &area, index).is_empty() {
                 out.push((center, light));
             }
         }
@@ -516,7 +516,7 @@ fn run_area(file: &Path) -> (String, Area) {
                 0 => {
                     let pos = BlockPos::new(r.i32(), r.i32(), r.i32());
                     let state = r.i32() as u16;
-                    if let Some(column) = env("VANILLITE_SWEEP_COLUMN") {
+                    if let Some(column) = env("SOULSHALE_SWEEP_COLUMN") {
                         let v: Vec<i32> = column
                             .split(',')
                             .map(|n| n.trim().parse().unwrap())
@@ -586,7 +586,7 @@ fn run_area(file: &Path) -> (String, Area) {
 #[test]
 #[ignore = "needs Vanilla sweep files (cargo xtask light sweep)"]
 fn light_sweep_matches_vanilla() {
-    let Some(dir) = env("VANILLITE_SWEEP_DIR").map(PathBuf::from) else {
+    let Some(dir) = env("SOULSHALE_SWEEP_DIR").map(PathBuf::from) else {
         return;
     };
     common::install();
@@ -595,7 +595,7 @@ fn light_sweep_matches_vanilla() {
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.to_string_lossy().ends_with(".bin.gz"))
-        .filter(|p| env("VANILLITE_SWEEP_FILTER").is_none_or(|f| p.to_string_lossy().contains(&f)))
+        .filter(|p| env("SOULSHALE_SWEEP_FILTER").is_none_or(|f| p.to_string_lossy().contains(&f)))
         .collect();
     files.sort();
     assert!(!files.is_empty(), "no *.bin.gz in {}", dir.display());
@@ -668,7 +668,7 @@ fn light_sweep_matches_vanilla() {
         }
     );
     println!("{summary}");
-    if let Some(path) = env("VANILLITE_SWEEP_REPORT") {
+    if let Some(path) = env("SOULSHALE_SWEEP_REPORT") {
         std::fs::write(&path, &summary).expect("write report");
     }
     assert_eq!(failed, 0, "{failed} areas differ from Vanilla");

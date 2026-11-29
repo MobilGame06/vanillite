@@ -5,7 +5,7 @@
 //! payment B, result); the offers live in the merchant mob. What the merchant does about a
 //! trade (uses, experience, levels, sounds) is in `crate::mob::fam::village::merchant`.
 
-use vanillite_world::entity::EntityId;
+use soulshale_world::entity::EntityId;
 
 use super::container::{ContainerView, Storage};
 use super::{ClickContext, MenuSlots};

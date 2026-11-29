@@ -8,9 +8,9 @@ use std::ops::Deref;
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::{BlockStateId, ChunkStatus, Section};
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::{BlockStateId, ChunkStatus, Section};
 
 use super::{FULL_LEVEL, Holder};
 

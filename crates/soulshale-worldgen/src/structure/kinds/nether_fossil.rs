@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use vanillite_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
-use vanillite_base::{BlockPos, ChunkPos, Direction};
-use vanillite_data::block::ids;
+use soulshale_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_data::block::ids;
 
-use vanillite_nbt::Compound;
+use soulshale_nbt::Compound;
 
 use crate::Error;
 use crate::behaviour::{self, SupportType};

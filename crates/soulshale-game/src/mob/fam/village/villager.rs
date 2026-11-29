@@ -1,12 +1,12 @@
 //! Villagers (`Villager`): professions and levels, gossip and reputation, food and
 //! breeding, sleeping, golem summoning and the brain set up of [`super::ai`].
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_data::item::ids as items;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{Dimensions, EntityId, Pose};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_data::item::ids as items;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{Dimensions, EntityId, Pose};
 
 use super::super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use super::gossip::{GossipType, Gossips};
@@ -39,7 +39,7 @@ pub mod profession {
 
 /// The profession name without namespace (`farmer`).
 pub fn profession_name(p: u16) -> &'static str {
-    let n = vanillite_data::registry::VILLAGER_PROFESSION
+    let n = soulshale_data::registry::VILLAGER_PROFESSION
         .name(p)
         .unwrap_or("minecraft:none");
     n.strip_prefix("minecraft:").unwrap_or(n)
@@ -68,7 +68,7 @@ pub fn acquirable_job_site(p: u16, ty: PoiType) -> bool {
 
 /// The first profession (registry order) whose job site is `ty`.
 pub fn profession_of_job_site(ty: PoiType) -> Option<u16> {
-    let n = u16::try_from(vanillite_data::registry::VILLAGER_PROFESSION.len()).unwrap_or(0);
+    let n = u16::try_from(soulshale_data::registry::VILLAGER_PROFESSION.len()).unwrap_or(0);
     (0..n).find(|&p| held_job_site(p, ty))
 }
 
@@ -134,7 +134,7 @@ pub fn max_xp_per_level(level: i32) -> i32 {
 }
 
 fn type_id(name: &str) -> u16 {
-    vanillite_data::registry::VILLAGER_TYPE
+    soulshale_data::registry::VILLAGER_TYPE
         .id(name)
         .unwrap_or(2)
 }
@@ -357,13 +357,13 @@ pub fn remove_item_type(inv: &mut [ItemStack; 8], item: u16, count: i32) -> i32 
 /// `VILLAGER_FOOD` nutrition of a stack: its own (patched or removed) component, else the
 /// item's default.
 pub fn stack_villager_food(stack: &ItemStack) -> Option<i32> {
-    use vanillite_protocol::components::ids::VILLAGER_FOOD;
+    use soulshale_protocol::components::ids::VILLAGER_FOOD;
     if stack.is_empty() {
         return None;
     }
     if let Some(p) = stack.patch() {
         if let Some(v) = p.get(VILLAGER_FOOD) {
-            return vanillite_protocol::codec::Reader::new(v).varint().ok();
+            return soulshale_protocol::codec::Reader::new(v).varint().ok();
         }
         if p.is_removed(VILLAGER_FOOD) {
             return None;
@@ -822,7 +822,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         }
         let mut mob = MobData::new(Kind::IronGolem, crate::mob::new_entity_seed());
         // `EntityType.create`: `snapTo` with a random yaw before `finalizeSpawn`.
-        let yaw = vanillite_base::math::wrap_degrees_f(t.env.random.next_float() * 360.0);
+        let yaw = soulshale_base::math::wrap_degrees_f(t.env.random.next_float() * 360.0);
         mob.y_body_rot = yaw;
         let at = Vec3::new(
             f64::from(pos.x) + 0.5,
@@ -860,7 +860,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
             t.level.network_ids(),
             uuid,
             at,
-            vanillite_world::entity::Rotation {
+            soulshale_world::entity::Rotation {
                 y_rot,
                 x_rot: 0.0,
                 y_head_rot: y_rot,
@@ -869,7 +869,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         );
         if !t
             .ents
-            .spawned(id, vanillite_abi::spawn_reason::MOB_SUMMONED, 0)
+            .spawned(id, soulshale_abi::spawn_reason::MOB_SUMMONED, 0)
         {
             return true;
         }
@@ -950,8 +950,8 @@ pub fn stop_sleeping(t: &mut Tick<'_, '_>) {
                     .push(WorldAction::SetBlock(bed, free, crate::level::update::ALL));
             }
             let forward =
-                <BlockState as vanillite_worldgen::behaviour::StateExt>::direction(state, "facing")
-                    .unwrap_or(vanillite_base::Direction::North);
+                <BlockState as soulshale_worldgen::behaviour::StateExt>::direction(state, "facing")
+                    .unwrap_or(soulshale_base::Direction::North);
             let yaw = t.core().rot().y_rot;
             let dims = crate::mob::kinds::mob_dimensions(t.mob_ref());
             let stand =
@@ -968,7 +968,7 @@ pub fn stop_sleeping(t: &mut Tick<'_, '_>) {
             )
             .normalize();
             #[allow(clippy::cast_possible_truncation)]
-            let yaw = vanillite_base::math::wrap_degrees_f(
+            let yaw = soulshale_base::math::wrap_degrees_f(
                 (crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32,
             );
             let mut e = t.core_mut();
@@ -1084,7 +1084,7 @@ fn killed_by_zombie(t: &mut Tick<'_, '_>, killer: EntityId) -> bool {
         Kind::ZombieVillager,
         true,
         true,
-        vanillite_abi::transform_reason::INFECTION,
+        soulshale_abi::transform_reason::INFECTION,
         |z| {
             crate::mob::fam::undead::zombies::set_villager_data(
                 z,
@@ -1137,7 +1137,7 @@ fn struck_by_lightning(t: &mut Tick<'_, '_>) -> bool {
         Kind::Witch,
         false,
         false,
-        vanillite_abi::transform_reason::LIGHTNING,
+        soulshale_abi::transform_reason::LIGHTNING,
         |w| {
             crate::mob::spawn::finalize(
                 level,
@@ -1388,9 +1388,9 @@ impl FamilyHooks for Hooks {
         let default =
             v.villager_type == plains() && v.profession == profession::NONE && v.level == 1;
         w.raw(19, serializer::VILLAGER_DATA, default, |o| {
-            vanillite_protocol::codec::write_varint(o, i32::from(v.villager_type));
-            vanillite_protocol::codec::write_varint(o, i32::from(v.profession));
-            vanillite_protocol::codec::write_varint(o, v.level);
+            soulshale_protocol::codec::write_varint(o, i32::from(v.villager_type));
+            soulshale_protocol::codec::write_varint(o, i32::from(v.profession));
+            soulshale_protocol::codec::write_varint(o, v.level);
         });
         w.boolean(20, v.data_finalized, false);
         w.optional_block_pos(14, v.sleeping_pos);
@@ -1414,7 +1414,7 @@ impl FamilyHooks for Hooks {
         out.insert("AgeLocked", m.age_locked);
         merchant::save(&state(m).merchant, out);
         let v = vs(m);
-        let name = |r: &vanillite_data::registry::Registry, id: u16| {
+        let name = |r: &soulshale_data::registry::Registry, id: u16| {
             r.name(id).unwrap_or("minecraft:none").to_owned()
         };
         out.insert(
@@ -1422,11 +1422,11 @@ impl FamilyHooks for Hooks {
             Compound::new()
                 .with(
                     "type",
-                    name(&vanillite_data::registry::VILLAGER_TYPE, v.villager_type),
+                    name(&soulshale_data::registry::VILLAGER_TYPE, v.villager_type),
                 )
                 .with(
                     "profession",
-                    name(&vanillite_data::registry::VILLAGER_PROFESSION, v.profession),
+                    name(&soulshale_data::registry::VILLAGER_PROFESSION, v.profession),
                 )
                 .with("level", v.level),
         );
@@ -1470,14 +1470,14 @@ impl FamilyHooks for Hooks {
                 if let Some(t) = d
                     .get("type")
                     .and_then(Tag::as_str)
-                    .and_then(|n| vanillite_data::registry::VILLAGER_TYPE.id(n))
+                    .and_then(|n| soulshale_data::registry::VILLAGER_TYPE.id(n))
                 {
                     ty = t;
                 }
                 if let Some(p) = d
                     .get("profession")
                     .and_then(Tag::as_str)
-                    .and_then(|n| vanillite_data::registry::VILLAGER_PROFESSION.id(n))
+                    .and_then(|n| soulshale_data::registry::VILLAGER_PROFESSION.id(n))
                 {
                     prof = p;
                 }
@@ -1569,7 +1569,7 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
     rebuild_brain(&mut child, Some((t.game_time(), t.cx.env.day_time)));
     let pos = t.pos();
     let uuid = crate::mob::new_uuid();
-    if let Some(hooks) = t.ents.hooks_for(vanillite_abi::event::ENTITY_BREED)
+    if let Some(hooks) = t.ents.hooks_for(soulshale_abi::event::ENTITY_BREED)
         && crate::mob::animal::breed_event(
             &*hooks,
             t.ents,
@@ -1588,13 +1588,13 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
         t.level.network_ids(),
         uuid,
         pos,
-        vanillite_world::entity::Rotation::default(),
+        soulshale_world::entity::Rotation::default(),
         child,
     );
     let parent = t.ents.store.get(t.id).map_or(0, |e| e.uuid());
     if !t
         .ents
-        .spawned(id, vanillite_abi::spawn_reason::BREEDING, parent)
+        .spawned(id, soulshale_abi::spawn_reason::BREEDING, parent)
     {
         return None;
     }
@@ -1659,7 +1659,7 @@ mod villager_food_tests {
     /// `itemStack.get(VILLAGER_FOOD)` (I6-35 of #272): the stack's own value counts.
     #[test]
     fn patched_villager_food() {
-        use vanillite_protocol::components::ids::VILLAGER_FOOD;
+        use soulshale_protocol::components::ids::VILLAGER_FOOD;
         let mut bread = ItemStack::new(items::BREAD.0, 1);
         assert_eq!(stack_villager_food(&bread), Some(4));
         bread.patch_mut().set(VILLAGER_FOOD, vec![7u8].into());

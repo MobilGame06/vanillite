@@ -60,7 +60,7 @@
     {
       "tick": 2,
       "op": "command",
-      "command": "item replace entity steve weapon.mainhand with minecraft:iron_pickaxe[minecraft:enchantments={\"vanillite_test:prospect\":1}]"
+      "command": "item replace entity steve weapon.mainhand with minecraft:iron_pickaxe[minecraft:enchantments={\"soulshale_test:prospect\":1}]"
     },
     {
       "tick": 3,
@@ -81,7 +81,7 @@
     {
       "tick": 11,
       "op": "command",
-      "command": "item replace entity steve weapon.mainhand with minecraft:bow[minecraft:enchantments={\"vanillite_test:spark\":1}]"
+      "command": "item replace entity steve weapon.mainhand with minecraft:bow[minecraft:enchantments={\"soulshale_test:spark\":1}]"
     },
     {
       "tick": 12,
@@ -108,7 +108,7 @@
     {
       "tick": 41,
       "op": "command",
-      "command": "item replace entity steve weapon.mainhand with minecraft:crossbow[minecraft:enchantments={\"vanillite_test:herd\":1}]"
+      "command": "item replace entity steve weapon.mainhand with minecraft:crossbow[minecraft:enchantments={\"soulshale_test:herd\":1}]"
     },
     {
       "tick": 42,

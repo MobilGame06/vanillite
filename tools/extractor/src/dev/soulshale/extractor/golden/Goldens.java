@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -20,7 +20,7 @@ import net.minecraft.server.Bootstrap;
 /**
  * Parity golden recorder for world generation.
  *
- * <p>Runs Vanilla code in-process (no server start) and writes the values Vanillite must
+ * <p>Runs Vanilla code in-process (no server start) and writes the values Soulshale must
  * reproduce bit for bit. Each part is a class in this package with a {@code public static
  * JsonElement extract()} method; its output goes to {@code <out>/<part>.json}, where {@code
  * <part>} is the class name without the {@code Goldens} suffix in snake case. A part may instead
@@ -30,7 +30,7 @@ import net.minecraft.server.Bootstrap;
  * <p>Parts in sub-packages are named relative to this package, e.g. {@code data.ItemsGoldens}.
  *
  * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries>
- * dev.vanillite.extractor.golden.Goldens <out> <PartGoldens>...}
+ * dev.soulshale.extractor.golden.Goldens <out> <PartGoldens>...}
  */
 public final class Goldens {
   private static final Gson GSON =

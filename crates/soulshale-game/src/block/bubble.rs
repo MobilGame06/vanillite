@@ -5,9 +5,9 @@
 //! ticks; the tick turns it and the sources above into bubble columns (`updateColumn`). A bubble
 //! column checks itself again 5 ticks after a change below it.
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_worldgen::behaviour::{Class, PosExt, StateExt, class_of, tags};
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_worldgen::behaviour::{Class, PosExt, StateExt, class_of, tags};
 
 use crate::level::{Level, update};
 
@@ -122,8 +122,8 @@ pub fn drag(above: BlockState, state: BlockState, y: f64) -> (bool, f64) {
 /// column at `pos`, drawn from the level random.
 pub fn send_particles(level: &mut Level, pos: BlockPos) {
     use crate::level::particles::simple;
-    use vanillite_base::Vec3;
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::Vec3;
+    use soulshale_base::random::RandomSource;
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y + 1), f64::from(pos.z));
     for _ in 0..2 {
         let at = Vec3::new(
@@ -152,9 +152,9 @@ pub fn send_particles(level: &mut Level, pos: BlockPos) {
 /// and whether it was inside a column below its top (which resets the fall distance).
 pub fn along(
     level: &mut Level,
-    dims: vanillite_world::entity::Dimensions,
+    dims: soulshale_world::entity::Dimensions,
     movements: &[crate::survival::inside::Movement],
-    v: &mut vanillite_base::Vec3,
+    v: &mut soulshale_base::Vec3,
 ) -> bool {
     let mut cells = [None; 4];
     let mut count = 0;

@@ -1,10 +1,10 @@
 //! Armadillos (`Armadillo`, `ArmadilloAi`): they roll up when scared by the undead, sprinting
 //! or riding players and attackers, shed scutes and can be brushed.
 
-use vanillite_base::BlockPos;
-use vanillite_base::random::RandomSource;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::{make_sound, nbt_int, spec, state, state_mut};
 use crate::level::Level;
@@ -174,12 +174,12 @@ fn is_scared_by(t: &Tick<'_, '_>, id: EntityId) -> bool {
         return true;
     }
     if let Some(p) = t.ents.player(id) {
-        if p.game_mode == vanillite_config::GameMode::Spectator {
+        if p.game_mode == soulshale_config::GameMode::Spectator {
             return false;
         }
         let sprinting = e
             .flags()
-            .contains(vanillite_world::entity::EntityFlags::SPRINTING);
+            .contains(soulshale_world::entity::EntityFlags::SPRINTING);
         return sprinting || t.ents.riding.vehicle_of(id).is_some();
     }
     false
@@ -207,7 +207,7 @@ fn roll_up(t: &mut Tick<'_, '_>) {
     m.zza = 0.0;
     m.speed = 0.0;
     m.in_love = 0;
-    t.set_velocity(vanillite_base::Vec3::new(0.0, 0.0, 0.0));
+    t.set_velocity(soulshale_base::Vec3::new(0.0, 0.0, 0.0));
     own_game_event(t, crate::level::game_event::events().entity_action);
     make_sound(t, "minecraft:entity.armadillo.roll");
     switch_to(t, ROLLING);
@@ -339,7 +339,7 @@ pub fn dispense_brush(
     ents: &mut crate::entities::Entities,
     env: &mut crate::mob::Env<'_>,
     cx: &mut crate::mob::MobContext,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
 ) -> bool {
     if ents
         .mob(id)

@@ -13,10 +13,10 @@ pub mod hoglin;
 pub mod piglin;
 pub mod sniffer;
 
-use vanillite_base::random::LegacyRandom;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::LegacyRandom;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::item::ItemStack;
@@ -134,7 +134,7 @@ pub fn make_sound(t: &mut Tick<'_, '_>, sound: &str) {
 pub fn sound_at(
     t: &mut Tick<'_, '_>,
     sound: &str,
-    source: vanillite_protocol::packets::play::clientbound::SoundSource,
+    source: soulshale_protocol::packets::play::clientbound::SoundSource,
     volume: f32,
     pitch: f32,
 ) {
@@ -150,7 +150,7 @@ pub fn sound_at(
 pub fn entity_sound_at(
     t: &mut Tick<'_, '_>,
     sound: &str,
-    source: vanillite_protocol::packets::play::clientbound::SoundSource,
+    source: soulshale_protocol::packets::play::clientbound::SoundSource,
     volume: f32,
     pitch: f32,
 ) {
@@ -159,7 +159,7 @@ pub fn entity_sound_at(
 
 /// `getVoicePitch`.
 pub fn voice_pitch(m: &mut MobData) -> f32 {
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     let a = m.random.next_float();
     let b = m.random.next_float();
     if m.baby {
@@ -197,14 +197,14 @@ pub fn living_cause(t: &Tick<'_, '_>, source: &DamageSource) -> Option<EntityId>
 /// biome at the mob, else the dimension type's.
 pub fn zombifies(t: &Tick<'_, '_>) -> bool {
     let p = t.pos();
-    crate::mob::spawn::biome_at(t.level, vanillite_base::BlockPos::containing(p.x, p.y, p.z))
+    crate::mob::spawn::biome_at(t.level, soulshale_base::BlockPos::containing(p.x, p.y, p.z))
         .and_then(|b| b.piglins_zombify)
         .unwrap_or(t.level.settings.piglins_zombify)
 }
 
 /// `Mob.convertTo(type, ConversionParams.single(this, keepEquipment, preserveLoot))`: the new
 /// mob takes the place of this one, which is discarded. `reason` is the plugins'
-/// `vanillite_abi::transform_reason`; `None` when a plugin cancelled the conversion.
+/// `soulshale_abi::transform_reason`; `None` when a plugin cancelled the conversion.
 pub fn convert_to(
     t: &mut Tick<'_, '_>,
     kind: Kind,
@@ -228,7 +228,7 @@ pub fn convert_to(
     let old_uuid = t.core().uuid();
     if !t
         .ents
-        .spawned(id, vanillite_abi::spawn_reason::CONVERSION, old_uuid)
+        .spawned(id, soulshale_abi::spawn_reason::CONVERSION, old_uuid)
     {
         return None;
     }
@@ -249,7 +249,7 @@ trait NextSeed {
 
 impl NextSeed for LegacyRandom {
     fn next_long_seed(&mut self) -> i64 {
-        use vanillite_base::random::RandomSource;
+        use soulshale_base::random::RandomSource;
         self.next_long()
     }
 }
@@ -257,7 +257,7 @@ impl NextSeed for LegacyRandom {
 /// `Animal.finalizeSpawnChildFromBreeding` without the child: both parents rest, the love
 /// ends and experience drops.
 pub fn finalize_child_from_breeding(t: &mut Tick<'_, '_>, partner: EntityId) {
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     crate::mob::animal::award_breeding(t.ents, t.id, partner, None);
     for id in [t.id, partner] {
         if let Some(m) = t.ents.mob_mut(id) {
@@ -319,7 +319,7 @@ pub fn gift_loot(t: &mut Tick<'_, '_>, table: &str) -> Vec<ItemStack> {
     let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let empty = ItemStack::default();
     let ctx = crate::loot::BlockLootContext {
-        state: vanillite_data::block::BlockState::AIR,
+        state: soulshale_data::block::BlockState::AIR,
         tool: &empty,
         enchantment_level: &none,
         item_in_tag: &in_tag,
@@ -422,8 +422,8 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn sound_source(kind: Kind) -> vanillite_protocol::packets::play::clientbound::SoundSource {
-        use vanillite_protocol::packets::play::clientbound::SoundSource;
+    fn sound_source(kind: Kind) -> soulshale_protocol::packets::play::clientbound::SoundSource {
+        use soulshale_protocol::packets::play::clientbound::SoundSource;
         match kind {
             Kind::Piglin | Kind::PiglinBrute | Kind::Hoglin | Kind::Zoglin => SoundSource::Hostile,
             _ => SoundSource::Neutral,
@@ -470,7 +470,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn experience_reward(m: &mut MobData) -> i32 {
-        use vanillite_base::random::RandomSource;
+        use soulshale_base::random::RandomSource;
         match m.kind {
             // `Piglin.getBaseExperienceReward`: only `xpReward`; the brute has the equipment bonus
             // of `Mob.getBaseExperienceReward`.
@@ -905,7 +905,7 @@ fn animal_bright(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
 
 /// `AgeableMob.finalizeSpawn`: later group members may be babies (5 %).
 fn animal_group_baby(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     if ctx.group_index > 0 && m.random.next_float() <= 0.05 {
         m.age = -24000;
         m.baby = true;

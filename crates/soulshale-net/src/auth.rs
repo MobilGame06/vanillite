@@ -4,7 +4,7 @@
 use rsa::PrivateKey;
 use rsa::pkcs8::EncodePublicKey;
 use sha1::{Digest, Sha1};
-use vanillite_protocol::types::{GameProfile, Property, Uuid};
+use soulshale_protocol::types::{GameProfile, Property, Uuid};
 
 /// The RSA key pair of a server run (1024 bits like Vanilla).
 pub struct KeyPair {

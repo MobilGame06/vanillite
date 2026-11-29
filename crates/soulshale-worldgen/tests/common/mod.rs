@@ -1,7 +1,7 @@
 //! Shared test support: the Vanilla data pack, chunk facts and the Java goldens.
 //!
-//! The Vanilla pack is extracted from the pinned server jar into `$VANILLITE_CACHE` (default
-//! `<workspace>/target/vanilla-cache`); `$VANILLITE_SERVER_JAR` points at a local copy of the
+//! The Vanilla pack is extracted from the pinned server jar into `$SOULSHALE_CACHE` (default
+//! `<workspace>/target/vanilla-cache`); `$SOULSHALE_SERVER_JAR` points at a local copy of the
 //! jar instead of downloading it. Goldens are recorded by `cargo xtask golden regen`.
 
 #![allow(dead_code)]
@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use serde_json::Value;
-use vanillite_chunk::facts;
-use vanillite_data::block::{BlockState, STATE_COUNT};
-use vanillite_datapack::LoadedPacks;
+use soulshale_chunk::facts;
+use soulshale_data::block::{BlockState, STATE_COUNT};
+use soulshale_datapack::LoadedPacks;
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -25,14 +25,14 @@ fn workspace_root() -> PathBuf {
 pub fn packs() -> &'static LoadedPacks {
     static PACKS: OnceLock<LoadedPacks> = OnceLock::new();
     PACKS.get_or_init(|| {
-        let cache = std::env::var_os("VANILLITE_CACHE").map_or_else(
+        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || workspace_root().join("target/vanilla-cache"),
             PathBuf::from,
         );
-        let jar = std::env::var_os("VANILLITE_SERVER_JAR").map(PathBuf::from);
-        let pack = vanillite_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-            .expect("Vanilla data pack (set VANILLITE_SERVER_JAR for an offline copy)");
-        let packs = vanillite_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
+        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
+        let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
+            .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
+        let packs = soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
         install_facts(&packs);
         packs
     })
@@ -40,11 +40,11 @@ pub fn packs() -> &'static LoadedPacks {
 
 /// Installs the per-state chunk facts from the generated block data and the pack's tags.
 fn install_facts(packs: &LoadedPacks) {
-    let motion = vanillite_worldgen::blocks::BlockSet::from_tag(
+    let motion = soulshale_worldgen::blocks::BlockSet::from_tag(
         packs,
         "minecraft:blocks_motion_in_heightmap",
     );
-    let motion_no_leaves = vanillite_worldgen::blocks::BlockSet::from_tag(
+    let motion_no_leaves = soulshale_worldgen::blocks::BlockSet::from_tag(
         packs,
         "minecraft:blocks_motion_in_heightmap_no_leaves",
     );

@@ -1,8 +1,8 @@
 //! Scenario parity with Vanilla: every scenario runs serially and in parallel (verify mode) and
 //! its trace must equal the golden exactly.
 
-use vanillite_test::runner::{check_quick, check_tier};
-use vanillite_test::scenario::Tier;
+use soulshale_test::runner::{check_quick, check_tier};
+use soulshale_test::scenario::Tier;
 
 // glibc's malloc keeps freed memory in one arena per thread: with a scenario per core the
 // fast tier held 2.5 GiB at its peak and was OOM-killed in shared containers (#6483). mimalloc,
@@ -11,7 +11,7 @@ use vanillite_test::scenario::Tier;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 // The scenario world: a headless game level, or the server for scenarios across dimensions.
-const WORLD: vanillite_test::world::WorldFactory = vanillite_test::server_world::factory;
+const WORLD: soulshale_test::world::WorldFactory = soulshale_test::server_world::factory;
 
 #[test]
 fn fast_scenarios() {

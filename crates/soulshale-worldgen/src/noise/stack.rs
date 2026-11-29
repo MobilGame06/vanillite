@@ -6,7 +6,7 @@
 //! plain `NoiseStack` otherwise; all three compute the same values. Here the layer type is a
 //! type parameter, so each stack runs its octaves' loops without dynamic dispatch.
 
-use vanillite_base::random::RandomSource;
+use soulshale_base::random::RandomSource;
 
 use super::perlin::PerlinNoise;
 use crate::interval::Interval;

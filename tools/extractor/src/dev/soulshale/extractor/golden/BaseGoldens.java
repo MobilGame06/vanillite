@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -13,7 +13,7 @@ import net.minecraft.world.level.levelgen.RandomSupport;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 
-/** Goldens for the Vanilla parts of vanillite-base: RNGs, seeding, Mth.sin and Mth.getSeed. */
+/** Goldens for the Vanilla parts of soulshale-base: RNGs, seeding, Mth.sin and Mth.getSeed. */
 public final class BaseGoldens {
   private static final long[] SEEDS = {0L, 1L, 42L, -1L, 123456789L, Long.MIN_VALUE, -7302402383914416L};
 

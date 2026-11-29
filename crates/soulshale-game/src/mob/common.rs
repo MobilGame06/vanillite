@@ -4,12 +4,12 @@
 //!
 //! Filters are plain function pointers so the goals stay `Copy`.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::BlockState;
-use vanillite_data::entity::ids;
-use vanillite_world::entity::{EntityFlags, EntityId, KindSet};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::BlockState;
+use soulshale_data::entity::ids;
+use soulshale_world::entity::{EntityFlags, EntityId, KindSet};
 
 use super::goals::{
     TargetState, can_attack, distance_sqr, flag, reduced, set_target, target_can_continue,
@@ -224,7 +224,7 @@ pub fn iron_golem(t: &Tick<'_, '_>, id: EntityId) -> bool {
 
 /// `AbstractVillager` (villagers and wandering traders).
 pub fn villager(t: &Tick<'_, '_>, id: EntityId) -> bool {
-    use vanillite_data::entity::ids;
+    use soulshale_data::entity::ids;
     t.ents
         .store
         .get(id)
@@ -447,7 +447,7 @@ pub fn forget_and_refresh_universal_anger(m: &mut MobData, game_time: i64, range
 }
 
 /// Writes `anger_end_time` and `angry_at`.
-pub fn save_anger(m: &MobData, out: &mut vanillite_nbt::Compound) {
+pub fn save_anger(m: &MobData, out: &mut soulshale_nbt::Compound) {
     out.insert("anger_end_time", m.anger_end);
     if let Some(u) = m.anger_target {
         #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
@@ -462,8 +462,8 @@ pub fn save_anger(m: &MobData, out: &mut vanillite_nbt::Compound) {
 }
 
 /// Reads `anger_end_time` (or the old `AngerTime`) and `angry_at`.
-pub fn load_anger(m: &mut MobData, tag: &vanillite_nbt::Compound, game_time: i64) {
-    use vanillite_nbt::Tag;
+pub fn load_anger(m: &mut MobData, tag: &soulshale_nbt::Compound, game_time: i64) {
+    use soulshale_nbt::Tag;
     m.anger_end = match (tag.get("anger_end_time"), tag.get("AngerTime")) {
         (Some(Tag::Long(v)), _) => *v,
         (_, Some(Tag::Int(v))) => game_time + i64::from(*v),
@@ -805,7 +805,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut CommonGoal) {
                 let d = dist_sqr.sqrt() / f64::from(*radius);
                 let lo = f64::from(*interval_min);
                 let hi = f64::from(*interval_max);
-                *attack_time = vanillite_base::math::floor(lo + d * (hi - lo));
+                *attack_time = soulshale_base::math::floor(lo + d * (hi - lo));
             }
         }
         _ => {}

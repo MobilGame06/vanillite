@@ -3,16 +3,16 @@
 //! the egg, the gateways after each kill and the respawn with four crystals
 //! (`DragonRespawnStage`).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, ChunkPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::ids;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::packets::play::clientbound::{BossBarColor, BossBarFlags, BossBarOverlay};
-use vanillite_protocol::text::Component;
-use vanillite_world::chunks::TicketId;
-use vanillite_world::entity::{EntityId, Rotation};
-use vanillite_worldgen::feature::kinds::end::{EndSpike, spikes_for_seed};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::ids;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::packets::play::clientbound::{BossBarColor, BossBarFlags, BossBarOverlay};
+use soulshale_protocol::text::Component;
+use soulshale_world::chunks::TicketId;
+use soulshale_world::entity::{EntityId, Rotation};
+use soulshale_worldgen::feature::kinds::end::{EndSpike, spikes_for_seed};
 
 use super::super::special::SpecialData;
 use super::{height, live};
@@ -40,7 +40,7 @@ pub enum DragonEvent {
     Update {
         uuid: u128,
         progress: f32,
-        name: Option<vanillite_protocol::text::Component>,
+        name: Option<soulshale_protocol::text::Component>,
     },
     /// `setDragonKilled`.
     Killed { uuid: u128 },
@@ -136,9 +136,9 @@ pub fn gateway_order(seed: i64) -> Vec<i32> {
 pub fn gateway_pos(index: i32) -> BlockPos {
     let a = 2.0 * (-std::f64::consts::PI + std::f64::consts::PI / 20.0 * f64::from(index));
     BlockPos::new(
-        vanillite_base::math::floor(96.0 * a.cos()),
+        soulshale_base::math::floor(96.0 * a.cos()),
         75,
-        vanillite_base::math::floor(96.0 * a.sin()),
+        soulshale_base::math::floor(96.0 * a.sin()),
     )
 }
 
@@ -370,7 +370,7 @@ impl DragonFight {
 
     /// `isArenaLoaded`: Vanilla checks the chunks `x -8..8` of the row `z = 8` only.
     fn arena_loaded(&self, level: &mut Level) -> bool {
-        use vanillite_world::chunks::BLOCK_TICKING_LEVEL;
+        use soulshale_world::chunks::BLOCK_TICKING_LEVEL;
         let c = self.origin.chunk();
         for x in c.x - 8..=c.x + 8 {
             let chunk = ChunkPos::new(x, c.z + 8);
@@ -523,7 +523,7 @@ impl DragonFight {
         );
         if !level
             .entities
-            .spawned(id, vanillite_abi::spawn_reason::EVENT, 0)
+            .spawned(id, soulshale_abi::spawn_reason::EVENT, 0)
         {
             return None;
         }
@@ -907,7 +907,7 @@ pub fn use_end_crystal(
     level: &mut Level,
     uuid: u128,
     on: BlockPos,
-    player: Option<vanillite_world::entity::EntityId>,
+    player: Option<soulshale_world::entity::EntityId>,
 ) -> bool {
     let b = level.block(on).block();
     if b != ids::OBSIDIAN && b != ids::BEDROCK {
@@ -925,7 +925,7 @@ pub fn use_end_crystal(
     ents.store.for_each_in(&area, false, |id| {
         let spectator = ents
             .player(id)
-            .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator);
+            .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator);
         if !spectator
             && ents
                 .store
@@ -938,8 +938,8 @@ pub fn use_end_crystal(
     if any {
         return false;
     }
-    let mut new = vanillite_world::entity::NewEntity::new(
-        vanillite_data::entity::ids::END_CRYSTAL,
+    let mut new = soulshale_world::entity::NewEntity::new(
+        soulshale_data::entity::ids::END_CRYSTAL,
         level.network_ids().next(),
         uuid,
         Vec3::new(x + 0.5, y, z + 0.5),
@@ -954,7 +954,7 @@ pub fn use_end_crystal(
     );
     if !level
         .entities
-        .spawned(id, vanillite_abi::spawn_reason::DEFAULT, 0)
+        .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
     {
         return false;
     }

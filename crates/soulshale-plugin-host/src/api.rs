@@ -10,9 +10,9 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
-use vanillite_nbt::Tag;
+use soulshale_nbt::Tag;
 
 mod batch;
 mod v16;
@@ -431,7 +431,7 @@ unsafe extern "C" fn log(id: abi::PluginId, level: u32, message: abi::Str) {
         };
         // SAFETY: the plugin's string is valid for the call.
         let message = unsafe { str(message) };
-        log::log!(target: "vanillite::plugin", level, "[{}] {message}", plugin.id());
+        log::log!(target: "soulshale::plugin", level, "[{}] {message}", plugin.id());
         status::OK
     });
 }
@@ -737,8 +737,18 @@ pub(crate) fn permission_answer(
     provider_answer(inner, player, node).or_else(|| registered_default(inner, node, operator))
 }
 
-/// What the permission provider answers, if it decides the node.
+/// What the permission provider answers, if it decides the node. A `soulshale.command.<sub>`
+/// node it does not decide falls back to the node of the old name, `vanillite.command.<sub>`
+/// (#480), so existing permission setups keep working.
 fn provider_answer(inner: &Inner, player: u128, node: &str) -> Option<bool> {
+    provider_answer_exact(inner, player, node).or_else(|| {
+        let sub = node.strip_prefix("soulshale.command.")?;
+        provider_answer_exact(inner, player, &format!("vanillite.command.{sub}"))
+    })
+}
+
+/// What the permission provider answers for exactly `node`.
+fn provider_answer_exact(inner: &Inner, player: u128, node: &str) -> Option<bool> {
     // Copied out: no lock is held while the provider runs (another thread may wait for it).
     let (plugin, check, user) = {
         let provider = inner
@@ -1341,7 +1351,7 @@ fn data_tag(kind: u32, bytes: &[u8]) -> Option<Tag> {
         t::INT_ARRAY => Tag::IntArray(array(bytes, i32::from_le_bytes)?),
         t::LONG_ARRAY => Tag::LongArray(array(bytes, i64::from_le_bytes)?),
         t::LIST | t::COMPOUND => {
-            let tag = vanillite_nbt::snbt::parse(std::str::from_utf8(bytes).ok()?).ok()?;
+            let tag = soulshale_nbt::snbt::parse(std::str::from_utf8(bytes).ok()?).ok()?;
             match (&tag, kind) {
                 (Tag::List(_), t::LIST) | (Tag::Compound(_), t::COMPOUND) => tag,
                 _ => return None,
@@ -1374,10 +1384,10 @@ fn tag_data(tag: &Tag) -> Option<(u32, Vec<u8>)> {
             t::LONG_ARRAY,
             v.iter().flat_map(|b| b.to_le_bytes()).collect(),
         ),
-        Tag::List(_) => (t::LIST, vanillite_nbt::snbt::to_string(tag).into_bytes()),
+        Tag::List(_) => (t::LIST, soulshale_nbt::snbt::to_string(tag).into_bytes()),
         Tag::Compound(_) => (
             t::COMPOUND,
-            vanillite_nbt::snbt::to_string(tag).into_bytes(),
+            soulshale_nbt::snbt::to_string(tag).into_bytes(),
         ),
     })
 }
@@ -1549,22 +1559,22 @@ fn done(r: Result<(), Status>) -> Status {
 }
 
 /// Parses an SNBT compound of a plugin (empty text: an empty compound).
-fn snbt(s: abi::Str) -> Result<vanillite_nbt::Compound, Status> {
+fn snbt(s: abi::Str) -> Result<soulshale_nbt::Compound, Status> {
     let text = arg(s)?;
     if text.len() > abi::limits::MAX_SNBT as usize {
         return Err(status::INVALID_ARGUMENT);
     }
     if text.trim().is_empty() {
-        return Ok(vanillite_nbt::Compound::new());
+        return Ok(soulshale_nbt::Compound::new());
     }
-    vanillite_nbt::snbt::parse_compound(text).map_err(|_| status::INVALID_ARGUMENT)
+    soulshale_nbt::snbt::parse_compound(text).map_err(|_| status::INVALID_ARGUMENT)
 }
 
 /// Writes a compound as SNBT to a plugin's sink.
-fn write_snbt(sink: *const abi::ByteSink, c: vanillite_nbt::Compound) -> Status {
+fn write_snbt(sink: *const abi::ByteSink, c: soulshale_nbt::Compound) -> Status {
     write_sink(
         sink,
-        vanillite_nbt::snbt::to_string(&Tag::Compound(c)).as_bytes(),
+        soulshale_nbt::snbt::to_string(&Tag::Compound(c)).as_bytes(),
     )
 }
 
@@ -1992,12 +2002,12 @@ unsafe extern "C" fn player_spawn_particle(
         };
         let (particle, options) = match text.find('{') {
             Some(at) => {
-                let Ok(options) = vanillite_nbt::snbt::parse_compound(&text[at..]) else {
+                let Ok(options) = soulshale_nbt::snbt::parse_compound(&text[at..]) else {
                     return status::INVALID_ARGUMENT;
                 };
                 (text[..at].trim(), options)
             }
-            None => (text.trim(), vanillite_nbt::Compound::new()),
+            None => (text.trim(), soulshale_nbt::Compound::new()),
         };
         let particles = Particles {
             particle,
@@ -2863,7 +2873,7 @@ unsafe extern "C" fn entity_type_name(
     with(id, |_, _| {
         let info = usize::try_from(kind)
             .ok()
-            .and_then(|k| vanillite_data::entity::ENTITY_TYPES.get(k));
+            .and_then(|k| soulshale_data::entity::ENTITY_TYPES.get(k));
         match info {
             Some(info) => write_str(out, info.name),
             None => status::INVALID_ARGUMENT,
@@ -2876,7 +2886,7 @@ unsafe extern "C" fn block_type_info(
     name: abi::Str,
     out: *mut abi::BlockTypeInfo,
 ) -> Status {
-    use vanillite_data::block::{BlockId, BlockKind, flags, ids};
+    use soulshale_data::block::{BlockId, BlockKind, flags, ids};
     with(id, |inner, _| {
         // SAFETY: the plugin's string is valid for the call.
         let Some(block) = BlockId::by_name(unsafe { str(name) }) else {
@@ -2951,7 +2961,7 @@ unsafe extern "C" fn item_type_info(
     name: abi::Str,
     out: *mut abi::ItemTypeInfo,
 ) -> Status {
-    use vanillite_data::item::{ItemId, Rarity};
+    use soulshale_data::item::{ItemId, Rarity};
     with(id, |_, _| {
         // SAFETY: the plugin's string is valid for the call.
         let Some(item) = ItemId::by_name(unsafe { str(name) }) else {
@@ -3003,7 +3013,7 @@ unsafe extern "C" fn registry_entries(
         let Ok(name) = arg(name) else {
             return status::INVALID_ARGUMENT;
         };
-        let list = match vanillite_data::registry::Registry::by_name(name) {
+        let list = match soulshale_data::registry::Registry::by_name(name) {
             Some(r) => r.entries.join("\n"),
             None => match server!(inner).registry_entries(name) {
                 Some(entries) => entries.join("\n"),
@@ -3528,5 +3538,5 @@ unsafe extern "C" fn packet_receive(
 }
 
 unsafe extern "C" fn protocol_version(id: abi::PluginId, out: *mut i32) -> Status {
-    with(id, |_, _| write(out, vanillite_protocol::PROTOCOL_VERSION))
+    with(id, |_, _| write(out, soulshale_protocol::PROTOCOL_VERSION))
 }

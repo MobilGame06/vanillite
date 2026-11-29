@@ -4,8 +4,8 @@
 mod common;
 
 use serde_json::json;
-use vanillite_base::ChunkPos;
-use vanillite_worldgen::{
+use soulshale_base::ChunkPos;
+use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, ProtoChunk, ReferencedStarts, TerrainGenerator, TerrainJob,
 };
 

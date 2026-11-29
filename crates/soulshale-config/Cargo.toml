@@ -1,6 +1,6 @@
 [package]
-name = "vanillite-config"
-description = "Configuration: rule catalogue, profiles, `server.properties` and `vanillite.toml` loading, layering and reload."
+name = "soulshale-config"
+description = "Configuration: rule catalogue, profiles, `server.properties` and `soulshale.toml` loading, layering and reload."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

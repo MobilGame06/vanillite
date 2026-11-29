@@ -5,13 +5,13 @@
 //! burns, and the `lit` state follows. The experience of cooked items is kept per recipe until
 //! a player takes the result or the furnace is removed.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_data::item::ids as items;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::text::Component;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_data::item::ids as items;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::text::Component;
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::item::{self, ItemStack};
 use crate::level::{BlockEntity, Level};
@@ -39,7 +39,7 @@ pub struct Furnace {
     /// `CustomName`.
     pub custom_name: Option<Component>,
     /// `lock` (`LockCode`).
-    pub lock: Option<vanillite_nbt::Tag>,
+    pub lock: Option<soulshale_nbt::Tag>,
 }
 
 impl Furnace {
@@ -213,8 +213,8 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         return;
     };
     let recipes = &data.recipes;
-    let burn_hooks = level.hooks_for(vanillite_abi::event::FURNACE_BURN);
-    let smelt_hooks = level.hooks_for(vanillite_abi::event::FURNACE_SMELT);
+    let burn_hooks = level.hooks_for(soulshale_abi::event::FURNACE_BURN);
+    let smelt_hooks = level.hooks_for(soulshale_abi::event::FURNACE_SMELT);
     let Some(BlockEntity::Furnace(furnace)) = level.block_entity_mut(pos) else {
         return;
     };
@@ -374,7 +374,7 @@ fn burn_event(
         state: Some(state),
         item: crate::hooks::item_snbt(fuel),
         value: i64::from(burn_time),
-        ..crate::hooks::Event::new(vanillite_abi::event::FURNACE_BURN)
+        ..crate::hooks::Event::new(soulshale_abi::event::FURNACE_BURN)
     };
     hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
     if ev.cancelled {
@@ -397,7 +397,7 @@ fn smelt_event(
         state: Some(state),
         other_item: crate::hooks::item_snbt(&items[0]),
         item: crate::hooks::item_snbt(result),
-        ..crate::hooks::Event::new(vanillite_abi::event::FURNACE_SMELT)
+        ..crate::hooks::Event::new(soulshale_abi::event::FURNACE_SMELT)
     };
     hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
     if ev.cancelled {

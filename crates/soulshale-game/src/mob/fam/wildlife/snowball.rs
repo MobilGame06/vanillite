@@ -3,11 +3,11 @@
 //! in water, go through End gateways, ride bubble columns and stop at the first block or entity they hit. A
 //! snowball breaks there; blazes take 3 damage, everything else a damage-free hit.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, Vec3};
-use vanillite_config::GameMode;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, Vec3};
+use soulshale_config::GameMode;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -45,7 +45,7 @@ pub(super) enum Flight {
     Miss,
     /// It hit an entity (`Some`) or a block (`None`) and stands where it hit; with the
     /// `PROJECTILE_LAND` place: the block that was hit, if any, and the hit location.
-    Hit(Option<EntityId>, Option<vanillite_base::BlockPos>, Vec3),
+    Hit(Option<EntityId>, Option<soulshale_base::BlockPos>, Vec3),
     /// It is gone (below the world).
     Gone,
     /// It went through a nether or end portal into another world: its tick ends here.
@@ -297,8 +297,8 @@ fn break_event(t: &mut MissileTick<'_, '_>) {
         t.env.out.push(crate::survival::Effect::Tracking {
             entity: id,
             with_self: false,
-            packet: vanillite_protocol::SharedPacket::of(
-                &vanillite_protocol::packets::play::clientbound::EntityEvent {
+            packet: soulshale_protocol::SharedPacket::of(
+                &soulshale_protocol::packets::play::clientbound::EntityEvent {
                     entity_id: network_id,
                     event: 3,
                 },
@@ -410,7 +410,7 @@ fn tick_egg_or_bottle(t: &mut MissileTick<'_, '_>) {
     let Some((at, velocity)) = t.core().map(|e| (e.pos(), e.velocity())) else {
         return;
     };
-    let mut random = vanillite_base::random::LegacyRandom::from_state(
+    let mut random = soulshale_base::random::LegacyRandom::from_state(
         t.ents.missile(t.id).map_or(0, |d| d.random_state),
     );
     if kind == MissileKind::Egg {
@@ -446,7 +446,7 @@ fn tick_egg_or_bottle(t: &mut MissileTick<'_, '_>) {
         }
         crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, block, hit_at);
         // `ThrownExperienceBottle.onHit`: the splash particles and sound, 3 to 11 experience.
-        let block = vanillite_base::BlockPos::containing(at.x, at.y, at.z);
+        let block = soulshale_base::BlockPos::containing(at.x, at.y, at.z);
         t.cx.actions
             .push(WorldAction::LevelEvent(2002, block, -13_083_194));
         t.cx.actions.push(WorldAction::LevelEvent(1053, block, 0));
@@ -469,7 +469,7 @@ fn tick_egg_or_bottle(t: &mut MissileTick<'_, '_>) {
 }
 
 /// The unit normal of the face of block `b` the point `at` lies on.
-fn face_normal(b: vanillite_base::BlockPos, at: Vec3) -> Vec3 {
+fn face_normal(b: soulshale_base::BlockPos, at: Vec3) -> Vec3 {
     let local = at - Vec3::new(f64::from(b.x), f64::from(b.y), f64::from(b.z));
     let faces = [
         (local.x.abs(), Vec3::new(-1.0, 0.0, 0.0)),
@@ -491,9 +491,9 @@ fn egg_variant(item: Option<&ItemStack>) -> i32 {
     let Some(item) = item else {
         return 1;
     };
-    if let Some(id) = vanillite_data::registry::DATA_COMPONENT_TYPE.id("minecraft:chicken/variant")
+    if let Some(id) = soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:chicken/variant")
         && let Some(v) = item.patch().and_then(|p| p.get(id))
-        && let Ok(v) = vanillite_protocol::codec::Reader::new(v).varint()
+        && let Ok(v) = soulshale_protocol::codec::Reader::new(v).varint()
     {
         return v;
     }

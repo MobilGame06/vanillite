@@ -15,9 +15,9 @@ use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use vanillite_protocol::codec::{Reader, write_str, write_varint};
-use vanillite_proxy::{Proxy, ProxyConfig};
-use vanillite_server::{ServerBuilder, VanillaPack};
+use soulshale_protocol::codec::{Reader, write_str, write_varint};
+use soulshale_proxy::{Proxy, ProxyConfig};
+use soulshale_server::{ServerBuilder, VanillaPack};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SECRET: &str = "multiversion-proxy-secret";
@@ -100,7 +100,7 @@ fn oldest_version_client_through_the_proxy() {
 #[allow(clippy::too_many_lines)]
 fn through_the_proxy(data: &str, release: &str, protocol: i32) {
     let dir = std::env::temp_dir().join(format!(
-        "vanillite-proxy-mv-{}-{release}",
+        "soulshale-proxy-mv-{}-{release}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&dir);
@@ -111,7 +111,7 @@ fn through_the_proxy(data: &str, release: &str, protocol: i32) {
     )
     .unwrap();
     std::fs::write(
-        dir.join("vanillite.toml"),
+        dir.join("soulshale.toml"),
         format!("profile = \"vanilla\"\n[proxy]\nvelocity-secret = \"{SECRET}\"\n[multiversion]\nversions = \"none\"\n"),
     )
     .unwrap();
@@ -129,11 +129,11 @@ fn through_the_proxy(data: &str, release: &str, protocol: i32) {
          [limits]\nlogin-interval-ms = 0\n"
     ))
     .unwrap();
-    config.secret = vanillite_net::velocity::Secret::new(SECRET.as_bytes());
+    config.secret = soulshale_net::velocity::Secret::new(SECRET.as_bytes());
     let proxy = Proxy::start(config).unwrap();
     let port = proxy.local_addr().port();
     let packets: Value = serde_json::from_str(
-        &std::fs::read_to_string(vanillite_multiversion::data_paths::file(&format!(
+        &std::fs::read_to_string(soulshale_multiversion::data_paths::file(&format!(
             "data/multiversion/{data}/packets.json"
         )))
         .unwrap(),
@@ -170,7 +170,7 @@ fn through_the_proxy(data: &str, release: &str, protocol: i32) {
     let mut hello = Vec::new();
     write_str(&mut hello, "Oldie");
     hello.extend_from_slice(
-        &vanillite_protocol::types::Uuid::offline("Oldie")
+        &soulshale_protocol::types::Uuid::offline("Oldie")
             .0
             .to_be_bytes(),
     );

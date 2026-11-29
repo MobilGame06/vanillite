@@ -1,12 +1,12 @@
 //! Beacons (`BeaconBlockEntity`, `BeaconMenu`) and conduits (`ConduitBlockEntity`): their
 //! ticks, the effects they give and the beacon's power selection.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityId;
 
 use crate::effect::{EffectInstance, MobEffect};
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
@@ -35,7 +35,7 @@ pub struct Beacon {
     /// `beamSections`: the sections of the last full check.
     beam_sections: u32,
     /// `CustomName`.
-    pub custom_name: Option<vanillite_protocol::text::Component>,
+    pub custom_name: Option<soulshale_protocol::text::Component>,
     /// `lock` (`LockCode`).
     pub lock: Option<Tag>,
 }
@@ -170,7 +170,7 @@ fn not_spectator(level: &Level, id: EntityId) -> bool {
     level
         .entities
         .player(id)
-        .is_none_or(|p| p.game_mode != vanillite_config::GameMode::Spectator)
+        .is_none_or(|p| p.game_mode != soulshale_config::GameMode::Spectator)
 }
 
 fn play(level: &mut Level, pos: BlockPos, sound: &str) {

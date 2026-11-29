@@ -1,4 +1,4 @@
-//! Development and test only: in-process fake players (`debug.test-bots` in `vanillite.toml`).
+//! Development and test only: in-process fake players (`debug.test-bots` in `soulshale.toml`).
 //!
 //! A bot joins over a virtual connection like any other client (handshake, login,
 //! configuration, play), so it goes through the same validation as real players. Virtual
@@ -9,18 +9,18 @@
 use std::io::{self, Read, Write};
 use std::time::{Duration, Instant};
 
-use vanillite_net::{VirtualConnection, VirtualOpener};
-use vanillite_protocol::Packet;
-use vanillite_protocol::client::TestClient;
-use vanillite_protocol::codec::write_varint;
-use vanillite_protocol::frame::encode_body;
-use vanillite_protocol::packets::handshake::Intent;
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_net::{VirtualConnection, VirtualOpener};
+use soulshale_protocol::Packet;
+use soulshale_protocol::client::TestClient;
+use soulshale_protocol::codec::write_varint;
+use soulshale_protocol::frame::encode_body;
+use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, ChunkBatchReceived, ClientCommand, ClientCommandAction, ClientTickEnd,
     Input, KeepAlive, MoveFlags, MovePlayerPosRot, PlayerInput, PlayerLoaded,
 };
-use vanillite_protocol::sets::ClientboundPlay;
-use vanillite_protocol::types::{GameProfile, Uuid};
+use soulshale_protocol::sets::ClientboundPlay;
+use soulshale_protocol::types::{GameProfile, Uuid};
 
 /// Radius of the first bot's circle in blocks.
 const RADIUS: f64 = 3.0;
@@ -101,7 +101,7 @@ impl Write for Stream {
         self.output.extend_from_slice(buf);
         // Split complete frames: a VarInt length, then the body.
         loop {
-            let mut reader = vanillite_protocol::codec::Reader::new(&self.output);
+            let mut reader = soulshale_protocol::codec::Reader::new(&self.output);
             let Ok(len) = reader.varint() else {
                 return Ok(buf.len());
             };

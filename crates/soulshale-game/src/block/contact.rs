@@ -1,10 +1,10 @@
 //! Entity–block contact that changes the world: `stepOn` of the blocks entities stand on and
 //! `FarmlandBlock.fallOn` trampling.
 
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockId, ids};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockId, ids};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::level::Level;
 use crate::level::game_event::{GameEventContext, events};
@@ -22,7 +22,7 @@ fn is_redstone_ore(block: BlockId) -> bool {
 /// `LilyPadBlock.entityInside`: a boat breaks the pad.
 pub(super) fn lily_pad_entity_inside(
     level: &mut Level,
-    _state: vanillite_data::block::BlockState,
+    _state: soulshale_data::block::BlockState,
     pos: BlockPos,
     entity: EntityId,
 ) {
@@ -100,7 +100,7 @@ pub fn honey_slide(block: BlockPos, pos: Vec3, on_ground: bool, width: f32, v: &
 /// players have their own): the slide sound and the slide particles (entity event 53), each
 /// at a chance of 1 in 5 from the level random.
 pub fn honey_slide_effects(level: &mut Level, entity: EntityId) {
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     let Some(p) = level.entities.store.get(entity).map(|e| e.pos()) else {
         return;
     };
@@ -140,7 +140,7 @@ pub fn honey_effect(
             None,
             pos,
             "minecraft:block.honey_block.slide",
-            vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+            soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             1.0,
             1.0,
             crate::survival::sound_seed(),
@@ -155,8 +155,8 @@ pub fn honey_effect(
     env.out.push(crate::survival::Effect::Tracking {
         entity,
         with_self: false,
-        packet: vanillite_protocol::SharedPacket::of(
-            &vanillite_protocol::packets::play::clientbound::EntityEvent {
+        packet: soulshale_protocol::SharedPacket::of(
+            &soulshale_protocol::packets::play::clientbound::EntityEvent {
                 entity_id: network_id,
                 event,
             },
@@ -175,8 +175,8 @@ pub fn vehicle_honey_inside(
     entity: EntityId,
     block: BlockPos,
 ) -> bool {
-    use vanillite_base::random::RandomSource;
-    use vanillite_world::entity::EntityFlags;
+    use soulshale_base::random::RandomSource;
+    use soulshale_world::entity::EntityFlags;
     let Some(e) = ents.store.get(entity) else {
         return false;
     };
@@ -227,7 +227,7 @@ pub fn honey_fall_on(level: &mut Level, entity: EntityId, source: u8) {
 pub fn non_living_land(level: &mut Level, entity: EntityId, at: Vec3, on: BlockPos, source: u8) {
     let on_state = level.block(on);
     if on_state.block() == ids::FARMLAND {
-        let _ = vanillite_base::random::RandomSource::next_float(level.random());
+        let _ = soulshale_base::random::RandomSource::next_float(level.random());
     } else if on_state.block() == ids::HONEY_BLOCK {
         honey_fall_on(level, entity, source);
     }
@@ -247,7 +247,7 @@ pub fn can_trample(width: f32, height: f32) -> bool {
 /// Bukkit's `PlayerInteractEvent` `PHYSICAL`: whether a plugin cancelled the step of
 /// `entity` on the block at `pos` (pressure plates, tripwire, farmland). Only players fire it.
 pub fn physical_cancelled(level: &Level, pos: BlockPos, entity: EntityId) -> bool {
-    let Some(hooks) = level.hooks_for(vanillite_abi::event::PLAYER_INTERACT) else {
+    let Some(hooks) = level.hooks_for(soulshale_abi::event::PLAYER_INTERACT) else {
         return false;
     };
     if level.entities.player(entity).is_none() {
@@ -256,16 +256,16 @@ pub fn physical_cancelled(level: &Level, pos: BlockPos, entity: EntityId) -> boo
     let Some(uuid) = level.entities.store.get(entity).map(|e| e.uuid()) else {
         return false;
     };
-    let up = vanillite_base::Direction::ALL
+    let up = soulshale_base::Direction::ALL
         .iter()
-        .position(|&d| d == vanillite_base::Direction::Up)
+        .position(|&d| d == soulshale_base::Direction::Up)
         .and_then(|i| u32::try_from(i).ok())
         .unwrap_or(1);
     !hooks.player_interact(
         crate::hooks::HookWorld::of(level),
         uuid,
-        vanillite_abi::interact::PHYSICAL,
-        vanillite_abi::hand::MAIN,
+        soulshale_abi::interact::PHYSICAL,
+        soulshale_abi::hand::MAIN,
         "",
         Some((pos, up, level.block(pos))),
     )
@@ -306,10 +306,10 @@ pub fn push_entities_up(level: &mut Level, pos: BlockPos, top: f64) {
 pub fn push_entities_up_states(
     level: &mut Level,
     pos: BlockPos,
-    old: vanillite_data::block::BlockState,
-    new: vanillite_data::block::BlockState,
+    old: soulshale_data::block::BlockState,
+    new: soulshale_data::block::BlockState,
 ) {
-    let top = |s: vanillite_data::block::BlockState| {
+    let top = |s: soulshale_data::block::BlockState| {
         s.collision_shape().iter().fold(0.0_f64, |m, b| m.max(b[4]))
     };
     let (from, to) = (top(old), top(new));
@@ -346,7 +346,7 @@ pub fn push_entities_up_from(level: &mut Level, gap: Aabb) {
         } else {
             -1.0
         };
-        if e.as_ref().kind() == vanillite_data::entity::ids::PLAYER {
+        if e.as_ref().kind() == soulshale_data::entity::ids::PLAYER {
             // `ServerPlayer.teleportRelative`: `connection.teleport(..., Relative.ALL)`; later
             // when the player's data is out of the level (its packets are being handled).
             if level.entities.player(id).is_some() {
@@ -357,16 +357,16 @@ pub fn push_entities_up_from(level: &mut Level, gap: Aabb) {
             continue;
         }
         let p = e.as_ref().pos();
-        e.set_pos(vanillite_base::Vec3::new(p.x, p.y + 1.0 + offset, p.z));
+        e.set_pos(soulshale_base::Vec3::new(p.x, p.y + 1.0 + offset, p.z));
     }
 }
 
 /// `ServerPlayer.teleportRelative(0, dy, 0)`.
-fn teleport_up(level: &mut Level, id: vanillite_world::entity::EntityId, dy: f64) {
+fn teleport_up(level: &mut Level, id: soulshale_world::entity::EntityId, dy: f64) {
     crate::player::movement::teleport_within_world(
         &mut level.entities,
         id,
-        vanillite_base::Vec3::new(0.0, dy, 0.0),
+        soulshale_base::Vec3::new(0.0, dy, 0.0),
         0.0,
         0.0,
         0x1ff,

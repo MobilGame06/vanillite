@@ -2,13 +2,13 @@
 //! `LivingEntity.baseTick`, `Mob.baseTick`, `LivingEntity.aiStep` with `Mob.serverAiStep`,
 //! `travel` and `Entity.move`, then the body rotation.
 
-use vanillite_base::math::floor;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::EntityEvent;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::math::floor;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::EntityEvent;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::physics::{self, Blocks};
 use super::{Tick, combat, goals, kinds, nav};
@@ -465,7 +465,7 @@ fn fluid_height(
     level: &crate::level::Level,
     facts: &crate::survival::blocks::BlockFacts,
     pos: BlockPos,
-    fluid: vanillite_data::fluid::FluidState,
+    fluid: soulshale_data::fluid::FluidState,
 ) -> f32 {
     let above = level
         .block(BlockPos::new(pos.x, pos.y + 1, pos.z))
@@ -487,7 +487,7 @@ pub fn fluid_currents(
     let mut contact = crate::survival::blocks::FluidContact::default();
     let mut currents = Currents::default();
     let b = aabb.inflate(-0.001, -0.001, -0.001);
-    let ceil = |v: f64| vanillite_base::math::ceil(v);
+    let ceil = |v: f64| soulshale_base::math::ceil(v);
     let (x0, y0, z0) = (floor(b.min_x), floor(b.min_y), floor(b.min_z));
     let (x1, y1, z1) = (ceil(b.max_x) - 1, ceil(b.max_y) - 1, ceil(b.max_z) - 1);
     // `hasFluidAndLoaded`: the chunks around the box are loaded (corners in one chunk are
@@ -517,7 +517,7 @@ pub fn fluid_currents(
     let dry = (x0 >> 4..=x1 >> 4).all(|cx| {
         (z0 >> 4..=z1 >> 4).all(|cz| {
             (y0 >> 4..=y1 >> 4).all(|sy| {
-                view.section_summary(vanillite_base::ChunkPos::new(cx, cz), sy)
+                view.section_summary(soulshale_base::ChunkPos::new(cx, cz), sy)
                     .is_none_or(|summary| summary.fluids == 0)
             })
         })
@@ -590,10 +590,10 @@ pub fn fluid_flow(
     level: &dyn Blocks,
     facts: &crate::survival::blocks::BlockFacts,
     pos: BlockPos,
-    fluid: vanillite_data::fluid::FluidState,
+    fluid: soulshale_data::fluid::FluidState,
     water: bool,
 ) -> Vec3 {
-    let same = |f: vanillite_data::fluid::FluidState| {
+    let same = |f: soulshale_data::fluid::FluidState| {
         if water {
             facts.is_water(f)
         } else {
@@ -601,7 +601,7 @@ pub fn fluid_flow(
         }
     };
     // `affectsFlow`: empty or the same fluid.
-    let affects = |f: vanillite_data::fluid::FluidState| f.is_empty() || same(f);
+    let affects = |f: soulshale_data::fluid::FluidState| f.is_empty() || same(f);
     let own = fluid.info().own_height;
     // `Direction.Plane.HORIZONTAL`: north, east, south, west.
     const HORIZONTAL: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
@@ -689,10 +689,10 @@ fn blocks_fluid_flow(state: BlockState) -> bool {
     if name.ends_with("_sign") {
         return true;
     }
-    if block == vanillite_data::block::ids::COBWEB || name == "minecraft:bamboo_sapling" {
+    if block == soulshale_data::block::ids::COBWEB || name == "minecraft:bamboo_sapling" {
         return false;
     }
-    state.has(vanillite_data::block::flags::SOLID)
+    state.has(soulshale_data::block::flags::SOLID)
 }
 
 /// `CurrentAccumulator.applyTo(entity, scale)` for a mob.
@@ -781,7 +781,7 @@ fn ai_step(t: &mut Tick<'_, '_>) {
         .equipment
         .items
         .iter()
-        .any(|s| s.item == vanillite_data::item::ids::COMPASS.0)
+        .any(|s| s.item == soulshale_data::item::ids::COMPASS.0)
     {
         let (level, dimension) = (t.level, t.env.dimension);
         let crate::entities::Entities {
@@ -977,7 +977,7 @@ fn tick_ridden(t: &mut Tick<'_, '_>, rider: EntityId) {
         // `AbstractNautilus` and `HappyGhast`: a part of the way each tick.
         Kind::Nautilus | Kind::ZombieNautilus | Kind::HappyGhast => {
             let turn = if kind == Kind::HappyGhast { 0.08 } else { 0.5 };
-            rot.y_rot + vanillite_base::math::wrap_degrees_f(r.y_rot - rot.y_rot) * turn
+            rot.y_rot + soulshale_base::math::wrap_degrees_f(r.y_rot - rot.y_rot) * turn
         }
         // `Camel.getRiddenRotation`: its own while it refuses to move.
         Kind::Camel | Kind::CamelHusk
@@ -1113,7 +1113,7 @@ fn sprint_particle(t: &mut Tick<'_, '_>) {
     if !can {
         return;
     }
-    use vanillite_data::block::BlockKind as K;
+    use soulshale_data::block::BlockKind as K;
     let state = t.level.block(on_pos(t, f64::from(0.2_f32)));
     let invisible = matches!(
         state.block().info().kind,
@@ -1149,8 +1149,8 @@ fn on_pos(t: &Tick<'_, '_>, offset: f64) -> BlockPos {
     let tags = crate::block::block_tags();
     let keeps = (offset <= 0.5 && tags.fences.contains(state))
         || tags.walls.contains(state)
-        || vanillite_worldgen::behaviour::class_of_block(state.block())
-            == vanillite_worldgen::behaviour::Class::FenceGate;
+        || soulshale_worldgen::behaviour::class_of_block(state.block())
+            == soulshale_worldgen::behaviour::Class::FenceGate;
     if keeps { s } else { BlockPos::new(s.x, y, s.z) }
 }
 
@@ -1216,8 +1216,8 @@ pub fn move_relative(t: &mut Tick<'_, '_>, speed: f32, input: Vec3) {
         input
     } * f64::from(speed);
     let rad = f64::from(t.core().rot().y_rot * super::DEG_TO_RAD);
-    let sin = f64::from(vanillite_base::math::sin(rad));
-    let cos = f64::from(vanillite_base::math::cos(rad));
+    let sin = f64::from(soulshale_base::math::sin(rad));
+    let cos = f64::from(soulshale_base::math::cos(rad));
     let delta = Vec3::new(
         movement.x * cos - movement.z * sin,
         movement.y,
@@ -1232,7 +1232,7 @@ pub fn move_relative(t: &mut Tick<'_, '_>, speed: f32, input: Vec3) {
 /// the same way (`trapdoorUsableAsLadder`).
 pub fn on_climbable(t: &Tick<'_, '_>) -> bool {
     use super::Kind;
-    use vanillite_worldgen::behaviour::StateExt;
+    use soulshale_worldgen::behaviour::StateExt;
     match t.mob_ref().kind {
         Kind::Spider | Kind::CaveSpider => return t.mob_ref().climbing,
         k if k.is_abstract_horse() => return false,
@@ -1244,13 +1244,13 @@ pub fn on_climbable(t: &Tick<'_, '_>) -> bool {
     if t.env.facts.is_climbable(state.block()) {
         return true;
     }
-    if state.block().info().kind != vanillite_data::block::BlockKind::TrapDoorBlock
+    if state.block().info().kind != soulshale_data::block::BlockKind::TrapDoorBlock
         || !state.flag("open")
     {
         return false;
     }
     let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    below.block() == vanillite_data::block::ids::LADDER
+    below.block() == soulshale_data::block::ids::LADDER
         && below.direction("facing") == state.direction("facing")
 }
 
@@ -1368,7 +1368,7 @@ fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
         let m = t.mob_ref();
         crate::effect::entity_in_tag(m.kind.type_id(), "minecraft:powder_snow_walkable_mobs")
             || m.equipment.get(crate::item::EquipmentSlot::Feet).item
-                == vanillite_data::item::ids::LEATHER_BOOTS.0
+                == soulshale_data::item::ids::LEATHER_BOOTS.0
     };
     if (t.mob_ref().horizontal_collision || t.mob_ref().jumping) && (climbable || snow_climb) {
         movement.y = 0.2;
@@ -1701,7 +1701,7 @@ fn restitute_after_collisions(
     }
     if bounced {
         // `bounceOn` (the shelf mushroom's sound) and the `bounce` game event.
-        if effect_state.block() == vanillite_data::block::ids::SHELF_MUSHROOM {
+        if effect_state.block() == soulshale_data::block::ids::SHELF_MUSHROOM {
             let pos = pos_below_affecting_movement(t);
             crate::survival::play_sound(
                 t.env.out,
@@ -1712,7 +1712,7 @@ fn restitute_after_collisions(
                     f64::from(pos.z) + 0.5,
                 ),
                 "minecraft:block.shelf_mushroom.bounce",
-                vanillite_protocol::packets::play::clientbound::SoundSource::Blocks,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
                 1.0,
                 1.0,
                 crate::survival::sound_seed(),
@@ -1738,7 +1738,7 @@ fn snow_collision(m: &super::MobData, aabb: Aabb) -> physics::SnowCollision {
         m.kind,
         Kind::Rabbit | Kind::Endermite | Kind::Silverfish | Kind::Fox
     )) || crate::item::item_id(m.equipment.get(crate::item::EquipmentSlot::Feet))
-        == vanillite_data::item::ids::LEATHER_BOOTS
+        == soulshale_data::item::ids::LEATHER_BOOTS
     {
         physics::SnowCollision::Walker(aabb.min_y)
     } else {
@@ -1748,7 +1748,7 @@ fn snow_collision(m: &super::MobData, aabb: Aabb) -> physics::SnowCollision {
 
 /// `LivingEntity.getEntityBounciness`: the kind's `bounciness` attribute.
 pub(crate) fn entity_bounciness(kind: super::Kind) -> f64 {
-    use vanillite_data::entity::ATTRIBUTES;
+    use soulshale_data::entity::ATTRIBUTES;
     let info = kind.type_id().info();
     let Some(id) = ATTRIBUTES
         .iter()
@@ -1815,7 +1815,7 @@ fn movement_emission(
     let swimming = t
         .core()
         .flags()
-        .contains(vanillite_world::entity::EntityFlags::SWIMMING);
+        .contains(soulshale_world::entity::EntityFlags::SWIMMING);
     let pos = t.pos();
     let steps = |t: &Tick<'_, '_>, st: BlockState| {
         !st.is_air() && (on_ground || t.env.facts.is_climbable(st.block())) && !swimming
@@ -1983,7 +1983,7 @@ fn play_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
         Kind::SulfurCube if super::fam::undead::cubes::has_body_item(m) => return,
         _ => {
             let st = state.block().sound();
-            let id = vanillite_protocol::packets::play::clientbound::SoundEvent(i32::from(
+            let id = soulshale_protocol::packets::play::clientbound::SoundEvent(i32::from(
                 st.step_sound,
             ));
             play_sound_event(t, id, st.volume * 0.15, st.pitch);
@@ -1997,7 +1997,7 @@ fn play_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
 /// rider (`Horse.playGallopSound` breathes one time in ten), wood or the horse's own step.
 fn horse_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
     use super::Kind;
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
     // `BlockState.liquid()`: water and lava blocks.
     if state.block() == ids::WATER || state.block() == ids::LAVA {
         return;
@@ -2067,7 +2067,7 @@ fn horse_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
 /// `Entity.playSound` of a sound event id.
 fn play_sound_event(
     t: &mut Tick<'_, '_>,
-    sound: vanillite_protocol::packets::play::clientbound::SoundEvent,
+    sound: soulshale_protocol::packets::play::clientbound::SoundEvent,
     volume: f32,
     pitch: f32,
 ) {
@@ -2211,7 +2211,7 @@ fn check_fall_damage(
         let distance = t.mob_ref().fall_distance;
         if distance > 0.0 {
             // `TurtleEggBlock.fallOn`: zombies land on eggs without breaking them.
-            if on_state.block() == vanillite_data::block::ids::TURTLE_EGG
+            if on_state.block() == soulshale_data::block::ids::TURTLE_EGG
                 && !crate::mob::fam::undead::zombies::is_zombie(t.mob_ref().kind)
             {
                 trample_turtle_egg(t, 3);
@@ -2300,7 +2300,7 @@ fn fall_particles(t: &mut Tick<'_, '_>, distance: f64, on_state: BlockState, on_
     #[allow(clippy::cast_possible_truncation)]
     let count = (150.0 * scale) as i32;
     let mut particle = crate::level::particles::simple("minecraft:block");
-    vanillite_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
+    soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
     t.cx.send_particles(
         particle,
         Vec3::new(x, p.y, z),
@@ -2380,7 +2380,7 @@ fn play_block_fall_sound(t: &mut Tick<'_, '_>) {
     }
     let st = state.block().sound();
     let sound =
-        vanillite_protocol::packets::play::clientbound::SoundEvent(i32::from(st.fall_sound));
+        soulshale_protocol::packets::play::clientbound::SoundEvent(i32::from(st.fall_sound));
     play_sound_event(t, sound, st.volume * 0.5, st.pitch * 0.75);
 }
 
@@ -2401,7 +2401,7 @@ fn trample_turtle_egg(t: &mut Tick<'_, '_>, randomness: i32) {
 /// blocks (cactus, berry bushes, campfires, wither roses, powder snow, honey, crops under
 /// ravagers), fire, lava, cobwebs and bubble columns.
 fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
     // `stepOn` of the block below (mobs are never careful).
     if t.on_ground() {
         let on = on_pos(t, f64::from(0.2_f32));
@@ -2497,9 +2497,9 @@ fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
             }
         } else if ravager_griefs
             && matches!(
-                vanillite_worldgen::behaviour::class_of_block(block),
-                vanillite_worldgen::behaviour::Class::Crop
-                    | vanillite_worldgen::behaviour::Class::PitcherCrop
+                soulshale_worldgen::behaviour::class_of_block(block),
+                soulshale_worldgen::behaviour::Class::Crop
+                    | soulshale_worldgen::behaviour::Class::PitcherCrop
             )
         {
             // `CropBlock.entityInside` / `PitcherCropBlock.entityInside`.
@@ -2699,7 +2699,7 @@ pub const TICKS_TO_FREEZE: i32 = 140;
 fn can_freeze(m: &super::MobData) -> bool {
     use crate::entity_tags::{bit, has, item_in_tag};
     use crate::item::EquipmentSlot;
-    use vanillite_data::item::ids;
+    use soulshale_data::item::ids;
     let immune = has(m.kind.type_id(), bit::FREEZE_IMMUNE_ENTITY_TYPES).unwrap_or(matches!(
         m.kind,
         super::Kind::Stray | super::Kind::PolarBear | super::Kind::SnowGolem | super::Kind::Wither
@@ -2904,7 +2904,7 @@ fn push_entities(t: &mut Tick<'_, '_>) {
             || t.ents.boat(o).is_some()
             || t.ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
-                    && p.game_mode != vanillite_config::GameMode::Spectator
+                    && p.game_mode != soulshale_config::GameMode::Spectator
             })
     });
     if let Some(teams) = &t.cx.team_push {
@@ -3067,12 +3067,12 @@ pub fn player_ai_step_end(
     env: &mut crate::survival::player::Env<'_>,
     cx: &mut super::MobContext,
     player: EntityId,
-    touch_more: impl FnOnce(&mut super::Entities, &vanillite_base::Aabb),
+    touch_more: impl FnOnce(&mut super::Entities, &soulshale_base::Aabb),
 ) {
     let Some(p) = ents.player(player) else {
         return;
     };
-    let spectator = p.game_mode == vanillite_config::GameMode::Spectator;
+    let spectator = p.game_mode == soulshale_config::GameMode::Spectator;
     let step = p.survival.server_step;
     let Some(home) = ents.store.get(player).map(|e| e.pos()) else {
         return;
@@ -3127,7 +3127,7 @@ pub fn retain_team_pushable(
 /// `LivingEntity.pushEntities` of a player ([`player_ai_step_end`]): it pushes and is pushed
 /// by the mobs, minecarts and players in its box.
 pub fn player_push_entities(
-    chunks: &vanillite_world::chunks::Chunks,
+    chunks: &soulshale_world::chunks::Chunks,
     ents: &mut super::Entities,
     teams: Option<&crate::scoreboard::TeamPush>,
     player: EntityId,
@@ -3152,7 +3152,7 @@ pub fn player_push_entities(
         }) || ents.minecart(o).is_some()
             || ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
-                    && p.game_mode != vanillite_config::GameMode::Spectator
+                    && p.game_mode != soulshale_config::GameMode::Spectator
             })
     });
     if let Some(teams) = teams {
@@ -3307,7 +3307,7 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
                 && !t
                     .ents
                     .player(player)
-                    .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Spectator)
+                    .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator)
             {
                 nearest = d;
             }
@@ -3379,7 +3379,7 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vanillite_data::block::ids;
+    use soulshale_data::block::ids;
 
     /// A water source at the origin flowing east into a level 1 block, on stone.
     struct Stream;

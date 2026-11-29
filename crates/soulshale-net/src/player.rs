@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use tokio::sync::{Notify, oneshot};
 
-use vanillite_protocol::packets::common::ClientInfo;
-use vanillite_protocol::text::Component;
-use vanillite_protocol::types::GameProfile;
+use soulshale_protocol::packets::common::ClientInfo;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::GameProfile;
 
 /// A login waiting for the server's decision before `LoginFinished` (Vanilla's
 /// `verifyLoginAndFinishConnectionSetup` → `PlayerList.canPlayerLogin` on the server thread):
@@ -72,7 +72,7 @@ pub struct Joined {
     /// `memoryConnection`). Virtual connections of remote clients (Bedrock) are not.
     pub memory: bool,
     /// Validated play packets, bounded (SEC-17); drained by the world between ticks.
-    pub inbound: vanillite_protocol::InboundReceiver,
+    pub inbound: soulshale_protocol::InboundReceiver,
     /// Packets to the client.
     pub outbound: Outbound,
     /// Smoothed keepalive round trip.
@@ -153,7 +153,7 @@ impl Injector {
     }
 }
 
-/// What `/vanillite debug` shows of a connection (#250): the client's protocol version and
+/// What `/soulshale debug` shows of a connection (#250): the client's protocol version and
 /// brand, set once, and the packets it sent and got, counted by the reader and the writer.
 #[derive(Debug)]
 pub struct ClientDetails {
@@ -166,7 +166,7 @@ pub struct ClientDetails {
 impl ClientDetails {
     pub(crate) fn new(sent: Arc<crate::sent_log::SentLog>) -> Self {
         ClientDetails {
-            protocol: AtomicI32::new(vanillite_protocol::PROTOCOL_VERSION),
+            protocol: AtomicI32::new(soulshale_protocol::PROTOCOL_VERSION),
             brand: OnceLock::new(),
             received: AtomicU64::new(0),
             sent,

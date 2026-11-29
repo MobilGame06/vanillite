@@ -1,5 +1,5 @@
 //! The startup profile: how long each step of [`ServerBuilder::start`](crate::ServerBuilder)
-//! took, logged at debug level once the server is up (`VANILLITE_LOG=debug`).
+//! took, logged at debug level once the server is up (`SOULSHALE_LOG=debug`).
 
 use std::time::{Duration, Instant};
 

@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-macros"
+name = "soulshale-macros"
 description = "Proc macros: `#[derive(Packet)]`, the rule catalogue and behaviour tables."
 version.workspace = true
 edition.workspace = true

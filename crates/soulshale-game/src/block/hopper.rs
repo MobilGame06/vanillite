@@ -5,9 +5,9 @@
 //! pull one in, waiting 8 ticks after a transfer. Container entities (minecarts, chest boats)
 //! count as containers where no block container is.
 
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::container::ContainerRef;
 use super::{BlockBehaviour, dispenser};
@@ -20,7 +20,7 @@ pub struct Hopper {
     /// The five stacks.
     pub items: [crate::item::ItemStack; 5],
     /// `CustomName`.
-    pub custom_name: Option<vanillite_protocol::text::Component>,
+    pub custom_name: Option<soulshale_protocol::text::Component>,
     /// `cooldownTime`: ticks until the next transfer attempt (`TransferCooldown`).
     pub cooldown_time: i32,
     /// `tickedGameTime`: the game time of the last tick.
@@ -30,7 +30,7 @@ pub struct Hopper {
     /// `LootTableSeed`.
     pub loot_seed: i64,
     /// `lock` (`LockCode`).
-    pub lock: Option<vanillite_nbt::Tag>,
+    pub lock: Option<soulshale_nbt::Tag>,
 }
 
 impl Default for Hopper {
@@ -64,7 +64,7 @@ fn entity_inside(
     level: &mut Level,
     state: BlockState,
     pos: BlockPos,
-    entity: vanillite_world::entity::EntityId,
+    entity: soulshale_world::entity::EntityId,
 ) {
     if level
         .entities
@@ -250,9 +250,9 @@ fn move_allowed(
     from: ContainerRef,
     to: ContainerRef,
     stack: &ItemStack,
-    minecart: Option<vanillite_world::entity::EntityId>,
+    minecart: Option<soulshale_world::entity::EntityId>,
 ) -> bool {
-    let Some(hooks) = level.hooks_for(vanillite_abi::event::INVENTORY_MOVE_ITEM) else {
+    let Some(hooks) = level.hooks_for(soulshale_abi::event::INVENTORY_MOVE_ITEM) else {
         return true;
     };
     let at = |c: ContainerRef| match c {
@@ -272,7 +272,7 @@ fn move_allowed(
             .and_then(|id| level.entities.store.get(id))
             .map_or(0, |e| e.uuid()),
         item: crate::hooks::item_snbt(&stack.with_count(1)),
-        ..crate::hooks::Event::new(vanillite_abi::event::INVENTORY_MOVE_ITEM)
+        ..crate::hooks::Event::new(soulshale_abi::event::INVENTORY_MOVE_ITEM)
     };
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     !ev.cancelled
@@ -296,7 +296,7 @@ fn suck_in_items(level: &mut Level, pos: BlockPos) -> bool {
 /// is `point`.
 pub fn suck_into_entity(
     level: &mut Level,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
     point: Vec3,
 ) -> bool {
     suck(level, ContainerRef::Entity(id), point, false)
@@ -377,7 +377,7 @@ fn suck(level: &mut Level, me: ContainerRef, point: Vec3, grid_aligned: bool) ->
 pub fn add_item_entity(
     level: &mut Level,
     into: ContainerRef,
-    id: vanillite_world::entity::EntityId,
+    id: soulshale_world::entity::EntityId,
 ) -> bool {
     let Some(stack) = level.entities.item(id).map(|d| d.stack.clone()) else {
         return false;

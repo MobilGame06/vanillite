@@ -1,9 +1,9 @@
 //! `CaveWorldCarver`: branching tunnels with occasional rooms.
 
 use serde_json::Value;
-use vanillite_base::ChunkPos;
-use vanillite_base::math::{cos, sin};
-use vanillite_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::ChunkPos;
+use soulshale_base::math::{cos, sin};
+use soulshale_base::random::{LegacyRandom, RandomSource};
 
 use super::providers::{FloatProvider, HeightProvider, IntProvider, WorldGenerationContext};
 use super::{Cuts, RANGE, Skip, block_x, block_z, probability};

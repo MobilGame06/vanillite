@@ -8,14 +8,14 @@
 //! Kind specific data: `ints[0]` is `ticketTimer`, `ints[1]` is 1 while the owner is a player
 //! of the server (in any world).
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{ChunkPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::{SoundSource, relative};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{ChunkPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::{SoundSource, relative};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 
 use super::snowball::{Flight, fly, thrown_source};
 use crate::entities::Entities;
@@ -80,8 +80,8 @@ pub fn throw(
     let pearl_uuid = crate::mob::new_uuid();
     let rad = crate::mob::DEG_TO_RAD;
     let (y, x) = (rot.y_rot * rad, rot.x_rot * rad);
-    let sin = |a: f32| vanillite_base::math::sin(f64::from(a));
-    let cos = |a: f32| vanillite_base::math::cos(f64::from(a));
+    let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
+    let cos = |a: f32| soulshale_base::math::cos(f64::from(a));
     let dir = Vec3::new(
         f64::from(-sin(y) * cos(x)),
         f64::from(-sin(x)),
@@ -167,8 +167,8 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
         return;
     };
     let chunk = ChunkPos::new(
-        vanillite_base::math::floor(pos.x) >> 4,
-        vanillite_base::math::floor(pos.z) >> 4,
+        soulshale_base::math::floor(pos.x) >> 4,
+        soulshale_base::math::floor(pos.z) >> 4,
     );
     let owner = owner(t);
     let vanish = match owner {
@@ -213,7 +213,7 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
     let Some(now) = t.core().map(|e| e.pos()) else {
         return;
     };
-    let at = vanillite_base::BlockPos::containing(now.x, now.y, now.z);
+    let at = soulshale_base::BlockPos::containing(now.x, now.y, now.z);
     let moved = at.x >> 4 != chunk.x || at.z >> 4 != chunk.z;
     let timer = d.ints[0] - 1;
     let is_player = matches!(owner, Owner::Player(_) | Owner::Away(_));
@@ -337,7 +337,7 @@ fn pearl_event(
     to: Vec3,
     turn: &mut (f32, f32),
 ) -> Option<Vec3> {
-    if !t.env.hooks.wants(vanillite_abi::event::PLAYER_TELEPORT) {
+    if !t.env.hooks.wants(soulshale_abi::event::PLAYER_TELEPORT) {
         return Some(to);
     }
     let rot = t.ents.store.get(player)?.rot();
@@ -346,7 +346,7 @@ fn pearl_event(
         Some(t.env.hooks),
         t.ents,
         player,
-        vanillite_abi::teleport_cause::ENDER_PEARL,
+        soulshale_abi::teleport_cause::ENDER_PEARL,
         place,
     )?;
     if landing.world.is_some() {
@@ -457,7 +457,7 @@ pub fn spawn_saved(
     let id = missile::spawn(ents, network_ids, e.uuid, e.pos, e.velocity, e.rot, data);
     let pos = ents.store.get(id)?.pos();
     Some(ChunkPos::new(
-        vanillite_base::math::floor(pos.x) >> 4,
-        vanillite_base::math::floor(pos.z) >> 4,
+        soulshale_base::math::floor(pos.x) >> 4,
+        soulshale_base::math::floor(pos.z) >> 4,
     ))
 }

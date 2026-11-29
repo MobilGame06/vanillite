@@ -5,12 +5,12 @@
 mod common;
 
 use serde_json::Value;
-use vanillite_worldgen::RandomState;
-use vanillite_worldgen::density::{
+use soulshale_worldgen::RandomState;
+use soulshale_worldgen::density::{
     DensityCompiler, DensityFunction, DensityParser, FnId, Program, SamplerContext,
 };
-use vanillite_worldgen::settings::NoiseGeneratorSettings;
-use vanillite_worldgen::volume::DensityVolume;
+use soulshale_worldgen::settings::NoiseGeneratorSettings;
+use soulshale_worldgen::volume::DensityVolume;
 
 fn ints(v: &Value) -> Vec<i64> {
     v.as_array()
@@ -140,7 +140,7 @@ fn density_goldens() {
         // The interpreter, then the compiled kernels (#291 S7): both must match Vanilla.
         for kernels in [false, true] {
             if kernels {
-                program.bind_kernels(&vanillite_worldgen::density_kernels::KERNELS);
+                program.bind_kernels(&soulshale_worldgen::density_kernels::KERNELS);
             }
             let label = if kernels {
                 format!("{label} (kernels)")

@@ -1,13 +1,13 @@
 //! Microbenchmark of many mobs (#422): mixed mobs on a flat world at night, ticked by the
 //! scenario server (`vanilla` profile, compute jobs inline). Prints the tick times. Run with
-//! `cargo test --release -p vanillite-test --test mob_bench -- --ignored --nocapture`;
+//! `cargo test --release -p soulshale-test --test mob_bench -- --ignored --nocapture`;
 //! `MOBS=zombie,cow` picks the kinds (default: zombie, villager, cow, sheep, bat, cod),
 //! `COUNT` the number of mobs (default 1000) and `TICKS` the ticks (default 100). Under
 //! callgrind (`--toggle-collect='*mob_bench_step*'`) the cost per tick is the difference of a `TICKS=N` and a `TICKS=2N` run.
 
-use vanillite_base::BlockPos;
-use vanillite_test::scenario::Scenario;
-use vanillite_test::world::{Execution, parse_state};
+use soulshale_base::BlockPos;
+use soulshale_test::scenario::Scenario;
+use soulshale_test::world::{Execution, parse_state};
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -56,7 +56,7 @@ fn mob_scale_bench() {
         "entities": entities,
     });
     let scenario = Scenario::parse("mob_scale_bench", &text.to_string()).unwrap();
-    let mut world = vanillite_test::server_world::factory(&scenario.world, Execution::Serial);
+    let mut world = soulshale_test::server_world::factory(&scenario.world, Execution::Serial);
     let water = parse_state("minecraft:water").unwrap();
     for i in 0..count {
         if kinds[i % kinds.len()].ends_with(":cod") {
@@ -109,6 +109,6 @@ fn mob_scale_bench() {
 
 /// One tick; its own function so callgrind can collect only the ticks.
 #[inline(never)]
-fn mob_bench_step(world: &mut dyn vanillite_test::world::ScenarioWorld) {
+fn mob_bench_step(world: &mut dyn soulshale_test::world::ScenarioWorld) {
     world.step();
 }

@@ -1,7 +1,7 @@
 //! `CombatTracker` (the damage a living entity took recently, for its death message) and
 //! `CombatRules` (armour).
 
-use vanillite_protocol::text::{ClickEvent, Component, HoverEvent};
+use soulshale_protocol::text::{ClickEvent, Component, HoverEvent};
 
 use super::damage::{DamageSource, DamageTypes, DeathMessageType, tag};
 
@@ -329,15 +329,15 @@ pub fn damage_after_magic_absorb(damage: f32, total_magic_armor: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::survival::damage::DamageSource;
-    use vanillite_world::entity::EntityId;
+    use soulshale_world::entity::EntityId;
 
     /// `/kill Bob` on Vanilla 26.3: the death screen packet carries the same message.
     #[test]
     fn kill_death_message_matches_vanilla() {
-        use vanillite_protocol::packets::play::clientbound::PlayerCombatKill;
-        use vanillite_protocol::sets::ClientboundPlay;
+        use soulshale_protocol::packets::play::clientbound::PlayerCombatKill;
+        use soulshale_protocol::sets::ClientboundPlay;
         let vanilla: &[u8] =
-            include_bytes!("../../../vanillite-protocol/tests/vectors/play/player_combat_kill.bin");
+            include_bytes!("../../../soulshale-protocol/tests/vectors/play/player_combat_kill.bin");
         let Ok(ClientboundPlay::PlayerCombatKill(packet)) = ClientboundPlay::decode(vanilla) else {
             panic!("vector is no player_combat_kill");
         };
@@ -351,7 +351,7 @@ mod tests {
             names: SourceNames::default(),
         };
         tracker.record_damage(entry, 1, true, false);
-        let uuid = vanillite_protocol::types::Uuid::offline("Bob").0;
+        let uuid = soulshale_protocol::types::Uuid::offline("Bob").0;
         let name = crate::player::join::display_name("Bob", uuid);
         let ours = PlayerCombatKill {
             player_id: packet.player_id,
@@ -401,7 +401,7 @@ mod tests {
     }
 
     fn eid(n: u64) -> EntityId {
-        use vanillite_base::slot_map::{RawKey, SlotKey};
+        use soulshale_base::slot_map::{RawKey, SlotKey};
         EntityId::from_raw(RawKey::from_bits(1 << 32 | n).expect("live key"))
     }
 

@@ -5,12 +5,12 @@ use std::sync::{Arc, Mutex};
 
 use rustc_hash::FxHashMap;
 
-use vanillite_base::math::{floor, floor_div, java_min};
-use vanillite_base::random::{PositionalRandomFactory, RandomSource};
-use vanillite_base::scratch::ScratchPool;
-use vanillite_chunk::BiomeId;
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_datapack::LoadedPacks;
+use soulshale_base::math::{floor, floor_div, java_min};
+use soulshale_base::random::{PositionalRandomFactory, RandomSource};
+use soulshale_base::scratch::ScratchPool;
+use soulshale_chunk::BiomeId;
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_datapack::LoadedPacks;
 
 use super::context::MaterialRuleContext;
 use super::rule::{BelowSurface, FoldMode, FoldedRules, FoldedY, YBoundsInput};

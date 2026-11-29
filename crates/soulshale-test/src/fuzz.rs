@@ -12,14 +12,14 @@
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
-use vanillite_protocol::Packet;
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_protocol::Packet;
+use soulshale_protocol::packets::play::serverbound::{
     Attack, ContainerClick, ContainerClose, ContainerInput, DigAction, Hand, HashedStack, Input,
     Interact, MoveFlags, MovePlayerPos, MovePlayerPosRot, MovePlayerRot, MovePlayerStatusOnly,
     PaddleBoat, PlayerAction, PlayerActionPacket, PlayerCommand, PlayerInput, Punch,
     SetCarriedItem, UseItem, UseItemOn,
 };
-use vanillite_protocol::types::{BlockPos as WirePos, LpVec3, Vec3 as WireVec3};
+use soulshale_protocol::types::{BlockPos as WirePos, LpVec3, Vec3 as WireVec3};
 
 use crate::scenario::to_hex;
 

@@ -3,13 +3,13 @@
 //! gates (`GateBehavior`, `RunOne`, `TriggerGate`) and the shared Vanilla behaviours. Family
 //! behaviours plug in as [`Behavior::Fam`].
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::SwingAnimation;
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::SwingAnimation;
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::EntityId;
 
 use super::memory::MemoryStatus as S;
 use super::memory::MemoryType as M;
@@ -1668,7 +1668,7 @@ fn start(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
             let r = &mut t.mob().random;
             let pitch =
                 (r.next_float() * (*max_pitch - *min_pitch) + *min_pitch).clamp(-90.0, 90.0);
-            let rotation = vanillite_base::math::wrap_degrees_f(
+            let rotation = soulshale_base::math::wrap_degrees_f(
                 y_rot + 2.0 * r.next_float() * *max_yaw - *max_yaw,
             );
             let cooldown = r.next_int_between_inclusive(*min, *max);
@@ -1700,7 +1700,7 @@ fn start(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
 
 /// `Vec3.directionFromRotation(xRot, yRot)`.
 pub fn direction_from_rotation(x_rot: f32, y_rot: f32) -> Vec3 {
-    use vanillite_base::math::{cos, sin};
+    use soulshale_base::math::{cos, sin};
     let rad = std::f64::consts::PI / 180.0;
     let ycos = cos(-f64::from(y_rot) * rad - std::f64::consts::PI);
     let ysin = sin(-f64::from(y_rot) * rad - std::f64::consts::PI);
@@ -2719,10 +2719,10 @@ fn _brain(_: &Brain) {}
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::Vec3;
-    use vanillite_protocol::Packet as _;
-    use vanillite_protocol::codec::Reader;
-    use vanillite_protocol::packets::play::clientbound::{Animate, SwingAnimation};
+    use soulshale_base::Vec3;
+    use soulshale_protocol::Packet as _;
+    use soulshale_protocol::codec::Reader;
+    use soulshale_protocol::packets::play::clientbound::{Animate, SwingAnimation};
 
     use crate::mob::fam::SpawnReason;
     use crate::mob::{Kind, MobData, Tick};

@@ -8,14 +8,14 @@
 //! the entity it is attached to plus one, `ints[2]` 1 when shot at an angle, `ints[3]` 1 after
 //! a horizontal collision; `target` the attached entity.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, Direction, Vec3};
-use vanillite_config::GameMode;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, Direction, Vec3};
+use soulshale_config::GameMode;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -34,7 +34,7 @@ const HORIZONTAL_COLLISION: usize = 3;
 
 /// The `fireworks` component of a rocket: the flight duration and the number of explosions.
 pub fn fireworks(stack: &ItemStack) -> (i32, usize) {
-    let id = vanillite_protocol::components::ids::FIREWORKS;
+    let id = soulshale_protocol::components::ids::FIREWORKS;
     if let Some(p) = stack.patch() {
         if let Some(v) = p.get(id) {
             let mut r = Reader::new(v);
@@ -240,8 +240,8 @@ pub fn use_while_gliding(
 pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
     let rad = crate::mob::DEG_TO_RAD;
     let (rx, ry) = (x_rot * rad, -y_rot * rad);
-    let cos = |a: f32| vanillite_base::math::cos(f64::from(a));
-    let sin = |a: f32| vanillite_base::math::sin(f64::from(a));
+    let cos = |a: f32| soulshale_base::math::cos(f64::from(a));
+    let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
     let (y_cos, y_sin, x_cos, x_sin) = (cos(ry), sin(ry), cos(rx), sin(rx));
     Vec3::new(
         f64::from(y_sin * x_cos),
@@ -350,10 +350,10 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     let mut exploded = false;
     // `hitTargetOrDeflectSelf`: a breeze turns the rocket back (once in a row) instead.
     if let Hit::Entity(target, _) = hit
-        && missile::deflects(t.ents, target, vanillite_data::entity::ids::FIREWORK_ROCKET)
+        && missile::deflects(t.ents, target, soulshale_data::entity::ids::FIREWORK_ROCKET)
     {
         if d.last_deflected != Some(target) {
-            let mut own = vanillite_base::random::LegacyRandom::from_state(d.random_state);
+            let mut own = soulshale_base::random::LegacyRandom::from_state(d.random_state);
             let (rv, rrot) = missile::reverse(t.ents, t.env, target, v, rot, &mut own);
             v = rv;
             if let Some(mut e) = t.ents.store.get_mut(t.id) {
@@ -432,7 +432,7 @@ enum Hit {
     /// The entity and the hit location.
     Entity(EntityId, Vec3),
     /// The block and the hit location.
-    Block(vanillite_base::BlockPos, Vec3),
+    Block(soulshale_base::BlockPos, Vec3),
 }
 
 /// `ProjectileUtil.getHitResultOnMoveVector(this, canHitEntity)`: the first block on the way,
@@ -486,7 +486,7 @@ fn explode(t: &mut MissileTick<'_, '_>, d: &MissileData) {
         t.env.out.push(crate::survival::Effect::Tracking {
             entity: id,
             with_self: true,
-            packet: vanillite_protocol::SharedPacket::of(&EntityEvent {
+            packet: soulshale_protocol::SharedPacket::of(&EntityEvent {
                 entity_id: network_id,
                 event: 17,
             }),
@@ -607,7 +607,7 @@ pub fn encode(w: &mut DataWriter<'_>, d: &MissileData) {
         9,
         crate::player::encode::serializer::OPTIONAL_UNSIGNED_INT,
         attached == 0,
-        |o| vanillite_protocol::codec::write_varint(o, attached),
+        |o| soulshale_protocol::codec::write_varint(o, attached),
     );
     w.boolean(10, d.ints[SHOT_AT_ANGLE] != 0, false);
 }

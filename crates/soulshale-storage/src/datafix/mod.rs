@@ -30,8 +30,8 @@ mod text;
 
 use std::borrow::Cow;
 
-use vanillite_data::version::DATA_VERSION;
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_data::version::DATA_VERSION;
+use soulshale_nbt::{Compound, List, Tag};
 
 pub use entity::upgrade_player;
 

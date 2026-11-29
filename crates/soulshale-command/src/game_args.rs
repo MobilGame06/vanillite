@@ -3,8 +3,8 @@
 //! `ResourceOrIdArgument`, `SlotsArgument`, `ParticleArgument`, ...). Block and item arguments
 //! live in [`crate::block_arg`] and [`crate::item_arg`].
 
-use vanillite_nbt::Tag;
-use vanillite_protocol::text::{Component, Style};
+use soulshale_nbt::Tag;
+use soulshale_protocol::text::{Component, Style};
 
 use crate::argument::{ArgValue, ArgumentType, ParseCtx};
 use crate::error::{Arg, CommandError};
@@ -334,7 +334,7 @@ pub(crate) fn parse(
                             "particle.invalidOptions",
                             vec![Arg::from(format!(
                                 "Not a map: {}",
-                                vanillite_nbt::snbt::to_string(&other)
+                                soulshale_nbt::snbt::to_string(&other)
                             ))],
                         ));
                     }
@@ -542,7 +542,7 @@ pub fn criteria_exists(name: &str) -> bool {
     STAT_TYPES
         .iter()
         .find(|(k, _)| *k == kind)
-        .and_then(|(_, registry)| vanillite_data::registry::Registry::by_name(registry))
+        .and_then(|(_, registry)| soulshale_data::registry::Registry::by_name(registry))
         .is_some_and(|r| r.id(&value).is_some())
 }
 
@@ -563,7 +563,7 @@ fn all_criteria() -> Vec<String> {
         out.push(format!("killedByTeam.{color}"));
     }
     for (kind, registry) in STAT_TYPES {
-        let Some(reg) = vanillite_data::registry::Registry::by_name(registry) else {
+        let Some(reg) = soulshale_data::registry::Registry::by_name(registry) else {
             continue;
         };
         let kind = kind.replace(':', ".");
@@ -821,7 +821,7 @@ mod tests {
                     vec!["minecraft:a/one".into(), "minecraft:a/two".into()]
                 }
                 "minecraft:worldgen/biome" => vec!["minecraft:plains".into()],
-                _ => vanillite_data::registry::Registry::by_name(registry)
+                _ => soulshale_data::registry::Registry::by_name(registry)
                     .map(|r| r.entries.iter().map(|e| (*e).to_owned()).collect())
                     .unwrap_or_default(),
             }
@@ -831,7 +831,7 @@ mod tests {
             match registry {
                 "minecraft:loot_table" => id == "minecraft:chests/a",
                 "minecraft:worldgen/biome" => id == "minecraft:plains",
-                _ => vanillite_data::registry::Registry::by_name(registry)
+                _ => soulshale_data::registry::Registry::by_name(registry)
                     .is_none_or(|r| r.id(id).is_some()),
             }
         }

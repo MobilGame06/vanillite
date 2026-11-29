@@ -6,13 +6,13 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::serverbound::{SetCommandBlock, SetCommandMinecart};
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::serverbound::{SetCommandBlock, SetCommandMinecart};
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::Editor;
 use crate::block::BlockBehaviour;
@@ -237,9 +237,9 @@ pub trait CommandRunner: Send + Sync {
     fn resolve(
         &self,
         level: &mut Level,
-        component: &vanillite_protocol::text::Component,
+        component: &soulshale_protocol::text::Component,
         pos: Vec3,
-    ) -> Option<vanillite_protocol::text::Component> {
+    ) -> Option<soulshale_protocol::text::Component> {
         let _ = (level, component, pos);
         None
     }
@@ -252,7 +252,7 @@ pub trait CommandRunner: Send + Sync {
         &self,
         level: &mut Level,
         id: &str,
-        entity: vanillite_world::entity::EntityId,
+        entity: soulshale_world::entity::EntityId,
         pos: Vec3,
         rot: (f32, f32),
     ) -> bool {
@@ -439,7 +439,7 @@ fn is_conditional(level: &Level, pos: BlockPos) -> bool {
 }
 
 fn is_command_block(state: BlockState) -> bool {
-    state.block().info().kind == vanillite_data::block::BlockKind::CommandBlock
+    state.block().info().kind == soulshale_data::block::BlockKind::CommandBlock
 }
 
 /// `CommandBlockEntity.markConditionMet`: a conditional block's condition is the success of
@@ -660,13 +660,13 @@ pub(super) fn open(level: &mut Level, pos: BlockPos, editor: &Editor<'_>) {
     let mut nbt = Compound::new();
     c.save(&mut nbt);
     let mut bytes = Vec::new();
-    if vanillite_nbt::write::write_network_compound(&nbt, &mut bytes).is_err() {
+    if soulshale_nbt::write::write_network_compound(&nbt, &mut bytes).is_err() {
         return;
     }
     let kind = level.block(pos).block().info().block_entity;
     editor.sink.send(
-        &vanillite_protocol::packets::play::clientbound::BlockEntityData {
-            pos: vanillite_protocol::types::BlockPos {
+        &soulshale_protocol::packets::play::clientbound::BlockEntityData {
+            pos: soulshale_protocol::types::BlockPos {
                 x: pos.x,
                 y: pos.y,
                 z: pos.z,

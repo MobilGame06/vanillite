@@ -1,6 +1,6 @@
 //! Session recordings of a server (`debug.session-recording`, #152) as parity scenarios.
 //!
-//! A recording (format in `vanillite-server/src/session_recording.rs`) becomes a scenario on
+//! A recording (format in `soulshale-server/src/session_recording.rs`) becomes a scenario on
 //! its world snapshot (`world.snapshot`): every recorded player is a client player that joins
 //! at its tick with its recorded state and sends its recorded packets; a player that left
 //! stays where it was and sends nothing more; a recorded command runs as the server
@@ -52,7 +52,7 @@ pub const ONLY_BEDROCK: &str = "only Bedrock players";
 /// Bedrock players, #434).
 pub fn players(dir: &Path) -> Vec<String> {
     let text = std::fs::read_to_string(dir.join("packets.jsonl")).unwrap_or_default();
-    let bedrock = vanillite_server::bedrock_players(&text);
+    let bedrock = soulshale_server::bedrock_players(&text);
     let mut out: Vec<String> = Vec::new();
     for line in text.lines().filter(|l| l.contains("\"join\"")) {
         if let Ok(entry) = serde_json::from_str::<Value>(line)
@@ -70,7 +70,7 @@ pub fn players(dir: &Path) -> Vec<String> {
 /// their join, or recognised by their moves in a recording from before the mark.
 pub fn bedrock_players(dir: &Path) -> Vec<String> {
     let text = std::fs::read_to_string(dir.join("packets.jsonl")).unwrap_or_default();
-    vanillite_server::bedrock_players(&text)
+    soulshale_server::bedrock_players(&text)
 }
 
 /// Whether the scenario of a session was cut ([`LARGE_REGION`]).
@@ -80,7 +80,7 @@ pub fn is_cut(scenario: &Value) -> bool {
         .is_some_and(|d| d.contains(", cut before tick"))
 }
 
-/// The marks of the recording in `dir` (`/vanillite session mark`, #374): recording tick and
+/// The marks of the recording in `dir` (`/soulshale session mark`, #374): recording tick and
 /// note.
 pub fn marks(dir: &Path) -> Vec<(u64, String)> {
     let meta: Value = std::fs::read_to_string(dir.join("meta.json"))
@@ -177,7 +177,7 @@ pub fn segment(dir: &Path, tick: u64, world: &Path) -> Result<Start, String> {
 /// Writes the Anvil world `base` with the chunks of `over` over it to `to` (on the same file
 /// system, the unchanged files of `base` as hard links).
 fn merge_world(base: &Path, over: &Path, to: &Path) -> Result<(), String> {
-    use vanillite_storage::region::RegionFile;
+    use soulshale_storage::region::RegionFile;
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     let _ = std::fs::remove_dir_all(to);
     for folder in ["region", "entities", "poi"] {
@@ -220,7 +220,7 @@ fn merge_world(base: &Path, over: &Path, to: &Path) -> Result<(), String> {
                 .map_err(|e| err(&dest, e))?
                 .ok_or_else(|| format!("{}: cannot create", dest.display()))?;
             for i in 0..32 * 32 {
-                let pos = vanillite_base::ChunkPos::new(rx * 32 + i % 32, rz * 32 + i / 32);
+                let pos = soulshale_base::ChunkPos::new(rx * 32 + i % 32, rz * 32 + i / 32);
                 if let Some(record) = source.read_record(pos).map_err(|e| err(&entry.path(), e))? {
                     file.write_record(pos, &record).map_err(|e| err(&dest, e))?;
                 }
@@ -253,7 +253,7 @@ pub fn scenario_from(
         std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{}: {e}", dir.display()))
     };
     let packets = read("packets.jsonl")?;
-    let bedrock = vanillite_server::bedrock_players(&packets);
+    let bedrock = soulshale_server::bedrock_players(&packets);
     let left_out =
         |player: &str| only.is_some_and(|o| o != player) || bedrock.iter().any(|b| b == player);
     let meta: Value = serde_json::from_str(&read("meta.json")?)

@@ -8,9 +8,9 @@
 //! directly here. The caches that do save work (biome, noise values, surface secondary, minimum
 //! surface level) live in [`MaterialRuleContext`].
 
-use vanillite_base::math;
-use vanillite_base::random::{PositionalRandomFactory, RandomSource};
-use vanillite_chunk::BiomeId;
+use soulshale_base::math;
+use soulshale_base::random::{PositionalRandomFactory, RandomSource};
+use soulshale_chunk::BiomeId;
 
 use super::context::MaterialRuleContext;
 use super::system::cold_enough_to_snow;

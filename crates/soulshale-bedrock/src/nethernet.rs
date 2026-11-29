@@ -574,7 +574,7 @@ fn answer_sdp(
     let family = if addr.is_ipv4() { "IP4" } else { "IP6" };
     let ip = addr.ip();
     let port = addr.port();
-    let session = u64::from_ne_bytes(vanillite_net::rand_bytes()) >> 2;
+    let session = u64::from_ne_bytes(soulshale_net::rand_bytes()) >> 2;
     let setup = if dtls_active { "active" } else { "passive" };
     let mid = offer.mid;
     format!(

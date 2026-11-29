@@ -2,11 +2,11 @@
 //! `LargeDripstoneFeature`, with the shared `SpeleothemUtils`.
 
 use serde_json::Value;
-use vanillite_base::math::{clamped_map, cos, d2i, floor, java_max, sin};
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::block::{BlockId, BlockState, ids};
+use soulshale_base::math::{clamped_map, cos, d2i, floor, java_max, sin};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::{BlockId, BlockState, ids};
 
 use super::column::Column;
 use super::{HORIZONTAL, direction_name, is, is_water, random_direction, state_field};

@@ -3,14 +3,14 @@
 //! [`ScenarioWorld`] is what the runner needs from a world: set blocks with and without
 //! updates, step whole ticks and observe a region (blocks, pending ticks, entities). The world
 //! runtime's `World::headless` implements it once it exists; until then [`FlatWorld`] stands in:
-//! flat chunks on `vanillite-chunk` without any game mechanics, enough for the scenarios of what
+//! flat chunks on `soulshale-chunk` without any game mechanics, enough for the scenarios of what
 //! exists today (chunk loading, block set and get).
 
 use std::collections::HashMap;
 
-use vanillite_base::{BlockPos, ChunkPos};
-use vanillite_chunk::{Chunk, facts};
-use vanillite_data::block::{BlockId, BlockState};
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::{Chunk, facts};
+use soulshale_data::block::{BlockId, BlockState};
 
 use crate::scenario::{EntitySpec, Hurt, WorldSpec};
 use crate::trace::{EntityObs, TickObs};

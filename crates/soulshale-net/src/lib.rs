@@ -29,13 +29,13 @@ pub use conn::rand_bytes;
 pub use limits::{ConnectionGuard, ConnectionLimiter};
 pub use outbound::Outbound;
 pub use player::{ClientDetails, Injector, Joined, Latency, LoginCheck};
+pub use soulshale_protocol::{Inbound, SharedPacket};
 pub use status::{StatusCache, StatusInfo};
-pub use vanillite_protocol::{Inbound, SharedPacket};
 
+use soulshale_protocol::types::{GameProfile, Uuid};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::sync::{Semaphore, mpsc};
-use vanillite_protocol::types::{GameProfile, Uuid};
 
 /// State shared by all connections.
 pub(crate) struct Shared {
@@ -150,7 +150,7 @@ impl VirtualOpener {
             queued,
             sent,
             tap,
-            vanillite_protocol::tap::Peer {
+            soulshale_protocol::tap::Peer {
                 connection,
                 player: 0,
                 address: Some(address),
@@ -204,7 +204,7 @@ impl Network {
         builder
             .worker_threads(config.io_threads.max(1))
             .max_blocking_threads(config.max_concurrent_auth.max(1))
-            .thread_name("vanillite-net")
+            .thread_name("soulshale-net")
             .enable_io()
             .enable_time();
         if let Some(hook) = config.on_idle.clone() {
@@ -281,7 +281,7 @@ impl Network {
     /// Replaces the tags joining clients get (after `/reload`).
     pub fn set_tags(
         &self,
-        tags: &vanillite_protocol::packets::configuration::clientbound::UpdateTags,
+        tags: &soulshale_protocol::packets::configuration::clientbound::UpdateTags,
     ) {
         let mut current = self
             .shared
@@ -366,7 +366,7 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
             shared.config.compression_level,
             out.sent_log(),
             tap,
-            vanillite_protocol::tap::Peer {
+            soulshale_protocol::tap::Peer {
                 connection,
                 player: 0,
                 address: Some(addr),

@@ -1,9 +1,9 @@
 //! Blob shaped features: `BlockBlobFeature`, `ReplaceBlobsFeature` and `DiskFeature`.
 
 use serde_json::Value;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState};
 
 use super::{mark_above_for_post_processing, state_field};
 use crate::Error;

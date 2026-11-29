@@ -4,19 +4,19 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_command::error::CommandError;
-use vanillite_command::nbt_path::NbtPath;
-use vanillite_command::values::Anchor;
-use vanillite_command::{Arg as ErrArg, Args, GameValue, HeightmapKind, ResourceOrTag};
-use vanillite_data::block::BlockState;
-use vanillite_data::entity::{EntityTypeId, ids};
-use vanillite_game::commands::{
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_command::error::CommandError;
+use soulshale_command::nbt_path::NbtPath;
+use soulshale_command::values::Anchor;
+use soulshale_command::{Arg as ErrArg, Args, GameValue, HeightmapKind, ResourceOrTag};
+use soulshale_data::block::BlockState;
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_game::commands::{
     CommandId, CompareOp, DataKind, ExecuteCondition, ExecuteOp, NumType, Relation, StoreTarget,
 };
-use vanillite_nbt::Tag;
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_world::entity::NewEntity;
+use soulshale_nbt::Tag;
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_world::entity::NewEntity;
 
 use super::Env;
 use super::data::{self, DataTarget};
@@ -109,7 +109,7 @@ fn missing(name: &str) -> CommandError {
 fn selector<'a>(
     args: &'a Args,
     name: &str,
-) -> Result<&'a vanillite_command::selector::EntitySelector, CommandError> {
+) -> Result<&'a soulshale_command::selector::EntitySelector, CommandError> {
     args.selector(name).ok_or_else(|| missing(name))
 }
 
@@ -227,7 +227,7 @@ pub(crate) fn loaded_block_pos(
 /// The block predicate of `execute if block`, `clone filtered` and `fill replace`.
 pub(crate) fn block_matches(
     env: &Env<'_>,
-    pred: &vanillite_command::BlockPredicateArg,
+    pred: &soulshale_command::BlockPredicateArg,
     pos: BlockPos,
     state: BlockState,
 ) -> bool {
@@ -381,7 +381,7 @@ pub(crate) fn modify(
         }
         ExecuteOp::Summon => {
             let id = args.identifier("entity").ok_or_else(|| missing("entity"))?;
-            let empty = vanillite_nbt::Compound::new();
+            let empty = soulshale_nbt::Compound::new();
             let target = summon(env, source, id, source.pos, &empty, true)?;
             one(with_entity(source, &target))
         }
@@ -426,7 +426,7 @@ pub(crate) fn modify(
                     .mob(own)
                     .and_then(|m| m.target)
                     .or_else(|| {
-                        vanillite_game::decoration::display::target(&env.level.entities, own)
+                        soulshale_game::decoration::display::target(&env.level.entities, own)
                     })
                     .into_iter()
                     .collect(),
@@ -440,7 +440,7 @@ pub(crate) fn modify(
                                 .and_then(|p| p.survival.last_hurt_by_mob)
                                 .map(|(id, _)| id)
                         })
-                        .or_else(|| vanillite_game::decoration::display::last_attacker(ents, own))
+                        .or_else(|| soulshale_game::decoration::display::last_attacker(ents, own))
                         .into_iter()
                         .collect()
                 }
@@ -452,7 +452,7 @@ pub(crate) fn modify(
                         .passengers_of(own)
                         .first()
                         .copied()
-                        .filter(|&p| vanillite_game::riding::controls(ents, p, own))
+                        .filter(|&p| soulshale_game::riding::controls(ents, p, own))
                         .into_iter()
                         .collect()
                 }
@@ -507,7 +507,7 @@ fn floor(v: f64) -> i32 {
 
 /// `Level.getHeight(heightmap, x, z)`.
 fn height(env: &Env<'_>, kind: HeightmapKind, pos: BlockPos) -> i32 {
-    use vanillite_chunk::HeightmapKind as H;
+    use soulshale_chunk::HeightmapKind as H;
     let kind = match kind {
         HeightmapKind::WorldSurface => H::WorldSurface,
         HeightmapKind::OceanFloor => H::OceanFloor,
@@ -539,7 +539,7 @@ pub(crate) fn summon(
     source: &CommandSource,
     id: &str,
     pos: Vec3,
-    nbt: &vanillite_nbt::Compound,
+    nbt: &soulshale_nbt::Compound,
     finalize: bool,
 ) -> Result<Target, CommandError> {
     summon_for(
@@ -549,11 +549,11 @@ pub(crate) fn summon(
         pos,
         nbt,
         finalize,
-        vanillite_abi::spawn_reason::COMMAND,
+        soulshale_abi::spawn_reason::COMMAND,
     )
 }
 
-/// [`summon`] for a plugin's spawn reason (`vanillite_abi::spawn_reason`: `COMMAND`, or
+/// [`summon`] for a plugin's spawn reason (`soulshale_abi::spawn_reason`: `COMMAND`, or
 /// `PLUGIN` for `entity_spawn`); a plugin that cancels the spawn makes it fail. `finalize`:
 /// mobs get `finalizeSpawn` (`/summon` without NBT).
 pub(crate) fn summon_for(
@@ -561,7 +561,7 @@ pub(crate) fn summon_for(
     source: &CommandSource,
     id: &str,
     pos: Vec3,
-    nbt: &vanillite_nbt::Compound,
+    nbt: &soulshale_nbt::Compound,
     finalize: bool,
     reason: u32,
 ) -> Result<Target, CommandError> {
@@ -606,11 +606,11 @@ fn summon_one(
     source: &CommandSource,
     id: &str,
     pos: Vec3,
-    nbt: &vanillite_nbt::Compound,
+    nbt: &soulshale_nbt::Compound,
     finalize: bool,
     reason: u32,
 ) -> Result<Target, CommandError> {
-    use vanillite_game::entities::{FallingBlockData, PrimedTntData};
+    use soulshale_game::entities::{FallingBlockData, PrimedTntData};
     let failed = || CommandError::new("commands.summon.failed", vec![]);
     let duplicate = || CommandError::new("commands.summon.failed.uuid", vec![]);
     let kind = EntityTypeId::by_name(id)
@@ -624,8 +624,8 @@ fn summon_one(
         return Err(CommandError::new("commands.summon.invalidPosition", vec![]));
     }
     let path = id.strip_prefix("minecraft:").unwrap_or(id);
-    if env.global.level.difficulty() == vanillite_game::survival::rules::Difficulty::Peaceful
-        && !vanillite_game::mob::spawn::allowed_in_peaceful(path)
+    if env.global.level.difficulty() == soulshale_game::survival::rules::Difficulty::Peaceful
+        && !soulshale_game::mob::spawn::allowed_in_peaceful(path)
     {
         return Err(CommandError::new("commands.summon.failed.peaceful", vec![]));
     }
@@ -635,15 +635,15 @@ fn summon_one(
     }
     // Decorations, armor stands, mannequins and mobs take their seed when their data is
     // created.
-    let decor = vanillite_game::decoration::is_decor_kind(kind)
-        || vanillite_game::mob::kinds::Kind::by_name(id)
-            .is_some_and(|k| k.family() == vanillite_game::mob::Family::Decor);
-    let own_seed = decor || vanillite_game::mob::kinds::Kind::by_name(id).is_some();
+    let decor = soulshale_game::decoration::is_decor_kind(kind)
+        || soulshale_game::mob::kinds::Kind::by_name(id)
+            .is_some_and(|k| k.family() == soulshale_game::mob::Family::Decor);
+    let own_seed = decor || soulshale_game::mob::kinds::Kind::by_name(id).is_some();
     // The seed a fresh UUID's new entity took (its own random).
     let mut fresh_seed = None;
     let mut fresh_uuid = || {
         if own_seed {
-            vanillite_game::mob::new_uuid()
+            soulshale_game::mob::new_uuid()
         } else {
             let (uuid, seed) = env.level.new_uuid_and_seed();
             fresh_seed = Some(seed);
@@ -678,17 +678,17 @@ fn summon_one(
     // `BlockState.CODEC`: a block id or `{id, properties}` (`{Name, Properties}` too).
     let block_state = |key: &str, default: BlockState| {
         nbt.get(key)
-            .and_then(vanillite_game::level::block_entity::read_state_codec)
+            .and_then(soulshale_game::level::block_entity::read_state_codec)
             .unwrap_or(default)
     };
-    if let Some(mob) = vanillite_game::mob::kinds::Kind::by_name(id)
-        .filter(|k| k.family() != vanillite_game::mob::Family::Decor)
+    if let Some(mob) = soulshale_game::mob::kinds::Kind::by_name(id)
+        .filter(|k| k.family() != soulshale_game::mob::Family::Decor)
     {
         // Mobs with behaviour: `finalizeSpawn` with the command reason.
         let table = env.global.systems.mob_spawns.get().map(Arc::as_ref);
         let difficulty = env.global.level.difficulty();
         // The constructor's seed is the one the fresh UUID's entity took.
-        let id = vanillite_game::mob::spawn::summon_seeded(
+        let id = soulshale_game::mob::spawn::summon_seeded(
             env.level, table, mob, pos, difficulty, reason, finalize, fresh_seed,
         );
         if !env.level.entities.store.contains(id) {
@@ -713,26 +713,26 @@ fn summon_one(
         data::apply_entity_nbt(&mut env.level.entities, id, &loaded)?;
         return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
     }
-    if vanillite_game::mob::kinds::Kind::by_name(id)
-        .is_some_and(|k| k.family() == vanillite_game::mob::Family::Decor)
+    if soulshale_game::mob::kinds::Kind::by_name(id)
+        .is_some_and(|k| k.family() == soulshale_game::mob::Family::Decor)
     {
         // Armor stands and mannequins are no `Mob`: loaded without `finalizeSpawn`.
         let mut full = nbt.clone();
         full.insert("id", kind.name());
         full.insert(
             "Pos",
-            vanillite_nbt::List(vec![
+            soulshale_nbt::List(vec![
                 Tag::Double(pos.x),
                 Tag::Double(pos.y),
                 Tag::Double(pos.z),
             ]),
         );
-        full.insert("UUID", vanillite_game::mob::nbt::uuid_tag(uuid));
+        full.insert("UUID", soulshale_game::mob::nbt::uuid_tag(uuid));
         let loaded =
-            vanillite_game::mob::nbt::load_mob(&full, vanillite_game::mob::new_entity_seed())
+            soulshale_game::mob::nbt::load_mob(&full, soulshale_game::mob::new_entity_seed())
                 .ok_or_else(failed)?;
         let network_ids = Arc::clone(env.level.network_ids_arc());
-        let id = vanillite_game::mob::spawn(
+        let id = soulshale_game::mob::spawn(
             &mut env.level.entities,
             &network_ids,
             loaded.uuid,
@@ -752,14 +752,14 @@ fn summon_one(
             e.set_velocity(loaded.velocity);
         }
         env.level.entities.set_tags(id, tags);
-        vanillite_game::mob::entity_nbt::load_base(&mut env.level.entities, id, &full, true);
+        soulshale_game::mob::entity_nbt::load_base(&mut env.level.entities, id, &full, true);
         if !env.level.entities.spawned(id, reason, 0) {
             return Err(failed());
         }
         return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
     }
     if kind == ids::LIGHTNING_BOLT {
-        let id = vanillite_game::lightning::spawn(env.level, pos, false);
+        let id = soulshale_game::lightning::spawn(env.level, pos, false);
         if !env.level.entities.spawned(id, reason, 0) {
             return Err(failed());
         }
@@ -768,10 +768,10 @@ fn summon_one(
     if kind == ids::LEASH_KNOT {
         // `snapTo` after the load (`LeashFenceKnotEntity.setPos`): on the block that holds the
         // position, whatever the NBT's `block_pos` said.
-        let block = vanillite_base::BlockPos::containing(pos.x, pos.y, pos.z);
+        let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
         let network_ids = Arc::clone(env.level.network_ids_arc());
         let entities = &mut env.level.entities;
-        let id = vanillite_game::mob::tame::new_knot(entities, &network_ids, block, uuid);
+        let id = soulshale_game::mob::tame::new_knot(entities, &network_ids, block, uuid);
         if !entities.spawned(id, reason, 0) {
             return Err(failed());
         }
@@ -780,7 +780,7 @@ fn summon_one(
     if kind != ids::ITEM
         && kind != ids::FALLING_BLOCK
         && kind != ids::TNT
-        && vanillite_game::entities::Entities::has_kind_store(kind)
+        && soulshale_game::entities::Entities::has_kind_store(kind)
     {
         // `EntityType.loadEntityRecursive` of the kinds with data: the NBT with the command's
         // type, position and UUID.
@@ -788,15 +788,15 @@ fn summon_one(
         full.insert("id", kind.name());
         full.insert(
             "Pos",
-            vanillite_nbt::List(vec![
+            soulshale_nbt::List(vec![
                 Tag::Double(pos.x),
                 Tag::Double(pos.y),
                 Tag::Double(pos.z),
             ]),
         );
-        full.insert("UUID", vanillite_game::mob::nbt::uuid_tag(uuid));
+        full.insert("UUID", soulshale_game::mob::nbt::uuid_tag(uuid));
         // An arrow's own random starts from the seed its constructor took.
-        let seed = fresh_seed.filter(|_| vanillite_game::mob::projectile::is_arrow_kind(kind));
+        let seed = fresh_seed.filter(|_| soulshale_game::mob::projectile::is_arrow_kind(kind));
         if !env.level.load_entity_seeded(full, seed) {
             return Err(failed());
         }
@@ -807,7 +807,7 @@ fn summon_one(
         }
         // The orb's own random: the seed its constructor took.
         if let (Some(seed), Some(orb)) = (fresh_seed, entities.experience_orb_mut(id)) {
-            orb.random_state = vanillite_base::random::LegacyRandom::new(seed).state();
+            orb.random_state = soulshale_base::random::LegacyRandom::new(seed).state();
         }
         if !entities.spawned(id, reason, 0) {
             return Err(failed());
@@ -820,8 +820,8 @@ fn summon_one(
     let entities = &mut env.level.entities;
     let id = if kind == ids::ITEM {
         let stack = match nbt.get("Item") {
-            Some(Tag::Compound(c)) => vanillite_game::inventory::stack_from_nbt(c),
-            _ => vanillite_protocol::item::ItemStack::EMPTY,
+            Some(Tag::Compound(c)) => soulshale_game::inventory::stack_from_nbt(c),
+            _ => soulshale_protocol::item::ItemStack::EMPTY,
         };
         // An item entity without an item discards itself while loading, and
         // `tryAddFreshEntityWithPassengers` refuses removed entities.
@@ -834,12 +834,12 @@ fn summon_one(
                 .and_then(Tag::as_i64)
                 .map_or(default, |v| v as i16)
         };
-        let mut data = vanillite_game::item_entity::ItemData::new(
+        let mut data = soulshale_game::item_entity::ItemData::new(
             stack,
             short("PickupDelay", 0),
             None,
-            vanillite_game::item_entity::loaded_random(
-                fresh_seed.unwrap_or_else(vanillite_game::mob::new_entity_seed),
+            soulshale_game::item_entity::loaded_random(
+                fresh_seed.unwrap_or_else(soulshale_game::mob::new_entity_seed),
             ),
         );
         data.age = short("Age", 0);
@@ -850,14 +850,14 @@ fn summon_one(
         let mut data = FallingBlockData::new(
             block_state(
                 "BlockState",
-                vanillite_data::block::ids::SAND.default_state(),
+                soulshale_data::block::ids::SAND.default_state(),
             ),
             nbt.get("DropItem")
                 .and_then(Tag::as_i64)
                 .is_none_or(|v| v != 0),
             BlockPos::new(0, 0, 0),
             // The seed the fresh UUID's entity took: one draw of the seed stream per entity.
-            fresh_seed.unwrap_or_else(vanillite_game::mob::new_entity_seed),
+            fresh_seed.unwrap_or_else(soulshale_game::mob::new_entity_seed),
         );
         data.time = nbt
             .get("Time")
@@ -865,7 +865,7 @@ fn summon_one(
             .and_then(|v| i32::try_from(v).ok())
             .unwrap_or(0);
         data.hurt_entities = nbt.get("HurtEntities").and_then(Tag::as_i64).map_or_else(
-            || vanillite_game::block::falling::is_anvil(data.state.block()),
+            || soulshale_game::block::falling::is_anvil(data.state.block()),
             |v| v != 0,
         );
         if let Some(Tag::Float(v)) = nbt.get("FallHurtAmount") {
@@ -891,7 +891,7 @@ fn summon_one(
             fuse: short("fuse", 80),
             state: block_state(
                 "block_state",
-                vanillite_data::block::ids::TNT.default_state(),
+                soulshale_data::block::ids::TNT.default_state(),
             ),
             owner: None,
             explosion_power: power,
@@ -899,7 +899,7 @@ fn summon_one(
                 Some(Tag::Double(v)) => *v,
                 _ => 0.0,
             },
-            stuck: vanillite_base::Vec3::ZERO,
+            stuck: soulshale_base::Vec3::ZERO,
             used_portal: false,
         };
         entities.spawn_primed_tnt(new, data)

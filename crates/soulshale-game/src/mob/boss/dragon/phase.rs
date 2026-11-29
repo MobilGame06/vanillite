@@ -1,11 +1,11 @@
 //! The dragon's phases (`EnderDragonPhase`, `DragonPhaseInstance` and its eleven kinds). Each
 //! phase keeps its own state between visits, like Vanilla's phase instances.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_config::GameMode;
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_config::GameMode;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::path::{Node, Path};
 use super::{BODY, HEAD, PARTS, State, alive_crystals, fight, podium, st, st_ref, y_rot};
@@ -450,13 +450,13 @@ fn set_strafe_target(t: &mut Tick<'_, '_>, target: EntityId) {
     st(t).phases.strafe.attack_target = Some(target);
     let current = closest_node(t);
     let target_index = closest_node_to(t, tp.x, tp.y, tp.z);
-    let fx = vanillite_base::math::floor(tp.x);
-    let fz = vanillite_base::math::floor(tp.z);
+    let fx = soulshale_base::math::floor(tp.x);
+    let fz = soulshale_base::math::floor(tp.z);
     let p = t.pos();
     let (xd, zd) = (f64::from(fx) - p.x, f64::from(fz) - p.z);
     let sd = (xd * xd + zd * zd).sqrt();
     let ho = (f64::from(0.4_f32) + sd / 80.0 - 1.0).min(10.0);
-    let fy = vanillite_base::math::floor(tp.y + ho);
+    let fy = soulshale_base::math::floor(tp.y + ho);
     let path = find_path(t, current, target_index, Some(Node::new(fx, fy, fz)));
     let (r, s) = parts(t);
     s.phases.strafe.path = path;
@@ -839,7 +839,7 @@ fn flaming_tick(t: &mut Tick<'_, '_>) {
             }
             pos = BlockPos::containing(x, y, z);
         }
-        let y = f64::from(vanillite_base::math::floor(y) + 1);
+        let y = f64::from(soulshale_base::math::floor(y) + 1);
         let owner = t.id;
         let cloud = super::crystal::spawn_cloud(
             t.level,
@@ -884,8 +884,8 @@ fn scanning_tick(t: &mut Tick<'_, '_>) {
         if !(0.0..=10.0).contains(&angle) {
             let head = st_ref(t).parts[HEAD];
             let (xa, za) = (tp.x - head.x, tp.z - head.z);
-            let atan = vanillite_base::math::atan2(xa, za);
-            let delta = vanillite_base::math::wrap_degrees(
+            let atan = soulshale_base::math::atan2(xa, za);
+            let delta = soulshale_base::math::wrap_degrees(
                 180.0 - atan * f64::from(57.295_776_f32) - f64::from(yr),
             )
             .clamp(-100.0, 100.0);
@@ -984,11 +984,11 @@ mod tests {
         let mut discard = Vec::new();
         set_phase_in(&mut s, Phase::SittingFlaming, &mut discard);
         assert_eq!(s.phases.flaming.count, 1);
-        let mut store = vanillite_world::entity::EntityStore::new();
+        let mut store = soulshale_world::entity::EntityStore::new();
         let cloud = store.spawn(
-            vanillite_world::entity::NewEntity::new(
-                vanillite_data::entity::ids::AREA_EFFECT_CLOUD,
-                vanillite_world::entity::NetworkId(1),
+            soulshale_world::entity::NewEntity::new(
+                soulshale_data::entity::ids::AREA_EFFECT_CLOUD,
+                soulshale_world::entity::NetworkId(1),
                 1,
                 Vec3::ZERO,
             ),

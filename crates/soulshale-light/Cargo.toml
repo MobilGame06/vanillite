@@ -1,5 +1,5 @@
 [package]
-name = "vanillite-light"
+name = "soulshale-light"
 description = "Built-in light engine."
 version.workspace = true
 edition.workspace = true
@@ -11,17 +11,17 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-vanillite-base.workspace = true
-vanillite-chunk.workspace = true
-vanillite-data.workspace = true
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-data.workspace = true
 
 [dev-dependencies]
 # Reads Vanilla worlds and the light goldens.
 serde_json.workspace = true
-vanillite-nbt.workspace = true
-vanillite-storage.workspace = true
+soulshale-nbt.workspace = true
+soulshale-storage.workspace = true
 # The chunk runtime, for light across generation steps.
-vanillite-world.workspace = true
+soulshale-world.workspace = true
 
 [lints]
 workspace = true

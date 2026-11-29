@@ -1,16 +1,16 @@
 //! The packets of joining and leaving (Vanilla's `PlayerList.placeNewPlayer`, `sendLevelInfo`
 //! and `remove`).
 
-use vanillite_base::Vec3;
-use vanillite_config::GameMode as ConfigGameMode;
-use vanillite_protocol::chat::ChatSessionData;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::Vec3;
+use soulshale_config::GameMode as ConfigGameMode;
+use soulshale_protocol::chat::ChatSessionData;
+use soulshale_protocol::packets::play::clientbound::{
     ChatSession, GameEvent, GameMode, InitializeBorder, Login, PlayerAbilities, PlayerInfoEntry,
     PlayerInfoRemove, PlayerInfoUpdate, SetDefaultSpawnPosition, SpawnInfo, TickingState,
     TickingStep, info_action,
 };
-use vanillite_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
-use vanillite_protocol::types::{
+use soulshale_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_protocol::types::{
     BlockPos, GameProfile, GlobalPos, Identifier, Property, RawBytes, Uuid,
 };
 
@@ -134,7 +134,7 @@ pub fn send_login(
     rules: &crate::survival::rules::GameRules,
 ) {
     use crate::survival::rules::Rule;
-    sink.send_login(vanillite_protocol::frame::encode_body(&Login {
+    sink.send_login(soulshale_protocol::frame::encode_body(&Login {
         entity_id,
         hardcore: level.hardcore,
         levels: level.levels.clone(),
@@ -197,7 +197,7 @@ pub fn send_level_info(
     sink: &dyn PacketSink,
     level: &LevelInfo,
     state: &LevelPackets,
-    time: &vanillite_protocol::packets::play::clientbound::SetTime,
+    time: &soulshale_protocol::packets::play::clientbound::SetTime,
     weather: &[GameEvent],
 ) {
     sink.send(&state.border);
@@ -222,9 +222,9 @@ pub fn send_spawn_position(sink: &dyn PacketSink, level: &LevelInfo) {
         pos: GlobalPos {
             dimension: level.levels.first().unwrap_or(&level.dimension).clone(),
             pos: BlockPos {
-                x: vanillite_base::math::floor(spawn.x),
-                y: vanillite_base::math::floor(spawn.y),
-                z: vanillite_base::math::floor(spawn.z),
+                x: soulshale_base::math::floor(spawn.x),
+                y: soulshale_base::math::floor(spawn.y),
+                z: soulshale_base::math::floor(spawn.z),
             },
         },
         yaw,
@@ -346,7 +346,7 @@ pub fn left_message(display: Component) -> Component {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use vanillite_protocol::packets::play::clientbound::SystemChat;
+    use soulshale_protocol::packets::play::clientbound::SystemChat;
 
     /// The join and leave messages encode byte-exact like Vanilla 26.3 (captured when Bob
     /// joined and was kicked).
@@ -354,7 +354,7 @@ mod tests {
     fn join_and_leave_messages_match_vanilla() {
         let dir = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../vanillite-protocol/tests/vectors/text/"
+            "/../soulshale-protocol/tests/vectors/text/"
         );
         let bob = 0xfaa5dca3_c3d4_354b_ae1b_dde9e5a14b3b;
         for (file, message) in [
@@ -368,7 +368,7 @@ mod tests {
             ),
         ] {
             let vanilla = std::fs::read(format!("{dir}{file}")).unwrap();
-            let body = vanillite_protocol::frame::encode_body(&SystemChat {
+            let body = soulshale_protocol::frame::encode_body(&SystemChat {
                 content: message,
                 overlay: false,
             });

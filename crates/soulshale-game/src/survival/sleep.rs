@@ -10,14 +10,14 @@
 
 use std::sync::Arc;
 
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{Animate, SystemChat};
-use vanillite_protocol::text::Component;
-use vanillite_world::entity::{EntityId, Pose};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{Animate, SystemChat};
+use soulshale_protocol::text::Component;
+use soulshale_world::entity::{EntityId, Pose};
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::bed::{self, BedRule, PlayerBlockUse};
@@ -129,8 +129,8 @@ pub fn update_sleeping_player_list(level: &mut Level) {
         Component::translatable_args(
             "sleep.players_sleeping",
             vec![
-                vanillite_protocol::text::Arg::Int(status.amount_sleeping()),
-                vanillite_protocol::text::Arg::Int(status.sleepers_needed(percentage)),
+                soulshale_protocol::text::Arg::Int(status.amount_sleeping()),
+                soulshale_protocol::text::Arg::Int(status.sleepers_needed(percentage)),
             ],
         )
     };
@@ -310,7 +310,7 @@ fn free_at(level: &Level, pos: BlockPos) -> bool {
     if block == ids::PISTON || block == ids::STICKY_PISTON {
         return state.value("extended") != Some("false");
     }
-    let full = state.has(vanillite_data::block::flags::COLLISION_FULL_BLOCK);
+    let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);
     !(full
         && !crate::survival::blocks::never_suffocating(block)
         && crate::player::play::game_data()
@@ -442,9 +442,9 @@ fn sync_position(level: &mut Level, player: EntityId) {
         velocity: e.velocity(),
         y_rot: e.rot().y_rot,
         x_rot: e.rot().x_rot,
-        on_ground: flags.contains(vanillite_world::entity::EntityFlags::ON_GROUND),
+        on_ground: flags.contains(soulshale_world::entity::EntityFlags::ON_GROUND),
         horizontal_collision: false,
-        fall_flying: flags.contains(vanillite_world::entity::EntityFlags::FALL_FLYING),
+        fall_flying: flags.contains(soulshale_world::entity::EntityFlags::FALL_FLYING),
     };
     let (pos, y_rot, x_rot) = (body.pos, body.y_rot, body.x_rot);
     let Some(p) = level.entities.player_mut(player) else {
@@ -496,7 +496,7 @@ pub fn stop_sleep_in_bed(
         if bed::bed_rule(level, state).destroy_on_leave && bed::is_straw_bed(state) {
             destroy_straw_bed(level, bed_pos);
         }
-        let dims = vanillite_world::entity::Dimensions::of(vanillite_data::entity::ids::PLAYER);
+        let dims = soulshale_world::entity::Dimensions::of(soulshale_data::entity::ids::PLAYER);
         let stand = bed::stand_up_position(level, bed_pos, bed::facing(state), yaw, dims, true)
             .unwrap_or(Vec3::new(
                 f64::from(bed_pos.x) + 0.5,
@@ -510,7 +510,7 @@ pub fn stop_sleep_in_bed(
         )
         .normalize();
         #[allow(clippy::cast_possible_truncation)]
-        let yaw = vanillite_base::math::wrap_degrees_f(
+        let yaw = soulshale_base::math::wrap_degrees_f(
             (crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32,
         );
         if let Some(mut e) = level.entities.store.get_mut(player) {

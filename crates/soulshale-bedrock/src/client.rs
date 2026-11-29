@@ -415,7 +415,7 @@ pub fn air_runtime_id(v: &Version) -> u32 {
 
 /// The creative item network id of a Java item.
 pub fn creative_net_id(v: &Version, java_item: &str) -> Option<u32> {
-    let item = vanillite_data::item::ItemId::by_name(java_item)?.0;
+    let item = soulshale_data::item::ItemId::by_name(java_item)?.0;
     let items = v.palette.items();
     let none = crate::items::Enchantments::default();
     (1..4096u32).find(|&n| items.creative(n, &none).is_some_and(|s| s.item == item))

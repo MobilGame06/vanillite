@@ -1,37 +1,37 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="112" alt="Vanillite logo">
+  <img src="docs/assets/logo.svg" width="112" alt="Soulshale logo">
 </p>
 
-<h1 align="center">Vanillite</h1>
+<h1 align="center">Soulshale</h1>
 
 <p align="center">
   <b>A Minecraft: Java Edition server written in Rust that aims to play exactly like Vanilla.</b>
 </p>
 
 <p align="center">
-  <a href="https://github.com/hthoene/vanillite/actions/workflows/ci.yml"><img src="https://github.com/hthoene/vanillite/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"></a>
-  <a href="https://github.com/hthoene/vanillite/releases"><img src="https://img.shields.io/github/v/release/hthoene/vanillite?include_prereleases&label=release" alt="Release"></a>
-  <a href="https://hub.docker.com/r/thoenehannes/vanillite"><img src="https://img.shields.io/docker/v/thoenehannes/vanillite/beta?label=docker" alt="Docker"></a>
+  <a href="https://github.com/hthoene/soulshale/actions/workflows/ci.yml"><img src="https://github.com/hthoene/soulshale/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"></a>
+  <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/github/v/release/hthoene/soulshale?include_prereleases&label=release" alt="Release"></a>
+  <a href="https://hub.docker.com/r/thoenehannes/soulshale"><img src="https://img.shields.io/docker/v/thoenehannes/soulshale/beta?label=docker" alt="Docker"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/Minecraft-26.3-62b47a" alt="Minecraft 26.3">
 </p>
 
-Vanillite is a Minecraft Java Edition server that aims to behave 1:1 like Vanilla in game (the same
+Soulshale is a Minecraft Java Edition server that aims to behave 1:1 like Vanilla in game (the same
 mob AI, redstone, world generation and tick order, checked tick by tick against Mojang's
 server) while being fast, multithreaded and light on memory. It is a single native binary
 without Java, modular down to its storage and world generator, and extensible with native
-plugins over a stable C ABI. Vanillite always targets the newest Minecraft release, currently
+plugins over a stable C ABI. Soulshale always targets the newest Minecraft release, currently
 **26.3**; older clients can join through the built-in version translation, Bedrock players
 through the built-in Bedrock frontend.
 
-> **Beta.** Vanillite `0.1.0-beta.6` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
-> report problems in the [issues](https://github.com/hthoene/vanillite/issues).
+> **Beta.** Soulshale `0.1.0-beta.6` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
+> report problems in the [issues](https://github.com/hthoene/soulshale/issues).
 
 ## Highlights
 
 - **Goal: Vanilla in game.** World generation, block behaviour, redstone, fluids, light, mobs and
   their path finding are built to follow Vanilla's code paths, random calls and tick order. Parity tests
-  run scenarios in Mojang's server and in Vanillite and compare every tick.
+  run scenarios in Mojang's server and in Soulshale and compare every tick.
 - **Fast and lean.** Dimensions can tick in parallel, world generation, light and saving run
   on a shared worker pool, chunks are encoded once and sent to every viewer. Runs on a single
   core and respects container CPU and memory limits.
@@ -55,88 +55,88 @@ From the nightly benchmark suite on 4 CPUs of an AMD EPYC-Milan with headless bo
 2026-11-27. Every number, the method and the history are in
 [`benchmarks/README.md`](benchmarks/README.md).
 
-| Scenario | Vanillite | Paper 26.3 | Vanilla 26.3 |
+| Scenario | Soulshale | Paper 26.3 | Vanilla 26.3 |
 |---|---:|---:|---:|
 | Idle memory after start (RSS) | **81 MiB** | 1389 MiB | 1017 MiB |
 | Warm start until the first status ping | **1.16 s** | 12.83 s | 12.71 s |
 | Redstone clocks, dust lines and pistons, mean tick time | **11.54 ms** | 23.62 ms | 27.07 ms |
 
-The other scenarios on this hardware have Vanillite numbers only so far (for example 416 chunks
+The other scenarios on this hardware have Soulshale numbers only so far (for example 416 chunks
 per second of world pre-generation and 500 players close together with a 95th-percentile tick
 time under 50 ms); not every scenario is ahead yet. The benchmark page lists them all.
 
 ## Quick start
 
-Vanillite needs no Java. On the first start it downloads Mojang's server jar once (for the
+Soulshale needs no Java. On the first start it downloads Mojang's server jar once (for the
 Vanilla data) into `cache/` and creates `eula.txt`: accept the
-[Minecraft EULA](https://aka.ms/MinecraftEULA) there or with `VANILLITE_EULA=true`. Started
+[Minecraft EULA](https://aka.ms/MinecraftEULA) there or with `SOULSHALE_EULA=true`. Started
 from a terminal (or with a double click on Windows), the server asks instead: type `yes` and it
 saves `eula=true` and starts.
 
 New servers use the `paper` profile: they behave like a default Paper server. For the most
-exact Vanilla behaviour set `profile = "vanilla"` in `vanillite.toml` (or
-`VANILLITE_PROFILE=vanilla`); see [Configuration](#configuration).
+exact Vanilla behaviour set `profile = "vanilla"` in `soulshale.toml` (or
+`SOULSHALE_PROFILE=vanilla`); see [Configuration](#configuration).
 
 ### Download
 
-The [releases](https://github.com/hthoene/vanillite/releases) have the server for Linux x86_64
+The [releases](https://github.com/hthoene/soulshale/releases) have the server for Linux x86_64
 and aarch64, Windows x86_64 and macOS aarch64 and x86_64, each as a single program and as an
 archive:
 
-- **Windows:** `vanillite-<version>-mc<minecraft>-windows-x86_64.exe`, code-signed (publisher:
+- **Windows:** `soulshale-<version>-mc<minecraft>-windows-x86_64.exe`, code-signed (publisher:
   Open Source Developer Hannes Thöne). Put it into its own folder and double-click it.
-- **Linux and macOS:** `vanillite-<version>-mc<minecraft>-<os>-<arch>`, the bare binary. Put it
+- **Linux and macOS:** `soulshale-<version>-mc<minecraft>-<os>-<arch>`, the bare binary. Put it
   into its own folder and start it there.
-- **Archives** (`.tar.gz`, Windows `.zip`): the same program plus, on Linux, `vanillite-gnu`
-  (the build that loads plugins) and on Linux x86_64 `vanillite-x86-64-v3` (the faster build for
+- **Archives** (`.tar.gz`, Windows `.zip`): the same program plus, on Linux, `soulshale-gnu`
+  (the build that loads plugins) and on Linux x86_64 `soulshale-x86-64-v3` (the faster build for
   CPUs with AVX2); the server starts the right one itself. Unpack into its own folder and start
-  `./vanillite` (Windows: `vanillite.exe`).
+  `./soulshale` (Windows: `soulshale.exe`).
 
 `SHA256SUMS` lists the checksums of every file. On Linux and macOS make the bare binary
 executable once after a browser download:
 
 ```sh
-chmod +x vanillite-*
-xattr -d com.apple.quarantine vanillite-*   # macOS only: the binary is not signed
+chmod +x soulshale-*
+xattr -d com.apple.quarantine soulshale-*   # macOS only: the binary is not signed
 ```
 
 (On macOS, opening it once with right-click > Open works too.) It carries the licence files: the
 first start writes `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES` and `README.txt` next to it,
-`vanillite --license` prints the licence and notices and `vanillite --license --third-party` the
+`soulshale --license` prints the licence and notices and `soulshale --license --third-party` the
 licences of the third-party software in it. On Linux, native and Paper/Spigot plugins need the
-archive's `vanillite-gnu`.
+archive's `soulshale-gnu`.
 
-`vanillite --help` lists the commands (`run`, `health`, `convert`, `export`, `upgrade-world`,
+`soulshale --help` lists the commands (`run`, `health`, `convert`, `export`, `upgrade-world`,
 `version`, `license`); `--dir <folder>` picks another server folder. Stop the server with `stop` or
 Ctrl+C: both save the worlds.
 
 ### Docker
 
-The image `thoenehannes/vanillite` (linux/amd64 and linux/arm64) holds a static binary, plus
-`vanillite-gnu` that it starts instead when `plugins/` holds plugins. World, configuration,
+The image `thoenehannes/soulshale` (linux/amd64 and linux/arm64) holds a static binary, plus
+`soulshale-gnu` that it starts instead when `plugins/` holds plugins. World, configuration,
 plugins and cache live in the volume `/data`.
 
 ```sh
-docker run -d --name vanillite -p 25565:25565 -v vanillite-data:/data \
-    -e VANILLITE_EULA=true -e VANILLITE_MOTD="A Vanillite server" \
-    --stop-timeout 60 thoenehannes/vanillite:latest
+docker run -d --name soulshale -p 25565:25565 -v soulshale-data:/data \
+    -e SOULSHALE_EULA=true -e SOULSHALE_MOTD="A Soulshale server" \
+    --stop-timeout 60 thoenehannes/soulshale:latest
 ```
 
 ```yaml
 services:
-  vanillite:
-    image: thoenehannes/vanillite:latest
+  soulshale:
+    image: thoenehannes/soulshale:latest
     ports:
       - "25565:25565"
     volumes:
-      - vanillite-data:/data
+      - soulshale-data:/data
     environment:
-      VANILLITE_EULA: "true"
-      VANILLITE_MAX_PLAYERS: "50"
+      SOULSHALE_EULA: "true"
+      SOULSHALE_MAX_PLAYERS: "50"
     stop_grace_period: 60s # SIGTERM saves all worlds before the server exits
     restart: unless-stopped
 volumes:
-  vanillite-data:
+  soulshale-data:
 ```
 
 | Tag | Follows |
@@ -146,7 +146,7 @@ volumes:
 | `mc26.3-beta` | the newest beta for Minecraft 26.3 |
 | `0.1.0-beta.6-mc26.3` | exactly this release |
 
-The health check (`vanillite health`) sends a status ping. A bind-mounted `/data` must be
+The health check (`soulshale health`) sends a status ping. A bind-mounted `/data` must be
 writable by UID 10001. Console commands go through `docker attach` (start the container with
 `-it` for that).
 
@@ -157,15 +157,15 @@ There are two eggs; import one or both in the admin panel (*Nests → Import Egg
 
 | Egg | File | For |
 |---|---|---|
-| *Vanillite (Simple)* | [`egg-vanillite-simple.json`](deploy/pterodactyl/egg-vanillite-simple.json) | Admins who want a server that just runs: only the basic settings, everything else uses the profile's defaults. |
-| *Vanillite* | [`egg-vanillite.json`](deploy/pterodactyl/egg-vanillite.json) | Every `server.properties` and `vanillite.toml` setting. |
+| *Soulshale (Simple)* | [`egg-soulshale-simple.json`](deploy/pterodactyl/egg-soulshale-simple.json) | Admins who want a server that just runs: only the basic settings, everything else uses the profile's defaults. |
+| *Soulshale* | [`egg-soulshale.json`](deploy/pterodactyl/egg-soulshale.json) | Every `server.properties` and `soulshale.toml` setting. |
 
 Both start the same image the same way and use the same variable names, so a server can be
 switched between them (admin panel: the server's *Startup* tab, *Egg*); check the *Startup* page
 of the server after a switch.
 
 - **Minecraft version:** the image on the *Startup* page picks it. *Minecraft 26.3 - Beta*
-  (`mc26.3-beta`, the default) stays on Minecraft 26.3 and gets every Vanillite update for it as
+  (`mc26.3-beta`, the default) stays on Minecraft 26.3 and gets every Soulshale update for it as
   long as we publish them; *Latest Minecraft - Beta* (`beta`) moves to each new Minecraft version
   on the next restart (Wings pulls the image on every start). After the first stable release
   *Minecraft 26.3* (`mc26.3`) and *Latest Minecraft* (`latest`) join them. New Minecraft
@@ -196,8 +196,8 @@ The eggs are generated from the configuration schema, so re-import them after an
 2. Start (or restart) the server.
 
 That is all. When `plugins/` holds Paper or Spigot plugins, the server installs the Bukkit layer
-([vanillite-bukkit](https://github.com/hthoene/vanillite-bukkit), the release made for this
-Vanillite version) into `plugins/bukkit/` and, if there is no Java 25 runtime, Eclipse Temurin
+([soulshale-bukkit](https://github.com/hthoene/soulshale-bukkit), the release made for this
+Soulshale version) into `plugins/bukkit/` and, if there is no Java 25 runtime, Eclipse Temurin
 into `plugins/bukkit/runtime/`, both checked by SHA-256, and loads the plugins; the log says
 every step. Without such jars there is no Java and no cost. Offline servers set
 `plugins.bukkit.auto-setup = false`: the log then says which file to download and where to put
@@ -208,12 +208,12 @@ it. See [docs/plugins.md](docs/plugins.md#paper-and-spigot-plugins).
 | File | What |
 |---|---|
 | `server.properties` | Vanilla's keys with Vanilla's meaning and defaults. |
-| `vanillite.toml` | The `profile` and every Vanillite rule, written on first start with documentation, commented out. Per-world overrides go into `[worlds."minecraft:the_nether"]` sections. |
-| `VANILLITE_<KEY>` | Environment variables override any key of both files for one run, e.g. `VANILLITE_MAX_PLAYERS=50`, `VANILLITE_PROFILE=performance`, `VANILLITE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false` (`.` becomes `__`, `-` becomes `_`). |
+| `soulshale.toml` | The `profile` and every Soulshale rule, written on first start with documentation, commented out. Per-world overrides go into `[worlds."minecraft:the_nether"]` sections. |
+| `SOULSHALE_<KEY>` | Environment variables override any key of both files for one run, e.g. `SOULSHALE_MAX_PLAYERS=50`, `SOULSHALE_PROFILE=performance`, `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false` (`.` becomes `__`, `-` becomes `_`). |
 
 **The default profile is `paper`: it behaves like a default Paper server. Set
-`profile = "vanilla"` in `vanillite.toml` for the most exact Vanilla behaviour.** A
-`vanillite.toml` without `profile` (written before `paper` became the default) gets
+`profile = "vanilla"` in `soulshale.toml` for the most exact Vanilla behaviour.** A
+`soulshale.toml` without `profile` (written before `paper` became the default) gets
 `profile = "vanilla"` written into it once, so existing servers keep their behaviour.
 
 | Profile | |
@@ -225,18 +225,18 @@ it. See [docs/plugins.md](docs/plugins.md#paper-and-spigot-plugins).
 | `performance` | The strongest optimisations that change Vanilla behaviour only a little. |
 | `crowd` | `performance` plus crowd mode for thousands of players in one place. |
 
-Rules without a restart marker are reloaded while the server runs (`vanillite reload config`).
+Rules without a restart marker are reloaded while the server runs (`soulshale reload config`).
 Every key with its values in each profile is listed in the generated
 [configuration reference](docs/configuration.md).
 
 ## Worlds
 
-- **Own format** for new worlds (`storage.world-format = "vanillite"`): about 1.75 × smaller
+- **Own format** for new worlds (`storage.world-format = "soulshale"`): about 1.75 × smaller
   than Anvil and several times faster to load and save, with atomic writes.
 - **Anvil** worlds of Vanilla, Paper and Spigot are opened as they are and stay in Anvil unless
-  `storage.convert-world` is set. `vanillite convert --to vanillite|anvil` converts a stopped
+  `storage.convert-world` is set. `soulshale convert --to soulshale|anvil` converts a stopped
   world; the new files are read back and compared before the old ones are moved aside.
-- **Export:** `vanillite export <folder>` writes a Vanilla (Anvil) copy of an own-format world
+- **Export:** `soulshale export <folder>` writes a Vanilla (Anvil) copy of an own-format world
   that Vanilla, Paper and the usual tools open.
 - **Layouts:** `storage.layout` keeps dimensions in Vanilla's and Paper's layout or Spigot's
   `world_nether`/`world_the_end` folders and moves a world from the other layout at startup.
@@ -249,13 +249,13 @@ More in [docs/worlds.md](docs/worlds.md).
 
 Plugins are native libraries (`.so`, `.dll`, `.dylib`) with a `plugin.toml`, placed in
 `plugins/`. They talk to the server only through a versioned C ABI
-([`vanillite-abi`](crates/vanillite-abi)), so a plugin keeps working across server builds and
-compilers. The Rust SDK [`vanillite-plugin`](crates/vanillite-plugin) wraps it safely: events,
+([`soulshale-abi`](crates/soulshale-abi)), so a plugin keeps working across server builds and
+compilers. The Rust SDK [`soulshale-plugin`](crates/soulshale-plugin) wraps it safely: events,
 Brigadier commands with suggestions, scheduling on the owning thread, persistent data,
 configuration, and providers that replace built-in systems such as the chunk generator.
 
 ```rust
-use vanillite_plugin::prelude::*;
+use soulshale_plugin::prelude::*;
 
 struct Hello;
 
@@ -269,7 +269,7 @@ impl Plugin for Hello {
     }
 }
 
-vanillite_plugin::export_plugin!(Hello);
+soulshale_plugin::export_plugin!(Hello);
 ```
 
 The complete example is [`examples/hello-plugin`](examples/hello-plugin); the guide is
@@ -285,16 +285,16 @@ layer, see [Paper and Spigot plugins](#paper-and-spigot-plugins).
 - **Older Java clients** (`multiversion.versions`): 1.20 to 26.2 by default, translated to
   26.3 and back; every version from 1.20.1 to 26.2 is tested with the real Minecraft client.
   Clients of the server's own version pay nothing.
-- **vanillite-proxy**: a Velocity-compatible proxy (modern, BungeeCord or no forwarding, server
+- **soulshale-proxy**: a Velocity-compatible proxy (modern, BungeeCord or no forwarding, server
   switches without reconnect, fallback when a server goes down, the BungeeCord plugin channel,
-  `/server`, `/glist`, `/send`, `/alert`, `/proxy reload`, a console) in front of Vanillite,
+  `/server`, `/glist`, `/send`, `/alert`, `/proxy reload`, a console) in front of Soulshale,
   Paper and Spigot servers, with the Bedrock frontend built in. Build it with
-  `cargo build --release -p vanillite-proxy`; it reads `proxy.toml` from its folder. On the
+  `cargo build --release -p soulshale-proxy`; it reads `proxy.toml` from its folder. On the
   server, set `proxy.velocity-secret`. It has no plugin API yet.
 
 ## Status and known limitations
 
-Vanillite is a beta for Minecraft 26.3. Known limitations:
+Soulshale is a beta for Minecraft 26.3. Known limitations:
 
 - Bedrock support is early: tested with a strict test client and only starting to be tried with
   real Bedrock apps; some Java features are still missing for Bedrock players.
@@ -309,8 +309,8 @@ The Rust toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml); ru
 it on the first build.
 
 ```sh
-git clone https://github.com/hthoene/vanillite.git && cd vanillite
-cargo build --release -p vanillite          # target/release/vanillite
+git clone https://github.com/hthoene/soulshale.git && cd soulshale
+cargo build --release -p soulshale          # target/release/soulshale
 cargo xtask dev                              # build and run a dev server in ./run
 ```
 
@@ -319,7 +319,7 @@ Tests, code generation, parity goldens, benchmarks and releases are described in
 
 ## Documentation
 
-- **User guide:** [docs.vanillite.org](https://docs.vanillite.org): installation, administration,
+- **User guide:** [docs.soulshale.org](https://docs.soulshale.org): installation, administration,
   commands and features.
 - **In this repository:** [docs/](docs/README.md): the configuration reference, world formats,
   plugin development, architecture and development.
@@ -340,8 +340,8 @@ Copyright 2026 Hannes Thöne. Licensed under the [Apache License, Version 2.0](L
 (`/licenses/`) carry THIRD-PARTY-LICENSES with the licences of the third-party software they
 contain.
 
-Vanillite is not an official Minecraft product and is not approved by, associated with or
-endorsed by Mojang or Microsoft. Minecraft is a trademark of Mojang AB. Vanillite contains no
+Soulshale is not an official Minecraft product and is not approved by, associated with or
+endorsed by Mojang or Microsoft. Minecraft is a trademark of Mojang AB. Soulshale contains no
 Minecraft code or assets: it downloads Mojang's server jar on first start and reads the Vanilla
 data from it. Running a server requires accepting the
 [Minecraft EULA](https://aka.ms/MinecraftEULA).

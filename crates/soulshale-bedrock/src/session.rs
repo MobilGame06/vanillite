@@ -23,18 +23,18 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use soulshale_protocol::Packet;
+use soulshale_protocol::frame::encode_body;
+use soulshale_protocol::packets::common::ClientInfo;
+use soulshale_protocol::packets::configuration::serverbound as csb;
+use soulshale_protocol::packets::handshake::{Intent, Intention};
+use soulshale_protocol::packets::login::{Hello, LoginAcknowledged};
+use soulshale_protocol::packets::play::clientbound::{self as pcb, GameMode, relative};
+use soulshale_protocol::packets::play::serverbound as psb;
+use soulshale_protocol::sets::{ClientboundConfiguration, ClientboundLogin, ClientboundPlay};
+use soulshale_protocol::types::{GameProfile, Uuid};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
-use vanillite_protocol::Packet;
-use vanillite_protocol::frame::encode_body;
-use vanillite_protocol::packets::common::ClientInfo;
-use vanillite_protocol::packets::configuration::serverbound as csb;
-use vanillite_protocol::packets::handshake::{Intent, Intention};
-use vanillite_protocol::packets::login::{Hello, LoginAcknowledged};
-use vanillite_protocol::packets::play::clientbound::{self as pcb, GameMode, relative};
-use vanillite_protocol::packets::play::serverbound as psb;
-use vanillite_protocol::sets::{ClientboundConfiguration, ClientboundLogin, ClientboundPlay};
-use vanillite_protocol::types::{GameProfile, Uuid};
 
 use crate::batch::{self, Codec};
 use crate::chunk::{self, BiomeTable, ChunkCache, Layout};
@@ -308,7 +308,7 @@ fn lectern_with_book(actor: &[u8]) -> Option<[i32; 3]> {
 
 /// English text of Java disconnect keys a Bedrock client cannot translate.
 fn reason_text(
-    c: &vanillite_protocol::text::Component,
+    c: &soulshale_protocol::text::Component,
     language: &crate::text::Language,
 ) -> String {
     let text = crate::text::render(c, language);
@@ -383,7 +383,7 @@ pub(crate) struct Session {
     /// The Java dialog shown as a form.
     dialog: Option<Box<dialog::Shown>>,
     /// The dialog registry: names and (for dialogs outside the known packs) their NBT.
-    dialogs: Vec<(String, Option<vanillite_nbt::Tag>)>,
+    dialogs: Vec<(String, Option<soulshale_nbt::Tag>)>,
     /// `server_links`: label and URL.
     server_links: Vec<(String, String)>,
     /// Advancements that show a toast when done.
@@ -428,7 +428,7 @@ pub(crate) struct Session {
     /// Packets translated before `start_game`, sent right after it (the client must get
     /// `start_game` first, as from Vanilla and Geyser; #280).
     held: Vec<(u32, Vec<u8>)>,
-    /// Debug dump of the session's packets (`VANILLITE_BEDROCK_DUMP`).
+    /// Debug dump of the session's packets (`SOULSHALE_BEDROCK_DUMP`).
     dump: Option<crate::dump::Dump>,
 }
 
@@ -1115,7 +1115,7 @@ impl Session {
             players.insert(self.uuid, Arc::clone(&self.facts));
         }
         self.java_send(&Intention {
-            protocol_version: vanillite_protocol::PROTOCOL_VERSION,
+            protocol_version: soulshale_protocol::PROTOCOL_VERSION,
             host: "bedrock".into(),
             port: self.shared.config.bind.port(),
             intent: Intent::Login,
@@ -1311,13 +1311,13 @@ impl Session {
                 self.kick(&reason_text(&d.reason.0, &self.shared.config.language))
             }
             Ok(ClientboundLogin::CustomQuery(q)) => {
-                self.java_send(&vanillite_protocol::packets::login::CustomQueryAnswer {
+                self.java_send(&soulshale_protocol::packets::login::CustomQueryAnswer {
                     transaction_id: q.transaction_id,
                     payload: None,
                 });
             }
             Ok(ClientboundLogin::CookieRequest(c)) => {
-                self.java_send(&vanillite_protocol::packets::login::CookieResponse {
+                self.java_send(&soulshale_protocol::packets::login::CookieResponse {
                     key: c.key,
                     payload: None,
                 });
@@ -1339,7 +1339,7 @@ impl Session {
             Ok(ClientboundConfiguration::ResourcePackPush(p)) => {
                 // Bedrock cannot use Java packs: report it loaded, so a required pack does not
                 // kick the player.
-                use vanillite_protocol::packets::common::ResourcePackAction as A;
+                use soulshale_protocol::packets::common::ResourcePackAction as A;
                 for action in [A::Accepted, A::SuccessfullyLoaded] {
                     self.java_send(&csb::ResourcePack { id: p.id, action });
                 }
@@ -1371,8 +1371,8 @@ impl Session {
                             .map(|e| {
                                 let tag = e.data.as_ref().and_then(|d| {
                                     let mut input = d.0.as_slice();
-                                    let mut budget = vanillite_nbt::Budget::network();
-                                    vanillite_nbt::read::read_network(&mut input, &mut budget)
+                                    let mut budget = soulshale_nbt::Budget::network();
+                                    soulshale_nbt::read::read_network(&mut input, &mut budget)
                                         .ok()
                                         .flatten()
                                 });
@@ -1400,7 +1400,7 @@ impl Session {
     /// The loom's pattern lists (`LoomMenu.getSelectablePatterns`) from `update_tags`.
     fn banner_tags_from(
         &mut self,
-        registries: &[vanillite_protocol::packets::common::RegistryTags],
+        registries: &[soulshale_protocol::packets::common::RegistryTags],
     ) {
         if let Some(reg) = registries
             .iter()
@@ -1422,7 +1422,7 @@ impl Session {
 
     /// `update_tags`: the loom's lists and the tags of the item translation (one copy for all
     /// sessions with the same tags).
-    fn java_tags_of(&mut self, registries: &[vanillite_protocol::packets::common::RegistryTags]) {
+    fn java_tags_of(&mut self, registries: &[soulshale_protocol::packets::common::RegistryTags]) {
         self.banner_tags_from(registries);
         let Some(tags) = crate::items::Tags::from_update(registries) else {
             return;
@@ -1662,7 +1662,7 @@ impl Session {
             // Packets the set decodes but this match does not take (`start_configuration`,
             // `teleport_entity`, `sound_entity`, ...) go to the raw handlers by id.
             _ => {
-                if let Ok(id) = vanillite_protocol::codec::Reader::new(body).varint() {
+                if let Ok(id) = soulshale_protocol::codec::Reader::new(body).varint() {
                     self.java_unhandled(id, body);
                 }
             }
@@ -1670,12 +1670,12 @@ impl Session {
     }
 
     /// The Bedrock text of a Java component (translated with the server's language table).
-    pub(super) fn text(&self, c: &vanillite_protocol::text::Component) -> String {
+    pub(super) fn text(&self, c: &soulshale_protocol::text::Component) -> String {
         crate::text::render(c, &self.shared.config.language)
     }
 
     fn java_unhandled(&mut self, packet: i32, body: &[u8]) {
-        use vanillite_protocol::ids::play::clientbound as ids;
+        use soulshale_protocol::ids::play::clientbound as ids;
         if packet == ids::START_CONFIGURATION {
             self.java_send(&psb::ConfigurationAcknowledged);
             self.java = JavaState::Configuration;
@@ -1696,7 +1696,7 @@ impl Session {
             self.head_gone(pos);
         }
         let with_book = u16::try_from(java_state).is_ok_and(|s| {
-            let s = vanillite_data::block::BlockState(s);
+            let s = soulshale_data::block::BlockState(s);
             s.is_valid()
                 && s.block().name() == "minecraft:lectern"
                 && s.value("has_book") == Some("true")

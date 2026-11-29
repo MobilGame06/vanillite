@@ -3,7 +3,7 @@
 //! ([`Skin::skull`]) at the block, like Geyser (MIT) does it. Its skin is the profile's Java skin.
 
 use rustc_hash::FxHashMap;
-use vanillite_data::block::BlockState;
+use soulshale_data::block::BlockState;
 
 use super::Session;
 use crate::packets::{self as bp, id};
@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn heads_sit_on_their_block() {
         let state = |name: &str, k: &str, v: &str| {
-            let b = vanillite_data::block::BlockId::by_name(name).unwrap();
+            let b = soulshale_data::block::BlockId::by_name(name).unwrap();
             u32::from(b.default_state().with(k, v).unwrap().0)
         };
         let floor = state("minecraft:player_head", "rotation", "4");

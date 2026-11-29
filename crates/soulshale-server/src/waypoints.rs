@@ -8,23 +8,23 @@
 
 use std::sync::{Arc, OnceLock};
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::entity::ids::PLAYER;
-use vanillite_game::effect::attribute::Attribute;
-use vanillite_game::entities::Entities;
-use vanillite_game::item::EquipmentSlot;
-use vanillite_game::player::ChunkView;
-use vanillite_game::player::sink::PacketSink;
-use vanillite_protocol::packets::play::clientbound::{Waypoint, WaypointOperation, WaypointTarget};
-use vanillite_protocol::types::{Identifier, Uuid};
-use vanillite_world::entity::{EntityId, Pose};
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::entity::ids::PLAYER;
+use soulshale_game::effect::attribute::Attribute;
+use soulshale_game::entities::Entities;
+use soulshale_game::item::EquipmentSlot;
+use soulshale_game::player::ChunkView;
+use soulshale_game::player::sink::PacketSink;
+use soulshale_protocol::packets::play::clientbound::{Waypoint, WaypointOperation, WaypointTarget};
+use soulshale_protocol::types::{Identifier, Uuid};
+use soulshale_world::entity::{EntityId, Pose};
 
-use vanillite_protocol::compress::Codec;
-use vanillite_protocol::frame::encode_frame;
-use vanillite_protocol::tap::{BatchMark, PacketTap, Stage, Verdict};
-use vanillite_protocol::{Direction, Packet, SharedPacket, State};
+use soulshale_protocol::compress::Codec;
+use soulshale_protocol::frame::encode_frame;
+use soulshale_protocol::tap::{BatchMark, PacketTap, Stage, Verdict};
+use soulshale_protocol::{Direction, Packet, SharedPacket, State};
 
 use crate::compute::Compute;
 use crate::global::Global;
@@ -313,7 +313,7 @@ fn untrack(sink: &dyn PacketSink, uuid: u128) {
 
 /// `waypoint_transmit_range` of a player: the default with the modifiers of its equipment
 /// (heads, carved pumpkins), sneaking and its effects (invisibility).
-fn transmit_range(player: &vanillite_game::player::PlayerData, crouching: bool) -> f64 {
+fn transmit_range(player: &soulshale_game::player::PlayerData, crouching: bool) -> f64 {
     let attribute = Attribute::WAYPOINT_TRANSMIT_RANGE;
     let mut modifiers = Vec::new();
     for slot in [
@@ -324,7 +324,7 @@ fn transmit_range(player: &vanillite_game::player::PlayerData, crouching: bool) 
         EquipmentSlot::Chest,
         EquipmentSlot::Head,
     ] {
-        vanillite_game::item::attribute_modifiers(
+        soulshale_game::item::attribute_modifiers(
             player.inventory.equipment(slot),
             slot,
             attribute.name(),
@@ -343,7 +343,7 @@ fn transmit_range(player: &vanillite_game::player::PlayerData, crouching: bool) 
     #[allow(clippy::as_conversions)]
     modifiers.extend(own.of(attribute).map(|m| (m.operation as u8, m.amount)));
     let (min, max) = (0.0, attribute.sanitize(f64::MAX));
-    vanillite_game::item::attribute_value(base, &modifiers, min, max)
+    soulshale_game::item::attribute_value(base, &modifiers, min, max)
 }
 
 /// What the skip check of a pair reads of its source, by slot.
@@ -513,7 +513,7 @@ impl Waypoints {
         let enabled = global
             .level
             .rules()
-            .bool(vanillite_game::survival::rules::Rule::LOCATOR_BAR);
+            .bool(soulshale_game::survival::rules::Rule::LOCATOR_BAR);
         if !enabled {
             // `breakAllConnections`.
             for (receiver, row) in self.players.iter().zip(&self.kinds) {
@@ -954,7 +954,7 @@ fn snapshots(entities: &Entities, global: &Global) -> Vec<(EntityId, Snapshot)> 
             continue;
         };
         let pos = entity.pos();
-        let block = vanillite_game::player::play::block_pos_of(pos);
+        let block = soulshale_game::player::play::block_pos_of(pos);
         let mut vehicles = Vec::new();
         let mut at = id;
         while let Some(v) = entities.vehicle_of(at) {

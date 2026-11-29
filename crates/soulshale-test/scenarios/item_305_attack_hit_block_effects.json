@@ -89,7 +89,7 @@
     {
       "tick": 2,
       "op": "command",
-      "command": "item replace entity steve weapon.mainhand with minecraft:iron_sword[minecraft:enchantments={\"vanillite_test:blast\":1}]"
+      "command": "item replace entity steve weapon.mainhand with minecraft:iron_sword[minecraft:enchantments={\"soulshale_test:blast\":1}]"
     },
     {
       "tick": 3,
@@ -105,7 +105,7 @@
     {
       "tick": 11,
       "op": "command",
-      "command": "item replace entity steve weapon.mainhand with minecraft:bow[minecraft:enchantments={\"vanillite_test:shatter\":1}]"
+      "command": "item replace entity steve weapon.mainhand with minecraft:bow[minecraft:enchantments={\"soulshale_test:shatter\":1}]"
     },
     {
       "tick": 12,

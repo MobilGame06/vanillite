@@ -1,7 +1,7 @@
 //! Parsing a command line against the tree, the parse result and the typed arguments
 //! (Brigadier's `CommandDispatcher.parse`, `ParseResults` and `CommandContext`).
 
-use vanillite_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use crate::argument::{ArgValue, GameProfileArg, Message, ParseCtx};
 use crate::bounds::{DoubleRange, IntRange};

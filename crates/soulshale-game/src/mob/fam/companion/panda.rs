@@ -1,10 +1,10 @@
 //! `Panda`: genes (normal, lazy, worried, playful, brown, weak, aggressive), sitting and
 //! eating bamboo, sneezing babies, rolling, lying on the back, breeding near bamboo.
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::Compound;
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::Compound;
+use soulshale_world::entity::EntityId;
 
 use super::{
     G, Goal as FamGoal, Interact, SpawnContext, TemptItems, consume, dirty, fam, in_tag, st, st_mut,
@@ -143,7 +143,7 @@ pub(crate) fn can_perform(t: &Tick<'_, '_>) -> bool {
 fn any_player(t: &Tick<'_, '_>, id: EntityId) -> bool {
     t.ents
         .player(id)
-        .is_some_and(|p| p.game_mode != vanillite_config::GameMode::Spectator)
+        .is_some_and(|p| p.game_mode != soulshale_config::GameMode::Spectator)
 }
 
 /// `registerGoals` of the panda.
@@ -294,7 +294,7 @@ fn after_sneeze(t: &mut Tick<'_, '_>) {
         });
         let on_ground = t.ents.store.get(id).is_some_and(|e| {
             e.flags()
-                .contains(vanillite_world::entity::EntityFlags::ON_GROUND)
+                .contains(soulshale_world::entity::EntityFlags::ON_GROUND)
         });
         if ok
             && on_ground

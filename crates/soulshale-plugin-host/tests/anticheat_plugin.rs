@@ -8,17 +8,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use vanillite_abi::{self as abi, entity_prop, move_flag};
-use vanillite_plugin_host::{
+use soulshale_abi::{self as abi, entity_prop, move_flag};
+use soulshale_plugin_host::{
     BlockBox, ClientFacts, GameEvent, Location, PlayerInfo, PluginHost, Sender, ServerAccess,
     SetMode, Settings, Text, WorldAccess, loader,
 };
-use vanillite_protocol::frame::encode_body;
-use vanillite_protocol::packets::play::clientbound::{Ping, SetEntityMotion};
-use vanillite_protocol::packets::play::serverbound::{MoveFlags, MovePlayerPos, Pong};
-use vanillite_protocol::tap::{Around, Peer, Verdict};
-use vanillite_protocol::types::LpVec3;
-use vanillite_protocol::{Decode, Direction, Packet, Reader, State};
+use soulshale_protocol::frame::encode_body;
+use soulshale_protocol::packets::play::clientbound::{Ping, SetEntityMotion};
+use soulshale_protocol::packets::play::serverbound::{MoveFlags, MovePlayerPos, Pong};
+use soulshale_protocol::tap::{Around, Peer, Verdict};
+use soulshale_protocol::types::LpVec3;
+use soulshale_protocol::{Decode, Direction, Packet, Reader, State};
 
 const ALEX: u128 = 0x069a_79f4_44e9_4726_a5be_fca9_0e38_aaf5;
 const STEVE: u128 = 0x8667_ba71_b85a_4004_af54_457a_9734_eed7;
@@ -87,8 +87,8 @@ impl ServerAccess for FakeServer {
     }
     fn client_info(&self, _: u128) -> Option<ClientFacts> {
         Some(ClientFacts {
-            protocol: vanillite_protocol::PROTOCOL_VERSION,
-            version: vanillite_protocol::VERSION_ID.to_owned(),
+            protocol: soulshale_protocol::PROTOCOL_VERSION,
+            version: soulshale_protocol::VERSION_ID.to_owned(),
             brand: "vanilla".to_owned(),
             ..ClientFacts::default()
         })
@@ -197,7 +197,7 @@ fn build_example() -> PathBuf {
             "build",
             "-q",
             "-p",
-            "vanillite-example-anticheat",
+            "soulshale-example-anticheat",
             "--target-dir",
         ])
         .arg(&target)
@@ -206,7 +206,7 @@ fn build_example() -> PathBuf {
     assert!(status.success(), "building the example plugin failed");
     target
         .join("debug")
-        .join(loader::library_file("vanillite_example_anticheat"))
+        .join(loader::library_file("soulshale_example_anticheat"))
 }
 
 fn peer(player: u128) -> Peer {
@@ -264,7 +264,7 @@ fn event(kind: u32, from: Location, to: Location, flags: u32) -> GameEvent<'stat
 #[test]
 fn anticheat_plugin_uses_transactions_and_the_servers_physics() {
     let library = build_example();
-    let dir = std::env::temp_dir().join(format!("vanillite-anticheat-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("soulshale-anticheat-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("plugins/anticheat");
     std::fs::create_dir_all(&package).unwrap();
@@ -290,13 +290,13 @@ fn anticheat_plugin_uses_transactions_and_the_servers_physics() {
     assert_eq!(host.plugins(), ["anticheat"]);
     let server = Arc::new(FakeServer::default());
     host.set_server(Arc::clone(&server) as Arc<dyn ServerAccess>);
-    let mut dispatcher = vanillite_command::Dispatcher::<u32>::new();
+    let mut dispatcher = soulshale_command::Dispatcher::<u32>::new();
     host.register_commands(&mut dispatcher, |n| n);
     let status = dispatcher
         .find(&["anticheat"])
         .and_then(|node| dispatcher.node(node).unwrap().command)
         .expect("/anticheat exists");
-    host.enable_all(&mut vanillite_plugin_host::NoWorlds);
+    host.enable_all(&mut soulshale_plugin_host::NoWorlds);
     let tap = Arc::clone(host.packet_tap());
     host.player_join(&mut FakeWorld, ALEX, "Alex", "\"Alex joined the game\"");
 

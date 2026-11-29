@@ -2,11 +2,11 @@
 //! `Shapes.collide`, `Entity.collide` with stepping up, and block ray casts (`Level.clip` with
 //! `ClipContext.Block.COLLIDER`).
 
-use vanillite_base::math::{floor, frac};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::{BlockState, CollisionGrid, Shape, flags, ids};
+use soulshale_base::math::{floor, frac};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::{BlockState, CollisionGrid, Shape, flags, ids};
 
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::level::Level;
 use crate::level::border::WorldBorder;
@@ -85,7 +85,7 @@ pub fn has_dynamic_boxes(state: BlockState) -> bool {
     // Both have a large collision shape (`hasDynamicShape`): that flag sorts out the rest fast.
     state.has(flags::LARGE_COLLISION_SHAPE)
         && (state.block() == ids::MOVING_PISTON
-            || state.block().info().kind == vanillite_data::block::BlockKind::ShulkerBoxBlock)
+            || state.block().info().kind == soulshale_data::block::BlockKind::ShulkerBoxBlock)
 }
 
 /// The collision boxes relative to `pos` of the block `state` there with a
@@ -114,7 +114,7 @@ pub struct Stamp {
 }
 
 impl Stamp {
-    /// The stamp of the chunks at `epoch` ([`vanillite_world::chunks::Chunks::change_epoch`])
+    /// The stamp of the chunks at `epoch` ([`soulshale_world::chunks::Chunks::change_epoch`])
     /// with `border`.
     pub fn new(epoch: u64, border: Option<&WorldBorder>) -> Stamp {
         let border = border.map_or([0; 4], |b| {
@@ -228,7 +228,7 @@ pub fn collision_offset(state: BlockState, x: i32, z: i32) -> (f64, f64) {
     if max == 0.0 {
         return (0.0, 0.0);
     }
-    let seed = vanillite_base::math::get_seed(x, 0, z);
+    let seed = soulshale_base::math::get_seed(x, 0, z);
     #[allow(clippy::cast_precision_loss)]
     let at = |bits: i64| ((f64::from((bits & 15) as f32 / 15.0) - 0.5) * 0.5).clamp(-max, max);
     (at(seed), at(seed >> 8))
@@ -936,9 +936,9 @@ pub fn no_collision(blocks: &dyn Blocks, aabb: &Aabb, scratch: &mut Vec<Aabb>) -
 pub fn contains_any_liquid(blocks: &dyn Blocks, aabb: &Aabb) -> bool {
     let (x0, y0, z0) = (floor(aabb.min_x), floor(aabb.min_y), floor(aabb.min_z));
     let (x1, y1, z1) = (
-        vanillite_base::math::ceil(aabb.max_x),
-        vanillite_base::math::ceil(aabb.max_y),
-        vanillite_base::math::ceil(aabb.max_z),
+        soulshale_base::math::ceil(aabb.max_x),
+        soulshale_base::math::ceil(aabb.max_y),
+        soulshale_base::math::ceil(aabb.max_z),
     );
     for x in x0..x1 {
         for y in y0..y1 {
@@ -1206,7 +1206,7 @@ mod tests {
     impl Blocks for Floor {
         fn state(&self, pos: BlockPos) -> BlockState {
             if pos.y < 64 || (pos.y == 64 && pos.x == 2) {
-                vanillite_data::block::ids::STONE.default_state()
+                soulshale_data::block::ids::STONE.default_state()
             } else {
                 BlockState::AIR
             }

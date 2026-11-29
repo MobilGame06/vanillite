@@ -8,16 +8,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use vanillite_protocol::codec::Reader;
-use vanillite_test::game_world::GameWorld;
-use vanillite_test::scenario::Scenario;
-use vanillite_test::world::ScenarioWorld;
+use soulshale_protocol::codec::Reader;
+use soulshale_test::game_world::GameWorld;
+use soulshale_test::scenario::Scenario;
+use soulshale_test::world::ScenarioWorld;
 
 /// Per entity type: index -> serializer name; and the serializer names by id.
 type Layouts = (BTreeMap<String, BTreeMap<u8, String>>, Vec<String>);
 
 fn vanilla_layouts() -> Layouts {
-    let path = std::path::Path::new(vanillite_data::VANILLA_DATA_DIR).join("entity_data.json");
+    let path = std::path::Path::new(soulshale_data::VANILLA_DATA_DIR).join("entity_data.json");
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let serializers = json["serializers"]
@@ -51,7 +51,7 @@ fn vanilla_layouts() -> Layouts {
 /// Skips one particle (`ParticleTypes.STREAM_CODEC`) of the types entities send.
 fn skip_particle(r: &mut Reader<'_>) -> Result<(), String> {
     let id = r.varint().map_err(|e| e.to_string())?;
-    let name = vanillite_data::registry::PARTICLE_TYPE
+    let name = soulshale_data::registry::PARTICLE_TYPE
         .name(u16::try_from(id).map_err(|e| e.to_string())?)
         .ok_or("unknown particle")?;
     let len = match name {
@@ -64,7 +64,7 @@ fn skip_particle(r: &mut Reader<'_>) -> Result<(), String> {
 
 /// Skips one value of `serializer`.
 fn skip_value(r: &mut Reader<'_>, serializer: &str) -> Result<(), String> {
-    let e = |e: vanillite_protocol::Error| e.to_string();
+    let e = |e: soulshale_protocol::Error| e.to_string();
     let fixed = match serializer {
         "byte" | "boolean" => 1,
         "float" => 4,
@@ -123,7 +123,7 @@ fn skip_value(r: &mut Reader<'_>, serializer: &str) -> Result<(), String> {
             if serializer == "optional_component" && r.u8().map_err(e)? == 0 {
                 return Ok(());
             }
-            vanillite_nbt::read::skip_network(r.rest(), &mut vanillite_nbt::read::Budget::network())
+            soulshale_nbt::read::skip_network(r.rest(), &mut soulshale_nbt::read::Budget::network())
                 .map_err(|e| e.to_string())?
         }
         "optional_block_pos" => {
@@ -151,7 +151,7 @@ fn skip_value(r: &mut Reader<'_>, serializer: &str) -> Result<(), String> {
             }
         }
         "item_stack" => {
-            vanillite_protocol::item::ItemStack::decode_plain(r).map_err(e)?;
+            soulshale_protocol::item::ItemStack::decode_plain(r).map_err(e)?;
             0
         }
         "particle" => {
@@ -165,8 +165,8 @@ fn skip_value(r: &mut Reader<'_>, serializer: &str) -> Result<(), String> {
             }
             0
         }
-        "resolvable_profile" => vanillite_protocol::components::value_len(
-            vanillite_protocol::components::ids::PROFILE,
+        "resolvable_profile" => soulshale_protocol::components::value_len(
+            soulshale_protocol::components::ids::PROFILE,
             r.rest(),
         )
         .map_err(e)?,
@@ -240,7 +240,7 @@ fn every_entity_type_sends_vanilla_entity_data() {
     let mut problems = Vec::new();
     let mut checked = BTreeSet::new();
     let mut not_summoned = Vec::new();
-    for info in &vanillite_data::entity::ENTITY_TYPES {
+    for info in &soulshale_data::entity::ENTITY_TYPES {
         if !info.summonable {
             continue;
         }
@@ -266,7 +266,7 @@ fn every_entity_type_sends_vanilla_entity_data() {
             continue;
         };
         checked.insert(kind);
-        let Some(data) = vanillite_game::player::encode::all_entity_data(&level.entities, id)
+        let Some(data) = soulshale_game::player::encode::all_entity_data(&level.entities, id)
         else {
             problems.push(format!("{kind}: no entity data"));
             continue;

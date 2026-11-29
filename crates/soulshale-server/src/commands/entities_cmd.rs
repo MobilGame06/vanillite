@@ -4,26 +4,26 @@
 
 use std::sync::Arc;
 
-use vanillite_base::Vec3;
-use vanillite_command::Args;
-use vanillite_command::coords::Coordinates;
-use vanillite_command::error::{Arg as ErrArg, CommandError};
-use vanillite_command::selector::EntitySelector;
-use vanillite_command::values::Anchor;
-use vanillite_game::commands::CommandId;
-use vanillite_game::effect::MobEffect;
-use vanillite_game::effect::living::{add_queued, add_queued_from};
-use vanillite_game::entities::Entities;
-use vanillite_game::survival::damage::DamageSource;
-use vanillite_nbt::Compound;
-use vanillite_protocol::SharedPacket;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::Vec3;
+use soulshale_command::Args;
+use soulshale_command::coords::Coordinates;
+use soulshale_command::error::{Arg as ErrArg, CommandError};
+use soulshale_command::selector::EntitySelector;
+use soulshale_command::values::Anchor;
+use soulshale_game::commands::CommandId;
+use soulshale_game::effect::MobEffect;
+use soulshale_game::effect::living::{add_queued, add_queued_from};
+use soulshale_game::entities::Entities;
+use soulshale_game::survival::damage::DamageSource;
+use soulshale_nbt::Compound;
+use soulshale_protocol::SharedPacket;
+use soulshale_protocol::packets::play::clientbound::{
     LookAtEntity, PlayerLookAt, PlayerRotation, SwingAnimation,
 };
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_protocol::text::{Arg, Component};
-use vanillite_world::entity::{EntityId, Rotation};
-use vanillite_world::tracking::Viewer;
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_protocol::text::{Arg, Component};
+use soulshale_world::entity::{EntityId, Rotation};
+use soulshale_world::tracking::Viewer;
 
 use super::Env;
 use super::exec::{resolve_position, resolve_rotation};
@@ -87,9 +87,9 @@ fn send_to_viewers(entities: &Entities, id: EntityId, with_self: bool, packet: &
         return;
     };
     let pos = entity.pos();
-    let chunk = vanillite_base::ChunkPos::new(
-        vanillite_base::math::floor(pos.x) >> 4,
-        vanillite_base::math::floor(pos.z) >> 4,
+    let chunk = soulshale_base::ChunkPos::new(
+        soulshale_base::math::floor(pos.x) >> 4,
+        soulshale_base::math::floor(pos.z) >> 4,
     );
     let range = f64::from(entity.kind().info().tracking_range.saturating_mul(16));
     for (viewer, player) in entities.players.iter() {
@@ -147,7 +147,7 @@ pub(crate) fn run(
 /// The `effect` argument: a `minecraft:mob_effect` id.
 fn effect_arg(args: &Args) -> Result<(MobEffect, Component), CommandError> {
     let name = args.identifier("effect").ok_or_else(|| missing("effect"))?;
-    let Some(effect) = vanillite_data::registry::MOB_EFFECT
+    let Some(effect) = soulshale_data::registry::MOB_EFFECT
         .id(name)
         .and_then(|id| MobEffect::from_id(i32::from(id)))
     else {
@@ -182,7 +182,7 @@ fn effect_give(
     let particles = !args.bool("hideParticles").copied().unwrap_or(false);
     // `computeDurationInTicks`.
     let duration = if infinite {
-        vanillite_game::effect::instance::INFINITE
+        soulshale_game::effect::instance::INFINITE
     } else {
         match args.int("seconds").copied() {
             Some(s) if effect.is_instantaneous() => s,
@@ -191,7 +191,7 @@ fn effect_give(
             None => 600,
         }
     };
-    let instance = vanillite_game::effect::EffectInstance::with_flags(
+    let instance = soulshale_game::effect::EffectInstance::with_flags(
         effect, duration, amplifier, false, particles, particles,
     );
     // `addEffect(instance, source.getEntity())`: the source's entity of this world.
@@ -214,8 +214,8 @@ fn effect_give(
                 on_entity(env, target, move |entities, id, _, _| {
                     add_queued(entities, id, instance);
                 });
-                vanillite_game::effect::can_be_affected(target.kind, effect)
-                    && !vanillite_game::effect::refuses_all_effects(target.kind)
+                soulshale_game::effect::can_be_affected(target.kind, effect)
+                    && !soulshale_game::effect::refuses_all_effects(target.kind)
             }
         };
         tracker.track(&target.display(env.global), i32::from(changed));
@@ -249,8 +249,8 @@ fn effect_give(
 
 /// `removeEffect` (with `only`) or `removeAllEffects` on a living entity; whether it had it.
 fn remove_effects(
-    entities: &mut vanillite_game::entities::Entities,
-    id: vanillite_world::entity::EntityId,
+    entities: &mut soulshale_game::entities::Entities,
+    id: soulshale_world::entity::EntityId,
     only: Option<MobEffect>,
 ) -> bool {
     entities.effects_mut(id).is_some_and(|fx| match only {
@@ -394,7 +394,7 @@ fn ride_mount(
             };
             if level.entities.vehicle_of(t).is_none() {
                 WorldSurvival::with_entities(level, global, dimension, |_, ents, e, _| {
-                    vanillite_game::riding::start_riding(ents, e, t, v, true)
+                    soulshale_game::riding::start_riding(ents, e, t, v, true)
                 });
             }
         });
@@ -469,33 +469,33 @@ pub(crate) fn mount_refusal(
 /// `startRiding(vehicle, true)` of `RideCommand.mount` (it leaves an old vehicle first);
 /// returns whether it got on.
 pub(crate) fn mount(
-    level: &mut vanillite_game::level::Level,
+    level: &mut soulshale_game::level::Level,
     global: &Global,
     dimension: &str,
     target: EntityId,
     vehicle: EntityId,
 ) -> bool {
     WorldSurvival::with_entities(level, global, dimension, |_, ents, e, _| {
-        vanillite_game::riding::start_riding(ents, e, target, vehicle, true)
+        soulshale_game::riding::start_riding(ents, e, target, vehicle, true)
     })
 }
 
 /// `stopRiding` of `RideCommand.dismount`.
 pub(crate) fn dismount(
-    level: &mut vanillite_game::level::Level,
+    level: &mut soulshale_game::level::Level,
     global: &Global,
     dimension: &str,
     target: EntityId,
 ) {
     WorldSurvival::with_entities(level, global, dimension, |_, ents, e, _| {
-        vanillite_game::riding::stop_riding(ents, e, target);
+        soulshale_game::riding::stop_riding(ents, e, target);
     });
 }
 
 /// `hurtServer` of a player, a mob, a boss part, a decoration or a vehicle; other entities
 /// take no damage here.
 pub(crate) fn hurt_any(
-    level: &mut vanillite_game::level::Level,
+    level: &mut soulshale_game::level::Level,
     global: &Global,
     dimension: &str,
     id: EntityId,
@@ -504,7 +504,7 @@ pub(crate) fn hurt_any(
 ) -> bool {
     if level.entities.player(id).is_none() {
         return WorldSurvival::with_entities(level, global, dimension, |level, ents, e, cx| {
-            vanillite_game::mob::combat::hurt(level, ents, e, cx, id, source, amount)
+            soulshale_game::mob::combat::hurt(level, ents, e, cx, id, source, amount)
         });
     }
     // `resolvePlayerResponsibleForDamage`: a causing player.
@@ -534,7 +534,7 @@ pub(crate) fn hurt_any(
 /// `Entity.kill`: living entities take `genericKill` damage, the others are removed; the
 /// dragon and end crystals tell the End fight (their own `kill`).
 pub(crate) fn kill_any(
-    level: &mut vanillite_game::level::Level,
+    level: &mut soulshale_game::level::Level,
     global: &Global,
     dimension: &str,
     id: EntityId,
@@ -558,16 +558,16 @@ pub(crate) fn kill_any(
     } else if level
         .entities
         .mob(id)
-        .is_some_and(|m| m.kind == vanillite_game::mob::Kind::EnderDragon)
+        .is_some_and(|m| m.kind == soulshale_game::mob::Kind::EnderDragon)
     {
         WorldSurvival::with_entities(level, global, dimension, |_, ents, _, cx| {
-            vanillite_game::mob::boss::dragon::kill(ents, cx, id)
+            soulshale_game::mob::boss::dragon::kill(ents, cx, id)
         });
     } else if level.entities.mob(id).is_some() {
         let source = DamageSource::of(global.level.damage_types.generic_kill);
         hurt_any(level, global, dimension, id, source, f32::MAX);
     } else if !WorldSurvival::with_entities(level, global, dimension, |_, ents, e, cx| {
-        vanillite_game::mob::boss::dragon::crystal::kill_crystal(ents, e, cx, id)
+        soulshale_game::mob::boss::dragon::crystal::kill_crystal(ents, e, cx, id)
     }) {
         level.entities.despawn(id);
     }
@@ -577,7 +577,7 @@ pub(crate) fn kill_any(
 pub(crate) fn on_level(
     env: &Env<'_>,
     world: crate::world::WorldId,
-    f: impl FnOnce(&mut vanillite_game::level::Level, &Global, &str) + Send + 'static,
+    f: impl FnOnce(&mut soulshale_game::level::Level, &Global, &str) + Send + 'static,
 ) {
     let Some(global) = env.global.arc() else {
         return;
@@ -704,7 +704,7 @@ fn turn(entities: &mut Entities, id: EntityId, turn: Turn) {
             // `Mth.atan2(..) * 180.0F / (float)Math.PI`: the float constant folded
             // (`57.295776F`), the product in double.
             let to_degrees = f64::from(180.0_f32 / std::f32::consts::PI);
-            let atan2 = vanillite_base::math::atan2;
+            let atan2 = soulshale_base::math::atan2;
             let x = wrap_degrees((-(atan2(d.y, horizontal) * to_degrees)) as f32);
             let y = wrap_degrees((atan2(d.z, d.x) * to_degrees) as f32 - 90.0);
             let packet = SharedPacket::of(&PlayerLookAt {
@@ -839,7 +839,7 @@ fn damage(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
     let cause_kind = cause
         .as_ref()
         .or(entity.as_ref())
-        .and_then(|t| vanillite_game::mob::Kind::by_name(t.kind.name()));
+        .and_then(|t| soulshale_game::mob::Kind::by_name(t.kind.name()));
     let damage_source = DamageSource {
         kind,
         // `new DamageSource(type, direct)` makes the direct entity the cause too.
@@ -851,7 +851,7 @@ fn damage(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
             .map(|c| resolve_position(source, c))
             .or_else(|| entity.as_ref().and_then(|t| t.place).map(|(pos, _, _)| pos)),
         cause_is_mob: cause_kind.is_some(),
-        cause_name: cause_kind.map(vanillite_game::mob::Kind::translation_key),
+        cause_name: cause_kind.map(soulshale_game::mob::Kind::translation_key),
         disable_shield_seconds: 0.0,
         piercing_arrow: false,
         projectile_motion: None,

@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use vanillite_base::Vec3;
+use soulshale_base::Vec3;
 
 /// An online player as another world sees it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,7 +101,7 @@ pub fn publish(entities: &crate::entities::Entities, tick: u64) {
             RemotePlayer {
                 eye: Vec3::new(pos.x, pos.y + eye, pos.z),
                 alive: !p.survival.is_dead_or_dying(),
-                spectator: p.game_mode == vanillite_config::GameMode::Spectator,
+                spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             },
         );
     }

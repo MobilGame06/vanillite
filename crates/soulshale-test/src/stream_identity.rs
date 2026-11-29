@@ -8,7 +8,7 @@
 //! block switches every few ticks. A placer, the first player and so handled first, puts stone
 //! into the cell another player walks into in the same tick: that player's move must be turned
 //! back although its collision was worked out ahead before the stone was there. With the
-//! world's change epoch frozen ([`vanillite_world::chunks::Chunks::freeze_change_epoch`]) the
+//! world's change epoch frozen ([`soulshale_world::chunks::Chunks::freeze_change_epoch`]) the
 //! answers worked out ahead are taken for stale blocks, and the streams must differ ([`check`]
 //! proves it on every run).
 //!
@@ -24,12 +24,12 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_protocol::packets::play::serverbound::{
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, ClientTickEnd, Hand, MoveFlags, MovePlayerPos, UseItemOn,
 };
-use vanillite_protocol::sets::ServerboundPlay;
-use vanillite_server::{Job, Scheduler};
+use soulshale_protocol::sets::ServerboundPlay;
+use soulshale_server::{Job, Scheduler};
 
 use crate::scenario::{EntitySpec, Scenario};
 use crate::server_world::ServerWorld;
@@ -88,7 +88,7 @@ pub fn run(players: usize, mode: Mode) -> Result<Vec<(String, Stream)>, String> 
         ),
     )?;
     let scheduler: Box<dyn Scheduler> = match mode {
-        Mode::Serial => Box::new(vanillite_server::InlineScheduler),
+        Mode::Serial => Box::new(soulshale_server::InlineScheduler),
         Mode::Parallel | Mode::Stale => Box::new(PhaseThreads::new(PHASE_THREADS - 1)),
     };
     let mut world = ServerWorld::with_scheduler(&scenario.world, scheduler)?;
@@ -134,7 +134,7 @@ pub fn run(players: usize, mode: Mode) -> Result<Vec<(String, Stream)>, String> 
     if mode == Mode::Stale {
         world
             .server_mut()
-            .world(vanillite_server::WorldId(0))
+            .world(soulshale_server::WorldId(0))
             .level_mut()
             .chunks
             .freeze_change_epoch(true);
@@ -151,7 +151,7 @@ pub fn run(players: usize, mode: Mode) -> Result<Vec<(String, Stream)>, String> 
             let id = world.player_id(&spec.name)?;
             let pending = world
                 .server_mut()
-                .world(vanillite_server::WorldId(0))
+                .world(soulshale_server::WorldId(0))
                 .level()
                 .entities
                 .player(id)
@@ -180,7 +180,7 @@ pub fn run(players: usize, mode: Mode) -> Result<Vec<(String, Stream)>, String> 
         {
             let (now, next) = (walker.x, walker.x + step);
             let cell =
-                |x: f64| vanillite_base::math::floor(if forwards { x + 0.3 } else { x - 0.3 });
+                |x: f64| soulshale_base::math::floor(if forwards { x + 0.3 } else { x - 0.3 });
             let entered = cell(next);
             if entered != cell(now) && (3..=8).contains(&entered) && !placed.contains(&entered) {
                 placed.push(entered);
@@ -230,7 +230,7 @@ pub fn run(players: usize, mode: Mode) -> Result<Vec<(String, Stream)>, String> 
 /// The packet `id + body` with what differs between runs by itself set to fixed values: the
 /// times advancement criteria were obtained and the sound seeds.
 fn normalise(packet: Vec<u8>) -> Vec<u8> {
-    use vanillite_protocol::sets::ClientboundPlay;
+    use soulshale_protocol::sets::ClientboundPlay;
     match ClientboundPlay::decode(&packet) {
         Ok(ClientboundPlay::UpdateAdvancements(mut p)) => {
             for progress in &mut p.progress {
@@ -279,7 +279,7 @@ fn player(name: &str, pos: [f64; 3], yaw: f32, index: usize) -> EntitySpec {
 fn place_on(pos: BlockPos) -> ServerboundPlay {
     ServerboundPlay::UseItemOn(UseItemOn {
         hand: Hand::MainHand,
-        pos: vanillite_protocol::types::BlockPos {
+        pos: soulshale_protocol::types::BlockPos {
             x: pos.x,
             y: pos.y,
             z: pos.z,
@@ -300,11 +300,11 @@ pub fn first_difference(a: &[(String, Stream)], b: &[(String, Stream)]) -> Optio
         return Some(format!("{} against {} connections", a.len(), b.len()));
     }
     let name = |p: &[u8]| {
-        vanillite_protocol::codec::Reader::new(p)
+        soulshale_protocol::codec::Reader::new(p)
             .varint()
             .ok()
             .and_then(|id| usize::try_from(id).ok())
-            .and_then(|id| vanillite_protocol::ids::play::clientbound::NAMES.get(id))
+            .and_then(|id| soulshale_protocol::ids::play::clientbound::NAMES.get(id))
             .map_or("?", |n| *n)
     };
     for ((player, x), (_, y)) in a.iter().zip(b) {
@@ -364,7 +364,7 @@ pub fn check(players: usize) -> Result<String, String> {
 
 /// A scheduler with `helpers` threads for the urgent jobs of the tick phases and every
 /// background job inline (chunks generate and load in the tick that asks, as with
-/// [`vanillite_server::InlineScheduler`]).
+/// [`soulshale_server::InlineScheduler`]).
 struct PhaseThreads {
     queue: Arc<(Mutex<Queue>, Condvar)>,
     helpers: usize,

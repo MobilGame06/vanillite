@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
-use vanillite_datapack::LoadedPacks;
+use soulshale_datapack::LoadedPacks;
 
 use crate::level::{DimensionFacts, DimensionTimelines};
 use crate::world::WorldId;

@@ -3,8 +3,8 @@
 //! and suffixes of player name tags, plus entity teleports and the own movement speed.
 
 use rustc_hash::FxHashMap;
-use vanillite_protocol::codec::{Decode, Reader as JReader};
-use vanillite_protocol::packets::play::clientbound::{self as pcb, relative};
+use soulshale_protocol::codec::{Decode, Reader as JReader};
+use soulshale_protocol::packets::play::clientbound::{self as pcb, relative};
 
 use super::Session;
 use crate::packets::{self as bp, id};
@@ -274,7 +274,7 @@ impl Session {
 
     /// `set_objective`, `set_display_objective`, `set_score` and `reset_score`.
     pub(super) fn java_scoreboard(&mut self, packet: i32, r: &mut JReader<'_>) {
-        use vanillite_protocol::ids::play::clientbound as ids;
+        use soulshale_protocol::ids::play::clientbound as ids;
         let shown = self.scoreboard.sidebar.clone();
         let below = self.scoreboard.below_name.clone();
         // The below-name lines to send again: Some(None) = all players.
@@ -434,7 +434,7 @@ impl Session {
         let Ok(entity) = r.varint() else {
             return;
         };
-        let attributes = vanillite_data::registry::Registry::by_name("minecraft:attribute");
+        let attributes = soulshale_data::registry::Registry::by_name("minecraft:attribute");
         let name_of = |id: i32| {
             u16::try_from(id)
                 .ok()
@@ -545,28 +545,28 @@ impl Session {
         let pos = [d.pos.x, d.pos.y, d.pos.z];
         let kind = u16::try_from(d.kind)
             .ok()
-            .and_then(|k| vanillite_data::registry::BLOCK_ENTITY_TYPE.name(k));
+            .and_then(|k| soulshale_data::registry::BLOCK_ENTITY_TYPE.name(k));
         let fallback = match kind {
             Some("minecraft:sign") => "minecraft:oak_sign",
             Some("minecraft:hanging_sign") => "minecraft:oak_hanging_sign",
             _ => "",
         };
         let state = self.recent_blocks.get(&pos).copied().or_else(|| {
-            vanillite_data::block::BlockId::by_name(fallback)
+            soulshale_data::block::BlockId::by_name(fallback)
                 .map(|b| u32::from(b.default_state().0))
         });
         let Some(state) = state else {
             return;
         };
         let mut input = d.nbt.as_slice();
-        let mut budget = vanillite_nbt::Budget::network();
-        let Ok(Some(vanillite_nbt::Tag::Compound(nbt))) =
-            vanillite_nbt::read::read_network(&mut input, &mut budget)
+        let mut budget = soulshale_nbt::Budget::network();
+        let Ok(Some(soulshale_nbt::Tag::Compound(nbt))) =
+            soulshale_nbt::read::read_network(&mut input, &mut budget)
         else {
             return;
         };
         let head = u16::try_from(state).is_ok_and(|s| {
-            let s = vanillite_data::block::BlockState(s);
+            let s = soulshale_data::block::BlockState(s);
             s.is_valid() && crate::blockentity::is_player_head(s.block().name())
         });
         if head {
@@ -599,8 +599,8 @@ impl Session {
             *line = part.chars().filter(|c| !c.is_control()).take(384).collect();
         }
         self.java_send(
-            &vanillite_protocol::packets::play::serverbound::SignUpdate {
-                pos: vanillite_protocol::types::BlockPos {
+            &soulshale_protocol::packets::play::serverbound::SignUpdate {
+                pos: soulshale_protocol::types::BlockPos {
                     x: sign[0],
                     y: sign[1],
                     z: sign[2],

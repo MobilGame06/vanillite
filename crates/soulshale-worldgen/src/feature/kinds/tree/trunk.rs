@@ -1,9 +1,9 @@
 //! Trunk placers (`trunkplacers/`): place a tree's logs and say where its foliage goes.
 
 use serde_json::Value;
-use vanillite_base::math::{cos, floor, floor_f};
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction};
+use soulshale_base::math::{cos, floor, floor_f};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
 
 use super::foliage::FoliageAttachment;
 use super::{
@@ -371,7 +371,7 @@ impl TrunkPlacer {
             let mut bz = 0;
             for b in 0..5 {
                 bx = (1.5_f32 + cos(f64::from(angle)) * b as f32) as i32;
-                bz = (1.5_f32 + vanillite_base::math::sin(f64::from(angle)) * b as f32) as i32;
+                bz = (1.5_f32 + soulshale_base::math::sin(f64::from(angle)) * b as f32) as i32;
                 let pos = origin.offset(bx, branch_height - 3 + b / 2, bz);
                 self.place_log(w, pos, None);
             }

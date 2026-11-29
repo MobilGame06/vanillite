@@ -2,7 +2,7 @@
 //! server's own physics, a player's movement state, client facts, and transactions (a `ping`
 //! the client answers, with its round trip).
 
-use vanillite_abi::{self as abi, Status, status};
+use soulshale_abi::{self as abi, Status, status};
 
 use super::{on_world, with, write, write_str};
 use crate::packets::Transactions;

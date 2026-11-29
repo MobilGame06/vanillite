@@ -1,8 +1,8 @@
 //! Shared helpers of the placement rules: directions and axes, typed state property access,
 //! fluids, face sturdiness (`SupportType`) and shape faces.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, Shape, flags, ids};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, Shape, flags, ids};
 
 use super::tags;
 use super::{BlockReader, PlaceContext};
@@ -66,7 +66,7 @@ pub const UPDATE_SHAPE_ORDER: [Direction; 6] = [
     Direction::Up,
 ];
 
-/// Vanilla `Direction` methods that `vanillite_base` does not have.
+/// Vanilla `Direction` methods that `soulshale_base` does not have.
 pub trait DirExt: Copy {
     fn axis(self) -> Axis;
     fn is_horizontal(self) -> bool;
@@ -202,7 +202,7 @@ pub fn from_2d(data: i32) -> Direction {
 /// `Direction.fromYRot(double)`.
 #[inline]
 pub fn from_y_rot(y_rot: f64) -> Direction {
-    from_2d(vanillite_base::math::floor(y_rot / 90.0 + 0.5) & 3)
+    from_2d(soulshale_base::math::floor(y_rot / 90.0 + 0.5) & 3)
 }
 
 /// `Direction.fromAxisAndDirection`.

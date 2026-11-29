@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor;
+package dev.soulshale.extractor;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;

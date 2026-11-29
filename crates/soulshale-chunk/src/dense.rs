@@ -169,7 +169,7 @@ impl PartialEq for DenseBlocks {
 impl Eq for DenseBlocks {}
 
 impl DenseBlocks {
-    /// Heap bytes (`/vanillite memory`; arrays shared with snapshots counted here too).
+    /// Heap bytes (`/soulshale memory`; arrays shared with snapshots counted here too).
     pub fn heap_bytes(&self) -> usize {
         let own = self
             .sections

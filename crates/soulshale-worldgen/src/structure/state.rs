@@ -1,8 +1,8 @@
 //! `ChunkGeneratorStructureState`: the seed-dependent view of the structure sets a generator
 //! places (possible sets, ring positions of concentric placements, the dimension origin).
 
-use vanillite_base::ChunkPos;
-use vanillite_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::ChunkPos;
+use soulshale_base::random::{LegacyRandom, RandomSource};
 
 use super::StructureSetId;
 use super::placement::{ConcentricRings, java_round};

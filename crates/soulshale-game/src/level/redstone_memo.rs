@@ -13,10 +13,10 @@
 //! of it ([`RedstoneMemo::block_changed`]), as far as the facts above reach. Any other move
 //! (chunk loads and unloads, ticket changes) starts a new generation, which drops all entries
 //! at once. Entries are only used while block reads have no side effects
-//! ([`vanillite_world::chunks::Chunks::reads_are_pure`]), so the reads they save are the ones
+//! ([`soulshale_world::chunks::Chunks::reads_are_pure`]), so the reads they save are the ones
 //! Vanilla could not tell apart.
 
-use vanillite_base::BlockPos;
+use soulshale_base::BlockPos;
 
 /// Slots of the direct-mapped table: 128 KiB once a wire updates. While entries keep
 /// replacing live entries of other positions (many wires at once), the table doubles up to

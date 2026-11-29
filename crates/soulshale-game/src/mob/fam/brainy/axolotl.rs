@@ -2,10 +2,10 @@
 //! `AxolotlAttackablesSensor`): amphibious hunters of fish and guardians that play dead,
 //! dry out on land and go into buckets.
 
-use vanillite_base::BlockPos;
-use vanillite_base::random::RandomSource;
-use vanillite_nbt::Compound;
-use vanillite_world::entity::EntityId;
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
+use soulshale_nbt::Compound;
+use soulshale_world::entity::EntityId;
 
 use super::{SpawnContext, nbt_bool, nbt_int, spec, state, state_mut};
 use crate::mob::animal::Interaction;
@@ -315,7 +315,7 @@ pub fn breed_offspring(
     parent: &MobData,
     partner: &MobData,
     child: &mut MobData,
-    random: &mut vanillite_base::random::LegacyRandom,
+    random: &mut soulshale_base::random::LegacyRandom,
 ) {
     let variant = if random.next_int_bounded(1200) == 0 {
         4
@@ -476,7 +476,7 @@ pub fn bucket_or_feed(ix: &mut Interact<'_, '_>) -> Interaction {
                 None,
                 pos,
                 sound,
-                vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+                soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
                 1.0,
                 1.0,
                 seed,
@@ -513,17 +513,17 @@ pub fn bucket_or_feed(ix: &mut Interact<'_, '_>) -> Interaction {
 /// tadpoles: the default bucket data, their age and age lock.
 fn bucket_stack(
     m: &MobData,
-    flags: vanillite_world::entity::EntityFlags,
+    flags: soulshale_world::entity::EntityFlags,
     item: &str,
 ) -> crate::item::ItemStack {
     let (mut stack, mut data) = crate::mob::fam::bucket_default(m, flags, item);
     let s = state(m);
     if m.kind == crate::mob::Kind::Axolotl {
         if let Some(id) =
-            vanillite_data::registry::DATA_COMPONENT_TYPE.id("minecraft:axolotl/variant")
+            soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:axolotl/variant")
         {
             let mut v = Vec::new();
-            vanillite_protocol::codec::write_varint(&mut v, s.variant);
+            soulshale_protocol::codec::write_varint(&mut v, s.variant);
             stack.set_component(id, v.into());
         }
         data.insert("Age", m.age);

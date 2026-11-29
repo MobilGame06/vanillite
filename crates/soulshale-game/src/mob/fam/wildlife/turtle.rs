@@ -1,9 +1,9 @@
 //! Turtles (`Turtle`): they travel the seas, return to their home beach to lay eggs after
 //! breeding and drop a scute when a baby grows up.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::Rotation;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::Rotation;
 
 use super::{Goal, block_tags, bright_enough, closer_to_center, rotlerp, st, st_mut};
 use crate::level::Level;
@@ -214,7 +214,7 @@ fn egg_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
 
 /// `TurtleGoToWaterGoal.isValidTarget`.
 fn water_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
-    t.level.block(pos).block() == vanillite_data::block::ids::WATER
+    t.level.block(pos).block() == soulshale_data::block::ids::WATER
 }
 
 fn home_within(t: &Tick<'_, '_>, dist: f64) -> bool {
@@ -393,7 +393,7 @@ fn set_laying_egg(t: &mut Tick<'_, '_>, on: bool) {
 }
 
 /// `TurtleBreedGoal.breed`: the turtle carries an egg instead of a baby.
-fn breed(t: &mut Tick<'_, '_>, partner: vanillite_world::entity::EntityId) {
+fn breed(t: &mut Tick<'_, '_>, partner: soulshale_world::entity::EntityId) {
     // The award comes first (`TurtleBreedGoal.breed`).
     crate::mob::animal::award_breeding(t.ents, t.id, partner, None);
     st_mut(t.mob()).has_egg = true;
@@ -458,14 +458,14 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                     None,
                     pos,
                     "minecraft:entity.turtle.lay_egg",
-                    vanillite_protocol::packets::play::clientbound::SoundSource::Blocks,
+                    soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
                     0.3,
                     pitch,
                     seed,
                 );
                 let eggs = t.mob().random.next_int_bounded(4) + 1;
                 let egg_pos = BlockPos::new(b.x, b.y + 1, b.z);
-                let state = vanillite_data::block::ids::TURTLE_EGG.default_state();
+                let state = soulshale_data::block::ids::TURTLE_EGG.default_state();
                 let state = state.with("eggs", &eggs.to_string()).unwrap_or(state);
                 t.cx.actions.push(WorldAction::SetBlock(egg_pos, state, 3));
                 let centre = Vec3::new(
@@ -507,7 +507,7 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             if let Some(n) = next
                 && !close
                 && t.level.block(BlockPos::containing(n.x, n.y, n.z)).block()
-                    != vanillite_data::block::ids::WATER
+                    != soulshale_data::block::ids::WATER
             {
                 next = randompos::default_pos_towards(t, 16, 5, home_v, randompos::half_pi());
             }
@@ -532,8 +532,8 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 .or_else(|| randompos::default_pos_towards(t, 8, 7, target, randompos::half_pi()));
             if let Some(n) = next {
                 let (xc, zc) = (
-                    vanillite_base::math::floor(n.x),
-                    vanillite_base::math::floor(n.z),
+                    soulshale_base::math::floor(n.x),
+                    soulshale_base::math::floor(n.z),
                 );
                 let loaded = [(-34, -34), (34, -34), (-34, 34), (34, 34)]
                     .iter()

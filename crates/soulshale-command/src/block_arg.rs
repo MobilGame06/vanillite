@@ -1,8 +1,8 @@
 //! `minecraft:block_state` and `minecraft:block_predicate` (Vanilla's `BlockStateParser`):
 //! `id[prop=value,...]{nbt}` and, for predicates, `#tag[prop=value,...]{nbt}`.
 
-use vanillite_data::block::{BlockId, BlockState, PROPERTIES, PropertyInfo};
-use vanillite_nbt::Compound;
+use soulshale_data::block::{BlockId, BlockState, PROPERTIES, PropertyInfo};
+use soulshale_nbt::Compound;
 
 use crate::argument::{ArgValue, ParseCtx};
 use crate::error::{Arg, CommandError};
@@ -434,7 +434,7 @@ impl<'r, 'a, 's> Parser<'r, 'a, 's> {
 }
 
 fn suggest_blocks(b: &mut SuggestionsBuilder<'_>) {
-    b.suggest_resource_ids(vanillite_data::registry::BLOCK.entries.iter().copied());
+    b.suggest_resource_ids(soulshale_data::registry::BLOCK.entries.iter().copied());
 }
 
 /// `addSuggestions`: integer values as integer suggestions.

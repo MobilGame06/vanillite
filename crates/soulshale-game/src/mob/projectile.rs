@@ -1,13 +1,13 @@
 //! Arrows (`AbstractArrow`, `Arrow` with its potion, `SpectralArrow`) shot by bows,
 //! skeletons, strays and bogged.
 
-use vanillite_base::math::ceil;
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{Aabb, BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{EntityFlags, EntityId, NewEntity, Rotation};
+use soulshale_base::math::ceil;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId, NewEntity, Rotation};
 
 use super::physics::{self, Blocks};
 use super::{MobContext, Tick, atan2_deg, combat};
@@ -17,7 +17,7 @@ use crate::survival::play_sound;
 use crate::survival::player::Env;
 
 /// Whether `kind` is an arrow (`Arrow` or `SpectralArrow`).
-pub fn is_arrow_kind(kind: vanillite_data::entity::EntityTypeId) -> bool {
+pub fn is_arrow_kind(kind: soulshale_data::entity::EntityTypeId) -> bool {
     kind == entity_ids::ARROW || kind == entity_ids::SPECTRAL_ARROW
 }
 
@@ -132,7 +132,7 @@ impl ArrowData {
 /// pickup stack (count 1).
 pub fn arrow_of(
     ammo: &crate::item::ItemStack,
-) -> (vanillite_data::entity::EntityTypeId, crate::item::ItemStack) {
+) -> (soulshale_data::entity::EntityTypeId, crate::item::ItemStack) {
     let mut item = ammo.clone();
     item.count = 1;
     let kind = if crate::item::item_id(ammo).name() == "minecraft:spectral_arrow" {
@@ -191,7 +191,7 @@ pub fn shoot(
 #[allow(clippy::too_many_arguments)]
 pub fn shoot_arrow(
     ents: &mut Entities,
-    network_ids: &vanillite_world::entity::NetworkIds,
+    network_ids: &soulshale_world::entity::NetworkIds,
     start: Vec3,
     dir: Vec3,
     power: f32,
@@ -274,7 +274,7 @@ pub fn run_projectile_spawned(
         let Some(pos) = ents.store.get(projectile).map(|e| e.pos()) else {
             continue;
         };
-        let block = vanillite_base::BlockPos::containing(pos.x, pos.y, pos.z);
+        let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
         let mut this = super::attack::facts(ents, projectile);
         if let Some(f) = this.as_mut() {
             f.can_see_sky = super::can_see_sky(level, block);
@@ -329,7 +329,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
     let (weapon, ammo) = {
         use crate::item::EquipmentSlot;
         let m = t.mob_ref();
-        let bow = vanillite_data::item::ids::BOW.0;
+        let bow = soulshale_data::item::ids::BOW.0;
         let main = m.equipment.get(EquipmentSlot::MainHand);
         let off = m.equipment.get(EquipmentSlot::OffHand);
         let weapon = if !main.is_empty() && main.item == bow {
@@ -368,7 +368,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
                 let mut contents = crate::effect::potion::PotionContents::of_stack(&item);
                 contents.custom_effects.push(e);
                 item.set_component(
-                    vanillite_protocol::components::ids::POTION_CONTENTS,
+                    soulshale_protocol::components::ids::POTION_CONTENTS,
                     contents.encode(),
                 );
             }
@@ -439,7 +439,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
 pub(crate) fn mob_arrow(effect: Option<crate::effect::EffectInstance>) -> crate::item::ItemStack {
     use crate::effect::potion::PotionContents;
     let mut item = crate::item::ItemStack::new(
-        vanillite_data::registry::ITEM
+        soulshale_data::registry::ITEM
             .id("minecraft:arrow")
             .unwrap_or(0),
         1,
@@ -450,7 +450,7 @@ pub(crate) fn mob_arrow(effect: Option<crate::effect::EffectInstance>) -> crate:
             ..PotionContents::default()
         };
         item.set_component(
-            vanillite_protocol::components::ids::POTION_CONTENTS,
+            soulshale_protocol::components::ids::POTION_CONTENTS,
             contents.encode(),
         );
     }
@@ -464,7 +464,7 @@ pub fn can_be_hit_by_projectile(ents: &Entities, id: EntityId) -> bool {
     use super::missile::MissileKind;
     if let Some(p) = ents.player(id) {
         return !p.survival.is_dead_or_dying()
-            && p.game_mode != vanillite_config::GameMode::Spectator;
+            && p.game_mode != soulshale_config::GameMode::Spectator;
     }
     if let Some(m) = ents.mob(id) {
         return m.is_alive()
@@ -528,7 +528,7 @@ pub fn outside_owner_range(ents: &Entities, owner: Option<EntityId>, probe: &Aab
     // `EntitySelector.CAN_BE_PICKED`: no spectators, `isPickable`.
     let touches = |id: EntityId| {
         let pickable = match ents.player(id) {
-            Some(p) => p.game_mode != vanillite_config::GameMode::Spectator,
+            Some(p) => p.game_mode != soulshale_config::GameMode::Spectator,
             None => ents.mob(id).is_some() || can_be_hit_by_projectile(ents, id),
         };
         pickable
@@ -960,8 +960,8 @@ pub fn tick_arrow(
                 {
                     env.out.push(crate::survival::Effect::To {
                         player: owner,
-                        packet: vanillite_protocol::SharedPacket::of(
-                            &vanillite_protocol::packets::play::clientbound::GameEvent {
+                        packet: soulshale_protocol::SharedPacket::of(
+                            &soulshale_protocol::packets::play::clientbound::GameEvent {
                                 event: 6,
                                 param: 0.0,
                             },
@@ -1120,15 +1120,15 @@ pub fn tick_arrow(
         env.out.push(crate::survival::Effect::Tracking {
             entity: id,
             with_self: false,
-            packet: vanillite_protocol::SharedPacket::of(
-                &vanillite_protocol::packets::play::clientbound::EntityEvent {
+            packet: soulshale_protocol::SharedPacket::of(
+                &soulshale_protocol::packets::play::clientbound::EntityEvent {
                     entity_id: network_id,
                     event: 0,
                 },
             ),
         });
         a.item = crate::item::ItemStack::new(
-            vanillite_data::registry::ITEM
+            soulshale_data::registry::ITEM
                 .id("minecraft:arrow")
                 .unwrap_or(0),
             1,
@@ -1245,7 +1245,7 @@ pub fn inside_blocks(
 ) {
     #[allow(clippy::cast_possible_truncation)]
     let dims = level.entities.store.get(id).map_or(
-        vanillite_world::entity::Dimensions {
+        soulshale_world::entity::Dimensions {
             width: (start_box.max_x - start_box.min_x) as f32,
             height: (start_box.max_y - start_box.min_y) as f32,
         },
@@ -1280,8 +1280,8 @@ pub fn bubble_columns(
     from: Option<Vec3>,
     drag: BubbleDrag,
 ) {
-    use vanillite_base::math::floor;
-    use vanillite_data::block::ids::BUBBLE_COLUMN;
+    use soulshale_base::math::floor;
+    use soulshale_data::block::ids::BUBBLE_COLUMN;
     let Some(e) = ents.store.get(id) else {
         return;
     };
@@ -1369,7 +1369,7 @@ fn in_rain(level: &Level, pos: Vec3) -> bool {
     level.is_raining_at(feet)
         || level.is_raining_at(BlockPos::new(
             feet.x,
-            vanillite_base::math::floor(pos.y + 0.5),
+            soulshale_base::math::floor(pos.y + 0.5),
             feet.z,
         ))
 }
@@ -1388,7 +1388,7 @@ fn fire_effects(
 ) {
     let facts = crate::survival::blocks::fluid_facts();
     #[allow(clippy::cast_possible_truncation)]
-    let dims = vanillite_world::entity::Dimensions {
+    let dims = soulshale_world::entity::Dimensions {
         width: (start_box.max_x - start_box.min_x) as f32,
         height: (start_box.max_y - start_box.min_y) as f32,
     };
@@ -1599,7 +1599,7 @@ pub fn try_pickup(
     if !a.in_ground || a.shake > 0 {
         return false;
     }
-    let infinite = player.game_mode == vanillite_config::GameMode::Creative;
+    let infinite = player.game_mode == soulshale_config::GameMode::Creative;
     match a.pickup {
         1 => {
             let mut item = a.item.clone();
@@ -1617,7 +1617,7 @@ fn weapon_hit_values(
     ents: &crate::entities::Entities,
     env: &mut crate::survival::player::Env<'_>,
     weapon: &crate::item::ItemStack,
-    kind: vanillite_data::entity::EntityTypeId,
+    kind: soulshale_data::entity::EntityTypeId,
     owner: EntityId,
     target: EntityId,
     base_damage: f64,

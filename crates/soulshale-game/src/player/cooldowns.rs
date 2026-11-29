@@ -2,9 +2,9 @@
 //! `use_cooldown` group or the item id) cannot be used until its end tick; the client is told
 //! when a cool-down starts and ends.
 
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::components::ids;
-use vanillite_protocol::packets::play::clientbound::Cooldown;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::components::ids;
+use soulshale_protocol::packets::play::clientbound::Cooldown;
 
 use super::sink::PacketSink;
 use crate::item::{self, ItemStack};

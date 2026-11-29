@@ -2,7 +2,7 @@
 
 [messages]
 # Sent to a player who joins; {name} is the player's name.
-join = "Welcome to Vanillite, {name}! Try /hello."
+join = "Welcome to Soulshale, {name}! Try /hello."
 # The answer of /hello; {name} is the greeted name.
 hello = "Hello, {name}!"
 # Shown above the hotbar on every join; {count} is the player's number of joins, kept in its
@@ -11,7 +11,7 @@ visit = "Visit #{count}"
 # Replaces the join message everyone sees; {name} is the player's name.
 broadcast = "{name} joined the fun"
 # The server list's message of the day while the plugin runs.
-motd = "A Vanillite server with Hello"
+motd = "A Soulshale server with Hello"
 
 [login]
 # A player name that is refused at login (empty for none).

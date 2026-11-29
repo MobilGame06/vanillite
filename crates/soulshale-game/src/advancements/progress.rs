@@ -5,11 +5,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use vanillite_base::hash::FxHashMap;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_base::hash::FxHashMap;
+use soulshale_protocol::packets::play::clientbound::{
     AdvancementProgress, SelectAdvancementsTab, UpdateAdvancements,
 };
-use vanillite_protocol::types::Identifier;
+use soulshale_protocol::types::Identifier;
 
 use super::Advancements;
 use super::trigger::{Event, TRIGGERS, TriggerContext, TriggerKind};
@@ -133,7 +133,7 @@ impl PlayerAdvancements {
             for (name, date) in criteria.into_iter().flatten() {
                 let at = date
                     .as_str()
-                    .and_then(vanillite_base::date::parse_date)
+                    .and_then(soulshale_base::date::parse_date)
                     .and_then(|s| i64::try_from(s).ok())
                     .map(|s| s.saturating_mul(1000));
                 if let (Some(c), Some(at)) = (a.criterion(name), at)
@@ -179,7 +179,7 @@ impl PlayerAdvancements {
                 out.push_str(&format!(
                     "      {}: \"{}\"",
                     serde_json::Value::String(c.name.clone()),
-                    vanillite_base::date::format_date(secs)
+                    soulshale_base::date::format_date(secs)
                 ));
             }
             out.push_str(&format!(
@@ -189,7 +189,7 @@ impl PlayerAdvancements {
         }
         out.push_str(&format!(
             "  \"DataVersion\": {}\n}}",
-            vanillite_data::version::DATA_VERSION
+            soulshale_data::version::DATA_VERSION
         ));
         out
     }

@@ -1,10 +1,10 @@
 //! Pillager patrols (`PatrolSpawner`): every ten to eleven minutes of daylight a patrol may
 //! appear 24 to 47 blocks from a random player.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, ChunkPos, Vec3};
-use vanillite_chunk::HeightmapKind;
-use vanillite_data::entity::ids;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_chunk::HeightmapKind;
+use soulshale_data::entity::ids;
 
 use super::super::super::kinds::Kind;
 use super::super::super::spawn::{self, SpawnTable};

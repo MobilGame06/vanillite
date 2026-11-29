@@ -7,12 +7,12 @@ use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Once};
 
-use vanillite_base::ChunkPos;
-use vanillite_chunk::light::LightNibbles;
-use vanillite_chunk::slots::{DimensionId, LightEngine, Neighbours, ProtoChunk, WorldInfo};
-use vanillite_data::block::BlockState;
-use vanillite_light::BfsLightEngine;
-use vanillite_storage::{
+use soulshale_base::ChunkPos;
+use soulshale_chunk::light::LightNibbles;
+use soulshale_chunk::slots::{DimensionId, LightEngine, Neighbours, ProtoChunk, WorldInfo};
+use soulshale_data::block::BlockState;
+use soulshale_light::BfsLightEngine;
+use soulshale_storage::{
     AnvilCodec, Compression, IoPool, RegionStore, StoreSettings, WorldFormat, blocking,
 };
 
@@ -23,7 +23,7 @@ pub const SECTIONS: usize = 24;
 pub fn install() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        vanillite_chunk::facts::install_vanilla(&[], &[], 1);
+        soulshale_chunk::facts::install_vanilla(&[], &[], 1);
     });
 }
 

@@ -2,9 +2,9 @@
 //! the selected hotbar slot; powered shelves chain up to three wide sideways and swap the whole
 //! hotbar with the chain.
 
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockKind, BlockState};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockKind, BlockState};
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::place::tags::WOODEN_SHELVES;
 use super::place::util::DirExt;

@@ -6,12 +6,12 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use vanillite_command::error::CommandError;
-use vanillite_command::{Arg as ErrArg, Args, FunctionRef, GameValue};
-use vanillite_datapack::OpenedPack;
-use vanillite_game::commands::CommandId;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::text::{Arg, Component};
+use soulshale_command::error::CommandError;
+use soulshale_command::{Arg as ErrArg, Args, FunctionRef, GameValue};
+use soulshale_datapack::OpenedPack;
+use soulshale_game::commands::CommandId;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::text::{Arg, Component};
 
 use super::engine::{Callback, Engine, Line};
 use super::source::{CommandSource, SourceKind};
@@ -163,7 +163,7 @@ fn stringify(tag: &Tag) -> String {
         Tag::Long(v) => v.to_string(),
         Tag::Int(v) => v.to_string(),
         Tag::String(s) => s.clone(),
-        other => vanillite_nbt::snbt::to_string(other),
+        other => soulshale_nbt::snbt::to_string(other),
     }
 }
 
@@ -220,7 +220,7 @@ fn compile_source(global: &Global) -> Option<CommandSource> {
         SourceKind::Server,
         global.systems.function_level,
         WorldId(0),
-        vanillite_base::Vec3::ZERO,
+        soulshale_base::Vec3::ZERO,
         (0.0, 0.0),
         None,
     ))
@@ -249,7 +249,7 @@ pub(crate) fn list(roots: &[PathBuf], dir: &str, ext: &str) -> BTreeMap<String, 
     let mut out = BTreeMap::new();
     for root in roots {
         // `pack.mcmeta`'s filter hides what the packs below have.
-        if let Some(filter) = vanillite_datapack::filter::PackFilter::of(root) {
+        if let Some(filter) = soulshale_datapack::filter::PackFilter::of(root) {
             filter.retain(&mut out, dir, ext);
         }
         let Ok(namespaces) = std::fs::read_dir(root.join("data")) else {
@@ -342,7 +342,7 @@ fn compile(
                     .get(1..)
                     .unwrap_or("")
                     .chars()
-                    .take_while(|c| vanillite_command::reader::is_allowed_in_unquoted_string(*c))
+                    .take_while(|c| soulshale_command::reader::is_allowed_in_unquoted_string(*c))
                     .collect();
                 return Err(format!(
                     "Unknown or invalid command '{line}' on line {number} (did you mean '{name}'? Do not use a preceding forwards slash.)"
@@ -465,7 +465,7 @@ fn load_tags(
         if let Some(filter) = pack
             .layers
             .first()
-            .and_then(|l| vanillite_datapack::filter::PackFilter::of(l))
+            .and_then(|l| soulshale_datapack::filter::PackFilter::of(l))
         {
             filter.retain(&mut raw, "tags/function", ".json");
         }
@@ -662,7 +662,7 @@ pub(crate) fn arguments(
 pub(crate) fn function_sender(source: &CommandSource) -> CommandSource {
     let mut out = source.clone();
     out.silent = true;
-    out.level = out.level.max(vanillite_game::commands::level::GAMEMASTERS);
+    out.level = out.level.max(soulshale_game::commands::level::GAMEMASTERS);
     out
 }
 
@@ -671,7 +671,7 @@ pub(crate) fn game_loop_sender(global: &Global) -> Option<CommandSource> {
     let mut source = CommandSource::new(
         global.arc()?,
         SourceKind::Server,
-        vanillite_game::commands::level::GAMEMASTERS,
+        soulshale_game::commands::level::GAMEMASTERS,
         WorldId(0),
         global.systems.spawn(),
         (0.0, 0.0),
@@ -714,7 +714,7 @@ pub(crate) fn run_function(function: &Function, sender: &CommandSource, env: &mu
 
 /// An execution with the limits of the game rules (`Commands.executeCommandInContext`).
 pub(crate) fn new_engine(global: &Global) -> Engine {
-    use vanillite_game::survival::rules::Rule;
+    use soulshale_game::survival::rules::Rule;
     let rules = global.level.rules();
     let get = |name: &str| Rule::by_name(name).map_or(65536, |r| rules.get(r));
     Engine::new(get("max_command_sequence_length"), get("max_command_forks"))

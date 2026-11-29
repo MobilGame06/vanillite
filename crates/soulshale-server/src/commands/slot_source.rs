@@ -11,11 +11,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use serde_json::{Map, Value};
-use vanillite_game::advancements::predicate::ItemPredicate;
-use vanillite_game::block::container::ContainerRef;
-use vanillite_game::item::ItemStack;
-use vanillite_protocol::components::ids;
-use vanillite_world::entity::EntityId;
+use soulshale_game::advancements::predicate::ItemPredicate;
+use soulshale_game::block::container::ContainerRef;
+use soulshale_game::item::ItemStack;
+use soulshale_protocol::components::ids;
+use soulshale_world::entity::EntityId;
 
 use super::Env;
 use super::items::{EntitySlot, entity_slot, slot_get, slot_set};
@@ -47,11 +47,11 @@ pub(crate) enum RangeSource {
 
 /// Parses a slot source holder (`SlotSources.CODEC`): an id, a typed object or a list (an
 /// inline `group`).
-pub(crate) fn parse(v: &Value, loot: &vanillite_game::loot::LootTables) -> Result<Src, String> {
+pub(crate) fn parse(v: &Value, loot: &soulshale_game::loot::LootTables) -> Result<Src, String> {
     holder(v, loot, 0)
 }
 
-fn holder(v: &Value, loot: &vanillite_game::loot::LootTables, depth: u32) -> Result<Src, String> {
+fn holder(v: &Value, loot: &soulshale_game::loot::LootTables, depth: u32) -> Result<Src, String> {
     if depth > MAX_DEPTH {
         return Err("slot sources nested too deep".to_owned());
     }
@@ -63,7 +63,7 @@ fn holder(v: &Value, loot: &vanillite_game::loot::LootTables, depth: u32) -> Res
     }
 }
 
-fn reference(id: &str, loot: &vanillite_game::loot::LootTables, depth: u32) -> Result<Src, String> {
+fn reference(id: &str, loot: &soulshale_game::loot::LootTables, depth: u32) -> Result<Src, String> {
     let id = qualify(id);
     let json = loot
         .slot_source(&id)
@@ -74,7 +74,7 @@ fn reference(id: &str, loot: &vanillite_game::loot::LootTables, depth: u32) -> R
 /// `SlotSources.LIST_CODEC`: `#tag`, one element or a list (ids or typed objects).
 fn holder_set(
     v: &Value,
-    loot: &vanillite_game::loot::LootTables,
+    loot: &soulshale_game::loot::LootTables,
     depth: u32,
 ) -> Result<Vec<Src>, String> {
     if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
@@ -101,7 +101,7 @@ fn holder_set(
 
 fn typed(
     o: &Map<String, Value>,
-    loot: &vanillite_game::loot::LootTables,
+    loot: &soulshale_game::loot::LootTables,
     depth: u32,
 ) -> Result<Src, String> {
     let field = |k: &str| o.get(k).ok_or_else(|| format!("missing field `{k}`"));
@@ -131,13 +131,13 @@ fn typed(
                 Some(other) => return Err(format!("unknown slot source {other}")),
             };
             let name = field("slots")?.as_str().ok_or("`slots` is not a string")?;
-            let slots = vanillite_command::slot_range(name)
+            let slots = soulshale_command::slot_range(name)
                 .ok_or_else(|| format!("unknown slot range {name}"))?;
             Src::Range(source, slots)
         }
         "minecraft:contents" => Src::Contents(
             inner()?,
-            vanillite_game::loot::container_component(field("component")?)?,
+            soulshale_game::loot::container_component(field("component")?)?,
         ),
         "minecraft:empty" => Src::Empty,
         other => return Err(format!("unknown slot source type {other}")),
@@ -320,7 +320,7 @@ fn leaf_set(env: &mut Env<'_>, ctx: &mut Ctx, leaf: Leaf, stack: ItemStack) -> b
         Leaf::Block(c, i) => {
             // `BaseContainerBlockEntity.setItem`: `limitSize(getMaxStackSize(stack))`.
             let mut stack = stack;
-            let max = vanillite_game::item::max_stack_size(&stack);
+            let max = soulshale_game::item::max_stack_size(&stack);
             if stack.count > max {
                 stack.count = max;
             }
@@ -355,7 +355,7 @@ pub(crate) fn copies(env: &Env<'_>, ctx: &Ctx, src: &Src) -> Vec<ItemStack> {
         Src::Contents(inner, component) => copies(env, ctx, inner)
             .iter()
             .flat_map(|s| {
-                vanillite_game::loot::container_contents(s, *component).unwrap_or_default()
+                soulshale_game::loot::container_contents(s, *component).unwrap_or_default()
             })
             .collect(),
     }
@@ -454,14 +454,14 @@ fn modify(
                 &mut |env, ctx, access| {
                     let mut stack = get(env, access);
                     // `getOrDefault(type, empty)`, edited, then set (also when it was absent).
-                    let mut contents = vanillite_game::loot::container_contents(&stack, *component)
+                    let mut contents = soulshale_game::loot::container_contents(&stack, *component)
                         .unwrap_or_default();
                     for i in 0..contents.len() {
                         if sel.try_select(env, &contents[i]) {
                             visit(env, ctx, &mut Access::Item(&mut contents, i));
                         }
                     }
-                    vanillite_game::loot::set_container_contents(&mut stack, *component, contents);
+                    soulshale_game::loot::set_container_contents(&mut stack, *component, contents);
                     set(env, ctx, access, stack);
                 },
             );
@@ -499,7 +499,7 @@ fn replace_component(
     sel: &Selector<'_>,
 ) -> usize {
     let mut contents =
-        vanillite_game::loot::container_contents(stack, component).unwrap_or_default();
+        soulshale_game::loot::container_contents(stack, component).unwrap_or_default();
     let mut count = 0;
     for slot in &mut contents {
         if !items.has_next() {
@@ -512,7 +512,7 @@ fn replace_component(
     }
     let can_insert = |contents: &[ItemStack]| match component {
         ids::CHARGED_PROJECTILES => contents.len() < 1024,
-        ids::BUNDLE_CONTENTS => vanillite_game::bundle::fits_more(contents),
+        ids::BUNDLE_CONTENTS => soulshale_game::bundle::fits_more(contents),
         _ => contents.len() < 256,
     };
     while items.has_next() && can_insert(&contents) && sel.try_select(env, &ItemStack::EMPTY) {
@@ -522,7 +522,7 @@ fn replace_component(
         contents.push(items.next());
         count += 1;
     }
-    vanillite_game::loot::set_container_contents(stack, component, contents);
+    soulshale_game::loot::set_container_contents(stack, component, contents);
     count
 }
 

@@ -8,15 +8,15 @@
 //! [`on_mob_death`] (decided during the mob's death, applied right after its tick), not through
 //! the generic game event dispatch.
 //!
-//! World generation has its own copy of the spreader (`sculk_patch` in vanillite-worldgen)
+//! World generation has its own copy of the spreader (`sculk_patch` in soulshale-worldgen)
 //! with the world generation configuration and no side effects.
 
-use vanillite_abi::event::BLOCK_SPREAD;
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_worldgen::behaviour::{StateExt, can_be_replaced, tags};
+use soulshale_abi::event::BLOCK_SPREAD;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_worldgen::behaviour::{StateExt, can_be_replaced, tags};
 
 use super::{BlockBehaviour, is_face_sturdy, sound_id};
 use crate::level::game_event::{containing, events};
@@ -234,13 +234,13 @@ fn bloom(level: &mut Level, pos: BlockPos) {
     level.schedule_block_tick(pos, state.block(), PULSE_TICKS);
     level.send_particles(
         crate::level::particles::simple("minecraft:sculk_soul"),
-        vanillite_base::Vec3::new(
+        soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 1.15,
             f64::from(pos.z) + 0.5,
         ),
         2,
-        vanillite_base::Vec3::new(0.2, 0.0, 0.2),
+        soulshale_base::Vec3::new(0.2, 0.0, 0.2),
         0.0,
     );
     let pitch = 0.6 + level.random().next_float() * 0.4;

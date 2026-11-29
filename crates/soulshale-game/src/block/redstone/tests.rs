@@ -1,8 +1,8 @@
 //! Redstone behaviour on the flat test world (grass at Y -61).
 
-use vanillite_base::BlockPos;
-use vanillite_data::block::{BlockState, ids};
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::BlockPos;
+use soulshale_data::block::{BlockState, ids};
+use soulshale_worldgen::behaviour::StateExt;
 
 use crate::level::tests::{flat_level, tick};
 use crate::level::{Level, update};
@@ -150,7 +150,7 @@ fn comparator_subtracts_and_reads_a_composter() {
 
 /// Measures a 48 × 48 wire plane powered from four redstone blocks below it, switched on and
 /// off, with Vanilla's wire and with Alternate Current, and checks that both end with the same
-/// powers. `cargo test -p vanillite-game --release -- --ignored alternate_current_bench
+/// powers. `cargo test -p soulshale-game --release -- --ignored alternate_current_bench
 /// --nocapture`.
 #[test]
 #[ignore]
@@ -243,7 +243,7 @@ fn keep_unknown_ticket(level: &mut Level, ticket: Option<BlockPos>) {
 
 /// Measures the dust part of the `redstone` server benchmark: 93 lines of 15 dust, each
 /// switched on and off at one end. Prints the time and update steps per switch of all lines.
-/// `cargo test -p vanillite-game --release -- --ignored wire_lines_bench --nocapture`.
+/// `cargo test -p soulshale-game --release -- --ignored wire_lines_bench --nocapture`.
 #[test]
 #[ignore]
 fn wire_lines_bench() {
@@ -295,7 +295,7 @@ fn wire_lines_bench() {
 
 /// Measures the whole `redstone` server benchmark contraption: 93 observer clocks, each driving
 /// a 15-dust line into a sticky piston that moves a block, ticked like the world tick. Prints
-/// the mean and the worst tick. `cargo test -p vanillite-game --release -- --ignored
+/// the mean and the worst tick. `cargo test -p soulshale-game --release -- --ignored
 /// redstone_clocks_bench --nocapture`.
 #[test]
 #[ignore]

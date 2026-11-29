@@ -1,17 +1,17 @@
 //! Plugin NPCs (ABI 1.27): spawning mobs and player NPCs a plugin controls, their profile,
-//! rotation, pose and AI switch, straight movement and melee attacks ([`vanillite_game::npc`]).
+//! rotation, pose and AI switch, straight movement and melee attacks ([`soulshale_game::npc`]).
 
-use vanillite_abi::{entity_prop, npc_flag, status};
-use vanillite_data::entity::EntityTypeId;
-use vanillite_game::effect::attribute::Attribute;
-use vanillite_game::entities::Entities;
-use vanillite_game::mob::{Kind, Tick};
-use vanillite_game::npc::{Npc, NpcPlayer};
-use vanillite_game::player::{GameProfile, ProfileProperty};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_plugin_host::NpcSpawn;
-use vanillite_world::entity::{EntityId, Pose, Rotation};
-use vanillite_world::tracking::{EntityUpdate, TrackerOutput};
+use soulshale_abi::{entity_prop, npc_flag, status};
+use soulshale_data::entity::EntityTypeId;
+use soulshale_game::effect::attribute::Attribute;
+use soulshale_game::entities::Entities;
+use soulshale_game::mob::{Kind, Tick};
+use soulshale_game::npc::{Npc, NpcPlayer};
+use soulshale_game::player::{GameProfile, ProfileProperty};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_plugin_host::NpcSpawn;
+use soulshale_world::entity::{EntityId, Pose, Rotation};
+use soulshale_world::tracking::{EntityUpdate, TrackerOutput};
 
 use super::PluginWorld;
 use super::world_api::{any_entity, float, position, qualified, spawn_entity, whole};
@@ -142,7 +142,7 @@ pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u
     );
     nbt.insert("PersistenceRequired", Tag::Byte(1));
     if let Some(uuid) = npc.uuid {
-        nbt.insert("UUID", vanillite_game::mob::nbt::uuid_tag(uuid));
+        nbt.insert("UUID", soulshale_game::mob::nbt::uuid_tag(uuid));
     }
     if let Some(profile) = &profile {
         nbt.insert("profile", profile_tag(profile));
@@ -168,7 +168,7 @@ pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u
             m.persistent = true;
         }
         // `Player.createAttributes`: a player walks at 0.1 and hits with 1.
-        let _ = vanillite_game::effect::attribute_map::set_base(
+        let _ = soulshale_game::effect::attribute_map::set_base(
             entities,
             id,
             Attribute::MOVEMENT_SPEED,
@@ -220,7 +220,7 @@ pub(super) fn set_profile(
     }
     player.profile = profile;
     if let Some(m) = entities.mob_mut(id) {
-        vanillite_game::decoration::stand::state_mut(m).profile = tag;
+        soulshale_game::decoration::stand::state_mut(m).profile = tag;
     }
     respawn_for_viewers(w, id);
     Ok(())
@@ -243,16 +243,16 @@ fn respawn_for_viewers(w: &mut PluginWorld<'_>, id: EntityId) {
         uuid: e.uuid(),
         pos: e.pos(),
         velocity: e.velocity(),
-        y_rot: vanillite_base::math::pack_degrees(rot.y_rot),
-        x_rot: vanillite_base::math::pack_degrees(rot.x_rot),
-        y_head_rot: vanillite_base::math::pack_degrees(rot.y_head_rot),
+        y_rot: soulshale_base::math::pack_degrees(rot.y_rot),
+        x_rot: soulshale_base::math::pack_degrees(rot.x_rot),
+        y_head_rot: soulshale_base::math::pack_degrees(rot.y_head_rot),
     };
     let mut out = TrackerOutput::default();
     let span = out.push_viewer_list(&viewers, None);
     out.push(id, e.network_id(), EntityUpdate::Remove, span);
     out.push(id, e.network_id(), spawn, span);
     for message in out.messages() {
-        let Some(packets) = vanillite_game::player::encode::encode_update(message, entities) else {
+        let Some(packets) = soulshale_game::player::encode::encode_update(message, entities) else {
             continue;
         };
         for &viewer in &viewers {
@@ -305,8 +305,8 @@ pub(super) fn attack(w: &mut PluginWorld<'_>, mob: u128, target: u128) -> Result
             if !t.exists() {
                 return false;
             }
-            vanillite_game::mob::brain::behavior::swing(&mut t, false);
-            t.exists() && vanillite_game::mob::combat::mob_attack(&mut t, target)
+            soulshale_game::mob::brain::behavior::swing(&mut t, false);
+            t.exists() && soulshale_game::mob::combat::mob_attack(&mut t, target)
         },
     ))
 }
@@ -327,7 +327,7 @@ pub(super) fn get(entities: &Entities, id: EntityId, prop: u32) -> Option<Result
                 None => Err(status::INVALID_ARGUMENT),
             },
         },
-        p::POSE => Ok(f64::from(vanillite_game::player::encode::pose_id(e.pose()))),
+        p::POSE => Ok(f64::from(soulshale_game::player::encode::pose_id(e.pose()))),
         p::NPC_AI => entities
             .npc(id)
             .map(|n| f64::from(u8::from(n.ai)))
@@ -380,7 +380,7 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
             if prop == p::PITCH {
                 v = v.clamp(-90.0, 90.0);
             } else {
-                v = vanillite_base::math::wrap_degrees_f(v);
+                v = soulshale_base::math::wrap_degrees_f(v);
             }
             let mut e = entities.store.get_mut(id).ok_or(status::NOT_FOUND)?;
             let mut rot = e.as_ref().rot();
@@ -393,7 +393,7 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
             Ok(())
         }
         p::BODY_YAW if !is_player => {
-            let v = vanillite_base::math::wrap_degrees_f(float(value, f32::MIN..=f32::MAX)?);
+            let v = soulshale_base::math::wrap_degrees_f(float(value, f32::MIN..=f32::MAX)?);
             let m = entities.mob_mut(id).ok_or(status::INVALID_ARGUMENT)?;
             m.y_body_rot = v;
             Ok(())
@@ -412,8 +412,8 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
                     return Err(status::INVALID_ARGUMENT);
                 }
                 let m = entities.mob_mut(id).ok_or(status::NOT_FOUND)?;
-                vanillite_game::decoration::stand::state_mut(m).mannequin_pose = pose;
-                let dims = vanillite_game::mob::kinds::mob_dimensions(m);
+                soulshale_game::decoration::stand::state_mut(m).mannequin_pose = pose;
+                let dims = soulshale_game::mob::kinds::mob_dimensions(m);
                 let mut e = entities.store.get_mut(id).ok_or(status::NOT_FOUND)?;
                 e.set_pose(pose);
                 if e.as_ref().dims() != dims {
@@ -445,7 +445,7 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
                 return Ok(());
             }
             player.listed = on;
-            let update = vanillite_game::npc::info_update(uuid, player);
+            let update = soulshale_game::npc::info_update(uuid, player);
             crate::border::broadcast_world(entities.players.iter(), &update);
             Ok(())
         }

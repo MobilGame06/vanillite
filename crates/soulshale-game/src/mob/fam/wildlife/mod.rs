@@ -20,11 +20,11 @@ mod turtle;
 #[cfg(test)]
 mod tests;
 
-use vanillite_base::random::{LegacyRandom, RandomSource};
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::SoundSource;
-use vanillite_world::entity::{Dimensions, EntityId};
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::effect as effects;
@@ -367,7 +367,7 @@ pub(crate) fn goal_interruptable(g: &Goal) -> bool {
 }
 
 /// A block of the given block tag (the tag tables of the data packs).
-pub(crate) fn block_tags() -> &'static vanillite_worldgen::behaviour::BlockTags {
+pub(crate) fn block_tags() -> &'static soulshale_worldgen::behaviour::BlockTags {
     crate::block::block_tags()
 }
 
@@ -687,7 +687,7 @@ impl FamilyHooks for Hooks {
                 }
             }
             Kind::Mooshroom => {
-                if below.block() == vanillite_data::block::ids::MYCELIUM {
+                if below.block() == soulshale_data::block::ids::MYCELIUM {
                     10.0
                 } else {
                     -light()
@@ -706,7 +706,7 @@ impl FamilyHooks for Hooks {
             // `AgeableWaterCreature`s are no `Animal`s: `PathfinderMob.getWalkTargetValue`.
             Kind::Squid | Kind::GlowSquid | Kind::Dolphin => 0.0,
             _ if Self::ageable(kind) => {
-                if below.block() == vanillite_data::block::ids::GRASS_BLOCK {
+                if below.block() == soulshale_data::block::ids::GRASS_BLOCK {
                     10.0
                 } else {
                     -light()

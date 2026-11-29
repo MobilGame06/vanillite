@@ -26,7 +26,7 @@ mod world_state;
 
 pub use sound::SOUND_SOURCES;
 
-pub use vanillite_command::Dispatcher;
+pub use soulshale_command::Dispatcher;
 
 /// Vanilla's permission levels (`PermissionLevel`).
 pub mod level {
@@ -530,113 +530,113 @@ pub enum WaypointOp {
     StyleSet,
 }
 
-/// The subcommands of Vanillite's own `vanillite` (`vl`) command.
+/// The subcommands of Soulshale's own `soulshale` (`ss`) command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum VanilliteOp {
-    /// `vanillite`: the subcommands the source may use.
+pub enum SoulshaleOp {
+    /// `soulshale`: the subcommands the source may use.
     Help,
-    /// `vanillite version`.
+    /// `soulshale version`.
     Version,
-    /// `vanillite status`.
+    /// `soulshale status`.
     Status,
-    /// `vanillite tps`, `tps`.
+    /// `soulshale tps`, `tps`.
     Tps,
-    /// `vanillite mspt`, `mspt`.
+    /// `soulshale mspt`, `mspt`.
     Mspt,
-    /// `vanillite profile [<seconds>]`.
+    /// `soulshale profile [<seconds>]`.
     Profile,
-    /// `vanillite chunks [<world>]`.
+    /// `soulshale chunks [<world>]`.
     Chunks,
-    /// `vanillite entities [<world> [<type>]]`.
+    /// `soulshale entities [<world> [<type>]]`.
     Entities,
-    /// `vanillite memory`.
+    /// `soulshale memory`.
     Memory,
-    /// `vanillite reload config`.
+    /// `soulshale reload config`.
     ReloadConfig,
-    /// `vanillite debug <player>`.
+    /// `soulshale debug <player>`.
     Debug,
-    /// `vanillite session`: the session recording (#374).
+    /// `soulshale session`: the session recording (#374).
     Session,
-    /// `vanillite session mark [<note>]`.
+    /// `soulshale session mark [<note>]`.
     SessionMark,
-    /// `vanillite replay [<args>]`: the replay viewer.
+    /// `soulshale replay [<args>]`: the replay viewer.
     Replay,
 }
 
-impl VanilliteOp {
+impl SoulshaleOp {
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(VanilliteOp, &'static str, &'static str, u8); 12] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 12] = [
         (
-            VanilliteOp::Version,
+            SoulshaleOp::Version,
             "version",
-            "vanillite.command.version",
+            "soulshale.command.version",
             level::ALL,
         ),
         (
-            VanilliteOp::Tps,
+            SoulshaleOp::Tps,
             "tps",
-            "vanillite.command.tps",
+            "soulshale.command.tps",
             level::GAMEMASTERS,
         ),
         (
-            VanilliteOp::Mspt,
+            SoulshaleOp::Mspt,
             "mspt",
-            "vanillite.command.mspt",
+            "soulshale.command.mspt",
             level::GAMEMASTERS,
         ),
         (
-            VanilliteOp::Status,
+            SoulshaleOp::Status,
             "status",
-            "vanillite.command.status",
+            "soulshale.command.status",
             level::ADMINS,
         ),
         (
-            VanilliteOp::Memory,
+            SoulshaleOp::Memory,
             "memory",
-            "vanillite.command.memory",
+            "soulshale.command.memory",
             level::ADMINS,
         ),
         (
-            VanilliteOp::Chunks,
+            SoulshaleOp::Chunks,
             "chunks",
-            "vanillite.command.chunks",
+            "soulshale.command.chunks",
             level::ADMINS,
         ),
         (
-            VanilliteOp::Entities,
+            SoulshaleOp::Entities,
             "entities",
-            "vanillite.command.entities",
+            "soulshale.command.entities",
             level::ADMINS,
         ),
         (
-            VanilliteOp::Profile,
+            SoulshaleOp::Profile,
             "profile",
-            "vanillite.command.profile",
+            "soulshale.command.profile",
             level::OWNERS,
         ),
         (
-            VanilliteOp::ReloadConfig,
+            SoulshaleOp::ReloadConfig,
             "reload",
-            "vanillite.command.reload",
+            "soulshale.command.reload",
             level::OWNERS,
         ),
         (
-            VanilliteOp::Debug,
+            SoulshaleOp::Debug,
             "debug",
-            "vanillite.command.debug",
+            "soulshale.command.debug",
             level::OWNERS,
         ),
         (
-            VanilliteOp::Session,
+            SoulshaleOp::Session,
             "session",
-            "vanillite.command.session",
+            "soulshale.command.session",
             level::GAMEMASTERS,
         ),
         (
-            VanilliteOp::Replay,
+            SoulshaleOp::Replay,
             "replay",
-            "vanillite.command.replay",
+            "soulshale.command.replay",
             level::ADMINS,
         ),
     ];
@@ -1018,8 +1018,8 @@ pub enum CommandId {
     Plugins,
     /// `version|ver|about [<plugin>]` (Bukkit's).
     BukkitVersion,
-    /// Vanillite's own `vanillite ...` (`vl`), also `tps` and `mspt`.
-    Vanillite(VanilliteOp),
+    /// Soulshale's own `soulshale ...` (`ss`), also `tps` and `mspt`.
+    Soulshale(SoulshaleOp),
     /// `spectate [<target> [<player>]]`.
     Spectate,
     /// `stopwatch ...`.
@@ -1103,9 +1103,9 @@ pub fn register(d: &mut Dispatcher<CommandId>) {
     register_vanilla(d, "version");
 }
 
-/// Registers the commands of a server: Vanilla's, Paper's `plugins` (`pl`) and Vanillite's
-/// `vanillite` (`vl`, also as `vanillite:vanillite`, `vanillite:vl`, `vanillite:tps` and
-/// `vanillite:mspt`). With `bukkit` (rule `commands.bukkit-commands`) `version`, `ver` and
+/// Registers the commands of a server: Vanilla's, Paper's `plugins` (`pl`) and Soulshale's
+/// `soulshale` (`ss`, the old names `vanillite` and `vl`, also as `soulshale:soulshale`,
+/// `soulshale:ss`, `soulshale:tps` and `soulshale:mspt`). With `bukkit` (rule `commands.bukkit-commands`) `version`, `ver` and
 /// `about` are Bukkit's and Vanilla's `version` is `minecraft:version`, as on Paper, and `tps`
 /// and `mspt` are there without a namespace.
 pub fn register_server(d: &mut Dispatcher<CommandId>, bukkit: bool) {
@@ -1121,7 +1121,7 @@ pub fn register_server(d: &mut Dispatcher<CommandId>, bukkit: bool) {
     if bukkit {
         system::register_bukkit_version(d);
     }
-    system::register_vanillite(d, bukkit);
+    system::register_soulshale(d, bukkit);
 }
 
 fn register_vanilla(d: &mut Dispatcher<CommandId>, version: &str) {

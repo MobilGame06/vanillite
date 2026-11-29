@@ -1,6 +1,6 @@
 //! Event views: borrowed for the handler call, with accessors over the host's records.
 
-use vanillite_abi as abi;
+use soulshale_abi as abi;
 
 use crate::ffi::str;
 use crate::types::{BlockPos, GameMode, Hand, Text, Uuid, Vec3, World};

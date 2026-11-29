@@ -3,11 +3,11 @@
 //! gravity), the spectator camera of `set_camera` and parrots on players' shoulders.
 
 use rustc_hash::FxHashMap;
-use vanillite_data::block::BlockKind;
-use vanillite_data::item::ItemId;
-use vanillite_protocol::packets::play::clientbound::GameMode;
-use vanillite_protocol::packets::play::serverbound::{self as psb, DigAction, Hand};
-use vanillite_protocol::types::BlockPos;
+use soulshale_data::block::BlockKind;
+use soulshale_data::item::ItemId;
+use soulshale_protocol::packets::play::clientbound::GameMode;
+use soulshale_protocol::packets::play::serverbound::{self as psb, DigAction, Hand};
+use soulshale_protocol::types::BlockPos;
 
 use super::{EYE, Kind, Session, f3, rid};
 use crate::entity;
@@ -126,7 +126,7 @@ fn passive(item: u16) -> bool {
         && info.consumable.is_none()
         && info.equip_slot == 255
         // `TridentItem.use` starts charging.
-        && item != vanillite_data::item::ids::TRIDENT.0
+        && item != soulshale_data::item::ids::TRIDENT.0
 }
 
 /// Whether a block reacts to a use without an item (the 26.3 blocks overriding
@@ -136,7 +136,7 @@ fn interactive(state: u32) -> bool {
     let Ok(s) = u16::try_from(state) else {
         return false;
     };
-    let s = vanillite_data::block::BlockState(s);
+    let s = soulshale_data::block::BlockState(s);
     if !s.is_valid() {
         return false;
     }
@@ -677,7 +677,7 @@ impl Session {
             EYE
         } else {
             let name = super::play::java_type_name(e.java_type);
-            vanillite_data::entity::EntityTypeId::by_name(name)
+            soulshale_data::entity::EntityTypeId::by_name(name)
                 .map_or(EYE, |t| f64::from(t.info().eye_height))
         };
         let pos = f3([e.pos[0], e.pos[1] + eye, e.pos[2]]);
@@ -698,7 +698,7 @@ impl Session {
     /// The own player's look at a point or an entity (`player_look_at`).
     pub(super) fn java_look_at(
         &mut self,
-        l: &vanillite_protocol::packets::play::clientbound::PlayerLookAt,
+        l: &soulshale_protocol::packets::play::clientbound::PlayerLookAt,
     ) {
         let Some(w) = &self.world else {
             return;
@@ -710,7 +710,7 @@ impl Session {
             let height = if e.kind == Kind::Player {
                 EYE
             } else {
-                vanillite_data::entity::EntityTypeId::by_name(super::play::java_type_name(
+                soulshale_data::entity::EntityTypeId::by_name(super::play::java_type_name(
                     e.java_type,
                 ))
                 .map_or(0.0, |i| f64::from(i.info().eye_height))

@@ -1,9 +1,9 @@
 //! Redstone torches and wall torches (`RedstoneTorchBlock`, `RedstoneWallTorchBlock`) with
 //! burnout: a torch that turns off 8 times within 60 ticks stays off for 160 ticks.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use crate::level::Level;
 use crate::level::signal::DIRECTIONS;

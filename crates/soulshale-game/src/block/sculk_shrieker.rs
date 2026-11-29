@@ -6,13 +6,13 @@
 //! up; a shrieker that can summon then answers: at level 4 a warden emerges nearby, below
 //! that the warden's distant sounds play, and the players around get darkness.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::sculk_vibration::{self, Listenable, Vibration, VibrationData};
 use super::{BlockBehaviour, sound_id};
@@ -248,7 +248,7 @@ fn try_to_warn(level: &mut Level, pos: BlockPos, player: EntityId) -> bool {
 pub fn try_warn(level: &mut Level, pos: BlockPos, trigger: EntityId) -> Option<i32> {
     let origin = center(pos);
     // `hasNearbyWarden`: `AABB.ofSize(center, 48, 48, 48)`.
-    let area = vanillite_base::Aabb::new(
+    let area = soulshale_base::Aabb::new(
         origin.x - 24.0,
         origin.y - 24.0,
         origin.z - 24.0,
@@ -259,7 +259,7 @@ pub fn try_warn(level: &mut Level, pos: BlockPos, trigger: EntityId) -> Option<i
     let mut warden = false;
     level.entities.store.for_each_in(&area, false, |id| {
         warden |= level.entities.store.get(id).is_some_and(|e| {
-            e.kind() == vanillite_data::entity::ids::WARDEN && e.aabb().intersects(&area)
+            e.kind() == soulshale_data::entity::ids::WARDEN && e.aabb().intersects(&area)
         });
     });
     if warden {
@@ -441,7 +441,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
             crate::level::particles::vibration_to_block(pos, ticks),
             vibration.pos,
             1,
-            vanillite_base::Vec3::ZERO,
+            soulshale_base::Vec3::ZERO,
             0.0,
         );
     }
@@ -449,7 +449,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
         return;
     };
     // `tryReloadVibrationParticle` towards the block's centre.
-    let centre = vanillite_base::Vec3::new(
+    let centre = soulshale_base::Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
@@ -459,7 +459,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
             crate::level::particles::vibration_to_block(pos, ticks),
             at,
             1,
-            vanillite_base::Vec3::ZERO,
+            soulshale_base::Vec3::ZERO,
             0.0,
         );
         if crate::level::particles::reaches_a_player(&level.entities, at)

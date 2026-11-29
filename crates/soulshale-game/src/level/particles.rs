@@ -2,9 +2,9 @@
 //! sent by the server to the players of the world whose block centre is closer than 32
 //! blocks (512 with `override_limiter`).
 
-use vanillite_base::Vec3;
-use vanillite_protocol::codec::write_varint;
-pub use vanillite_protocol::packets::play::clientbound::{LevelParticles, Particle};
+use soulshale_base::Vec3;
+use soulshale_protocol::codec::write_varint;
+pub use soulshale_protocol::packets::play::clientbound::{LevelParticles, Particle};
 
 use super::Level;
 
@@ -15,7 +15,7 @@ pub const ALTERNATIVE_WITH_SPEED: i32 = 2;
 /// The registry id of a particle type, 0 for an unknown name.
 fn kind(name: &str) -> i32 {
     i32::from(
-        vanillite_data::registry::PARTICLE_TYPE
+        soulshale_data::registry::PARTICLE_TYPE
             .id(name)
             .unwrap_or(0),
     )
@@ -71,7 +71,7 @@ pub fn trail(target: Vec3, color: i32, duration: i32) -> Particle {
 /// `VibrationParticleOption(BlockPositionSource(destination), arrivalInTicks)`: a vibration
 /// travelling to the listener block at `destination`.
 pub fn vibration_to_block(
-    destination: vanillite_base::BlockPos,
+    destination: soulshale_base::BlockPos,
     arrival_in_ticks: i32,
 ) -> Particle {
     let mut options = Vec::with_capacity(10);
@@ -156,7 +156,7 @@ impl Level {
     }
 
     /// `broadcastEntityEvent(entity, event)` for the players near the entity.
-    pub fn broadcast_entity_event(&mut self, entity: vanillite_world::entity::EntityId, event: i8) {
+    pub fn broadcast_entity_event(&mut self, entity: soulshale_world::entity::EntityId, event: i8) {
         let Some((pos, network_id)) = self
             .entities
             .store
@@ -168,8 +168,8 @@ impl Level {
         self.output.nearby_packets.push((
             pos,
             160.0,
-            vanillite_protocol::SharedPacket::of(
-                &vanillite_protocol::packets::play::clientbound::EntityEvent {
+            soulshale_protocol::SharedPacket::of(
+                &soulshale_protocol::packets::play::clientbound::EntityEvent {
                     entity_id: network_id,
                     event,
                 },
@@ -189,12 +189,12 @@ impl Level {
 /// (`onAboveBubbleColumn`) the level random draws the splash and bubble particles.
 pub fn bubble_column_drag(
     level: &mut Level,
-    pos: vanillite_base::BlockPos,
+    pos: soulshale_base::BlockPos,
     v: Vec3,
 ) -> (Vec3, bool) {
     let state = level.block(pos);
     let drag_down = state.value("drag") == Some("true");
-    let above = level.block(vanillite_base::BlockPos::new(pos.x, pos.y + 1, pos.z));
+    let above = level.block(soulshale_base::BlockPos::new(pos.x, pos.y + 1, pos.z));
     let nothing_above = above.collision_shape().is_empty() && above.fluid_state().is_empty();
     let yd = match (nothing_above, drag_down) {
         (true, true) => (v.y - 0.03).max(-0.9),
@@ -210,8 +210,8 @@ pub fn bubble_column_drag(
 
 /// `Entity.sendBubbleColumnParticles`: splashes and bubbles at random spots on the top of the
 /// column at `pos`, drawn from the level random.
-pub fn bubble_column_particles(level: &mut Level, pos: vanillite_base::BlockPos) {
-    use vanillite_base::random::RandomSource;
+pub fn bubble_column_particles(level: &mut Level, pos: soulshale_base::BlockPos) {
+    use soulshale_base::random::RandomSource;
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y + 1), f64::from(pos.z));
     for _ in 0..2 {
         let at = Vec3::new(

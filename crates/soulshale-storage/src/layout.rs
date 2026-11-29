@@ -132,10 +132,10 @@ fn has_entries(dir: &Path) -> io::Result<bool> {
 mod tests {
     use std::sync::Arc;
 
-    use vanillite_base::ChunkPos;
-    use vanillite_chunk::ProtoChunk;
-    use vanillite_chunk::slots::{DimensionId, WorldInfo};
-    use vanillite_nbt::{Budget, Compound};
+    use soulshale_base::ChunkPos;
+    use soulshale_chunk::ProtoChunk;
+    use soulshale_chunk::slots::{DimensionId, WorldInfo};
+    use soulshale_nbt::{Budget, Compound};
 
     use super::*;
     use crate::chunk_nbt::Codec;
@@ -160,14 +160,14 @@ mod tests {
     ];
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("vanillite-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     fn info(dimension: &str, dir: PathBuf) -> WorldInfo {
-        vanillite_chunk::facts::install_vanilla(&[], &[], 65);
+        soulshale_chunk::facts::install_vanilla(&[], &[], 65);
         let (min_y, height) = match dimension {
             "minecraft:overworld" => (-64, 384),
             _ => (0, 256),
@@ -181,7 +181,7 @@ mod tests {
             has_sky_light: dimension != "minecraft:the_nether",
             biomes: Arc::from(["minecraft:plains".to_owned()]),
             default_biome: 0,
-            air: vanillite_data::block::BlockState::AIR.0,
+            air: soulshale_data::block::BlockState::AIR.0,
         }
     }
 
@@ -204,7 +204,7 @@ mod tests {
                 if let Some((compression, data)) = region.read(pos).unwrap() {
                     let bytes = compression.decompress(&data).unwrap();
                     let root =
-                        vanillite_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
+                        soulshale_nbt::read::read_named(&mut bytes.as_slice(), &mut Budget::file())
                             .unwrap();
                     out.push((pos, root));
                 }
@@ -324,10 +324,10 @@ mod tests {
 
     /// A Paper 26.x world (Vanilla layout) saved again in the Spigot layout: every chunk the
     /// codec decodes is written back the same, every tag it does not decode is kept. The world
-    /// is given by `VANILLITE_TEST_WORLD` (a copy, it is only read); skipped without it.
+    /// is given by `SOULSHALE_TEST_WORLD` (a copy, it is only read); skipped without it.
     #[test]
     fn paper_world_resaved_in_spigot_layout() {
-        let Some(world) = std::env::var_os("VANILLITE_TEST_WORLD").map(PathBuf::from) else {
+        let Some(world) = std::env::var_os("SOULSHALE_TEST_WORLD").map(PathBuf::from) else {
             return;
         };
         let source = world.parent().unwrap();

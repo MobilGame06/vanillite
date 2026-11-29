@@ -2,11 +2,11 @@
 //! They swim with `FishMoveControl`, flop on land, school behind a leader, can be caught in
 //! a bucket; pufferfish puff up and poison what touches them.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_world::entity::{EntityFlags, EntityId};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{Goal, add_effect, rotlerp, st, st_mut};
 use crate::effect::MobEffect;
@@ -212,7 +212,7 @@ pub(super) fn surface_water_rules(level: &Level, pos: BlockPos) -> bool {
         && pos.y <= sea_level
         && is_water(level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)))
         && level.block(BlockPos::new(pos.x, pos.y + 1, pos.z)).block()
-            == vanillite_data::block::ids::WATER
+            == soulshale_data::block::ids::WATER
 }
 
 /// `TropicalFish.checkTropicalFishSpawnRules`: water below and above, and either a biome of
@@ -220,7 +220,7 @@ pub(super) fn surface_water_rules(level: &Level, pos: BlockPos) -> bool {
 pub(super) fn tropical_rules(level: &Level, pos: BlockPos) -> bool {
     is_water(level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)))
         && level.block(BlockPos::new(pos.x, pos.y + 1, pos.z)).block()
-            == vanillite_data::block::ids::WATER
+            == soulshale_data::block::ids::WATER
         && (crate::mob::fam::undead::zombies::biome_is(
             level,
             pos,
@@ -286,7 +286,7 @@ pub(super) fn move_control(t: &mut Tick<'_, '_>) {
             let rot = t.core().rot();
             let y = rotlerp(rot.y_rot, y_rot_d, 90.0);
             t.core_mut()
-                .set_rot(vanillite_world::entity::Rotation { y_rot: y, ..rot });
+                .set_rot(soulshale_world::entity::Rotation { y_rot: y, ..rot });
             t.mob().y_body_rot = y;
         }
     } else {
@@ -631,8 +631,8 @@ pub(super) fn puffer_ai_step(t: &mut Tick<'_, '_>) {
                 // `ClientboundGameEventPacket.PUFFER_FISH_STING` to the stung player.
                 t.env.out.push(crate::survival::Effect::To {
                     player: id,
-                    packet: vanillite_protocol::SharedPacket::of(
-                        &vanillite_protocol::packets::play::clientbound::GameEvent {
+                    packet: soulshale_protocol::SharedPacket::of(
+                        &soulshale_protocol::packets::play::clientbound::GameEvent {
                             event: 9,
                             param: 0.0,
                         },
@@ -656,18 +656,18 @@ fn bucket_item(kind: Kind) -> &'static str {
 
 /// A data component id.
 fn component(name: &str) -> Option<u16> {
-    vanillite_data::registry::DATA_COMPONENT_TYPE.id(name)
+    soulshale_data::registry::DATA_COMPONENT_TYPE.id(name)
 }
 
 /// A var int component value.
 fn varint_value(v: i32) -> Box<[u8]> {
     let mut out = Vec::new();
-    vanillite_protocol::codec::write_varint(&mut out, v);
+    soulshale_protocol::codec::write_varint(&mut out, v);
     out.into()
 }
 
 /// `saveToBucketTag`: the custom name, `bucket_entity_data` and the kind's components.
-pub(super) fn bucket_stack(m: &MobData, flags: vanillite_world::entity::EntityFlags) -> ItemStack {
+pub(super) fn bucket_stack(m: &MobData, flags: soulshale_world::entity::EntityFlags) -> ItemStack {
     let (mut stack, data) = crate::mob::fam::bucket_default(m, flags, bucket_item(m.kind));
     crate::mob::fam::set_bucket_data(&mut stack, data);
     let s = st(m);
@@ -780,7 +780,7 @@ pub(crate) fn from_bucket(m: &mut MobData) {
 
 #[cfg(test)]
 mod school_tests {
-    use vanillite_world::entity::{NetworkId, NewEntity};
+    use soulshale_world::entity::{NetworkId, NewEntity};
 
     use super::*;
     use crate::mob::fam::{GroupData, SpawnReason};

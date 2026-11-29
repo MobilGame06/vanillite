@@ -8,8 +8,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use vanillite_base::hash::{FxHashMap, FxHashSet};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_nbt::{Compound, List, Tag};
 
 use crate::files;
 use crate::writer::FileWriter;
@@ -359,7 +359,7 @@ impl PlayerData {
     fn to_nbt(&self) -> Compound {
         let mut root = self.other.clone();
         // `NbtUtils.addCurrentDataVersion`: what the server writes is in the current format.
-        root.insert("DataVersion", vanillite_data::version::DATA_VERSION);
+        root.insert("DataVersion", soulshale_data::version::DATA_VERSION);
         root.insert(
             "Pos",
             List(self.pos.iter().map(|&v| Tag::Double(v)).collect()),
@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn json_files_next_to_the_data() {
-        let dir = std::env::temp_dir().join(format!("vanillite-players-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("soulshale-players-{}", std::process::id()));
         let store = PlayerDataStore::new(&dir).with_writer(FileWriter::start().unwrap());
         assert_eq!(store.load_json(JsonFile::Stats, 7).unwrap(), None);
         store.save_json(JsonFile::Stats, 7, "{}".to_owned());

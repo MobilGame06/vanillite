@@ -3,9 +3,9 @@
 use std::sync::OnceLock;
 
 use rustc_hash::FxHashSet;
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, flags as block_flags, ids};
-use vanillite_nbt::{Compound, List, Tag};
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, flags as block_flags, ids};
+use soulshale_nbt::{Compound, List, Tag};
 
 use super::bounding_box::BoundingBox;
 use super::liquid::{is_liquid_block_container, is_source, place_liquid};
@@ -641,7 +641,7 @@ impl StructureTemplate {
         tag.insert("size", ints([self.size.x, self.size.y, self.size.z]));
         tag.insert(
             "DataVersion",
-            Tag::Int(vanillite_data::version::DATA_VERSION),
+            Tag::Int(soulshale_data::version::DATA_VERSION),
         );
         tag
     }
@@ -649,7 +649,7 @@ impl StructureTemplate {
     /// `NbtIo.writeCompressed(save(...))`: the gzip compressed file.
     pub fn to_gzip(&self) -> Result<Vec<u8>, Error> {
         let mut raw = Vec::new();
-        vanillite_nbt::write::write_named("", &self.save(), &mut raw)
+        soulshale_nbt::write::write_named("", &self.save(), &mut raw)
             .map_err(|e| Error::new(format!("structure NBT: {e}")))?;
         let mut compressor = libdeflater::Compressor::new(libdeflater::CompressionLvl::default());
         let mut out = vec![0; compressor.gzip_compress_bound(raw.len())];
@@ -705,8 +705,8 @@ impl StructureTemplate {
 
     fn from_gzip_filtered(bytes: &[u8], outline: bool) -> Result<Self, Error> {
         let data = gunzip(bytes)?;
-        let mut budget = vanillite_nbt::Budget::file();
-        let tag = vanillite_nbt::read::read_named(&mut data.as_slice(), &mut budget)
+        let mut budget = soulshale_nbt::Budget::file();
+        let tag = soulshale_nbt::read::read_named(&mut data.as_slice(), &mut budget)
             .map_err(|e| Error::new(format!("invalid structure NBT: {e}")))?;
         Ok(Self::load_filtered(&tag, outline))
     }
@@ -856,7 +856,7 @@ impl StructureTemplate {
     pub fn jigsaws(&self, position: BlockPos, rotation: Rotation) -> Vec<JigsawBlockInfo> {
         let settings = StructurePlaceSettings::new().with_rotation(rotation);
         // The settings have no random: the palette comes from `Mth.getSeed(position)`.
-        let mut unused = vanillite_base::random::LegacyRandom::new(0);
+        let mut unused = soulshale_base::random::LegacyRandom::new(0);
         let Some(palette) = settings.random_palette(&self.palettes, position, &mut unused) else {
             return Vec::new();
         };
@@ -964,7 +964,7 @@ impl StructureTemplate {
                     let neighbour = if level.has_chunk(neighbour_pos.x >> 4, neighbour_pos.z >> 4) {
                         level.fluid(neighbour_pos)
                     } else {
-                        vanillite_data::fluid::FluidState::EMPTY
+                        soulshale_data::fluid::FluidState::EMPTY
                     };
                     if is_source(neighbour) && !locked_fluids.contains(&neighbour_pos) {
                         to_place = neighbour;
@@ -1245,7 +1245,7 @@ fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, Error> {
         .and_then(|t| t.try_into().ok())
         .ok_or_else(|| Error::new("truncated gzip data"))?;
     let size = u32::from_le_bytes(trailer) as usize;
-    if size as u64 > vanillite_nbt::read::FILE_QUOTA {
+    if size as u64 > soulshale_nbt::read::FILE_QUOTA {
         return Err(Error::new("structure file too large"));
     }
     let mut out = vec![0; size];

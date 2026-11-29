@@ -3,27 +3,27 @@
 //! (`/worldborder`), explosions, ray traces, plugin menus and item components.
 
 use super::ReadWorld;
-use vanillite_abi::{self as abi, chunk_state, explode_flag, ray_hit, raytrace_flag, status};
-use vanillite_base::hash::FxHashMap;
-use vanillite_base::{Aabb, BlockPos, ChunkPos, Vec3};
-use vanillite_config::GameMode;
-use vanillite_game::item::ItemStack;
-use vanillite_game::level::Level;
-use vanillite_game::level::border::{MAX_CENTER_COORDINATE, MAX_SIZE};
-use vanillite_game::level::explosion::{BlockInteraction, ExplosionStyle};
-use vanillite_game::level::forced::FORCED_TICKET_LEVEL;
-use vanillite_game::menu::container;
-use vanillite_nbt::{Compound, Tag};
-use vanillite_plugin_host::{BlockBox, Menu};
-use vanillite_protocol::components_nbt as conv;
-use vanillite_protocol::packets::play::clientbound::{
+use soulshale_abi::{self as abi, chunk_state, explode_flag, ray_hit, raytrace_flag, status};
+use soulshale_base::hash::FxHashMap;
+use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_game::item::ItemStack;
+use soulshale_game::level::Level;
+use soulshale_game::level::border::{MAX_CENTER_COORDINATE, MAX_SIZE};
+use soulshale_game::level::explosion::{BlockInteraction, ExplosionStyle};
+use soulshale_game::level::forced::FORCED_TICKET_LEVEL;
+use soulshale_game::menu::container;
+use soulshale_nbt::{Compound, Tag};
+use soulshale_plugin_host::{BlockBox, Menu};
+use soulshale_protocol::components_nbt as conv;
+use soulshale_protocol::packets::play::clientbound::{
     ContainerSetSlot, SetBorderCenter, SetBorderLerpSize, SetBorderSize, SetBorderWarningDelay,
     SetBorderWarningDistance,
 };
-use vanillite_world::chunks::{
+use soulshale_world::chunks::{
     BLOCK_TICKING_LEVEL, Chunks, ENTITY_TICKING_LEVEL, TicketId, Visibility,
 };
-use vanillite_world::entity::EntityId;
+use soulshale_world::entity::EntityId;
 
 use super::PluginWorld;
 
@@ -125,7 +125,7 @@ pub(super) fn chunk_capture(
     w: &PluginWorld<'_>,
     x: i32,
     z: i32,
-) -> Result<Box<dyn vanillite_plugin_host::ChunkCaptured>> {
+) -> Result<Box<dyn soulshale_plugin_host::ChunkCaptured>> {
     let chunks = &w.0.level().chunks;
     Ok(Box::new(Captured {
         capture: chunks.capture_for_reader(ChunkPos::new(x, z)),
@@ -135,13 +135,13 @@ pub(super) fn chunk_capture(
 
 /// A captured chunk and its world's names and ids (for Vanilla's chunk NBT).
 struct Captured {
-    capture: vanillite_world::chunks::ChunkCapture,
-    info: vanillite_chunk::slots::WorldInfo,
+    capture: soulshale_world::chunks::ChunkCapture,
+    info: soulshale_chunk::slots::WorldInfo,
 }
 
-impl vanillite_plugin_host::ChunkCaptured for Captured {
+impl soulshale_plugin_host::ChunkCaptured for Captured {
     fn nbt(self: Box<Self>) -> Result<Option<Vec<u8>>> {
-        use vanillite_world::chunks::ChunkCapture;
+        use soulshale_world::chunks::ChunkCapture;
         let chunk = match self.capture {
             ChunkCapture::Live(live) => live.into_chunk(),
             ChunkCapture::Stored {
@@ -149,7 +149,7 @@ impl vanillite_plugin_host::ChunkCaptured for Captured {
                 codec,
                 dimension,
                 pos,
-            } => match vanillite_storage::blocking::load(&*store, &*codec, dimension, &[pos]).pop()
+            } => match soulshale_storage::blocking::load(&*store, &*codec, dimension, &[pos]).pop()
             {
                 Some(Ok(Some(chunk))) => std::sync::Arc::new(chunk),
                 Some(Ok(None)) | None => return Ok(None),
@@ -159,11 +159,11 @@ impl vanillite_plugin_host::ChunkCaptured for Captured {
                 }
             },
         };
-        let root = vanillite_storage::Codec::new(&self.info)
+        let root = soulshale_storage::Codec::new(&self.info)
             .write(&chunk)
             .map_err(|_| status::ERROR)?;
         let mut out = Vec::new();
-        vanillite_nbt::write::write_named("", &root, &mut out).map_err(|_| status::ERROR)?;
+        soulshale_nbt::write::write_named("", &root, &mut out).map_err(|_| status::ERROR)?;
         Ok(Some(out))
     }
 }
@@ -368,8 +368,8 @@ pub(super) fn set_border(w: &mut PluginWorld<'_>, b: &abi::BorderInfo) -> Result
 
 /// `broadcastAll(packet, dimension)`: a border packet to the players of one world.
 fn broadcast(
-    players: &vanillite_world::entity::Dense<vanillite_game::player::PlayerData>,
-    packet: &impl vanillite_protocol::Packet,
+    players: &soulshale_world::entity::Dense<soulshale_game::player::PlayerData>,
+    packet: &impl soulshale_protocol::Packet,
 ) {
     crate::border::broadcast_world(players.iter(), packet);
 }
@@ -378,7 +378,7 @@ fn broadcast(
 
 /// `ServerExplosion.getIndirectSourceEntity`: a primed TNT's owner, a living source itself.
 fn indirect_source(
-    entities: &vanillite_game::entities::Entities,
+    entities: &soulshale_game::entities::Entities,
     id: EntityId,
 ) -> Option<EntityId> {
     if let Some(tnt) = entities.primed_tnt(id) {
@@ -553,7 +553,7 @@ fn trace_blocks(
     blocks: bool,
     fluids: bool,
 ) -> Option<(BlockPos, f64, u32)> {
-    use vanillite_base::math::{floor, frac};
+    use soulshale_base::math::{floor, frac};
     if from == to {
         return None;
     }
@@ -651,7 +651,7 @@ fn trace_entities(
         let hit = if b.contains(from.x, from.y, from.z) {
             Some((0.0, from))
         } else {
-            vanillite_game::mob::projectile::aabb_clip(&b, from, to)
+            soulshale_game::mob::projectile::aabb_clip(&b, from, to)
                 .map(|p| (p.distance_to_sqr(from), p))
         };
         if let Some((distance, pos)) = hit
@@ -733,7 +733,7 @@ fn stack_of(item: &Compound) -> Result<ItemStack> {
     if item.is_empty() {
         return Ok(ItemStack::EMPTY);
     }
-    let stack = vanillite_game::inventory::stack_from_nbt(item);
+    let stack = soulshale_game::inventory::stack_from_nbt(item);
     let air = item.get("id").and_then(Tag::as_str) == Some("minecraft:air");
     if stack.is_empty() && !air {
         return Err(status::INVALID_ARGUMENT);
@@ -747,7 +747,7 @@ fn menu_items(snbt: &str, slots: usize) -> Result<Vec<ItemStack>> {
     if snbt.trim().is_empty() {
         return Ok(items);
     }
-    let Ok(Tag::List(list)) = vanillite_nbt::snbt::parse(snbt) else {
+    let Ok(Tag::List(list)) = soulshale_nbt::snbt::parse(snbt) else {
         return Err(status::INVALID_ARGUMENT);
     };
     for tag in &list.0 {
@@ -789,7 +789,7 @@ pub(super) fn menu_item(w: &PluginWorld<'_>, player: u128, slot: u32) -> Result<
     Ok(if stack.is_empty() {
         Compound::new()
     } else {
-        vanillite_game::inventory::stack_to_nbt(&stack)
+        soulshale_game::inventory::stack_to_nbt(&stack)
     })
 }
 
@@ -841,11 +841,11 @@ pub(super) fn close_menu(w: &mut PluginWorld<'_>, player: u128) -> Result<()> {
 
 // --- Item components ----------------------------------------------------------------------
 
-use vanillite_game::item_nbt::default_component;
+use soulshale_game::item_nbt::default_component;
 
 /// An item and a persistent component type from the plugin's arguments.
 fn item_and_type(item: &Compound, component: &str) -> Result<(ItemStack, u16)> {
-    let stack = vanillite_game::inventory::stack_from_nbt(item);
+    let stack = soulshale_game::inventory::stack_from_nbt(item);
     if stack.is_empty() {
         return Err(status::INVALID_ARGUMENT);
     }
@@ -866,7 +866,7 @@ pub(super) fn item_component(item: &Compound, component: &str) -> Result<Option<
         Some(wire) => Some(std::borrow::Cow::Borrowed(wire)),
         None => default_component(stack.item, type_id),
     };
-    Ok(wire.and_then(|w| vanillite_game::item_nbt::component_to_nbt(type_id, &w)))
+    Ok(wire.and_then(|w| soulshale_game::item_nbt::component_to_nbt(type_id, &w)))
 }
 
 /// `ItemStack.set(type, value)` (the value read by the component's codec; a value equal to
@@ -879,11 +879,11 @@ pub(super) fn item_set_component(
     let (mut stack, type_id) = item_and_type(item, component)?;
     match value {
         Some(tag) => {
-            let wire = vanillite_game::item_nbt::component_from_nbt(type_id, tag)
+            let wire = soulshale_game::item_nbt::component_from_nbt(type_id, tag)
                 .ok_or(status::INVALID_ARGUMENT)?;
             stack.set_component(type_id, wire);
         }
         None => stack.remove_component(type_id),
     }
-    Ok(vanillite_game::inventory::stack_to_nbt(&stack))
+    Ok(soulshale_game::inventory::stack_to_nbt(&stack))
 }

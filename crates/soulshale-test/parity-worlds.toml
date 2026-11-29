@@ -1,8 +1,8 @@
 # The parity world corpus (#244): complex real-world worlds and schematics that
-# `cargo xtask parity worlds` runs in Vanilla and in Vanillite and compares tick by tick.
+# `cargo xtask parity worlds` runs in Vanilla and in Soulshale and compares tick by tick.
 #
 # Nothing of these files is in the repository: they are downloaded into
-# ~/.cache/vanillite/parity-worlds/<name>/ and checked against `sha256`. Every entry says where
+# ~/.cache/soulshale/parity-worlds/<name>/ and checked against `sha256`. Every entry says where
 # it comes from, under which licence and what it holds.
 #
 # Fields:
@@ -22,7 +22,7 @@
 #   villagers, mobs) load with its chunks.
 # - ticks (default 1200), rules (game rules as in scenarios), difficulty, seed (default 0;
 #   chunks outside the saved area are generated from it).
-# - actions, entities: scenario actions and entities (crates/vanillite-test/src/scenario.rs),
+# - actions, entities: scenario actions and entities (crates/soulshale-test/src/scenario.rs),
 #   e.g. {tick = 20, op = "place", pos = [3, 1, 0], block = "minecraft:redstone_block"} to
 #   press the input. For schematics `pos`, `from` and `to` are relative to the pasted corner.
 # - player: where the scripted player (survival, named "player") stands, [x, y, z] (relative

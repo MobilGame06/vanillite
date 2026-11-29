@@ -4,13 +4,13 @@
 //! frogspawn, and right-click equipping (`Equippable.swapWithEquipmentSlot`). Adventure mode
 //! `can_place_on` / `can_break` predicates are evaluated here too.
 
-use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockKind, BlockState, ids as blocks};
-use vanillite_data::item::ids as items;
-use vanillite_protocol::codec::Reader;
-use vanillite_protocol::components::ids;
-use vanillite_protocol::packets::play::serverbound::Hand;
-use vanillite_worldgen::behaviour::StateExt;
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, ids as blocks};
+use soulshale_data::item::ids as items;
+use soulshale_protocol::codec::Reader;
+use soulshale_protocol::components::ids;
+use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_worldgen::behaviour::StateExt;
 
 use super::{PlayContext, hurt_and_break};
 use crate::advancements::trigger::{Event, TriggerKind};
@@ -131,7 +131,7 @@ pub(super) fn use_on(
     } else {
         return None;
     };
-    if ctx.actor.game_mode == vanillite_config::GameMode::Adventure
+    if ctx.actor.game_mode == soulshale_config::GameMode::Adventure
         && !can_place_on(ctx, &stack, click.pos)
     {
         return Some(Used::Pass);
@@ -168,7 +168,7 @@ pub(super) fn use_on(
 /// hanging entities, leads, ...), so a `block_transformer` component does nothing on it. The
 /// classes handled before [`use_on`] (compass, flint and steel, ender eye, end crystal, brush)
 /// and the ones it handles itself are left out.
-fn own_use_on(id: vanillite_data::item::ItemId) -> bool {
+fn own_use_on(id: soulshale_data::item::ItemId) -> bool {
     if id.block().is_some() {
         return true;
     }
@@ -239,7 +239,7 @@ fn is_copper_chest(state: BlockState) -> bool {
 
 /// `ChestBlock.getConnectedBlockPos`.
 fn connected_chest_pos(pos: BlockPos, state: BlockState) -> BlockPos {
-    use vanillite_worldgen::behaviour::clockwise;
+    use soulshale_worldgen::behaviour::clockwise;
     let facing = state.direction("facing").unwrap_or(Direction::North);
     let side = if state.value("type") == Some("left") {
         clockwise(facing)
@@ -336,7 +336,7 @@ fn update_from_neighbour_shapes(level: &mut Level, state: BlockState, pos: Block
 /// `Block.popResourceFromFace`.
 fn pop_resource_from_face(level: &mut Level, pos: BlockPos, face: Direction, stack: ItemStack) {
     use crate::block::place::util::DirExt;
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     let (sx, sy, sz) = (face.step_x(), face.step_y(), face.step_z());
     let half = 0.125;
     let mut between = |a: f64, b: f64| a + level.random().next_double() * (b - a);
@@ -530,7 +530,7 @@ fn fire_charge(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     if !crate::block::hook_events::may_ignite(
         level,
         target,
-        vanillite_abi::ignite_cause::FIREBALL,
+        soulshale_abi::ignite_cause::FIREBALL,
         uuid,
         uuid,
     ) {
@@ -566,7 +566,7 @@ fn fire_charge(ctx: &mut PlayContext<'_>, click: Click) -> Used {
 
 /// `FireChargeItem.playSound`.
 fn play_fire_charge_sound(level: &mut Level, pos: BlockPos) {
-    use vanillite_base::random::RandomSource;
+    use soulshale_base::random::RandomSource;
     let a = level.random().next_float();
     let b = level.random().next_float();
     let pitch = (a - b) * 0.2 + 1.0;
@@ -577,7 +577,7 @@ fn play_fire_charge_sound(level: &mut Level, pos: BlockPos) {
 /// `PotionItem.useOn`: a water bottle turns dirt into mud.
 fn water_bottle_on_mud(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     let stack = held(ctx, click.hand);
-    let water = vanillite_data::registry::POTION.id("minecraft:water");
+    let water = soulshale_data::registry::POTION.id("minecraft:water");
     if click.face == Direction::Down || water.is_none() || crate::recipe::potion_of(&stack) != water
     {
         return Used::Pass;
@@ -601,7 +601,7 @@ fn water_bottle_on_mud(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     // `sendParticles(SPLASH, x + nextDouble, y + 1, z + nextDouble, 1, 0, 0, 0, 1)` five
     // times.
     for _ in 0..5 {
-        use vanillite_base::random::RandomSource;
+        use soulshale_base::random::RandomSource;
         let x = f64::from(pos.x) + level.random().next_double();
         let z = f64::from(pos.z) + level.random().next_double();
         level.send_particles(
@@ -629,8 +629,8 @@ pub(super) fn debug_stick(
     hand: Hand,
     sink: &dyn super::PacketSink,
 ) -> Used {
-    use vanillite_protocol::packets::play::clientbound::SystemChat;
-    use vanillite_protocol::text::Component;
+    use soulshale_protocol::packets::play::clientbound::SystemChat;
+    use soulshale_protocol::text::Component;
     if !(ctx.actor.creative() && ctx.actor.permission_level >= 2) {
         return Used::Fail;
     }
@@ -651,9 +651,9 @@ pub(super) fn debug_stick(
         );
         return Used::Fail;
     }
-    let infos: Vec<&'static vanillite_data::block::PropertyInfo> = properties
+    let infos: Vec<&'static soulshale_data::block::PropertyInfo> = properties
         .iter()
-        .filter_map(|&p| vanillite_data::block::PROPERTIES.get(usize::from(p)))
+        .filter_map(|&p| soulshale_data::block::PROPERTIES.get(usize::from(p)))
         .collect();
     let mut stack = held(ctx, hand);
     let Some(mut selected) = debug_stick_state(&stack) else {
@@ -722,16 +722,16 @@ fn debug_stick_state(stack: &ItemStack) -> Option<Vec<(String, String)>> {
         return (item::item_id(stack) == items::DEBUG_STICK).then(Vec::new);
     };
     let mut input = data;
-    let mut budget = vanillite_nbt::Budget::file();
-    let Ok(Some(vanillite_nbt::Tag::Compound(c))) =
-        vanillite_nbt::read::read_network(&mut input, &mut budget)
+    let mut budget = soulshale_nbt::Budget::file();
+    let Ok(Some(soulshale_nbt::Tag::Compound(c))) =
+        soulshale_nbt::read::read_network(&mut input, &mut budget)
     else {
         return None;
     };
     Some(
         c.iter()
             .filter_map(|(block, property)| match property {
-                vanillite_nbt::Tag::String(p) => Some((block.to_owned(), p.clone())),
+                soulshale_nbt::Tag::String(p) => Some((block.to_owned(), p.clone())),
                 _ => None,
             })
             .collect(),
@@ -739,14 +739,14 @@ fn debug_stick_state(stack: &ItemStack) -> Option<Vec<(String, String)>> {
 }
 
 fn encode_debug_stick_state(selected: &[(String, String)]) -> Box<[u8]> {
-    let mut c = vanillite_nbt::Compound::new();
+    let mut c = soulshale_nbt::Compound::new();
     for (block, property) in selected {
         if BlockId::by_name(block).is_some() {
-            c.insert(block.clone(), vanillite_nbt::Tag::String(property.clone()));
+            c.insert(block.clone(), soulshale_nbt::Tag::String(property.clone()));
         }
     }
     let mut out = Vec::new();
-    let _ = vanillite_nbt::write::write_network_compound(&c, &mut out);
+    let _ = soulshale_nbt::write::write_network_compound(&c, &mut out);
     out.into()
 }
 
@@ -859,8 +859,8 @@ fn block_predicate(
     }
     if r.u8().ok()? != 0 {
         let mut input = r.rest();
-        let mut budget = vanillite_nbt::read::Budget::new(1 << 16, 64);
-        let tag = vanillite_nbt::read::read_network(&mut input, &mut budget).ok()??;
+        let mut budget = soulshale_nbt::read::Budget::new(1 << 16, 64);
+        let tag = soulshale_nbt::read::read_network(&mut input, &mut budget).ok()??;
         let consumed = r.rest().len().saturating_sub(input.len());
         r.skip(consumed).ok()?;
         let entity = level.and_then(|level| level.block_entity_nbt(pos));
@@ -871,7 +871,7 @@ fn block_predicate(
     let exact = r.varint().ok()?;
     for _ in 0..exact.clamp(0, 256) {
         let type_id = u16::try_from(r.varint().ok()?).ok()?;
-        let len = vanillite_protocol::components::value_len(type_id, r.rest()).ok()?;
+        let len = soulshale_protocol::components::value_len(type_id, r.rest()).ok()?;
         r.skip(len).ok()?;
     }
     let partial = r.varint().ok()?;
@@ -880,15 +880,15 @@ fn block_predicate(
         r.u8().ok()?;
         r.varint().ok()?;
         let mut input = r.rest();
-        let mut budget = vanillite_nbt::read::Budget::new(1 << 16, 64);
-        vanillite_nbt::read::read_network(&mut input, &mut budget).ok()?;
+        let mut budget = soulshale_nbt::read::Budget::new(1 << 16, 64);
+        soulshale_nbt::read::read_network(&mut input, &mut budget).ok()?;
         let consumed = r.rest().len().saturating_sub(input.len());
         r.skip(consumed).ok()?;
     }
     Some(matches)
 }
 
-use vanillite_nbt::Tag;
+use soulshale_nbt::Tag;
 
 /// `StatePropertiesPredicate.RangedMatcher`: the value lies between the bounds (by the
 /// property's value order, as `Property.getValue(name)` comparables).
@@ -904,7 +904,7 @@ fn in_range(
         .info()
         .properties
         .iter()
-        .filter_map(|&p| vanillite_data::block::PROPERTIES.get(usize::from(p)))
+        .filter_map(|&p| soulshale_data::block::PROPERTIES.get(usize::from(p)))
         .find(|p| p.name == name)
     else {
         return false;
@@ -974,7 +974,7 @@ pub(super) fn pov_hit(
 
 /// `Entity.calculateViewVector`.
 fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
-    use vanillite_base::math::{cos, sin};
+    use soulshale_base::math::{cos, sin};
     #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     let degrees = (std::f64::consts::PI / 180.0) as f32;
     let x = x_rot * degrees;
@@ -997,7 +997,7 @@ fn clip_outline(
     to: Vec3,
     source_fluids: bool,
 ) -> Option<(BlockPos, Direction, Vec3)> {
-    use vanillite_base::math::floor;
+    use soulshale_base::math::floor;
     if from == to {
         return None;
     }
@@ -1315,7 +1315,7 @@ enum Content {
     Mob(crate::mob::Kind),
 }
 
-fn bucket_content(id: vanillite_data::item::ItemId) -> Option<Content> {
+fn bucket_content(id: soulshale_data::item::ItemId) -> Option<Content> {
     use crate::mob::Kind;
     Some(match id {
         _ if id == items::BUCKET => Content::Empty,
@@ -1358,7 +1358,7 @@ fn spawn_egg_in_liquid(
     }
     let stack = held(ctx, hand);
     // `level.mayInteract` and `player.mayUseItemAt(pos, face, stack)`.
-    let may_build = ctx.actor.game_mode != vanillite_config::GameMode::Adventure
+    let may_build = ctx.actor.game_mode != soulshale_config::GameMode::Adventure
         || can_place_on(ctx, &stack, pos.relative(face.opposite()));
     if !may_interact(ctx, pos) || !may_build {
         return Used::Fail;
@@ -1388,7 +1388,7 @@ fn may_interact(ctx: &PlayContext<'_>, pos: BlockPos) -> bool {
 }
 
 /// The mob of a mob bucket item.
-pub(crate) fn mob_bucket_kind(id: vanillite_data::item::ItemId) -> Option<crate::mob::Kind> {
+pub(crate) fn mob_bucket_kind(id: soulshale_data::item::ItemId) -> Option<crate::mob::Kind> {
     match bucket_content(id)? {
         Content::Mob(kind) => Some(kind),
         _ => None,
@@ -1405,7 +1405,7 @@ fn bucket(ctx: &mut PlayContext<'_>, hand: Hand, y_rot: f32, x_rot: f32, content
     let relative = pos.relative(face);
     // `level.mayInteract` (spawn protection, world border) and `player.mayUseItemAt`, which
     // tests `can_place_on` against the clicked block.
-    let may_build = ctx.actor.game_mode != vanillite_config::GameMode::Adventure
+    let may_build = ctx.actor.game_mode != soulshale_config::GameMode::Adventure
         || can_place_on(ctx, &stack, pos);
     if !may_interact(ctx, pos) || !may_build || !ctx.level.is_loaded(pos) {
         return Used::Fail;
@@ -1620,7 +1620,7 @@ fn swap_with_equipment_slot(ctx: &mut PlayContext<'_>, hand: Hand) -> Used {
     let in_hand = held(ctx, hand);
     // `canBeEquippedBy(player)`.
     if !item::equippable(&in_hand)
-        .is_some_and(|e| e.can_be_equipped_by(vanillite_data::entity::ids::PLAYER.0))
+        .is_some_and(|e| e.can_be_equipped_by(soulshale_data::entity::ids::PLAYER.0))
     {
         return Used::Pass;
     }
@@ -1681,7 +1681,7 @@ fn swap_with_equipment_slot(ctx: &mut PlayContext<'_>, hand: Hand) -> Used {
 /// `LivingEntity.onEquipItem` of a player's armour slot: the equip sound of an item made for
 /// the slot, and `equip` (or `unequip` for an item that is not equippable).
 fn on_equip_item(ctx: &mut PlayContext<'_>, slot: EquipmentSlot, old: &ItemStack, new: &ItemStack) {
-    if ctx.actor.game_mode == vanillite_config::GameMode::Spectator
+    if ctx.actor.game_mode == soulshale_config::GameMode::Spectator
         || old.same_item_same_components(new)
     {
         return;
@@ -1693,7 +1693,7 @@ fn on_equip_item(ctx: &mut PlayContext<'_>, slot: EquipmentSlot, old: &ItemStack
     };
     let equippable = item::equippable(new);
     if let Some(e) = equippable.as_ref().filter(|e| e.slot == slot) {
-        let id = vanillite_data::registry::SOUND_EVENT
+        let id = soulshale_data::registry::SOUND_EVENT
             .id(&e.equip_sound)
             .unwrap_or(0);
         level.play_sound(None, at.x, at.y, at.z, id, SOUND_PLAYERS, 1.0, 1.0);

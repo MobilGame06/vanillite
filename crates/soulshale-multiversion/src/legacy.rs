@@ -22,9 +22,9 @@ use crate::generated::{Cb, Sb};
 use crate::io;
 use crate::portable::Items;
 use crate::table::{Legacy, Tables, similar};
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_protocol::Error;
-use vanillite_protocol::codec::{Reader, write_str, write_varint};
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_protocol::Error;
+use soulshale_protocol::codec::{Reader, write_str, write_varint};
 
 /// 1.20.2 (configuration phase, nameless network NBT, chunk batches).
 pub(crate) const V1_20_2: i32 = 764;
@@ -118,10 +118,10 @@ fn name_of<'a>(list: &[&'a str], id: i32) -> Option<&'a str> {
     list.get(usize::try_from(id).ok()?).copied()
 }
 
-fn budget() -> vanillite_nbt::Budget {
-    vanillite_nbt::Budget::new(
-        vanillite_nbt::read::NETWORK_QUOTA,
-        vanillite_nbt::read::MAX_DEPTH,
+fn budget() -> soulshale_nbt::Budget {
+    soulshale_nbt::Budget::new(
+        soulshale_nbt::read::NETWORK_QUOTA,
+        soulshale_nbt::read::MAX_DEPTH,
     )
 }
 
@@ -131,7 +131,7 @@ fn budget() -> vanillite_nbt::Budget {
 pub(crate) fn read_tag(r: &mut Reader<'_>) -> Result<Option<Tag>> {
     let mut input = r.rest();
     let before = input.len();
-    let tag = vanillite_nbt::read::read_network(&mut input, &mut budget())?;
+    let tag = soulshale_nbt::read::read_network(&mut input, &mut budget())?;
     r.skip(before.saturating_sub(input.len()))?;
     Ok(tag)
 }
@@ -167,7 +167,7 @@ pub(crate) fn nbt_from_named(r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()
     let mut typed = Vec::with_capacity(r.remaining().saturating_add(1));
     typed.push(ty);
     typed.extend_from_slice(r.rest());
-    let len = vanillite_nbt::read::skip_network(&typed, &mut budget())?;
+    let len = soulshale_nbt::read::skip_network(&typed, &mut budget())?;
     io::bytes(r, out, len.saturating_sub(1))
 }
 
@@ -177,10 +177,10 @@ fn write_tag(tag: Option<&Compound>, out: &mut Vec<u8>, named: bool) -> Result<(
             if named {
                 out.extend_from_slice(&[10, 0, 0]);
                 let mut t = Vec::new();
-                vanillite_nbt::write::write_network_compound(c, &mut t)?;
+                soulshale_nbt::write::write_network_compound(c, &mut t)?;
                 out.extend_from_slice(t.get(1..).unwrap_or_default());
             } else {
-                vanillite_nbt::write::write_network_compound(c, out)?;
+                soulshale_nbt::write::write_network_compound(c, out)?;
             }
         }
         _ => out.push(0),
@@ -348,7 +348,7 @@ pub(crate) fn optional_component(r: &mut Reader<'_>, out: &mut Vec<u8>, json: bo
 /// A JSON text component (from a client before 1.20.3 or an item tag) as NBT.
 fn text_from_json(json: &str) -> Tag {
     match serde_json::from_str::<serde_json::Value>(json) {
-        Ok(v) => vanillite_protocol::text::Component::from_json(&v).to_nbt(),
+        Ok(v) => soulshale_protocol::text::Component::from_json(&v).to_nbt(),
         Err(_) => Tag::String(json.to_owned()),
     }
 }
@@ -836,7 +836,7 @@ fn nbt_to_patch(items: &Items<'_>, tag: &Compound, out: &mut Vec<u8>) -> Result<
     if let Some(Tag::Compound(d)) = tag.get("display") {
         if let Some(name) = d.get("Name").and_then(Tag::as_str) {
             let mut b = Vec::new();
-            vanillite_nbt::write::write_network(&text_from_json(name), &mut b)?;
+            soulshale_nbt::write::write_network(&text_from_json(name), &mut b)?;
             add("minecraft:custom_name", b);
         }
         if let Some(Tag::List(lore)) = d.get("Lore") {
@@ -844,7 +844,7 @@ fn nbt_to_patch(items: &Items<'_>, tag: &Compound, out: &mut Vec<u8>) -> Result<
             let mut b = Vec::new();
             io::write_len(&mut b, lines.len());
             for line in lines {
-                vanillite_nbt::write::write_network(&text_from_json(line), &mut b)?;
+                soulshale_nbt::write::write_network(&text_from_json(line), &mut b)?;
             }
             add("minecraft:lore", b);
         }
@@ -1208,7 +1208,7 @@ pub(crate) fn hello_1_20_1(r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> 
         io::bytes(r, out, 16)?;
     } else {
         out.extend_from_slice(
-            &vanillite_protocol::types::Uuid::offline(name)
+            &soulshale_protocol::types::Uuid::offline(name)
                 .0
                 .to_be_bytes(),
         );

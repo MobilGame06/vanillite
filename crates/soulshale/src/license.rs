@@ -1,5 +1,5 @@
 //! The licence files of the release archives, embedded: the server is also downloaded as a bare
-//! binary, so `vanillite --license` prints them (`--third-party` the third-party licences) and
+//! binary, so `soulshale --license` prints them (`--third-party` the third-party licences) and
 //! the start writes the missing ones into the server folder.
 
 use std::path::Path;
@@ -11,15 +11,15 @@ const README: &str = include_str!("../../../scripts/release/README.txt");
 /// The licences of the third-party code in the binary (see `build.rs`).
 const THIRD_PARTY: &str = include_str!(concat!(env!("OUT_DIR"), "/THIRD-PARTY-LICENSES"));
 /// Whether `THIRD_PARTY` is the list (release builds) or only a note.
-const HAS_THIRD_PARTY: bool = !env!("VANILLITE_THIRD_PARTY").is_empty();
+const HAS_THIRD_PARTY: bool = !env!("SOULSHALE_THIRD_PARTY").is_empty();
 
-/// `vanillite license`: LICENSE, then NOTICE; with `third_party` the third-party licences.
+/// `soulshale license`: LICENSE, then NOTICE; with `third_party` the third-party licences.
 pub fn print(third_party: bool) {
     if third_party {
         print!("{THIRD_PARTY}");
     } else {
         println!(
-            "{LICENSE}\n{NOTICE}\nThe licences of the third-party software in this program: vanillite license --third-party"
+            "{LICENSE}\n{NOTICE}\nThe licences of the third-party software in this program: soulshale license --third-party"
         );
     }
 }
@@ -58,15 +58,15 @@ pub fn write_missing(dir: &Path) {
 /// placeholders filled and only the notes of this operating system kept.
 fn readme() -> String {
     let (start, os) = if cfg!(windows) {
-        ("vanillite.exe", "Windows:")
+        ("soulshale.exe", "Windows:")
     } else if cfg!(target_os = "macos") {
-        ("./vanillite", "macOS:")
+        ("./soulshale", "macOS:")
     } else {
-        ("./vanillite", "")
+        ("./soulshale", "")
     };
     let text = README
         .replace("@VERSION@", env!("CARGO_PKG_VERSION"))
-        .replace("@MC@", vanillite_data::version::VERSION_ID)
+        .replace("@MC@", soulshale_data::version::VERSION_ID)
         .replace("@START@", start);
     let mut out = String::with_capacity(text.len());
     let mut skip = false;

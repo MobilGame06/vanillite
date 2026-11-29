@@ -1032,7 +1032,7 @@ mod entities {
         pub walking_speed: f32,
     }
 
-    /// `level_chunk_with_light`: chunk and light data as encoded by `vanillite-chunk`.
+    /// `level_chunk_with_light`: chunk and light data as encoded by `soulshale-chunk`.
     #[derive(Debug, Clone, PartialEq, Eq, Packet)]
     #[packet(state = Play, dir = Clientbound, name = "level_chunk_with_light")]
     pub struct LevelChunkWithLight {

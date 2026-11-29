@@ -1,8 +1,8 @@
 //! World clocks (Vanilla's `ServerClockManager`): the `minecraft:world_clock` registry, their
 //! time markers from the timelines, ticking, commands and the `set_time` packet.
 
-use vanillite_nbt::{Compound, Tag};
-use vanillite_protocol::packets::play::clientbound::{ClockUpdate, SetTime};
+use soulshale_nbt::{Compound, Tag};
+use soulshale_protocol::packets::play::clientbound::{ClockUpdate, SetTime};
 
 /// `ClockTimeMarker`: a named point of a clock, optionally repeating every `period` ticks.
 #[derive(Clone, Debug, PartialEq, Eq)]

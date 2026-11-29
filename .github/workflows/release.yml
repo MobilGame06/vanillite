@@ -4,8 +4,8 @@ name: Release
 # tag v<version>+mc<minecraft version> (e.g. v0.1.0-beta.1+mc26.3; docs/development.md,
 # "Releases"). Pre-release versions become GitHub pre-releases. A manual run is a dry run: it
 # builds and uploads the archives as workflow artifacts and publishes nothing. Docker Hub
-# images come from docker.yml on the same tag. On a tag, vanillite.exe is code-signed before the
-# release is published (in the zip and as the bare vanillite-<version>-mc<mc>-windows-x86_64.exe;
+# images come from docker.yml on the same tag. On a tag, soulshale.exe is code-signed before the
+# release is published (in the zip and as the bare soulshale-<version>-mc<mc>-windows-x86_64.exe;
 # every platform also gets its bare binary next to its archive) when the release-signing environment holds the signing secrets
 # (docs/development.md, "Signing the Windows build"); without them it is published unsigned.
 on:
@@ -48,8 +48,8 @@ jobs:
       matrix:
         include:
           # Linux: static musl binaries (mimalloc), cross-compiled with cargo-zigbuild like the
-          # Docker image, so they run on any distribution; plus vanillite-gnu (glibc 2.28),
-          # which loads plugins (crates/vanillite/src/runtime.rs).
+          # Docker image, so they run on any distribution; plus soulshale-gnu (glibc 2.28),
+          # which loads plugins (crates/soulshale/src/runtime.rs).
           - { os: linux, arch: x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, gnu: x86_64-unknown-linux-gnu, zig: true }
           - { os: linux, arch: aarch64, runner: ubuntu-latest, target: aarch64-unknown-linux-musl, gnu: aarch64-unknown-linux-gnu, zig: true }
           - { os: windows, arch: x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc }
@@ -76,8 +76,8 @@ jobs:
       # extracted by the build and saved with the new key.
       - uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/vanillite-cache/vanilla-data
-          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/vanillite-datagen/src/**') }}
+          path: ${{ runner.temp }}/soulshale-cache/vanilla-data
+          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
       - uses: Swatinem/rust-cache@v2
         with:
@@ -94,7 +94,7 @@ jobs:
         with:
           tool: cargo-about
       # The third-party licences of this job's targets: into the archive and embedded in the
-      # binaries (crates/vanillite/build.rs). Fails on a dependency without an allowed licence.
+      # binaries (crates/soulshale/build.rs). Fails on a dependency without an allowed licence.
       - name: Third-party licences
         run: |
           file="$PWD/target/THIRD-PARTY-LICENSES"
@@ -103,32 +103,32 @@ jobs:
           targets=(--target ${{ matrix.target }})
           [[ -n "${{ matrix.gnu }}" ]] && targets+=(--target ${{ matrix.gnu }})
           "$python" scripts/release/third-party-licenses.py "${targets[@]}" --output "$file"
-          echo "VANILLITE_THIRD_PARTY_LICENSES=$file" >> "$GITHUB_ENV"
+          echo "SOULSHALE_THIRD_PARTY_LICENSES=$file" >> "$GITHUB_ENV"
       - name: Build
         env:
-          VANILLITE_CACHE_DIR: ${{ runner.temp }}/vanillite-cache
+          SOULSHALE_CACHE_DIR: ${{ runner.temp }}/soulshale-cache
         run: |
           build=build
           [[ "${{ matrix.zig }}" == true ]] && build=zigbuild
-          cargo "$build" --release --locked -p vanillite --target ${{ matrix.target }}
+          cargo "$build" --release --locked -p soulshale --target ${{ matrix.target }}
           # Linux x86_64: also the x86-64-v3 build (AVX2), started by the baseline binary on
-          # CPUs that have it (crates/vanillite/src/cpu.rs).
+          # CPUs that have it (crates/soulshale/src/cpu.rs).
           if [[ "${{ matrix.target }}" == x86_64-unknown-linux-musl ]]; then
-            RUSTFLAGS="-C target-cpu=x86-64-v3" cargo "$build" --release --locked -p vanillite \
+            RUSTFLAGS="-C target-cpu=x86-64-v3" cargo "$build" --release --locked -p soulshale \
                 --target ${{ matrix.target }} --target-dir target/v3
             mkdir -p target/extra
-            cp target/v3/${{ matrix.target }}/release/vanillite target/extra/vanillite-x86-64-v3
+            cp target/v3/${{ matrix.target }}/release/soulshale target/extra/soulshale-x86-64-v3
           fi
           # Linux: the glibc build that loads plugins.
           if [[ -n "${{ matrix.gnu }}" ]]; then
-            cargo zigbuild --release --locked -p vanillite --features mimalloc --target ${{ matrix.gnu }}.2.28
+            cargo zigbuild --release --locked -p soulshale --features mimalloc --target ${{ matrix.gnu }}.2.28
             mkdir -p target/extra
-            cp target/${{ matrix.gnu }}/release/vanillite target/extra/vanillite-gnu
+            cp target/${{ matrix.gnu }}/release/soulshale target/extra/soulshale-gnu
           fi
       - name: Package
         run: |
-          exe=vanillite
-          [[ "${{ matrix.os }}" == windows ]] && exe=vanillite.exe
+          exe=soulshale
+          [[ "${{ matrix.os }}" == windows ]] && exe=soulshale.exe
           shopt -s nullglob
           extra=(target/extra/*)
           scripts/release/package.sh "target/${{ matrix.target }}/release/$exe" \
@@ -137,22 +137,22 @@ jobs:
       - name: Smoke test
         if: matrix.target != 'aarch64-unknown-linux-musl' && matrix.target != 'x86_64-apple-darwin'
         run: |
-          exe=vanillite
-          [[ "${{ matrix.os }}" == windows ]] && exe=vanillite.exe
+          exe=soulshale
+          [[ "${{ matrix.os }}" == windows ]] && exe=soulshale.exe
           "target/${{ matrix.target }}/release/$exe" --version
-          if [[ -x target/extra/vanillite-gnu ]]; then target/extra/vanillite-gnu --version; fi
+          if [[ -x target/extra/soulshale-gnu ]]; then target/extra/soulshale-gnu --version; fi
           # The licences are embedded: the notices and the generated third-party list.
           "target/${{ matrix.target }}/release/$exe" --license > "$RUNNER_TEMP/license.txt"
           grep -q 'Apache License' "$RUNNER_TEMP/license.txt"
           "target/${{ matrix.target }}/release/$exe" license --third-party > "$RUNNER_TEMP/embedded.txt"
-          cmp "$RUNNER_TEMP/embedded.txt" "$VANILLITE_THIRD_PARTY_LICENSES"
+          cmp "$RUNNER_TEMP/embedded.txt" "$SOULSHALE_THIRD_PARTY_LICENSES"
       - uses: actions/upload-artifact@v4
         with:
-          name: vanillite-${{ matrix.os }}-${{ matrix.arch }}
+          name: soulshale-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
 
-  # Signs vanillite.exe in the Windows archive (and puts the signed one in place of the bare
+  # Signs soulshale.exe in the Windows archive (and puts the signed one in place of the bare
   # executable asset) with the Certum cloud certificate (SimplySign
   # Desktop, logged in unattended with a TOTP code) and replaces the build's artifact. Only on
   # tags: the release-signing environment admits only v* tags, so pull requests, forks and other
@@ -181,7 +181,7 @@ jobs:
         run: |
           $present = @($env:CERTUM_SIMPLYSIGN_USER, $env:CERTUM_TOTP_URI | Where-Object { $_ }).Count
           if ($present -eq 0) {
-            Write-Host "::notice::No signing secrets in the release-signing environment: vanillite.exe is published unsigned."
+            Write-Host "::notice::No signing secrets in the release-signing environment: soulshale.exe is published unsigned."
             "enabled=false" >> $env:GITHUB_OUTPUT
           } elseif ($present -eq 1) {
             Write-Host "::error::Only one of CERTUM_SIMPLYSIGN_USER and CERTUM_TOTP_URI is set in the release-signing environment; set both (or neither for an unsigned release)."
@@ -197,7 +197,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.secrets.outputs.enabled == 'true'
         with:
-          name: vanillite-windows-x86_64
+          name: soulshale-windows-x86_64
           path: dist
       - name: Install SimplySign Desktop
         if: steps.secrets.outputs.enabled == 'true'
@@ -214,7 +214,7 @@ jobs:
         if: steps.secrets.outputs.enabled == 'true'
         timeout-minutes: 8
         run: scripts/release/simplysign-login.ps1
-      - name: Sign and verify vanillite.exe
+      - name: Sign and verify soulshale.exe
         if: steps.secrets.outputs.enabled == 'true'
         env:
           CERT_THUMBPRINT: ${{ vars.CERTUM_CERT_THUMBPRINT }}
@@ -225,7 +225,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.secrets.outputs.enabled == 'true'
         with:
-          name: vanillite-windows-x86_64
+          name: soulshale-windows-x86_64
           path: dist/*
           if-no-files-found: error
           overwrite: true
@@ -258,21 +258,21 @@ jobs:
           TAG: ${{ needs.meta.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
-          (cd dist && sha256sum vanillite-* > SHA256SUMS && cat SHA256SUMS)
+          (cd dist && sha256sum soulshale-* > SHA256SUMS && cat SHA256SUMS)
           {
             if [[ "$PRERELEASE" == true ]]; then
-              echo "**Beta of Vanillite $VERSION for Minecraft Java Edition $MC.** Back up your worlds; please report problems as issues."
+              echo "**Beta of Soulshale $VERSION for Minecraft Java Edition $MC.** Back up your worlds; please report problems as issues."
             else
-              echo "**Vanillite $VERSION for Minecraft Java Edition $MC.**"
+              echo "**Soulshale $VERSION for Minecraft Java Edition $MC.**"
             fi
             echo
             # The signing sentences are the ones scripts/release/sign-windows.ps1 replaces.
             if [[ "$SIGNED" == true ]]; then
-              signature="\`vanillite.exe\` is code-signed (publisher: Open Source Developer Hannes Thöne)."
+              signature="\`soulshale.exe\` is code-signed (publisher: Open Source Developer Hannes Thöne)."
             else
-              signature="\`vanillite.exe\` code signature follows shortly (publisher: Open Source Developer Hannes Thöne); until then Windows SmartScreen may warn on the first start."
+              signature="\`soulshale.exe\` code signature follows shortly (publisher: Open Source Developer Hannes Thöne); until then Windows SmartScreen may warn on the first start."
             fi
-            echo "Download the archive for your system, unpack it and start \`vanillite\` (\`vanillite.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`vanillite-gnu\`). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/vanillite:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS. $signature"
+            echo "Download the archive for your system, unpack it and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`soulshale-gnu\`). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS. $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then
@@ -296,5 +296,5 @@ jobs:
           flags=()
           [[ "$PRERELEASE" == true ]] && flags+=(--prerelease) || flags+=(--latest)
           gh release create "$TAG" dist/* "${flags[@]}" --verify-tag \
-              --title "Vanillite $VERSION for Minecraft $MC" \
+              --title "Soulshale $VERSION for Minecraft $MC" \
               --notes-file notes.md --generate-notes

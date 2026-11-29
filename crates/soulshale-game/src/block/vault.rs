@@ -3,11 +3,11 @@
 //! item (trial key, ominous trial key), the players already rewarded and the ejection of the
 //! reward loot.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_data::block::BlockState;
-use vanillite_nbt::{Compound, List, Tag};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, List, Tag};
+use soulshale_world::entity::EntityId;
 
 use super::sound_id;
 use super::trial_spawner::{Detected, detect_players, spawn_item_up, uuid_list, uuid_list_tag};
@@ -77,7 +77,7 @@ pub struct Vault {
 }
 
 fn trial_key() -> ItemStack {
-    vanillite_data::registry::ITEM
+    soulshale_data::registry::ITEM
         .id("minecraft:trial_key")
         .map_or(ItemStack::EMPTY, |id| ItemStack::new(id, 1))
 }
@@ -608,7 +608,7 @@ mod tests {
         let v = Vault::default();
         let key = trial_key();
         assert!(v.is_valid_key(&key));
-        let other = vanillite_data::registry::ITEM
+        let other = soulshale_data::registry::ITEM
             .id("minecraft:ominous_trial_key")
             .map(|id| ItemStack::new(id, 1))
             .expect("item");

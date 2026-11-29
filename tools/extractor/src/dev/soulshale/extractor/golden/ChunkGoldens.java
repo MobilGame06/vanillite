@@ -1,5 +1,5 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
-package dev.vanillite.extractor.golden;
+package dev.soulshale.extractor.golden;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -98,7 +98,7 @@ public final class ChunkGoldens {
     return root;
   }
 
-  /** The biome registry in protocol order (identifier order), as Vanillite numbers biomes. */
+  /** The biome registry in protocol order (identifier order), as Soulshale numbers biomes. */
   static PalettedContainerFactory containerFactory(HolderLookup.Provider lookup) {
     List<Holder.Reference<Biome>> list = new ArrayList<>(lookup.lookupOrThrow(Registries.BIOME).listElements().toList());
     list.sort(Comparator.comparing((Holder.Reference<Biome> h) -> h.key().identifier().getPath())

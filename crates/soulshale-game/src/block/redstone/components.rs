@@ -1,9 +1,9 @@
 //! Observers, levers, buttons, the redstone block, lamps, copper bulbs, lightning rods, doors,
 //! trapdoors and fence gates.
 
-use vanillite_base::{BlockPos, Direction};
-use vanillite_data::block::{BlockId, BlockState};
-use vanillite_worldgen::behaviour::{BlockLevel, PosExt, StateExt};
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::{BlockId, BlockState};
+use soulshale_worldgen::behaviour::{BlockLevel, PosExt, StateExt};
 
 use super::{BlockSet, connected_direction, direction_from_yaw, door_pitch, game_event};
 use crate::block::fluid::WATER;
@@ -182,7 +182,7 @@ pub fn button_press(
     level: &mut Level,
     state: BlockState,
     pos: BlockPos,
-    player: Option<vanillite_world::entity::EntityId>,
+    player: Option<soulshale_world::entity::EntityId>,
 ) {
     level.set_block_and_update(pos, state.set_flag("powered", true));
     update_attached(level, state, pos);
@@ -204,7 +204,7 @@ pub(super) fn button_entity_inside(
     level: &mut Level,
     state: BlockState,
     pos: BlockPos,
-    _: vanillite_world::entity::EntityId,
+    _: soulshale_world::entity::EntityId,
 ) {
     if BlockSet::of(state.block()).can_button_be_activated_by_arrows() && !powered(state) {
         button_check_pressed(level, state, pos);
@@ -241,7 +241,7 @@ fn first_arrow_in(
     level: &Level,
     state: BlockState,
     pos: BlockPos,
-) -> Option<vanillite_world::entity::EntityId> {
+) -> Option<soulshale_world::entity::EntityId> {
     let shape = state.outline_shape();
     let first = shape.first()?;
     let mut b = *first;
@@ -253,14 +253,14 @@ fn first_arrow_in(
     }
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
     let aabb =
-        vanillite_base::Aabb::new(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]);
+        soulshale_base::Aabb::new(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]);
     let store = &level.entities.store;
     let mut found = None;
     store.for_each_in(&aabb, false, |id| {
         if found.is_none()
             && store.get(id).is_some_and(|e| {
                 crate::mob::projectile::is_arrow_kind(e.kind())
-                    || e.kind() == vanillite_data::entity::ids::TRIDENT
+                    || e.kind() == soulshale_data::entity::ids::TRIDENT
             })
         {
             found = Some(id);
@@ -447,7 +447,7 @@ fn door_sound(
     state: BlockState,
     pos: BlockPos,
     open: bool,
-    player: Option<vanillite_world::entity::EntityId>,
+    player: Option<soulshale_world::entity::EntityId>,
 ) {
     let sound = BlockSet::of(state.block()).door_sound(open);
     let pitch = door_pitch(level);
@@ -459,7 +459,7 @@ pub fn set_door_open(
     level: &mut Level,
     pos: BlockPos,
     open: bool,
-    source: Option<vanillite_world::entity::EntityId>,
+    source: Option<soulshale_world::entity::EntityId>,
 ) {
     let state = level.block(pos);
     if !state.block().name().ends_with("_door") || state.flag("open") == open {
@@ -528,7 +528,7 @@ fn trapdoor_sound(
     state: BlockState,
     pos: BlockPos,
     open: bool,
-    player: Option<vanillite_world::entity::EntityId>,
+    player: Option<soulshale_world::entity::EntityId>,
 ) {
     let sound = BlockSet::of(state.block()).trapdoor_sound(open);
     let pitch = door_pitch(level);

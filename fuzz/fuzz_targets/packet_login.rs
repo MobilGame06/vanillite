@@ -4,7 +4,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use vanillite_protocol::sets::ServerboundLogin;
+use soulshale_protocol::sets::ServerboundLogin;
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(packet) = ServerboundLogin::decode(data) {

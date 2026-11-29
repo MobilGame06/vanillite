@@ -8,12 +8,12 @@
 //! activates with a power that falls with the distance. The vibration particle goes to the players
 //! when a vibration is selected (wardens and allays send none yet).
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::entity::ids as entity_ids;
-use vanillite_world::entity::EntityId;
-use vanillite_worldgen::behaviour::{PosExt, StateExt, tags};
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::{PosExt, StateExt, tags};
 
 use super::{BlockBehaviour, sound_id};
 use crate::level::game_event::{
@@ -322,7 +322,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
             crate::level::particles::vibration_to_block(pos, ticks),
             vibration.pos,
             1,
-            vanillite_base::Vec3::ZERO,
+            soulshale_base::Vec3::ZERO,
             0.0,
         );
     }
@@ -330,7 +330,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
         return;
     };
     // `tryReloadVibrationParticle` towards the block's centre.
-    let centre = vanillite_base::Vec3::new(
+    let centre = soulshale_base::Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
@@ -340,7 +340,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
             crate::level::particles::vibration_to_block(pos, ticks),
             at,
             1,
-            vanillite_base::Vec3::ZERO,
+            soulshale_base::Vec3::ZERO,
             0.0,
         );
         if crate::level::particles::reaches_a_player(&level.entities, at)
@@ -452,7 +452,7 @@ pub fn step_on(level: &mut Level, pos: BlockPos, entity: EntityId) {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_world::entity::{EntityFlags, NewEntity};
+    use soulshale_world::entity::{EntityFlags, NewEntity};
 
     use super::*;
     use crate::level::tests::flat_level;

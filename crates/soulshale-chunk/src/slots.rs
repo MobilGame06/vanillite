@@ -2,15 +2,15 @@
 //! generation pyramid, proto-chunks and the world-scoped slots `chunk-storage`,
 //! `chunk-generator` and `light-engine` (architecture 5.2).
 //!
-//! The chunk scheduler in `vanillite-world` drives the slots; the built-in implementations live
-//! in `vanillite-storage`, `vanillite-worldgen` and `vanillite-light`. All slot calls are batch
+//! The chunk scheduler in `soulshale-world` drives the slots; the built-in implementations live
+//! in `soulshale-storage`, `soulshale-worldgen` and `soulshale-light`. All slot calls are batch
 //! shaped and run on the compute pool, so implementations are `Send + Sync` and shared per world.
 //! The storage slot is the asynchronous record store of [`crate::store`].
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use vanillite_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos};
 
 use crate::chunk::Chunk;
 use crate::facts::{BiomeId, BlockStateId};
@@ -499,7 +499,7 @@ impl TerrainChunk for ProtoChunk {
             let Ok(id) = u16::try_from(state) else {
                 continue;
             };
-            if !vanillite_data::block::BlockState(id).is_valid() {
+            if !soulshale_data::block::BlockState(id).is_valid() {
                 continue;
             }
             let (x, z, y) = ((i % 16) as u32, ((i / 16) % 16) as u32, (i / 256) as i32);
@@ -612,7 +612,7 @@ pub struct FlatGenerator {
 impl FlatGenerator {
     /// Vanilla's classic superflat layers: bedrock, two dirt, grass block.
     pub fn classic(world: &WorldInfo) -> Self {
-        use vanillite_data::block::ids;
+        use soulshale_data::block::ids;
         Self::new(
             world,
             &[

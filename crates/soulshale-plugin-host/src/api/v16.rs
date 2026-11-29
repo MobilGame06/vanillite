@@ -4,8 +4,8 @@
 
 use std::sync::PoisonError;
 
-use vanillite_abi::{self as abi, Status, status};
-use vanillite_nbt::{Compound, Tag};
+use soulshale_abi::{self as abi, Status, status};
+use soulshale_nbt::{Compound, Tag};
 
 use super::{
     arg, block_box, block_pos, ctx, data_key, data_tag, done, guard, name_arg, on_world, opt_arg,
@@ -688,7 +688,7 @@ pub(crate) unsafe extern "C" fn item_component(
             return status::WRONG_PHASE;
         };
         match server.item_component(&item, component) {
-            Ok(Some(tag)) => write_sink(sink, vanillite_nbt::snbt::to_string(&tag).as_bytes()),
+            Ok(Some(tag)) => write_sink(sink, soulshale_nbt::snbt::to_string(&tag).as_bytes()),
             Ok(None) => status::NOT_FOUND,
             Err(s) => s,
         }
@@ -711,7 +711,7 @@ pub(crate) unsafe extern "C" fn item_set_component(
         if value.is_some_and(|v| v.len() > abi::limits::MAX_SNBT as usize) {
             return status::INVALID_ARGUMENT;
         }
-        let value = match value.map(vanillite_nbt::snbt::parse) {
+        let value = match value.map(soulshale_nbt::snbt::parse) {
             Some(Ok(tag)) => Some(tag),
             Some(Err(_)) => return status::INVALID_ARGUMENT,
             None => None,

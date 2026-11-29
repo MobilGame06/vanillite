@@ -1,9 +1,9 @@
 //! `Parrot`: taming with seeds, cookies poison it, flying wander to trees, following other
 //! mobs, imitating hostile mobs and landing on its owner's shoulder.
 
-use vanillite_base::random::RandomSource;
-use vanillite_base::{BlockPos, Vec3};
-use vanillite_world::entity::EntityId;
+use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_world::entity::EntityId;
 
 use super::{
     G, Goal as FamGoal, Interact, SpawnContext, consume, dirty, event, fam, in_tag, st_mut,
@@ -230,7 +230,7 @@ fn imitate_nearby(t: &mut Tick<'_, '_>) {
 /// (`ids` is scratch space).
 pub fn imitation(
     ents: &crate::entities::Entities,
-    area: &vanillite_base::Aabb,
+    area: &soulshale_base::Aabb,
     random: &mut impl RandomSource,
     ids: &mut Vec<EntityId>,
 ) -> Option<(&'static str, f32)> {
@@ -318,7 +318,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     let flying = ix.ents.store.get(ix.target).is_some_and(|e| {
         !e.flags()
-            .contains(vanillite_world::entity::EntityFlags::ON_GROUND)
+            .contains(soulshale_world::entity::EntityFlags::ON_GROUND)
     });
     if !flying && tame && super::owned_by(ix) {
         if let Some(m) = ix.ents.mob_mut(ix.target) {
@@ -347,14 +347,14 @@ fn tree_pos(t: &Tick<'_, '_>) -> Option<Vec3> {
     let p = t.pos();
     let me = t.block_pos();
     let (x0, y0, z0) = (
-        vanillite_base::math::floor(p.x - 3.0),
-        vanillite_base::math::floor(p.y - 6.0),
-        vanillite_base::math::floor(p.z - 3.0),
+        soulshale_base::math::floor(p.x - 3.0),
+        soulshale_base::math::floor(p.y - 6.0),
+        soulshale_base::math::floor(p.z - 3.0),
     );
     let (x1, y1, z1) = (
-        vanillite_base::math::floor(p.x + 3.0),
-        vanillite_base::math::floor(p.y + 6.0),
-        vanillite_base::math::floor(p.z + 3.0),
+        soulshale_base::math::floor(p.x + 3.0),
+        soulshale_base::math::floor(p.y + 6.0),
+        soulshale_base::math::floor(p.z + 3.0),
     );
     // `BlockPos.betweenClosed` order: x fastest, then y, then z.
     for z in z0..=z1 {
@@ -417,7 +417,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 }
                 let visible = ents.store.get(id).is_some_and(|e| {
                     !e.flags()
-                        .contains(vanillite_world::entity::EntityFlags::INVISIBLE)
+                        .contains(soulshale_world::entity::EntityFlags::INVISIBLE)
                 });
                 if ents.mob(id).is_some_and(|m| m.kind != kind) && visible {
                     found = Some(id);
@@ -441,7 +441,7 @@ fn can_land_on_shoulder(t: &Tick<'_, '_>) -> bool {
     let Some(p) = t.ents.player(owner) else {
         return false;
     };
-    let can_be_sat_on = p.game_mode != vanillite_config::GameMode::Spectator
+    let can_be_sat_on = p.game_mode != soulshale_config::GameMode::Spectator
         && !p.survival.flying
         && !p.survival.fluids.in_water()
         && !p.survival.in_powder_snow;
@@ -454,7 +454,7 @@ fn can_land_on_shoulder(t: &Tick<'_, '_>) -> bool {
 fn set_on_shoulder(t: &mut Tick<'_, '_>, owner: EntityId) -> bool {
     let on_ground = t.ents.store.get(owner).is_some_and(|e| {
         e.flags()
-            .contains(vanillite_world::entity::EntityFlags::ON_GROUND)
+            .contains(soulshale_world::entity::EntityFlags::ON_GROUND)
     });
     let riding = t.ents.vehicle_of(owner).is_some();
     let Some(core) = t.ents.store.get(t.id) else {
@@ -560,8 +560,8 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
 
 #[cfg(test)]
 mod tests {
-    use vanillite_base::random::LegacyRandom;
-    use vanillite_world::entity::{NetworkId, NewEntity};
+    use soulshale_base::random::LegacyRandom;
+    use soulshale_world::entity::{NetworkId, NewEntity};
 
     use super::*;
 
@@ -576,7 +576,7 @@ mod tests {
     fn imitates_only_imitable_mobs() {
         let mut ents = crate::entities::Entities::default();
         spawn(&mut ents, Kind::Cow, 1, 2.0);
-        let area = vanillite_base::Aabb::new(-20.0, 44.0, -20.0, 20.0, 84.0, 20.0);
+        let area = soulshale_base::Aabb::new(-20.0, 44.0, -20.0, 20.0, 84.0, 20.0);
         let mut ids = Vec::new();
         for seed in 0..20 {
             let mut r = LegacyRandom::new(seed);
