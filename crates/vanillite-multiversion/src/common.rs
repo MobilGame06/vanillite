@@ -161,8 +161,14 @@ impl Registries {
                     || t.synchronized.iter().any(|(n, _)| *n == registry));
             let tags = io::len(r, 1 << 16, 2)?;
             let mut list = Vec::new();
+            let mut added = 0;
+            let mut swords = None;
+            let mut has_sword = false;
             for _ in 0..tags {
-                io::string(r, &mut list)?;
+                let name = r.string(io::MAX_STRING)?;
+                write_str(&mut list, name);
+                let is_swords = name == "minecraft:swords";
+                has_sword |= name == SWORD_TAG;
                 let ids = io::len(r, 1 << 20, 1)?;
                 let mut mapped = Vec::with_capacity(ids);
                 for _ in 0..ids {
@@ -183,13 +189,32 @@ impl Registries {
                     }
                 }
                 io::write_len(&mut list, mapped.len());
-                for id in mapped {
+                for &id in &mapped {
                     write_varint(&mut list, id);
                 }
+                if is_swords {
+                    swords = Some(mapped);
+                }
+            }
+            // `enchantable/sword` (`#swords`) gave way to `enchantable/sweeping` and
+            // `enchantable/melee_weapon` in 1.21.11; the built-in enchantments of 1.21.2 to
+            // 1.21.10 still name it, and those clients fail on a missing tag.
+            if registry == "minecraft:item"
+                && t.protocol < V1_21_11
+                && t.next_protocol >= V1_21_11
+                && !has_sword
+                && let Some(ids) = swords
+            {
+                write_str(&mut list, SWORD_TAG);
+                io::write_len(&mut list, ids.len());
+                for id in ids {
+                    write_varint(&mut list, id);
+                }
+                added = 1;
             }
             if known {
                 write_str(&mut body, &registry);
-                io::write_len(&mut body, tags);
+                io::write_len(&mut body, tags.saturating_add(added));
                 body.extend_from_slice(&list);
                 kept = kept.saturating_add(1);
             }
@@ -199,6 +224,11 @@ impl Registries {
         Ok(())
     }
 }
+
+/// 1.21.11 (protocol).
+const V1_21_11: i32 = 774;
+/// The item tag the enchantments of versions before 1.21.11 name for swords.
+const SWORD_TAG: &str = "minecraft:enchantable/sword";
 
 /// Whether `id` (newer) only maps to a fallback in the older version.
 pub(crate) fn is_fallback(remap: Option<&Remap>, dynamic: Option<&Dynamic>, id: i32) -> bool {
@@ -322,7 +352,9 @@ pub(crate) fn award_stats(t: &Tables, r: &mut Reader<'_>, out: &mut Vec<u8>) -> 
 }
 
 /// `commands`: argument parser ids follow the older registry; a parser the older version lacks
-/// becomes a greedy string (the client still completes the literal parts of the tree). Flags
+/// becomes a greedy string (the client still completes the literal parts of the tree), and so
+/// does a parser that looks up a registry the older client does not have (`minecraft:timeline`
+/// fails the whole tree of a 1.20.1 client). Flags
 /// the older version does not know are cleared (`restricted`, 1.21.6).
 pub(crate) fn commands(t: &Tables, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
     const TYPE_MASK: u8 = 3;
@@ -360,7 +392,14 @@ pub(crate) fn commands(t: &Tables, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Res
                     .ok_or(Error::Invalid("argument type"))?;
                 let mut props = Vec::new();
                 parser_properties(name, r, &mut props)?;
-                match t.older("minecraft:command_argument_type", id) {
+                let known = looked_up_registry(name, &props).is_none_or(|registry| {
+                    t.static_registries.contains(&registry)
+                        || t.synchronized.iter().any(|(n, _)| *n == registry)
+                });
+                match t
+                    .older("minecraft:command_argument_type", id)
+                    .filter(|_| known)
+                {
                     Some(old) => {
                         write_varint(out, old);
                         out.extend_from_slice(&props);
@@ -379,6 +418,17 @@ pub(crate) fn commands(t: &Tables, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Res
     }
     io::varint(r, out)?;
     Ok(())
+}
+
+/// The registry a `resource` or `resource_or_tag` parser looks up in the client's registries
+/// while the tree is read (copied properties: the registry name as a string).
+fn looked_up_registry<'a>(name: &str, props: &'a [u8]) -> Option<&'a str> {
+    if !matches!(name, "minecraft:resource" | "minecraft:resource_or_tag") {
+        return None;
+    }
+    let mut r = Reader::new(props);
+    let len = usize::try_from(r.varint().ok()?).ok()?;
+    std::str::from_utf8(r.rest().get(..len)?).ok()
 }
 
 /// Copies the properties of an argument parser (`ArgumentTypeInfos`, the same since 1.20.5).

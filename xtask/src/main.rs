@@ -6,6 +6,7 @@
 //! cargo xtask version check
 //! cargo xtask version update <version> [--final] [--bulk] [--no-test]
 //! cargo xtask multiversion add <version>
+//! cargo xtask multiversion real-clients [--versions a,b] [--jobs N] [--port N] [--binary FILE]
 //! cargo xtask codegen [--check]
 //! cargo xtask golden check
 //! cargo xtask golden regen [--all] [--bulk] [<name>...]
@@ -52,6 +53,7 @@ mod merge;
 mod parity;
 mod parity_fluids;
 mod parity_worlds;
+mod realclients;
 mod version;
 mod weak;
 mod worldgen;
@@ -94,6 +96,18 @@ pub const USAGE: &str = "usage:
       synchronised registry entries) in the data cache, and pin each in
       data/multiversion/<version>/version.toml. `version update --final` pins the outgoing
       version the same way.
+  cargo xtask multiversion real-clients [--versions <a,b,...>] [--jobs N] [--port N]
+                                        [--binary FILE] [--profile P] [--work DIR] [--cache DIR]
+      Real Minecraft Java clients against a local server built from this checkout (offline
+      mode, RCON on port + 1; default port 25570): the supported older versions 1.20.1, 1.20.2,
+      1.20.4, 1.20.6, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 26.1.2, 26.2 and the current 26.3. Each
+      client is downloaded from Mojang into <cache> (default the data cache's clients/, never
+      the repository), runs in its own Xvfb display with software OpenGL and is played with
+      xdotool: join, walk, break and place a block, inventory, chest, chat, /tp, nether
+      portal, death and respawn, disconnect; RCON checks every step on the server and the
+      client log must stay free of errors. --jobs clients at a time (default 3). Writes
+      report.md, result.json, the logs and screenshots to <work> (default
+      target/real-clients); fails if a version fails. Needs Java, Xvfb and xdotool.
   cargo xtask codegen [--check]
       Write the tables the build generates (vanillite-data from the current version, the
       adapter tables of vanillite-multiversion from the kept versions) to target/generated/
@@ -395,6 +409,7 @@ fn main() -> ExitCode {
         ["version", "update", rest @ ..] => version::update(&repo_root(), rest),
         ["vanilla", "export", rest @ ..] => data::export(&repo_root(), rest),
         ["multiversion", "add", rest @ ..] => data::multiversion_add(&repo_root(), rest),
+        ["multiversion", "real-clients", rest @ ..] => realclients::run(&repo_root(), rest),
         ["codegen"] => data::codegen(&repo_root(), false),
         ["codegen", "--check"] => data::codegen(&repo_root(), true),
         ["golden", "check"] => golden::check(&repo_root()),
