@@ -51,6 +51,8 @@ pub(crate) struct Shared {
     pub(crate) joins: std::sync::mpsc::SyncSender<Joined>,
     /// Wakes the server thread after a login or join arrived ([`Network::set_arrival_waker`]).
     arrival_waker: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
+    /// A status request came since the server last took it ([`Network::take_join_hint`]).
+    join_hint: std::sync::atomic::AtomicBool,
     pub(crate) session_id: Uuid,
 }
 
@@ -59,6 +61,17 @@ impl Shared {
     pub(crate) fn wake_server(&self) {
         if let Some(wake) = self.arrival_waker.get() {
             wake();
+        }
+    }
+
+    /// A client asked for the status (the server list pings before a join): wakes the server
+    /// thread once until it takes the hint, so it can build ahead what a join needs.
+    pub(crate) fn hint_join(&self) {
+        if !self
+            .join_hint
+            .swap(true, std::sync::atomic::Ordering::AcqRel)
+        {
+            self.wake_server();
         }
     }
 
@@ -218,6 +231,7 @@ impl Network {
             logins,
             joins,
             arrival_waker: std::sync::OnceLock::new(),
+            join_hint: std::sync::atomic::AtomicBool::new(false),
             session_id: Uuid(u128::from_be_bytes(conn::rand_bytes())),
             config,
         });
@@ -254,6 +268,14 @@ impl Network {
     /// ignored.
     pub fn set_arrival_waker(&self, wake: Box<dyn Fn() + Send + Sync>) {
         let _ = self.shared.arrival_waker.set(wake);
+    }
+
+    /// Whether a client asked for the status since the last call (a join may follow); the
+    /// arrival waker woke the server thread for it.
+    pub fn take_join_hint(&self) -> bool {
+        self.shared
+            .join_hint
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
     }
 
     /// Replaces the tags joining clients get (after `/reload`).

@@ -12,6 +12,8 @@ pub const MAX_UNCOMPRESSED: usize = 8_388_608;
 pub struct Codec {
     level: i32,
     decompressor: Option<libdeflater::Decompressor>,
+    /// The compressor of an [`Codec::owned`] codec, instead of the thread's.
+    own: Option<libdeflater::Compressor>,
 }
 
 thread_local! {
@@ -39,11 +41,31 @@ impl Codec {
         Self {
             level: i32::from(level),
             decompressor: None,
+            own: None,
         }
+    }
+
+    /// A codec with its own compressor, freed with the codec: for rare work at a slow level
+    /// (the higher levels' match finders are large), which no thread should keep.
+    pub fn owned(level: i32) -> Self {
+        let level = libdeflater::CompressionLvl::new(level).unwrap_or_default();
+        Self {
+            level: i32::from(level),
+            decompressor: None,
+            own: Some(libdeflater::Compressor::new(level)),
+        }
+    }
+
+    /// The libdeflate level.
+    pub fn level(&self) -> i32 {
+        self.level
     }
 
     /// Appends the zlib stream of `data` to `out`.
     pub fn compress(&mut self, data: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        if let Some(compressor) = &mut self.own {
+            return compress_with(compressor, data, out);
+        }
         COMPRESSORS.with(|compressors| {
             let mut compressors = compressors.borrow_mut();
             let index = match compressors.iter().position(|(l, _)| *l == self.level) {
@@ -58,20 +80,7 @@ impl Codec {
                 .get_mut(index)
                 .ok_or(Error::BadFrame("compress"))?
                 .1;
-            let start = out.len();
-            let bound = compressor.zlib_compress_bound(data.len());
-            out.resize(start.saturating_add(bound), 0);
-            let target = out.get_mut(start..).ok_or(Error::BadFrame("compress"))?;
-            match compressor.zlib_compress(data, target) {
-                Ok(n) => {
-                    out.truncate(start.saturating_add(n));
-                    Ok(())
-                }
-                Err(_) => {
-                    out.truncate(start);
-                    Err(Error::BadFrame("compression failed"))
-                }
-            }
+            compress_with(compressor, data, out)
         })
     }
 
@@ -90,6 +99,28 @@ impl Codec {
         match decompressor.zlib_decompress(data, out) {
             Ok(n) if n == expected => Ok(()),
             _ => Err(Error::BadFrame("bad compressed data")),
+        }
+    }
+}
+
+/// Appends the zlib stream of `data` to `out`.
+fn compress_with(
+    compressor: &mut libdeflater::Compressor,
+    data: &[u8],
+    out: &mut Vec<u8>,
+) -> Result<()> {
+    let start = out.len();
+    let bound = compressor.zlib_compress_bound(data.len());
+    out.resize(start.saturating_add(bound), 0);
+    let target = out.get_mut(start..).ok_or(Error::BadFrame("compress"))?;
+    match compressor.zlib_compress(data, target) {
+        Ok(n) => {
+            out.truncate(start.saturating_add(n));
+            Ok(())
+        }
+        Err(_) => {
+            out.truncate(start);
+            Err(Error::BadFrame("compression failed"))
         }
     }
 }

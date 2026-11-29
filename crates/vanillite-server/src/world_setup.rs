@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use vanillite_base::ChunkPos;
-use vanillite_base::hash::FxHashMap;
+use vanillite_base::hash::{FxHashMap, FxHashSet};
 use vanillite_chunk::packet::BlockEntityWire;
 use vanillite_game::player::ChunkSource;
 use vanillite_protocol::packets::play::clientbound::LevelChunkWithLight;
@@ -715,10 +715,19 @@ impl Executor for ComputeExecutor {
 /// player that receives it. Entries are dropped when a chunk's blocks or light change or it
 /// unloads. Once a writer built an entry's compressed frame, the entry keeps only that
 /// ([`SharedPacket::compacted`]): at the next request for it, or at the latest at the next
-/// sweep ([`COMPACT_INTERVAL`]).
+/// sweep ([`COMPACT_INTERVAL`]). An entry a further player asks for is compressed again at
+/// `performance.chunks.packet-recompression` by a background job and replaced by the smaller
+/// copy if the chunk did not change meanwhile ([`ChunkPackets::recompress`]): the writers keep
+/// their fast level, the players that load the chunk later get fewer bytes.
 #[derive(Debug, Default)]
 pub(crate) struct ChunkPackets {
     cache: RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
+    /// `performance.chunks.packet-recompression`: the libdeflate level, 0 = off.
+    recompress_level: u8,
+    /// Cached packets asked for again, to compress again (at most [`MAX_REUSED`]).
+    reused: RefCell<FxHashSet<ChunkPos>>,
+    /// The result of the running recompression job.
+    recompressing: Option<std::sync::mpsc::Receiver<Recompressed>>,
     /// Calls of [`ChunkPackets::invalidate`] (once per tick) until the next sweep.
     until_compact: u32,
     /// `anticheat.anti-xray`, `None` when disabled.
@@ -731,7 +740,81 @@ impl ChunkPackets {
     /// Drops the encoded chunk packets; they are encoded again when a player needs them.
     pub(crate) fn release_memory(&mut self) {
         *self.cache.get_mut() = FxHashMap::default();
+        *self.reused.get_mut() = FxHashSet::default();
+        self.recompressing = None;
         self.changes.shrink_to_fit();
+    }
+
+    /// Applies `performance.chunks.packet-recompression`.
+    pub(crate) fn set_recompression(&mut self, level: u8) {
+        self.recompress_level = level;
+        if level == 0 {
+            *self.reused.get_mut() = FxHashSet::default();
+            self.recompressing = None;
+        }
+    }
+
+    /// Once per tick: takes the result of the finished recompression job (the copies of
+    /// packets that are still cached replace them) and starts the next job for up to
+    /// [`RECOMPRESS_BATCH`] packets asked for again, one job per world at a time, at the
+    /// lowest background priority.
+    pub(crate) fn recompress(&mut self, compute: &Compute) {
+        let cache = self.cache.get_mut();
+        if let Some(rx) = &self.recompressing {
+            match rx.try_recv() {
+                Ok(done) => {
+                    for (pos, old, new) in done {
+                        if let Some(entry) = cache.get_mut(&pos)
+                            && Arc::ptr_eq(entry, &old)
+                        {
+                            *entry = Arc::new(new);
+                        }
+                    }
+                    self.recompressing = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.recompressing = None,
+            }
+        }
+        let reused = self.reused.get_mut();
+        if self.recompress_level == 0 || reused.is_empty() {
+            return;
+        }
+        let mut batch = Vec::new();
+        for pos in reused.iter().copied() {
+            if batch.len() >= RECOMPRESS_BATCH {
+                break;
+            }
+            if let Some(packet) = cache.get(&pos)
+                && !packet.is_recompressed()
+            {
+                batch.push((pos, Arc::clone(packet)));
+            }
+        }
+        if batch.len() < RECOMPRESS_BATCH {
+            reused.clear();
+        } else {
+            for (pos, _) in &batch {
+                reused.remove(pos);
+            }
+        }
+        if batch.is_empty() {
+            return;
+        }
+        let level = i32::from(self.recompress_level);
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.recompressing = Some(rx);
+        compute.spawn_background(u32::MAX, move || {
+            let mut codec = vanillite_protocol::compress::Codec::owned(level);
+            let done = batch
+                .into_iter()
+                .filter_map(|(pos, old)| {
+                    let new = old.recompressed(&mut codec)?;
+                    Some((pos, old, new))
+                })
+                .collect();
+            let _ = tx.send(done);
+        });
     }
 
     /// Applies the world's `anticheat.anti-xray` rules; changed rules drop every packet.
@@ -820,6 +903,7 @@ impl ChunkPackets {
             chunks,
             block_entities,
             cache: &self.cache,
+            reused: (self.recompress_level > 0).then_some(&self.reused),
             anti_xray: self.anti_xray.as_ref(),
         }
     }
@@ -828,11 +912,22 @@ impl ChunkPackets {
 /// Ticks between the sweeps that compact the cached chunk packets.
 const COMPACT_INTERVAL: u32 = 100;
 
+/// Most cached chunk packets waiting to be compressed again.
+const MAX_REUSED: usize = 4096;
+
+/// Most chunk packets one recompression job compresses.
+const RECOMPRESS_BATCH: usize = 64;
+
+/// A recompression job's copies: the position, the packet compressed again, its copy.
+type Recompressed = Vec<(ChunkPos, Arc<SharedPacket>, SharedPacket)>;
+
 /// [`ChunkSource`] over the full chunks of a world.
 pub(crate) struct WorldChunkSource<'a> {
     chunks: &'a Chunks,
     block_entities: &'a vanillite_game::level::BlockEntities,
     cache: &'a RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
+    /// [`ChunkPackets::reused`], `None` without recompression.
+    reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
     anti_xray: Option<&'a crate::anti_xray::AntiXray>,
 }
 
@@ -845,6 +940,14 @@ impl ChunkSource for WorldChunkSource<'_> {
         if let Some(packet) = self.cache.borrow_mut().get_mut(&pos) {
             if let Some(compacted) = packet.compacted() {
                 *packet = Arc::new(compacted);
+            }
+            if let Some(reused) = self.reused
+                && !packet.is_recompressed()
+            {
+                let mut reused = reused.borrow_mut();
+                if reused.len() < MAX_REUSED {
+                    reused.insert(pos);
+                }
             }
             return Some(Arc::clone(packet));
         }

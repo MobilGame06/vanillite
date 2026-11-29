@@ -29,6 +29,8 @@ pub struct SharedPacket {
     id: Option<i32>,
     /// Made by [`SharedPacket::compacted`].
     compacted: bool,
+    /// Made by [`SharedPacket::recompressed`].
+    recompressed: bool,
     frame: OnceLock<(Option<usize>, Vec<u8>)>,
     translated: OnceLock<Box<[Translation; TRANSLATIONS]>>,
     /// What the broadcast listeners of the packet tap decided (allocated by the first
@@ -49,6 +51,7 @@ impl SharedPacket {
             id: crate::tap::packet_id(&body),
             body: OnceLock::from(body),
             compacted: false,
+            recompressed: false,
             frame: OnceLock::new(),
             translated: OnceLock::new(),
             tapped: OnceLock::new(),
@@ -109,10 +112,62 @@ impl SharedPacket {
             len: self.len,
             id: self.id,
             compacted: true,
+            recompressed: false,
             frame: OnceLock::from((*threshold, frame.clone())),
             translated: OnceLock::new(),
             tapped: OnceLock::new(),
         })
+    }
+
+    /// A [`SharedPacket::compacted`] copy whose frame is compressed again with `codec` (a
+    /// slower, smaller level than the writers use): `None` before a writer built the frame,
+    /// for an uncompressed frame, for a copy made by this already, and when the result is not
+    /// smaller. The body is inflated for this only and not kept.
+    pub fn recompressed(&self, codec: &mut crate::compress::Codec) -> Option<Self> {
+        if self.recompressed {
+            return None;
+        }
+        let (Some(threshold), frame) = self.frame.get()? else {
+            return None;
+        };
+        if self.len < *threshold || frame.is_empty() {
+            return None;
+        }
+        let mut inflated = Vec::new();
+        let body = match self.body.get() {
+            Some(body) => body.as_slice(),
+            None => {
+                crate::frame::for_each_body(frame, Some(*threshold), |b| {
+                    inflated.extend_from_slice(b);
+                    Ok(false)
+                })
+                .ok()?;
+                inflated.as_slice()
+            }
+        };
+        if body.len() != self.len {
+            return None;
+        }
+        let mut smaller = Vec::new();
+        crate::frame::encode_frame(body, Some(*threshold), codec, &mut smaller).ok()?;
+        if smaller.len() >= frame.len() {
+            return None;
+        }
+        Some(Self {
+            body: OnceLock::new(),
+            len: self.len,
+            id: self.id,
+            compacted: true,
+            recompressed: true,
+            frame: OnceLock::from((Some(*threshold), smaller)),
+            translated: OnceLock::new(),
+            tapped: OnceLock::new(),
+        })
+    }
+
+    /// Whether this is a [`SharedPacket::recompressed`] copy.
+    pub fn is_recompressed(&self) -> bool {
+        self.recompressed
     }
 
     /// The cached frame for `threshold`, built with `build` by the first caller. Returns

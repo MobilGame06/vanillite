@@ -60,7 +60,8 @@ use vanillite_chunk::light::{ChunkLight, LightNibbles};
 use vanillite_chunk::packet::SectionMask;
 use vanillite_chunk::slots::{
     ChunkCodec, ChunkGenerator, ChunkStore, Completion, CompletionTarget, DimensionId, LightEngine,
-    Neighbours, Priority, RecordKey, RecordMeta, StoreOp, StoreResult, Token, WorldInfo,
+    Neighbours, Priority, RADIUS_AROUND_FULL, RecordKey, RecordMeta, StoreOp, StoreResult, Token,
+    WorldInfo,
 };
 use vanillite_chunk::{BlockStateId, ChunkStatus, ProtoChunk, SectionSummary};
 
@@ -315,6 +316,8 @@ struct Holder {
     queued: bool,
     /// The order within its level it was queued with ([`Chunks::set_focus`]).
     rank: u8,
+    /// Whether it was queued within an urgent area ([`Chunks::set_urgent`]).
+    urgent: bool,
     /// Whether it was queued with its next step running inline ([`Holder::inline_next`]).
     queued_inline: bool,
     /// The [`ChunkStatus::reach`] of the next step it was queued with ([`urgency`]).
@@ -674,6 +677,8 @@ pub struct Chunks {
     check: BTreeSet<(bool, u8, u8, u8, ChunkPos)>,
     /// Points the players' views move towards ([`Chunks::set_focus`]).
     focus: Vec<ChunkPos>,
+    /// Centres and reaches of the areas whose work goes first ([`Chunks::set_urgent`]).
+    urgent: Vec<(ChunkPos, u8)>,
     /// Chunks parked on a neighbour.
     waiters: FxHashMap<ChunkPos, Vec<ChunkPos>>,
     in_flight: usize,
@@ -854,6 +859,7 @@ impl Chunks {
             level_changes: Vec::new(),
             check: BTreeSet::new(),
             focus: Vec::new(),
+            urgent: Vec::new(),
             waiters: FxHashMap::default(),
             in_flight: 0,
             last_busy: 0,
@@ -1215,11 +1221,11 @@ impl Chunks {
             if holder.queued {
                 let job = !holder.queued_inline;
                 let reach = holder.queued_reach;
-                let (level, rank) = (holder.level, holder.rank);
+                let (level, rank, urgent) = (holder.level, holder.rank, holder.urgent);
                 self.check
-                    .remove(&(job, urgency(level, reach), level, rank, pos));
+                    .remove(&(job, urgency(level, reach, urgent), level, rank, pos));
                 self.check
-                    .insert((job, urgency(new, reach), new, rank, pos));
+                    .insert((job, urgency(new, reach, urgent), new, rank, pos));
             }
             if let Some(unneeded) = &holder.unneeded {
                 unneeded.store(false, Ordering::Relaxed);
@@ -1242,9 +1248,9 @@ impl Chunks {
             if holder.queued {
                 let job = !holder.queued_inline;
                 let reach = holder.queued_reach;
-                let (level, rank) = (holder.level, holder.rank);
+                let (level, rank, urgent) = (holder.level, holder.rank, holder.urgent);
                 self.check
-                    .remove(&(job, urgency(level, reach), level, rank, pos));
+                    .remove(&(job, urgency(level, reach, urgent), level, rank, pos));
                 holder.queued = false;
             }
             // A generation step nobody needs any more is skipped if it did not start.
@@ -1286,17 +1292,19 @@ impl Chunks {
 
     fn enqueue(&mut self, pos: ChunkPos) {
         let rank = self.rank(pos);
+        let urgent = self.is_urgent(pos);
         if let Some(holder) = self.holders.map_mut().get_mut(&pos)
             && !holder.queued
             && holder.level <= MAX_LEVEL
         {
             holder.queued = true;
             holder.rank = rank;
+            holder.urgent = urgent;
             holder.queued_inline = holder.inline_next();
             holder.queued_reach = holder.next_reach();
             self.check.insert((
                 !holder.queued_inline,
-                urgency(holder.level, holder.queued_reach),
+                urgency(holder.level, holder.queued_reach, urgent),
                 holder.level,
                 rank,
                 pos,
@@ -1312,6 +1320,30 @@ impl Chunks {
             .map(|focus| pos.chessboard_distance(*focus))
             .min()
             .map_or(0, |distance| u8::try_from(distance).unwrap_or(u8::MAX))
+    }
+
+    /// Whether a chunk lies in an urgent area ([`Chunks::set_urgent`]).
+    fn is_urgent(&self, pos: ChunkPos) -> bool {
+        self.urgent
+            .iter()
+            .any(|&(center, reach)| pos.chessboard_distance(center) <= i32::from(reach))
+    }
+
+    /// Sets the areas whose work goes before all other chunk work (at most [`MAX_FOCUS`]): the
+    /// centres and radii of full chunks a joining player waits for (`PrepareSpawnTask`). The
+    /// chunks their generation needs (up to the structure starts [`RADIUS_AROUND_FULL`]
+    /// further) are loaded and generated first, in their usual order among themselves, so a
+    /// join into new terrain does not wait behind the views of players already online. Work
+    /// queued before keeps its order until its next step. Only the order of the work
+    /// changes, never its result.
+    pub fn set_urgent(&mut self, areas: &[(ChunkPos, u8)]) {
+        self.urgent.clear();
+        self.urgent.extend(
+            areas
+                .iter()
+                .take(MAX_FOCUS)
+                .map(|&(center, radius)| (center, radius.saturating_add(RADIUS_AROUND_FULL as u8))),
+        );
     }
 
     /// Sets the points the players' views move towards (a flying player's view centre ahead in
@@ -1734,13 +1766,13 @@ impl Chunks {
                 }
                 let codec = Arc::clone(&self.slots.codec);
                 let tx = self.done_tx.clone();
-                let priority =
-                    self.holders
-                        .get(&pos)
-                        .map_or(job_priority(MAX_LEVEL, MAX_LEVEL, 0), |h| {
-                            let reach = ChunkStatus::Empty.reach();
-                            job_priority(urgency(h.level, reach), h.level, h.rank)
-                        });
+                let priority = self.holders.get(&pos).map_or(
+                    job_priority(MAX_LEVEL + NOT_URGENT, MAX_LEVEL, 0),
+                    |h| {
+                        let reach = ChunkStatus::Empty.reach();
+                        job_priority(urgency(h.level, reach, h.urgent), h.level, h.rank)
+                    },
+                );
                 self.slots.executor.spawn(
                     priority,
                     Box::new(move || {
@@ -2368,6 +2400,7 @@ impl Chunks {
         };
         let level = holder.level;
         let rank = holder.rank;
+        let urgent = holder.urgent;
         // The holder keeps the current version for readers; the job works on a copy
         // (sections are shared until written).
         let Some(target) = holder.chunk.as_deref().cloned() else {
@@ -2397,7 +2430,7 @@ impl Chunks {
         }
         self.in_flight += 1;
         let tx = self.done_tx.clone();
-        let priority = job_priority(urgency(level, next.reach()), level, rank);
+        let priority = job_priority(urgency(level, next.reach(), urgent), level, rank);
         match next {
             ChunkStatus::InitializeLight => {
                 let light = Arc::clone(&self.slots.light);
@@ -2886,7 +2919,7 @@ impl Chunks {
         let priority = if urgent {
             job_priority(0, 0, 0)
         } else {
-            job_priority(MAX_LEVEL + 1, MAX_LEVEL + 1, 0)
+            job_priority(MAX_LEVEL + 1 + NOT_URGENT, MAX_LEVEL + 1, 0)
         };
         for (batch, submitted) in chunks.chunks(per_job).zip(submitted.chunks(per_job)) {
             let batch = batch.to_vec();
@@ -3798,10 +3831,19 @@ fn light_changes(light: &dyn LightEngine, old: &ProtoChunk, new: &ProtoChunk) ->
 /// player and everything its way to full needs (the structure starts eleven chunks away
 /// included) then come before the chunks around it, whose own levels are higher. Steps of the
 /// same urgency go by level: where a view moves, the chunks entering it finish before the
-/// work for the chunks after them.
-fn urgency(level: u8, reach: u8) -> u8 {
-    level.saturating_sub(reach)
+/// work for the chunks after them. Everything outside the urgent areas
+/// ([`Chunks::set_urgent`]) comes after the work inside them ([`NOT_URGENT`]).
+fn urgency(level: u8, reach: u8, urgent: bool) -> u8 {
+    let urgency = level.saturating_sub(reach);
+    if urgent {
+        urgency
+    } else {
+        urgency.saturating_add(NOT_URGENT)
+    }
 }
+
+/// Added to the [`urgency`] of work outside the urgent areas: above every level.
+const NOT_URGENT: u8 = 64;
 
 /// Ticks without a chunk job after which the slots' job buffers are freed (30 s).
 const IDLE_TRIM_TICKS: u64 = 30 * 20;
@@ -3823,7 +3865,7 @@ fn ensure_fp_default() {
 /// The compute-pool priority of a chunk job: by urgency ([`urgency`]), then by level, then by
 /// rank ([`Chunks::set_focus`]). Below `1 << 20`, where the plugins' background jobs start.
 fn job_priority(urgency: u8, level: u8, rank: u8) -> u32 {
-    u32::from(urgency.min(63)) << 14 | u32::from(level.min(63)) << 8 | u32::from(rank)
+    u32::from(urgency.min(127)) << 13 | u32::from(level.min(63)) << 7 | u32::from(rank.min(127))
 }
 
 /// The level of the generation ticket of a chunk with this ticket level: the pyramid of a

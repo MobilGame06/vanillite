@@ -649,6 +649,7 @@ impl Conn {
             match self.recv(ServerboundStatus::decode).await? {
                 ServerboundStatus::StatusRequest(_) if !answered => {
                     answered = true;
+                    self.shared.hint_join();
                     let json = self.shared.status.get();
                     // Clients of an accepted older version see the server as compatible.
                     let json = if protocol != vanillite_protocol::PROTOCOL_VERSION

@@ -693,7 +693,7 @@
     },
     {
       "name": "Performance: Memory › Release When Empty",
-      "description": "Seconds without players after which the server frees what it can build again: the tables of the world generators, structure templates and caches (the first time 2 seconds after the start if nobody joined). They come back in the background when a player logs in (new chunks then start a moment later, chunks from disk do not wait). In-game behaviour does not change; disabled keeps everything in memory. Range: 1 to 86400. Also accepts disabled. Empty: the profile's value (paper profile: 60). vanillite.toml: performance.memory.release-when-empty.",
+      "description": "Seconds without players after which the server frees what it can build again: the tables of the world generators, structure templates and caches (the first time 2 seconds after the start if nobody joined). What a join needs (the advancements, the spawn world's generator) is built again in the background right after the start's release and when a client pings the server list; the rest when a player logs in (new chunks then start a moment later, chunks from disk do not wait). In-game behaviour does not change; disabled keeps everything in memory. Range: 1 to 86400. Also accepts disabled. Empty: the profile's value (paper profile: 60). vanillite.toml: performance.memory.release-when-empty.",
       "env_variable": "VANILLITE_PERFORMANCE__MEMORY__RELEASE_WHEN_EMPTY",
       "default_value": "",
       "user_viewable": true,
@@ -889,6 +889,26 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Chunks › Warm Spawn",
+      "description": "Keeps the chunks around the world spawn loaded, below full (they do not tick and hold no live entities), and loads or generates them from the start, so the first players appear at once. Costs the memory of 81 chunks. `false` (the `vanilla` and `technical` profiles): the spawn area loads when a player joins, like Vanilla, so new terrain there is generated in Vanilla's order. Applies to every world. default: the profile's value (paper profile: true). vanillite.toml: performance.chunks.warm-spawn.",
+      "env_variable": "VANILLITE_PERFORMANCE__CHUNKS__WARM_SPAWN",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Chunks › Packet Recompression",
+      "description": "Compresses a chunk packet again at this libdeflate level (1 to 12) once a second player loads the chunk, in the background: the first players get it at the fast network level, later ones about a tenth fewer bytes. 0 = off. Applies to every world. Range: 0 to 12. Empty: the profile's value (paper profile: 11). vanillite.toml: performance.chunks.packet-recompression.",
+      "env_variable": "VANILLITE_PERFORMANCE__CHUNKS__PACKET_RECOMPRESSION",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,12",
       "field_type": "text"
     },
     {
