@@ -94,25 +94,52 @@ pub struct Activity {
     pub deaths: u64,
     /// Item entities that came.
     pub items: u64,
+    /// Score and storage lines that changed, came or went (`"scores"` scenarios).
+    pub scores: u64,
+    /// Command blocks in the region (last frame) and those that ran a command during the run
+    /// (`LastExecution` within the run's game time, #352).
+    pub command_blocks: u32,
+    pub command_blocks_run: u32,
 }
 
 impl Activity {
     /// Whether nothing changed but entities moving.
     pub fn idle(&self) -> bool {
-        self.blocks == 0 && self.block_entities == 0 && self.spawns == 0 && self.deaths == 0
+        self.blocks == 0
+            && self.block_entities == 0
+            && self.spawns == 0
+            && self.deaths == 0
+            && self.scores == 0
+            && self.command_blocks_run == 0
     }
 
     /// The counts per 100 ticks.
     pub fn per_100(&self) -> String {
         let rate = |n: u64| n as f64 * 100.0 / f64::from(self.ticks.max(1));
-        format!(
+        let mut s = format!(
             "{:.1} blocks, {:.1} block entities, +{:.1}/-{:.1} entities, {:.1} items",
             rate(self.blocks),
             rate(self.block_entities),
             rate(self.spawns),
             rate(self.deaths),
             rate(self.items)
-        )
+        );
+        if self.scores > 0 {
+            let _ = std::fmt::Write::write_fmt(
+                &mut s,
+                format_args!(", {:.1} scores", rate(self.scores)),
+            );
+        }
+        if self.command_blocks > 0 {
+            let _ = std::fmt::Write::write_fmt(
+                &mut s,
+                format_args!(
+                    ", {} of {} command blocks ran",
+                    self.command_blocks_run, self.command_blocks
+                ),
+            );
+        }
+        s
     }
 }
 
@@ -120,14 +147,45 @@ type LastFrame = (
     std::sync::Arc<Vec<u32>>,
     std::collections::BTreeMap<String, u64>,
     Vec<String>,
+    Vec<String>,
 );
+
+/// The entries only one of two sorted lists has.
+fn sorted_changes(old: &[String], new: &[String]) -> u64 {
+    let (mut i, mut j, mut n) = (0, 0, 0);
+    while i < old.len() || j < new.len() {
+        match (old.get(i), new.get(j)) {
+            (Some(x), Some(y)) if x == y => (i, j) = (i + 1, j + 1),
+            (Some(x), Some(y)) if x < y => (i, n) = (i + 1, n + 1),
+            (Some(_), None) => (i, n) = (i + 1, n + 1),
+            _ => (j, n) = (j + 1, n + 1),
+        }
+    }
+    n
+}
+
+/// The `LastExecution` of a command block's traced data, if it is one.
+fn command_block_run(entry: &str) -> Option<Option<i64>> {
+    if !entry.contains("\"id\":\"minecraft:command_block\"") {
+        return None;
+    }
+    const KEY: &str = "\"LastExecution\":";
+    Some(entry.find(KEY).and_then(|at| {
+        entry[at + KEY.len()..]
+            .split(|c: char| !c.is_ascii_digit() && c != '-')
+            .next()
+            .and_then(|n| n.parse().ok())
+    }))
+}
 
 /// Counts the [`Activity`] of a stream of frames.
 #[derive(Default)]
 struct ActivityMeter {
     activity: Activity,
-    /// The last frame's blocks, entities per type and block entities.
+    /// The last frame's blocks, entities per type, block entities and scores.
     last: Option<LastFrame>,
+    /// The command blocks (by position) that ran during the run.
+    ran: std::collections::BTreeSet<String>,
 }
 
 impl ActivityMeter {
@@ -136,7 +194,23 @@ impl ActivityMeter {
         for e in &frame.entities {
             *kinds.entry(e.kind.clone()).or_insert(0u64) += 1;
         }
-        if let Some((blocks, last_kinds, block_entities)) = &self.last {
+        // Command blocks: the game time starts at 0, so a `LastExecution` up to this frame's
+        // tick is a run of this scenario (saved worlds keep older, larger ones).
+        let mut command_blocks = 0;
+        for e in &frame.block_entities {
+            if let Some(last) = command_block_run(e) {
+                command_blocks += 1;
+                if last.is_some_and(|t| (1..=i64::from(frame.tick) + 1).contains(&t)) {
+                    let pos = e.split(' ').next().unwrap_or_default();
+                    if !self.ran.contains(pos) {
+                        self.ran.insert(pos.to_owned());
+                    }
+                }
+            }
+        }
+        self.activity.command_blocks = command_blocks;
+        self.activity.command_blocks_run = u32::try_from(self.ran.len()).unwrap_or(u32::MAX);
+        if let Some((blocks, last_kinds, block_entities, scores)) = &self.last {
             let a = &mut self.activity;
             a.ticks += 1;
             a.blocks += blocks
@@ -145,18 +219,8 @@ impl ActivityMeter {
                 .filter(|(x, y)| x != y)
                 .count() as u64;
             // Both lists are sorted: the entries only on one side.
-            let (mut i, mut j) = (0, 0);
-            let (old, new) = (block_entities, &frame.block_entities);
-            while i < old.len() || j < new.len() {
-                match (old.get(i), new.get(j)) {
-                    (Some(x), Some(y)) if x == y => (i, j) = (i + 1, j + 1),
-                    (Some(x), Some(y)) if x < y => {
-                        (i, a.block_entities) = (i + 1, a.block_entities + 1)
-                    }
-                    (Some(_), None) => (i, a.block_entities) = (i + 1, a.block_entities + 1),
-                    _ => (j, a.block_entities) = (j + 1, a.block_entities + 1),
-                }
-            }
+            a.block_entities += sorted_changes(block_entities, &frame.block_entities);
+            a.scores += sorted_changes(scores, &frame.scores);
             for (kind, n) in &kinds {
                 let before = last_kinds.get(kind).copied().unwrap_or(0);
                 let came = n.saturating_sub(before);
@@ -169,7 +233,12 @@ impl ActivityMeter {
                 a.deaths += before.saturating_sub(kinds.get(kind).copied().unwrap_or(0));
             }
         }
-        self.last = Some((frame.blocks.clone(), kinds, frame.block_entities.clone()));
+        self.last = Some((
+            frame.blocks.clone(),
+            kinds,
+            frame.block_entities.clone(),
+            frame.scores.clone(),
+        ));
     }
 }
 

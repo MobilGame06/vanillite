@@ -122,16 +122,19 @@ impl Function {
                         .as_ref()
                         .ok_or_else(|| Box::new(Component::text("server stopped")))
                         .and_then(|s| {
-                            global.commands().parse_command(&command, s).map_err(|e| {
-                                Box::new(Component::translatable_args(
-                                    "commands.function.error.parse",
-                                    vec![
-                                        Arg::String(self.id.to_string()),
-                                        Arg::String(command.clone()),
-                                        Arg::from(error_message(&e)),
-                                    ],
-                                ))
-                            })
+                            global
+                                .commands()
+                                .parse_function_line(&command, s)
+                                .map_err(|e| {
+                                    Box::new(Component::translatable_args(
+                                        "commands.function.error.parse",
+                                        vec![
+                                            Arg::String(self.id.to_string()),
+                                            Arg::String(command.clone()),
+                                            Arg::from(error_message(&e)),
+                                        ],
+                                    ))
+                                })
                         })?;
                     lines.push(Line {
                         parsed: Arc::new(parsed),
@@ -362,7 +365,7 @@ fn compile(
             _ => {
                 let parsed = global
                     .commands()
-                    .parse_command(&line, source)
+                    .parse_function_line(&line, source)
                     .map_err(|e| {
                         format!(
                             "Whilst parsing command on line {number}: {}",
@@ -616,14 +619,22 @@ pub(crate) fn arguments(
     match command {
         CommandId::FunctionWithArguments => Ok(args.compound("arguments").cloned()),
         CommandId::FunctionWith | CommandId::FunctionWithPath => {
-            let data = super::data::read_source(args, source, env)?;
             if command == CommandId::FunctionWith {
-                return Ok(Some(data));
+                return super::data::read_source(args, source, env).map(Some);
             }
             let path = args
                 .nbt_path("path")
                 .ok_or_else(|| CommandError::new("command.exception", vec![]))?;
-            match super::data::single_tag(path, &Tag::Compound(data))? {
+            // A storage is read in place: only the selected compound is copied.
+            let target = super::data::target(args, "source", source, env)?;
+            let mut found = super::data::read_path(&target, path, env)?;
+            if found.len() != 1 {
+                return Err(CommandError::new("commands.data.get.multiple", vec![]));
+            }
+            match found
+                .pop()
+                .ok_or_else(|| CommandError::new("commands.data.get.multiple", vec![]))?
+            {
                 Tag::Compound(c) => Ok(Some(c)),
                 other => Err(CommandError::new(
                     "commands.function.error.argument_not_compound",

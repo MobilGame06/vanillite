@@ -9,6 +9,8 @@
 #   /opt/vanillite-work/src and runs `cargo xtask <args>` there while holding the lock (parity
 #   fuzz, golden regen, session replay, soak, ...). One build dir (src/target), pruned when the
 #   disk runs low.
+# - vanillite-disk-guard (timer, #384): retention and threshold cleanup of disposable data
+#   (scripts/testserver/disk-guard.sh), journald capped at 500 MB.
 # - Lock: `vanillite-lock <owner>` (flock on /run/vanillite-lock), the same protocol as
 #   `vanillite-bench lock` on vanillite-test: prints "busy <owner>" while another run holds it,
 #   then "locked", and holds it until stdin closes. `vanillite-lock status` shows the holder.
@@ -483,6 +485,66 @@ systemctl restart "vanillite@$port"
 sleep 1
 systemctl --no-pager --lines=10 status "vanillite@$port" || true
 EOF
+
+echo "== disk guard (vanillite-disk-guard, #384)"
+# Keeps the disk from filling up without deleting what a test needs: retention per kind of data,
+# a cleanup from 80 % disk use (more from 90 %) and a list of what is never deleted, all in
+# scripts/testserver/disk-guard.sh, which `cargo xtask testserver provision` passes as
+# $VANILLITE_DISK_GUARD_SCRIPT. Runs every 15 minutes; every deletion goes to
+# /var/log/vanillite-disk-guard.log; `vanillite-disk-guard status` shows disk use and the last
+# deletions, `vanillite-disk-guard keep <path>` protects a path for good.
+if [ -n "${VANILLITE_DISK_GUARD_SCRIPT:-}" ]; then
+    printf '%s\n' "$VANILLITE_DISK_GUARD_SCRIPT" | write_if_changed /usr/local/bin/vanillite-disk-guard 755
+else
+    echo "no VANILLITE_DISK_GUARD_SCRIPT (run cargo xtask testserver provision): vanillite-disk-guard unchanged"
+fi
+echo "test2" | write_if_changed /etc/vanillite-disk-guard.role
+install -d /var/lib/vanillite-disk-guard /etc/systemd/journald.conf.d
+journald_changed=$(write_if_changed /etc/systemd/journald.conf.d/vanillite.conf <<'EOF'
+[Journal]
+SystemMaxUse=500M
+SystemKeepFree=4G
+EOF
+)
+if [ -n "$journald_changed" ]; then
+    echo "$journald_changed"
+    systemctl restart systemd-journald
+fi
+write_if_changed /etc/logrotate.d/vanillite-disk-guard <<'EOF'
+/var/log/vanillite-disk-guard.log {
+    monthly
+    rotate 12
+    compress
+    missingok
+    notifempty
+}
+EOF
+write_if_changed /etc/systemd/system/vanillite-disk-guard.service <<'EOF'
+[Unit]
+Description=Keep the disk of the Vanillite test server from filling up (vanillite-disk-guard)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/vanillite-disk-guard run
+Nice=19
+IOSchedulingClass=idle
+EOF
+write_if_changed /etc/systemd/system/vanillite-disk-guard.timer <<'EOF'
+[Unit]
+Description=Keep the disk of the Vanillite test server from filling up, every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+if [ -x /usr/local/bin/vanillite-disk-guard ]; then
+    systemctl enable --quiet --now vanillite-disk-guard.timer
+fi
 
 systemctl daemon-reload
 systemctl enable --now vanillite-nightly.timer > /dev/null

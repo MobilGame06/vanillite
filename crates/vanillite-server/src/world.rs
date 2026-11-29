@@ -944,6 +944,7 @@ impl ServerWorld {
             self.entity_travel(ctx);
             lap!(self, Entities);
             self.level.tick_block_entities();
+            crate::scoreboard::entities_destroyed(ctx.global, &mut self.level.entities);
             lap!(self, BlockEntities);
             // `GameTestTicker.tick` for this world's tests.
             crate::commands::gametest::tick(&mut crate::commands::Env {
@@ -1187,7 +1188,7 @@ impl ServerWorld {
                     .move_to_marker(clock, "minecraft:wake_up_from_sleep")
             };
             if moved == vanillite_game::survival::clock::MoveResult::Moved {
-                crate::survival::broadcast_all(
+                crate::survival::broadcast_time(
                     global,
                     &crate::survival::clock_update(&global.level, clock),
                 );
@@ -1299,6 +1300,35 @@ impl ServerWorld {
             &self.dimension,
             items,
         );
+    }
+
+    /// Starts the once-a-minute report of the world access rules ([`ServerWorld::report_rules`])
+    /// when the world starts ticking: the loads before it (the spawn search, `prepareLevels`)
+    /// waited for no tick, like Vanilla's spawn preparation before "Done".
+    pub(crate) fn start_reports(&mut self) {
+        let before = self.level.chunks.sync_loads();
+        if before.count > 0 {
+            log::debug!(
+                "{}: prepared with {} chunk loads in {} ms before ticking",
+                self.dimension,
+                before.count,
+                before.waited.as_millis()
+            );
+        }
+        self.reported.sync_loads = before;
+    }
+
+    /// The synchronous loads so far and how many of them the next report counts.
+    #[cfg(test)]
+    pub(crate) fn sync_loads_to_report(&self) -> (u64, u64) {
+        let count = self.level.chunks.sync_loads().count;
+        (count, count - self.reported.sync_loads.count)
+    }
+
+    /// Whether this world is prepared on its own thread while the others tick
+    /// ([`vanillite_world::chunks::Chunks::set_off_tick`]).
+    pub(crate) fn set_off_tick(&mut self, off_tick: bool) {
+        self.level.chunks.set_off_tick(off_tick);
     }
 
     /// Once a minute: how often the two world access rules applied
@@ -1498,8 +1528,9 @@ impl ServerWorld {
                 vanillite_game::survival::rules::Difficulty::Hard => "hard",
             },
         };
-        let dir = self.level.chunks.info().dir.clone();
-        self.players.recording.start(&dir, &start);
+        self.players
+            .recording
+            .start(self.level.chunks.info(), &start);
     }
 
     /// Saves the world like Vanilla (`saveEverything`): the players always, the chunks and the

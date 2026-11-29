@@ -180,6 +180,7 @@ fn help_lines_like_vanilla() {
             "/bossbar (add|remove|list|set|get)",
             "/clear [<targets>]",
             "/clone (<begin>|from)",
+            "/compute (default|block|entity)",
             "/damage <target> <amount> [<damageType>]",
             "/data (merge|get|remove|modify)",
             "/datapack (enable|disable|list|create)",

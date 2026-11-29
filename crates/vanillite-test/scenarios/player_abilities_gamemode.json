@@ -1,0 +1,34 @@
+{
+  "description": "Player abilities as game mode changes set them (GameType.updatePlayerAbilities): the saved abilities compound and the movement speed base after each /gamemode, for a survival and a creative player; results stored into a probe chest.",
+  "tier": "fast",
+  "block_entities": true,
+  "region": [[-4, -61, -4], [7, -58, 7]],
+  "ticks": 6,
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [1.5, -60.0, 2.5], "client": true},
+    {"name": "alex", "type": "minecraft:player", "pos": [3.5, -60.0, 2.5], "game_mode": "creative", "client": true}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 0 -60 0 minecraft:chest"},
+    {"tick": 1, "op": "command", "command": "item replace block 0 -60 0 container.0 with minecraft:paper"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:p s0 set from entity steve abilities"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:p a0 set from entity alex abilities"},
+    {"tick": 1, "op": "command", "command": "execute store result storage t:p m0 int 1000 run attribute steve minecraft:movement_speed base get"},
+    {"tick": 2, "op": "command", "command": "gamemode creative steve"},
+    {"tick": 2, "op": "command", "command": "gamemode adventure alex"},
+    {"tick": 2, "op": "command", "command": "data modify storage t:p s1 set from entity steve abilities"},
+    {"tick": 2, "op": "command", "command": "data modify storage t:p a1 set from entity alex abilities"},
+    {"tick": 3, "op": "command", "command": "gamemode spectator steve"},
+    {"tick": 3, "op": "command", "command": "gamemode survival alex"},
+    {"tick": 3, "op": "command", "command": "data modify storage t:p s2 set from entity steve abilities"},
+    {"tick": 3, "op": "command", "command": "data modify storage t:p a2 set from entity alex abilities"},
+    {"tick": 4, "op": "command", "command": "gamemode adventure steve"},
+    {"tick": 4, "op": "command", "command": "gamemode spectator alex"},
+    {"tick": 4, "op": "command", "command": "data modify storage t:p s3 set from entity steve abilities"},
+    {"tick": 4, "op": "command", "command": "data modify storage t:p a3 set from entity alex abilities"},
+    {"tick": 5, "op": "command", "command": "gamemode survival steve"},
+    {"tick": 5, "op": "command", "command": "data modify storage t:p s4 set from entity steve abilities"},
+    {"tick": 5, "op": "command", "command": "execute store result storage t:p m1 int 1000 run attribute steve minecraft:movement_speed base get"},
+    {"tick": 5, "op": "command", "command": "data modify block 0 -60 0 Items[0].components.\"minecraft:custom_data\" set from storage t:p"}
+  ]
+}

@@ -21,7 +21,8 @@ use vanillite_game::player::{Body, ChunkView, PlayerData, effective_view_distanc
 use vanillite_game::portal::{self, EntryPortal, PearlArrival, PortalKind, TravelRequest};
 use vanillite_game::survival::rules::Rule;
 use vanillite_protocol::packets::play::clientbound::{
-    Respawn, SetChunkCacheRadius, SetExperience, SetHeldSlot, SetSimulationDistance, relative,
+    RemoveEntities, Respawn, SetChunkCacheRadius, SetExperience, SetHeldSlot,
+    SetSimulationDistance, relative,
 };
 use vanillite_world::chunks::{FULL_LEVEL, TicketId};
 use vanillite_world::entity::{EntityFlags, EntityId, NetworkId, Rotation};
@@ -418,11 +419,11 @@ impl ServerWorld {
                 }
             } else if let Some(mut tag) = self.level.save_entity(p) {
                 tag.remove("Passengers");
-                self.level.entities.despawn(p);
+                self.level.entities.despawn_kept(p);
                 passengers.push(tag);
             }
         }
-        self.level.entities.despawn(id);
+        self.level.entities.despawn_kept(id);
         let traveller = EntityTraveller {
             nbt,
             width,
@@ -738,6 +739,18 @@ impl ServerWorld {
         if !keep_all {
             crate::players::drop_menus_on_leave(&mut self.level, id);
         }
+        // `removePlayerImmediately` → `ChunkMap.removeEntity`: the client keeps its entities
+        // when the dimension stays, so everything the old player saw leaves it before the
+        // respawn packet (else items out of range after the respawn stay as ghosts).
+        let mut seen = Vec::new();
+        self.tracker.seen_of(id, &mut seen);
+        if !seen.is_empty()
+            && let Some(player) = self.level.entities.player(id)
+        {
+            player.connection.sink.send(&RemoveEntities {
+                ids: vanillite_protocol::types::VarIntList(seen.into_iter().map(|n| n.0).collect()),
+            });
+        }
         self.send_away(ctx, id, target, Route::Respawn { keep_all }, false);
     }
 
@@ -829,7 +842,7 @@ impl ServerWorld {
         x_rot: f32,
     ) -> Option<vanillite_nbt::Compound> {
         let mut nbt = level.save_entity(id)?;
-        level.entities.despawn(id);
+        level.entities.despawn_kept(id);
         use vanillite_nbt::{List, Tag};
         nbt.insert(
             "Pos",
@@ -1170,6 +1183,7 @@ impl ServerWorld {
             _ => None,
         };
         let from_world = traveller.from;
+        let traveller_uuid = traveller.uuid;
         // Vanilla teleports inside the player's tick (`handlePortal`): the rest of that tick
         // runs here.
         let finish_tick = matches!(
@@ -1234,6 +1248,8 @@ impl ServerWorld {
                     .unwrap_or_else(|| rules.bool(Rule::KEEP_INVENTORY))
                     || data.game_mode == GameMode::Spectator;
                 data.survival = data.survival.respawned(keep_inventory);
+                // `restoreFrom` → `setGameModeForPlayer`: the new player's abilities.
+                data.survival.update_abilities(data.game_mode);
             }
         }
         drop(rules);
@@ -1290,8 +1306,8 @@ impl ServerWorld {
                 sink.as_ref(),
                 info,
                 &crate::border::level_packets(&self.level.border, global),
-                &crate::survival::full_time_sync(&global.level),
-                &self.survival.join_weather(),
+                &crate::survival::time_for(global, traveller_uuid, self.id),
+                &crate::survival::weather_for(global, traveller_uuid, self.survival.join_weather()),
             );
             data.connection.movement.restart_client_load_timer();
         } else {
@@ -1337,7 +1353,7 @@ impl ServerWorld {
                 distance: info.simulation_distance,
             });
         }
-        join::send_abilities(sink.as_ref(), data.game_mode, data.survival.flying);
+        join::send_abilities(sink.as_ref(), &data.survival);
         let view = ChunkView {
             center: ChunkPos::new(
                 vanillite_base::math::floor(body.pos.x) >> 4,
@@ -1401,8 +1417,8 @@ impl ServerWorld {
                 sink.as_ref(),
                 &self.players.level,
                 &crate::border::level_packets(&self.level.border, global),
-                &crate::survival::full_time_sync(&global.level),
-                &self.survival.join_weather(),
+                &crate::survival::time_for(global, traveller_uuid, self.id),
+                &crate::survival::weather_for(global, traveller_uuid, self.survival.join_weather()),
             );
         }
         player.inventory.send_all(sink.as_ref());

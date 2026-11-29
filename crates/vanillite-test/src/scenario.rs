@@ -202,6 +202,15 @@
 //!   `world.entities: true` (the parity world corpus, #244) the snapshot's `entities/` load
 //!   with its chunks (their randoms from their UUIDs, see `entity_seed`) and nothing is
 //!   removed.
+//! - `world.level` (with `dimensions`, the command and data pack worlds of the corpus, #352):
+//!   the snapshot's world folder (with `level.dat`). Its data packs (`datapacks/`) are in the
+//!   scenario world from the start (enabled like new packs), and so is its saved data that
+//!   command logic keeps: the scoreboard, the command storage, the custom boss bars, the game
+//!   rules and the scheduled functions (the scenario's rules still go on top).
+//! - `scores`: frames also hold the scoreboard and the command storage, sorted: `score
+//!   <objective> <holder> <value>` (` unlocked` appended for an enabled `trigger` score; a
+//!   holder that is an entity UUID is written `@uuid`: new entities' UUIDs are random on both
+//!   sides) and `storage <id> <nbt>` (canonical, like block entities). Default `false`.
 //! - Players: `"game_mode"` (`survival` default, `creative`, `adventure`, `spectator`), and
 //!   `"join": tick` to join before the actions of that tick instead of at the start.
 //! - `"client_tick_end": false`: the harness sends no `client_tick_end` after each tick; the
@@ -297,6 +306,11 @@ pub struct WorldSpec {
     /// Whether frames hold the commands of their tick with their messages and results
     /// (`"feedback": true`, #304, #309).
     pub feedback: bool,
+    /// The snapshot's world folder whose data packs and saved data the world starts with
+    /// (`world.level`, #352).
+    pub level: Option<std::path::PathBuf>,
+    /// Whether frames hold the scoreboard and the command storage (`"scores": true`, #352).
+    pub scores: bool,
 }
 
 /// The overworld's dimension id.
@@ -741,9 +755,18 @@ impl Scenario {
             .transpose()?
             .unwrap_or_default();
         let datapack = v.get("datapack").and_then(Value::as_str).map(str::to_owned);
-        if !dimensions && (dimension != OVERWORLD || !views.is_empty() || datapack.is_some()) {
+        let level = world
+            .and_then(|w| w.get("level"))
+            .and_then(Value::as_str)
+            .map(std::path::PathBuf::from);
+        if !dimensions
+            && (dimension != OVERWORLD
+                || !views.is_empty()
+                || datapack.is_some()
+                || level.is_some())
+        {
             return Err(
-                "a region in another dimension, views and a data pack need \"dimensions\""
+                "a region in another dimension, views, a data pack and world.level need \"dimensions\""
                     .to_owned(),
             );
         }
@@ -838,6 +861,8 @@ impl Scenario {
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
                 feedback: v.get("feedback").and_then(Value::as_bool).unwrap_or(false),
+                level,
+                scores: v.get("scores").and_then(Value::as_bool).unwrap_or(false),
                 client_tick_end: v
                     .get("client_tick_end")
                     .and_then(Value::as_bool)

@@ -272,8 +272,8 @@ impl ChunkTracker {
     }
 
     /// Takes over the current viewers: registers squares, notes new viewers and view changes
-    /// in `moved`, and drops viewers that left (without packets: their client is gone or
-    /// changes dimension, which clears its entities).
+    /// in `moved`, and drops viewers that left (without packets: their client is gone, changes
+    /// dimension, which clears its entities, or got its removals through [`ChunkTracker::seen_of`]).
     fn sync_viewers(&mut self, input: &TrackerInput<'_>) {
         let core = input.entities.columns();
         for state in self.viewers.iter_mut().flatten() {
@@ -443,6 +443,22 @@ impl EntityTracker for ChunkTracker {
             .and_then(Option::as_ref)
             .filter(|t| t.id == entity)
             .map_or(&[], |t| &t.seen_by)
+    }
+
+    fn seen_of(&self, viewer: EntityId, out: &mut Vec<NetworkId>) {
+        let Some(slot) = viewer_of(&self.viewer_slot, &self.viewers, viewer) else {
+            return;
+        };
+        let Some(Some(state)) = self.viewers.get(slot as usize) else {
+            return;
+        };
+        out.extend(
+            state
+                .viewing
+                .iter()
+                .filter_map(|i| self.tracked.get(i as usize).and_then(Option::as_ref))
+                .map(|t| t.network_id),
+        );
     }
 
     fn update(&mut self, input: &TrackerInput<'_>, out: &mut TrackerOutput) {

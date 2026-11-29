@@ -74,7 +74,7 @@ pub(crate) fn clock(
 
 /// Sends the changed clock to all players (`modifyClock`).
 pub(crate) fn clock_changed(global: &Global, clock: usize) {
-    broadcast_all(global, &clock_update(&global.level, clock));
+    crate::survival::broadcast_time(global, &clock_update(&global.level, clock));
 }
 
 /// `time set <time>`.
@@ -455,7 +455,7 @@ pub(crate) fn on_game_rule_changed(global: &Global, rule: Rule, value: i32) {
             },
         );
     } else if rule == Rule::ADVANCE_TIME {
-        broadcast_all(global, &full_time_sync(&global.level));
+        crate::survival::broadcast_time(global, &full_time_sync(&global.level));
     }
 }
 

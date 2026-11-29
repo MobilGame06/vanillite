@@ -18,7 +18,7 @@ use vanillite_game::advancements::Grant;
 use vanillite_game::effect::{EffectInstance, MobEffect};
 use vanillite_game::entities::Entities;
 use vanillite_game::item::ItemStack;
-use vanillite_game::survival::player::{Abilities, MAX_AIR};
+use vanillite_game::survival::player::MAX_AIR;
 use vanillite_nbt::Compound;
 use vanillite_plugin_host::Location;
 use vanillite_world::entity::{EntityFlags, EntityId};
@@ -30,10 +30,6 @@ use crate::commands::{CommandSource, Env, SourceKind};
 
 type Result<T> = std::result::Result<T, i32>;
 
-/// Vanilla's default flying speed (`Abilities.flyingSpeed`); it cannot be changed yet.
-const FLY_SPEED: f64 = 0.05;
-/// Vanilla's default walking speed (`Abilities.walkingSpeed`); it cannot be changed yet.
-const WALK_SPEED: f64 = 0.1;
 /// `FoodData`'s exhaustion cap.
 const MAX_EXHAUSTION: f32 = 40.0;
 
@@ -132,15 +128,93 @@ pub(super) fn player_get(w: &impl ReadWorld, player: u128, prop: u32) -> Result<
         player_prop::XP_TOTAL => f64::from(s.xp.total),
         player_prop::GAME_MODE => f64::from(super::plugin_game_mode(p.game_mode)),
         player_prop::FLYING => flag(s.flying),
-        player_prop::MAY_FLY => flag(Abilities::of(p.game_mode).mayfly),
-        player_prop::FLY_SPEED => FLY_SPEED,
-        player_prop::WALK_SPEED => WALK_SPEED,
+        player_prop::MAY_FLY => flag(s.abilities.mayfly),
+        player_prop::FLY_SPEED => f64::from(s.abilities.flying_speed),
+        player_prop::WALK_SPEED => f64::from(s.abilities.walking_speed),
         player_prop::SELECTED_SLOT => f64::from(u32::try_from(p.inventory.selected).unwrap_or(0)),
         player_prop::AIR => f64::from(s.air),
         player_prop::FIRE_TICKS => f64::from(s.fire_ticks),
         player_prop::SLEEPING_IGNORED => flag(s.sleeping_ignored),
+        #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
+        player_prop::PLAYER_TIME => s.own_time.map_or(0.0, |t| t.offset as f64),
+        player_prop::PLAYER_TIME_FIXED => flag(s.own_time.is_some_and(|t| !t.relative)),
+        player_prop::NO_DAMAGE_TICKS => f64::from(s.damage_cooldown),
+        player_prop::PLAYER_WEATHER => match s.own_weather {
+            None => 0.0,
+            Some(false) => 1.0,
+            Some(true) => 2.0,
+        },
         _ => return Err(status::INVALID_ARGUMENT),
     })
+}
+
+/// A player's own time (`PLAYER_TIME`, `PLAYER_TIME_FIXED`): only it gets the changed clock.
+fn set_player_time(
+    w: &mut PluginWorld<'_>,
+    id: EntityId,
+    relative: bool,
+    value: f64,
+) -> Result<()> {
+    if value.fract() != 0.0 || !value.is_finite() || value.abs() > 9.0e15 {
+        return Err(status::INVALID_ARGUMENT);
+    }
+    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+    let offset = value as i64;
+    let time = (!relative || offset != 0)
+        .then_some(vanillite_game::survival::player::PlayerTime { offset, relative });
+    let uuid =
+        w.0.entities()
+            .store
+            .get(id)
+            .ok_or(status::NOT_FOUND)?
+            .uuid();
+    if let Some(p) = w.0.entities_mut().player_mut(id) {
+        p.survival.own_time = time;
+    }
+    let global = w.1;
+    if let Some((sink, world)) = global
+        .players
+        .set_own_time(crate::player_list::Uuid(uuid), time)
+    {
+        sink.send(&crate::survival::time_for(global, uuid, world));
+    }
+    Ok(())
+}
+
+/// A player's own weather (`PLAYER_WEATHER`): only it gets the weather; back to the world's,
+/// it gets the world's weather again.
+fn set_player_weather(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Result<()> {
+    let weather = match whole(value, 0..=2)? {
+        0 => None,
+        1 => Some(false),
+        _ => Some(true),
+    };
+    let uuid =
+        w.0.entities()
+            .store
+            .get(id)
+            .ok_or(status::NOT_FOUND)?
+            .uuid();
+    if let Some(p) = w.0.entities_mut().player_mut(id) {
+        p.survival.own_weather = weather;
+    }
+    let global = w.1;
+    if let Some((sink, _)) = global
+        .players
+        .set_own_weather(crate::player_list::Uuid(uuid), weather)
+    {
+        let packets = match weather {
+            Some(downfall) => crate::survival::own_weather_packets(downfall),
+            None if w.0.survival.join_weather().is_empty() => {
+                crate::survival::own_weather_packets(false)
+            }
+            None => w.0.survival.join_weather(),
+        };
+        for packet in &packets {
+            sink.send(packet);
+        }
+    }
+    Ok(())
 }
 
 /// A statistic of a player by its criteria name.
@@ -179,15 +253,30 @@ pub(super) fn player_set(
     let id = player_id(w.0.entities(), player)?;
     match prop {
         player_prop::GAME_MODE => return set_game_mode(w, id, value),
+        player_prop::PLAYER_TIME => return set_player_time(w, id, true, value),
+        player_prop::PLAYER_TIME_FIXED => return set_player_time(w, id, false, value),
+        player_prop::PLAYER_WEATHER => return set_player_weather(w, id, value),
         player_prop::HEALTH if value == 0.0 => {
             let dimension = w.0.dimension().to_owned();
             crate::commands::kill_any(w.0.level_mut(), w.1, &dimension, id);
             return Ok(());
         }
         player_prop::MAX_HEALTH | player_prop::XP_TOTAL => return Err(status::INVALID_ARGUMENT),
-        // The abilities follow the game mode; they have no state of their own yet.
-        player_prop::MAY_FLY | player_prop::FLY_SPEED | player_prop::WALK_SPEED => {
-            return Err(status::UNSUPPORTED);
+        player_prop::WALK_SPEED => {
+            // CraftBukkit's `setWalkSpeed`: the walking speed is the movement speed base too.
+            let speed = float(value, -1.0..=1.0)?;
+            let entities = w.0.entities_mut();
+            let p = entities.player_mut(id).ok_or(status::NOT_FOUND)?;
+            p.survival.abilities.walking_speed = speed;
+            vanillite_game::player::join::send_abilities(p.connection.sink.as_ref(), &p.survival);
+            return vanillite_game::effect::attribute_map::set_base(
+                entities,
+                id,
+                vanillite_game::effect::attribute::Attribute::MOVEMENT_SPEED,
+                f64::from(speed),
+                false,
+            )
+            .map_err(|_| status::ERROR);
         }
         _ => {}
     }
@@ -221,15 +310,22 @@ pub(super) fn player_set(
         }
         player_prop::FLYING => {
             let flying = whole(value, 0..=1)? == 1;
-            if flying && !Abilities::of(p.game_mode).mayfly {
+            if flying && !s.abilities.mayfly {
                 return Err(status::INVALID_ARGUMENT);
             }
             s.flying = flying;
-            vanillite_game::player::join::send_abilities(
-                p.connection.sink.as_ref(),
-                p.game_mode,
-                flying,
-            );
+            vanillite_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
+        }
+        player_prop::MAY_FLY => {
+            // CraftBukkit's `setAllowFlight`: taking flight away lands the player.
+            let mayfly = whole(value, 0..=1)? == 1;
+            s.abilities.mayfly = mayfly;
+            s.flying &= mayfly;
+            vanillite_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
+        }
+        player_prop::FLY_SPEED => {
+            s.abilities.flying_speed = float(value, -1.0..=1.0)?;
+            vanillite_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
         }
         player_prop::SELECTED_SLOT => {
             let slot = whole(value, 0..=8)?;
@@ -244,6 +340,7 @@ pub(super) fn player_set(
         }
         player_prop::FIRE_TICKS => s.fire_ticks = whole(value, i32::MIN..=i32::MAX)?,
         player_prop::SLEEPING_IGNORED => s.sleeping_ignored = whole(value, 0..=1)? == 1,
+        player_prop::NO_DAMAGE_TICKS => s.damage_cooldown = whole(value, i32::MIN..=i32::MAX)?,
         _ => return Err(status::INVALID_ARGUMENT),
     }
     if data_changed && let Some(mut entity) = entities.store.get_mut(id) {

@@ -40,9 +40,11 @@
 #   how to report bugs, in chat for every player who joins.
 # - Session recording on Vanillite 30001 and 30100 (drop-ins session-recording.conf and
 #   public.conf, #152): every player session goes to /opt/vanillite/<port>/recordings/<start>/ for
-#   `cargo xtask parity replay <port>:latest`; vanillite-recordings-prune (at every start and
-#   hourly) keeps 7 days, at most 40 sessions per server, and deletes the oldest while less than
-#   10 GiB of disk are free. vanillite-test2 replays them at night (/srv/vanillite-recordings).
+#   `cargo xtask parity replay <port>:latest`; vanillite-disk-guard keeps them 7 days (near-empty
+#   ones 1 day), at most 40 per server, fewer when the disk fills up, and never a marked one.
+#   vanillite-test2 replays them at night (/srv/vanillite-recordings).
+# - vanillite-disk-guard (timer, #384, all roles): retention and threshold cleanup of disposable
+#   data (scripts/testserver/disk-guard.sh), journald capped at 500 MB.
 # - vanillite-incidents (service): saves every crash and suspicious disconnect of the Vanillite
 #   instances and the proxy as a bundle in /var/lib/vanillite-incidents (`vanillite-incidents
 #   list|show`, `cargo xtask testserver incidents`).
@@ -1408,6 +1410,72 @@ secret=$(cat /etc/vanillite-test/forwarding.secret)
 printf 'VANILLITE_PROXY__VELOCITY_SECRET=%s\nVANILLITE_PROXY__ALLOW_DIRECT_CONNECTIONS=true\n' \
     "$secret" | write_if_changed /etc/vanillite-test/proxy-backend.env 600
 
+echo "== disk guard (vanillite-disk-guard, #384)"
+# Keeps the disk from filling up without deleting what a test needs: retention per kind of data,
+# a cleanup from 80 % disk use (more from 90 %) and a list of what is never deleted, all in
+# scripts/testserver/disk-guard.sh, which `cargo xtask testserver provision` passes as
+# $VANILLITE_DISK_GUARD_SCRIPT. Runs every 15 minutes; every deletion goes to
+# /var/log/vanillite-disk-guard.log; `vanillite-disk-guard status` shows disk use and the last
+# deletions, `vanillite-disk-guard keep <path>` protects a path for good.
+if [ -n "${VANILLITE_DISK_GUARD_SCRIPT:-}" ]; then
+    printf '%s\n' "$VANILLITE_DISK_GUARD_SCRIPT" | write_if_changed /usr/local/bin/vanillite-disk-guard 755
+else
+    echo "no VANILLITE_DISK_GUARD_SCRIPT (run cargo xtask testserver provision): vanillite-disk-guard unchanged"
+fi
+echo "$role" | write_if_changed /etc/vanillite-disk-guard.role
+install -d /var/lib/vanillite-disk-guard /etc/systemd/journald.conf.d
+journald_changed=$(write_if_changed /etc/systemd/journald.conf.d/vanillite.conf <<'EOF'
+[Journal]
+SystemMaxUse=500M
+SystemKeepFree=4G
+EOF
+)
+if [ -n "$journald_changed" ]; then
+    echo "$journald_changed"
+    systemctl restart systemd-journald
+fi
+write_if_changed /etc/logrotate.d/vanillite-disk-guard <<'EOF'
+/var/log/vanillite-disk-guard.log {
+    monthly
+    rotate 12
+    compress
+    missingok
+    notifempty
+}
+EOF
+write_if_changed /etc/systemd/system/vanillite-disk-guard.service <<'EOF'
+[Unit]
+Description=Keep the disk of the Vanillite test server from filling up (vanillite-disk-guard)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/vanillite-disk-guard run
+Nice=19
+IOSchedulingClass=idle
+EOF
+write_if_changed /etc/systemd/system/vanillite-disk-guard.timer <<'EOF'
+[Unit]
+Description=Keep the disk of the Vanillite test server from filling up, every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+# Replaced by vanillite-disk-guard: the former recordings prune (timer and instance start).
+if [ -e /etc/systemd/system/vanillite-recordings-prune.timer ]; then
+    systemctl disable --quiet --now vanillite-recordings-prune.timer || true
+    rm -f /etc/systemd/system/vanillite-recordings-prune.timer \
+        /etc/systemd/system/vanillite-recordings-prune.service /usr/local/bin/vanillite-recordings-prune
+fi
+systemctl daemon-reload
+if [ -x /usr/local/bin/vanillite-disk-guard ]; then
+    systemctl enable --quiet --now vanillite-disk-guard.timer
+fi
+
 if [ "$role" = bench ]; then
 echo "== autonomous benchmark series (vanillite-bench-auto, #232)"
 # Runs the benchmark series of the newest green dev by itself, without anyone driving it from
@@ -1900,25 +1968,9 @@ EOF
 
 echo "== session recording (Vanillite 30001 and 30100, #152)"
 # Every session of the players on 30001 and 30100 is recorded (world snapshot + packets) for
-# replays against Vanilla (`cargo xtask parity replay 30001:latest`). Old sessions are pruned.
+# replays against Vanilla (`cargo xtask parity replay 30001:latest`). vanillite-disk-guard prunes
+# old sessions.
 recording_ports=(30001 30100)
-write_if_changed /usr/local/bin/vanillite-recordings-prune 755 <<'EOF'
-#!/usr/bin/env bash
-# Prunes the session recordings of the Vanillite test servers: older than 7 days, and all but
-# the newest 40 per server; then the oldest of all servers while less than 10 GiB are free.
-set -euo pipefail
-for dir in /opt/vanillite/*/recordings; do
-    [ -d "$dir" ] || continue
-    find "$dir" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
-    { ls -1d "$dir"/*/ 2>/dev/null || true; } | sort -r | tail -n +41 | xargs -r rm -rf
-done
-while [ "$(df --output=avail -B1G /opt/vanillite | tail -n 1)" -lt 10 ]; do
-    oldest=$({ ls -1d /opt/vanillite/*/recordings/*/ 2>/dev/null || true; } \
-        | awk -F/ '{print $(NF-1) " " $0}' | sort | head -n 1 | cut -d' ' -f2)
-    [ -n "$oldest" ] || break
-    rm -rf "$oldest"
-done
-EOF
 # vanillite-test2 copies the recordings for its nightly replay (#257) with its own key, which
 # may only read them (rrsync -ro): /srv/vanillite-recordings/<port> is a read-only bind mount of
 # the recordings of each recorded instance (rrsync refuses links out of its folder).
@@ -1956,29 +2008,8 @@ install -d /etc/systemd/system/vanillite@30001.service.d
 write_if_changed /etc/systemd/system/vanillite@30001.service.d/session-recording.conf <<'EOF'
 [Service]
 Environment=VANILLITE_DEBUG__SESSION_RECORDING=true
-ExecStartPre=-/usr/local/bin/vanillite-recordings-prune
-EOF
-write_if_changed /etc/systemd/system/vanillite-recordings-prune.service <<'EOF'
-[Unit]
-Description=Prune the session recordings of the Vanillite test servers
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/vanillite-recordings-prune
-EOF
-write_if_changed /etc/systemd/system/vanillite-recordings-prune.timer <<'EOF'
-[Unit]
-Description=Prune the session recordings of the Vanillite test servers hourly
-
-[Timer]
-OnCalendar=hourly
-Persistent=true
-
-[Install]
-WantedBy=timers.target
 EOF
 systemctl daemon-reload
-systemctl enable --quiet --now vanillite-recordings-prune.timer
 
 echo "== chunk generation test server (Vanillite 30030: flight, no movement checks)"
 # Players fly fast through new terrain to test chunk generation and loading: the server never
@@ -2012,7 +2043,6 @@ Environment=VANILLITE_DEBUG__SESSION_RECORDING=true
 Environment=VANILLITE_STORAGE__WORLD_FORMAT=anvil
 # Replaces the unit's ExecStartPre (testserver-creative): nobody is forced into creative here.
 ExecStartPre=
-ExecStartPre=-/usr/local/bin/vanillite-recordings-prune
 MemoryMax=1536M
 MemorySwapMax=0
 CPUQuota=150%
@@ -2561,6 +2591,7 @@ case "${1:-run}" in
     status)
         echo "deployed: $(cat "$state/deployed" 2> /dev/null || echo none)"
         echo "bukkit layer: $(cat "$state/bukkit-deployed" 2> /dev/null || echo none)"
+        vanillite-disk-guard short 2> /dev/null || true
         tail -n "${2:-15}" "$logfile" 2> /dev/null
         exit 0
         ;;

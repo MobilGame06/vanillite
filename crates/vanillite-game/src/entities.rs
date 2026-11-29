@@ -127,6 +127,9 @@ pub struct Entities {
     /// Plugins' persistent data (`BukkitValues`, as Paper saves it) of the entities that have
     /// any.
     persistent: std::collections::HashMap<EntityId, vanillite_nbt::Compound>,
+    /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
+    /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
+    destroyed: Vec<u128>,
     /// `DATA_ARROW_COUNT_ID` and `removeArrowTime` of the mobs with arrows stuck in them
     /// (players keep theirs in their survival state).
     pub stuck_arrows: FxHashMap<EntityId, crate::mob::projectile::StuckArrows>,
@@ -255,6 +258,11 @@ impl Entities {
     /// No entities.
     pub fn new() -> Entities {
         Entities::default()
+    }
+
+    /// The UUIDs of the entities destroyed since the last call.
+    pub fn take_destroyed(&mut self) -> Vec<u128> {
+        std::mem::take(&mut self.destroyed)
     }
 
     /// Installs the plugin hooks of the world ([`crate::level::Level::set_hooks`]).
@@ -853,8 +861,20 @@ impl Entities {
         self.bolts.get_mut(row)
     }
 
-    /// Removes an entity of any kind together with its kind data.
+    /// Removes an entity of any kind together with its kind data: it is destroyed (killed or
+    /// discarded, [`Entities::take_destroyed`]).
     pub fn despawn(&mut self, id: EntityId) -> Option<Removed> {
+        if let Some(e) = self.store.get(id)
+            && e.kind() != ids::PLAYER
+        {
+            self.destroyed.push(e.uuid());
+        }
+        self.despawn_kept(id)
+    }
+
+    /// [`Entities::despawn`] of an entity that lives on elsewhere (unloaded into its chunk,
+    /// moved to another world): it keeps its scores.
+    pub fn despawn_kept(&mut self, id: EntityId) -> Option<Removed> {
         self.unlink(id);
         let removed = self.store.despawn(id)?;
         if !self.portals.is_empty() {

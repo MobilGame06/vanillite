@@ -226,6 +226,10 @@ fn observe(
         frame.block_entities.sort_unstable();
     }
     frame.level_rng = world.level_rng();
+    if scenario.world.scores {
+        world.scores(&mut frame.scores);
+        frame.scores.sort_unstable();
+    }
     if scenario.world.client_view {
         frame.view = world.client_view()?;
     }

@@ -37,6 +37,9 @@
 //! - Block entities (scenarios with `"block_entities": true`, #244): `"block_entities":
 //!   ["x,y,z <nbt>", ...]`, sorted, the block entities of the region with the canonical text of
 //!   their full saved data ([`canonical_nbt`]).
+//! - Scores (scenarios with `"scores": true`, #352): `"scores": ["score <objective> <holder>
+//!   <value>", "storage <id> <nbt>", ...]`, sorted, the scoreboard and the command storage (see
+//!   the scenario documentation).
 //! - Feedback (scenarios with `"feedback": true`): `"feedback": ["/<line>", "msg <json>",
 //!   "result <success> <value>", ...]`, in order: each command run before the frame's tick, the
 //!   messages its source got (the components' network JSON in Vanilla's field order) and the
@@ -163,6 +166,8 @@ pub struct Frame {
     /// The commands before the tick with their messages and results, in order (`"feedback"`
     /// scenarios).
     pub feedback: Vec<String>,
+    /// `score ...` and `storage ...` lines, sorted (`"scores"` scenarios).
+    pub scores: Vec<String>,
 }
 
 /// A recorded scenario run.
@@ -341,6 +346,20 @@ impl Trace {
                 })
                 .unwrap_or(Some(Vec::new()))
                 .ok_or("feedback lines are strings")?,
+            scores: {
+                let mut list = f
+                    .get("scores")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .map(|e| e.as_str().map(str::to_owned))
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .unwrap_or(Some(Vec::new()))
+                    .ok_or("scores are strings")?;
+                list.sort_unstable();
+                list
+            },
         })
     }
 
@@ -453,6 +472,12 @@ impl Trace {
         if !frame.feedback.is_empty() {
             h.add(frame.feedback.len() as u64);
             for e in &frame.feedback {
+                h.add(fnv(e.as_bytes()));
+            }
+        }
+        if !frame.scores.is_empty() {
+            h.add(frame.scores.len() as u64);
+            for e in &frame.scores {
                 h.add(fnv(e.as_bytes()));
             }
         }
@@ -576,6 +601,9 @@ impl Trace {
             if !f.feedback.is_empty() {
                 let _ = write!(s, ",\"feedback\":{}", Value::from(f.feedback.clone()));
             }
+            if !f.scores.is_empty() {
+                let _ = write!(s, ",\"scores\":{}", Value::from(f.scores.clone()));
+            }
             s.push('}');
         }
         s.push_str("]}\n");
@@ -649,6 +677,9 @@ impl Trace {
             if e.feedback != a.feedback {
                 feedback_diff(t, &e.feedback, &a.feedback, &mut out);
             }
+            if e.scores != a.scores {
+                scores_diff(t, &e.scores, &a.scores, &mut out);
+            }
             if e.level_rng != a.level_rng {
                 out.push(format!(
                     "tick {t} level random state {:?}, expected {:?}",
@@ -706,6 +737,30 @@ fn view_diff(t: u32, expected: &[String], actual: &[String], out: &mut Vec<Strin
 }
 
 /// The block entities of a frame that differ, by position.
+/// The score and storage lines of a frame that only one side has (both lists are sorted).
+fn scores_diff(t: u32, expected: &[String], actual: &[String], out: &mut Vec<String>) {
+    let (mut i, mut j) = (0, 0);
+    let mut shown = 0;
+    while (i < expected.len() || j < actual.len()) && shown < 8 {
+        match (expected.get(i), actual.get(j)) {
+            (Some(e), Some(a)) if e == a => (i, j) = (i + 1, j + 1),
+            (Some(e), Some(a)) if e > a => {
+                out.push(format!("tick {t} scores: unexpected `{a}`"));
+                (j, shown) = (j + 1, shown + 1);
+            }
+            (None, Some(a)) => {
+                out.push(format!("tick {t} scores: unexpected `{a}`"));
+                (j, shown) = (j + 1, shown + 1);
+            }
+            (Some(e), _) => {
+                out.push(format!("tick {t} scores: missing `{e}`"));
+                (i, shown) = (i + 1, shown + 1);
+            }
+            (None, None) => break,
+        }
+    }
+}
+
 /// The first differing feedback entries of a frame (the command they belong to first).
 fn feedback_diff(t: u32, expected: &[String], actual: &[String], out: &mut Vec<String>) {
     let mut command = "";

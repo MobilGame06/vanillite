@@ -837,7 +837,7 @@ fn teardown(activation: Activation, step: &mut Step<'_, '_>) {
 }
 
 fn clock_changed(global: &Global, clock: usize) {
-    crate::survival::broadcast_all(global, &crate::survival::clock_update(&global.level, clock));
+    crate::survival::broadcast_time(global, &crate::survival::clock_update(&global.level, clock));
 }
 
 /// `MinecraftServer.setDifficulty(difficulty, true)`.
