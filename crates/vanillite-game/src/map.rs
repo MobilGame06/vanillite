@@ -1329,7 +1329,7 @@ pub fn update(
             let min_z = (center_z / scale + img_y - 64) * scale;
             let chunk = vanillite_base::ChunkPos::new(min_x >> 4, min_z >> 4);
             level.load_chunk(chunk);
-            if level.chunks.chunk(chunk).is_none() {
+            if !level.chunks.is_loaded_full(chunk) {
                 continue;
             }
             // `Multiset` in insertion order; the first with the highest count wins.

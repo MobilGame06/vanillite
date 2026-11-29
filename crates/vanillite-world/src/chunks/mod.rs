@@ -40,12 +40,14 @@
 //! they are live; they go back into the chunk when it is saved or unloaded. Simulation tickets
 //! (Vanilla's `SimulationChunkTracker`) decide which chunks tick.
 
+mod cold;
 mod holders;
 pub mod levels;
 pub mod simulation;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
+use cold::{Slot, ThawLog};
 use holders::Holders;
 use std::fmt;
 use std::io;
@@ -63,7 +65,9 @@ use vanillite_chunk::slots::{
     Neighbours, Priority, RADIUS_AROUND_FULL, RecordKey, RecordMeta, StoreOp, StoreResult, Token,
     WorldInfo,
 };
-use vanillite_chunk::{BlockStateId, ChunkStatus, ProtoChunk, SectionSummary};
+use vanillite_chunk::{
+    BlockStateId, ChunkStatus, ColdCodec, ColdPacking, ProtoChunk, SectionSummary,
+};
 
 pub use levels::{
     BLOCK_TICKING_LEVEL, ENTITY_TICKING_LEVEL, FULL_LEVEL, LevelChange, MAX_LEVEL,
@@ -232,6 +236,11 @@ pub struct ChunkSettings {
     /// Features steps follow Vanilla's order ([`Chunks::decorates_before`],
     /// `performance.chunks.vanilla-feature-order`).
     pub vanilla_feature_order: bool,
+    /// Packs loaded chunks that do not tick (#298, `performance.memory.cold-chunks`); `None`
+    /// keeps every chunk unpacked.
+    pub cold_chunks: Option<ColdCodec>,
+    /// Ticks a chunk is cold before it is packed (`performance.memory.cold-after`).
+    pub cold_after: u64,
 }
 
 /// Tuning of saving (`storage.*`).
@@ -283,6 +292,8 @@ impl Default for ChunkSettings {
             save: SaveSettings::default(),
             blocking_tickets: false,
             vanilla_feature_order: true,
+            cold_chunks: None,
+            cold_after: 30 * 20,
         }
     }
 }
@@ -294,8 +305,8 @@ pub struct TicketId(u64);
 /// One chunk slot of the map.
 #[derive(Debug, Default)]
 struct Holder {
-    /// The chunk; `None` while it loads.
-    chunk: Option<Arc<ProtoChunk>>,
+    /// The chunk; empty while it loads, packed while it is cold (#298).
+    chunk: Slot,
     level: u8,
     /// A job writes this chunk (load, generation step).
     busy: bool,
@@ -342,6 +353,10 @@ struct Holder {
     /// Mirrors `chunk` being a full chunk ([`Holder::sync_full`] after every change of it), so
     /// the ticking checks of the eight neighbours read the holder only, not the chunk.
     full: bool,
+    /// The tick from which the chunk counts as cold (#298): it became cold or was unpacked.
+    warm_since: u64,
+    /// A job packs the chunk.
+    packing: bool,
 }
 
 impl Holder {
@@ -360,7 +375,7 @@ impl Holder {
     }
 
     fn status(&self) -> Option<ChunkStatus> {
-        self.chunk.as_ref().map(|c| c.status)
+        self.chunk.status()
     }
 
     /// Follows a change of the chunk or its status in [`Holder::full`].
@@ -510,6 +525,11 @@ enum Done {
         read: Vec<Arc<ProtoChunk>>,
         light: Vec<(ChunkPos, ChunkLight)>,
     },
+    /// A cold chunk was packed (`None`: too little to gain), from `chunk` as it was.
+    Packed {
+        chunk: Arc<ProtoChunk>,
+        packing: Option<ColdPacking>,
+    },
     /// An encode job submitted its records.
     Encoded {
         /// Captured for the save round.
@@ -606,10 +626,7 @@ impl ChunkView<'_> {
     /// Whether the chunk is loaded as a full chunk.
     #[inline]
     pub fn is_full(&self, pos: ChunkPos) -> bool {
-        self.holders
-            .get(&pos)
-            .and_then(|h| h.chunk.as_ref())
-            .is_some_and(|c| c.status == ChunkStatus::Full)
+        self.holders.get(&pos).is_some_and(Holder::is_full)
     }
 }
 
@@ -783,6 +800,10 @@ pub struct Chunks {
     sync_loads: SyncLoads,
     /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
     off_tick: bool,
+    /// Chunks that may be packed from a tick on (#298), in tick order.
+    cold_queue: VecDeque<(u64, ChunkPos)>,
+    /// The cold chunks unpacked since the last tick.
+    thaw_log: ThawLog,
 }
 
 /// Synchronous chunk loads that blocked the world thread (`getChunk(x, z, FULL, true)` of a
@@ -891,7 +912,13 @@ impl Chunks {
             light_changes: FxHashMap::default(),
             block_changes: Vec::new(),
             tick: 0,
-            simulation: SimulationLevels::default(),
+            simulation: {
+                let mut simulation = SimulationLevels::default();
+                if settings.cold_chunks.is_some() {
+                    simulation.track_cooled();
+                }
+                simulation
+            },
             simulation_tickets: FxHashMap::default(),
             spawn_counter: SimulationLevels::default(),
             block_ticks: LevelTicks::default(),
@@ -912,6 +939,8 @@ impl Chunks {
             chunk_cache: ChunkCache::default(),
             sync_loads: SyncLoads::default(),
             off_tick: false,
+            cold_queue: VecDeque::new(),
+            thaw_log: ThawLog::default(),
         }
     }
 
@@ -947,6 +976,12 @@ impl Chunks {
         self.settings.max_relights = max;
     }
 
+    /// Changes the view distance ([`Chunks::player_ticket_level`]); the caller moves the
+    /// players' tickets.
+    pub fn set_view_distance(&mut self, distance: i32) {
+        self.settings.view_distance = distance.clamp(2, 32);
+    }
+
     /// Sets the simulation distance (2 to 32 chunks) for the simulation tickets added from now
     /// on ([`Self::player_simulation_level`]); the caller moves the players' tickets to the new
     /// level (`DistanceManager.updateSimulationDistance`).
@@ -966,14 +1001,7 @@ impl Chunks {
 
     /// Number of full chunks (`/vanillite status`).
     pub fn full(&self) -> usize {
-        self.holders
-            .values()
-            .filter(|h| {
-                h.chunk
-                    .as_ref()
-                    .is_some_and(|c| c.status == ChunkStatus::Full)
-            })
-            .count()
+        self.holders.values().filter(|h| h.is_full()).count()
     }
 
     /// Heap bytes of the loaded chunks' block, light and heightmap data (`/vanillite
@@ -981,12 +1009,7 @@ impl Chunks {
     pub fn memory_bytes(&self) -> usize {
         self.holders
             .values()
-            .map(|h| {
-                size_of::<Holder>()
-                    + h.chunk
-                        .as_ref()
-                        .map_or(0, |c| size_of::<ProtoChunk>() + c.chunk.heap_bytes())
-            })
+            .map(|h| size_of::<Holder>() + h.chunk.heap_bytes())
             .sum::<usize>()
             + self.unloaded_encoding_bytes
     }
@@ -1580,6 +1603,8 @@ impl Chunks {
         self.start_relights();
         self.unload();
         self.check_visibility();
+        self.note_cooled();
+        self.run_cold();
         self.trim_when_idle();
         // `ServerChunkCache.tick` ends with `clearCache`.
         self.chunk_cache.clear();
@@ -1632,6 +1657,7 @@ impl Chunks {
                 self.visibility_changes
                     .push(VisibilityChange { pos, old, new });
             }
+            self.note_cold(pos);
         }
         self.visibility_check = check;
         self.visibility_check.clear();
@@ -1873,7 +1899,7 @@ impl Chunks {
             chunk.chunk.light_mut().reset_sky_sources();
         }
         if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
-            holder.chunk = Some(Arc::new(chunk));
+            holder.chunk = Slot::Live(Arc::new(chunk));
             holder.sync_full();
             holder.busy = false;
             holder.entities_stored = entities_stored;
@@ -2015,13 +2041,131 @@ impl Chunks {
                     }
                 }
             }
+            Done::Packed { chunk, packing } => self.apply_packed(chunk, packing),
+        }
+    }
+
+    // --- Cold chunks (#298) --------------------------------------------------------------
+
+    /// Whether a chunk is cold: full and accessible, but neither its holder nor its simulation
+    /// level lets it tick (the border rings, everything outside the simulation distance).
+    fn is_cold(&self, pos: ChunkPos, holder: &Holder) -> bool {
+        holder.is_full()
+            && holder.level <= FULL_LEVEL
+            && (holder.level > BLOCK_TICKING_LEVEL
+                || self.simulation.level(pos) > BLOCK_TICKING_LEVEL)
+    }
+
+    /// The chunks whose simulation level stopped letting them tick since the last tick.
+    fn note_cooled(&mut self) {
+        if self.settings.cold_chunks.is_none() {
+            return;
+        }
+        let mut cooled = Vec::new();
+        self.simulation.take_cooled(&mut cooled);
+        for pos in cooled {
+            self.note_cold(pos);
+        }
+    }
+
+    /// A chunk may have become cold, or was unpacked: it is packed once it stayed cold for
+    /// `cold-after` ticks.
+    fn note_cold(&mut self, pos: ChunkPos) {
+        if self.settings.cold_chunks.is_none() {
+            return;
+        }
+        let Some(holder) = self.holders.get(&pos) else {
+            return;
+        };
+        if holder.chunk.is_cold() || !self.is_cold(pos, holder) {
+            return;
+        }
+        let tick = self.tick;
+        if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
+            holder.warm_since = tick;
+        }
+        self.cold_queue
+            .push_back((tick + self.settings.cold_after, pos));
+    }
+
+    /// Makes the chunks read since they were packed live again, and starts the jobs that pack
+    /// the chunks cold for long enough.
+    fn run_cold(&mut self) {
+        let mut thawed = Vec::new();
+        self.thaw_log.take(&mut thawed);
+        for pos in thawed {
+            if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
+                holder.chunk.settle();
+            }
+            self.note_cold(pos);
+        }
+        let Some(codec) = self.settings.cold_chunks else {
+            self.cold_queue.clear();
+            return;
+        };
+        while let Some(&(due, pos)) = self.cold_queue.front() {
+            if due > self.tick {
+                break;
+            }
+            self.cold_queue.pop_front();
+            let Some(holder) = self.holders.get(&pos) else {
+                continue;
+            };
+            if holder.packing
+                || holder.warm_since + self.settings.cold_after > self.tick
+                || !self.is_cold(pos, holder)
+            {
+                continue;
+            }
+            let Some(chunk) = holder.chunk.live().filter(|_| !holder.chunk.is_cold()) else {
+                continue;
+            };
+            if holder.busy || Arc::strong_count(chunk) > 1 {
+                // A job or a save holds it: try again in a second.
+                self.cold_queue.push_back((self.tick + 20, pos));
+                continue;
+            }
+            let chunk = Arc::clone(chunk);
+            if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
+                holder.packing = true;
+            }
+            let tx = self.done_tx.clone();
+            self.slots.executor.spawn(
+                job_priority(MAX_LEVEL + 1, MAX_LEVEL + 1, 0),
+                Box::new(move || {
+                    let packing = chunk.chunk.pack_cold(codec);
+                    tx.send(Done::Packed { chunk, packing });
+                }),
+            );
+        }
+    }
+
+    /// Packs a chunk with what its job made, if it is still cold and unchanged.
+    fn apply_packed(&mut self, chunk: Arc<ProtoChunk>, packing: Option<ColdPacking>) {
+        let pos = chunk.pos;
+        let Some(holder) = self.holders.get(&pos) else {
+            return;
+        };
+        let cold = self.is_cold(pos, holder) && !holder.busy;
+        let log = self.thaw_log.clone();
+        let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
+            return;
+        };
+        holder.packing = false;
+        let Some(packing) = packing.filter(|_| cold) else {
+            return;
+        };
+        if !holder.chunk.freeze(chunk, packing, &log) {
+            // Changed or shared meanwhile: it is packed again later.
+            self.cold_queue
+                .push_back((self.tick + self.settings.cold_after, pos));
         }
     }
 
     /// Puts a chunk a job wrote back into its holder.
     fn put_back(&mut self, pos: ChunkPos, chunk: Arc<ProtoChunk>) {
         if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
-            holder.chunk = Some(chunk);
+            holder.chunk = Slot::Live(chunk);
             holder.sync_full();
             holder.touch(pos, &mut self.changed);
         }
@@ -2039,7 +2183,7 @@ impl Chunks {
             holders
                 .get(&pos)
                 .filter(|holder| !holder.busy)
-                .and_then(|holder| holder.chunk.clone())
+                .and_then(|holder| holder.chunk.as_ref().cloned())
         };
         let unchanged = light.iter().all(|(pos, _)| {
             let before = read.iter().find(|chunk| chunk.pos == *pos);
@@ -2334,7 +2478,7 @@ impl Chunks {
         };
         if let Some(encoding) = self.encoding.get(&pos) {
             // A save being encoded answers the load.
-            holder.chunk = Some(Arc::clone(&encoding.0));
+            holder.chunk = Slot::Live(Arc::clone(&encoding.0));
             holder.sync_full();
             holder.entities_stored = true;
             holder.touch(pos, &mut self.changed);
@@ -2611,10 +2755,7 @@ impl Chunks {
                 holder.level > MAX_LEVEL
                     && holder.unload_at.is_some_and(|at| at <= next)
                     && !holder.busy
-                    && holder
-                        .chunk
-                        .as_ref()
-                        .is_some_and(|c| c.status == ChunkStatus::Full)
+                    && holder.is_full()
             })
         }));
     }
@@ -2633,18 +2774,47 @@ impl Chunks {
             return None;
         }
         holder.touch(pos, &mut self.changed);
-        Some(&mut Arc::make_mut(holder.chunk.as_mut()?).block_entities)
+        Some(&mut holder.chunk.meta_mut()?.block_entities)
     }
 
     /// The stored entities of a full chunk ([`ProtoChunk::entities`]): what it was loaded
     /// with, or what the game last wrote back.
     pub fn stored_entities(&self, pos: ChunkPos) -> &[Arc<[u8]>] {
-        self.chunk(pos).map_or(&[], |c| &c.entities[..])
+        self.meta(pos).map_or(&[], |c| &c.entities[..])
+    }
+
+    /// The stored block entities of a full chunk ([`ProtoChunk::block_entities`]).
+    pub fn stored_block_entities(
+        &self,
+        pos: ChunkPos,
+    ) -> Option<&[vanillite_chunk::slots::BlockEntityData]> {
+        self.meta(pos).map(|c| &c.block_entities[..])
+    }
+
+    /// A full chunk for reading its biomes, entities, POI and block entities: a cold chunk stays
+    /// packed (its blocks, light and heightmaps must not be read).
+    pub fn biome_chunk(&self, pos: ChunkPos) -> Option<&ProtoChunk> {
+        self.meta(pos)
+    }
+
+    /// Whether the chunk is loaded and full, whatever its level ([`Chunks::chunk`] is
+    /// `Some`), without unpacking a cold chunk.
+    pub fn is_loaded_full(&self, pos: ChunkPos) -> bool {
+        self.holders.get(&pos).is_some_and(Holder::is_full)
+    }
+
+    /// A full chunk for reading anything but its blocks, light and heightmaps (`chunk`): a
+    /// cold chunk stays packed.
+    fn meta(&self, pos: ChunkPos) -> Option<&ProtoChunk> {
+        self.holders
+            .get(&pos)
+            .filter(|h| h.is_full())
+            .and_then(|h| h.chunk.meta())
     }
 
     /// The stored POI of a full chunk ([`ProtoChunk::poi`]).
     pub fn stored_poi(&self, pos: ChunkPos) -> Option<&Arc<[u8]>> {
-        self.chunk(pos).and_then(|c| c.poi.as_ref())
+        self.meta(pos).and_then(|c| c.poi.as_ref())
     }
 
     /// Replaces the stored POI of a full chunk (the game writes its POI back before saving and
@@ -2656,13 +2826,13 @@ impl Chunks {
         if holder.busy || holder.status() != Some(ChunkStatus::Full) {
             return;
         }
-        let Some(chunk) = holder.chunk.as_mut() else {
-            return;
-        };
-        if chunk.poi == poi {
+        if holder.chunk.meta().is_none_or(|c| c.poi == poi) {
             return;
         }
-        Arc::make_mut(chunk).poi = poi;
+        let Some(chunk) = holder.chunk.meta_mut() else {
+            return;
+        };
+        chunk.poi = poi;
         holder.touch_poi(pos, &mut self.changed);
     }
 
@@ -2675,13 +2845,13 @@ impl Chunks {
         if holder.busy || holder.status() != Some(ChunkStatus::Full) {
             return;
         }
-        let Some(chunk) = holder.chunk.as_mut() else {
-            return;
-        };
-        if chunk.entities == entities {
+        if holder.chunk.meta().is_none_or(|c| c.entities == entities) {
             return;
         }
-        Arc::make_mut(chunk).entities = entities;
+        let Some(chunk) = holder.chunk.meta_mut() else {
+            return;
+        };
+        chunk.entities = entities;
         holder.touch_entities(pos, &mut self.changed);
     }
 
@@ -2694,10 +2864,10 @@ impl Chunks {
         if holder.busy || holder.status() != Some(ChunkStatus::Full) {
             return;
         }
-        let Some(chunk) = holder.chunk.as_mut() else {
+        let Some(chunk) = holder.chunk.meta_mut() else {
             return;
         };
-        Arc::make_mut(chunk).extra = extra;
+        chunk.extra = extra;
         holder.touch(pos, &mut self.changed);
     }
 
@@ -2757,7 +2927,7 @@ impl Chunks {
                 }
             }
             if holder.unsaved()
-                && let Some(mut chunk) = holder.chunk
+                && let Some(mut chunk) = holder.chunk.take()
             {
                 // Storage sees packed blocks only.
                 if chunk.chunk.is_dense() {
@@ -3256,7 +3426,7 @@ impl Chunks {
     /// and the `WORLD_SURFACE` heightmap. No effect on anything but the caches.
     #[inline]
     pub fn prefetch(&self, pos: ChunkPos, stage: u8) {
-        let Some(c) = self.holders.get(&pos).and_then(|h| h.chunk.as_ref()) else {
+        let Some(c) = self.holders.get(&pos).and_then(|h| h.chunk.live()) else {
             return;
         };
         match stage {
@@ -3272,7 +3442,7 @@ impl Chunks {
     /// `ChunkAccess.getInhabitedTime` of a full chunk.
     pub fn inhabited_time(&self, pos: ChunkPos) -> Option<i64> {
         let holder = self.holders.get(&pos)?;
-        let chunk = holder.chunk.as_ref()?;
+        let chunk = holder.chunk.meta()?;
         (chunk.status == ChunkStatus::Full)
             .then(|| chunk.inhabited_time.saturating_add(holder.inhabited))
     }
@@ -3436,7 +3606,7 @@ impl Chunks {
         while index < self.post_process.len() {
             let pos = self.post_process[index];
             let ready = (-1..=1).all(|dz| {
-                (-1..=1).all(|dx| self.chunk(ChunkPos::new(pos.x + dx, pos.z + dz)).is_some())
+                (-1..=1).all(|dx| self.is_loaded_full(ChunkPos::new(pos.x + dx, pos.z + dz)))
             });
             if !ready {
                 index += 1;
@@ -3720,7 +3890,7 @@ impl Chunks {
                 continue;
             }
             for (pos, holder) in around {
-                if let Some(chunk) = &holder.chunk
+                if let Some(chunk) = holder.chunk.as_ref()
                     && !read.iter().any(|other| other.pos == pos)
                 {
                     read.push(Arc::clone(chunk));

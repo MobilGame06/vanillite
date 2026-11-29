@@ -194,6 +194,56 @@ impl Regulator {
     }
 }
 
+/// The view distance under memory pressure (`performance.overload.memory-percent`): while
+/// the server's resident memory is above that share of the memory limit, the view distance
+/// goes down one chunk per `step-seconds` to `min-view-distance`; below the share minus 10 it
+/// comes back one chunk per two `step-seconds`. Reads the memory once a second, only when on
+/// and with a memory limit.
+#[derive(Debug, Default)]
+pub(crate) struct MemoryRelief {
+    /// Chunks the view distance is lowered by.
+    lowered: u8,
+    /// Ticks since the last change.
+    since_change: u32,
+}
+
+impl MemoryRelief {
+    /// Takes one tick: `Some` with the view distance to use when it changes. `view_distance`
+    /// is the world's own, `limit` the memory limit in bytes, `rss` reads the resident memory.
+    pub(crate) fn update(
+        &mut self,
+        tick: u64,
+        rules: &OverloadRules,
+        limit: Option<u64>,
+        view_distance: u8,
+        rss: impl FnOnce() -> Option<u64>,
+    ) -> Option<u8> {
+        self.since_change = self.since_change.saturating_add(1);
+        let (Some(percent), Some(limit)) = (rules.memory_percent.get(), limit) else {
+            // Switched off: the whole view distance at once.
+            return (std::mem::take(&mut self.lowered) > 0).then_some(view_distance);
+        };
+        if !tick.is_multiple_of(20) {
+            return None;
+        }
+        let rss = rss()?;
+        let step = u32::from(rules.step_seconds.max(1)) * 20;
+        let most = view_distance.saturating_sub(rules.min_view_distance);
+        let high = limit / 100 * u64::from(percent);
+        let low = limit / 100 * u64::from(percent.saturating_sub(10));
+        let lowered = if rss > high && self.lowered < most && self.since_change >= step {
+            self.lowered + 1
+        } else if rss < low && self.lowered > 0 && self.since_change >= step * 2 {
+            self.lowered - 1
+        } else {
+            return None;
+        };
+        self.lowered = lowered.min(most);
+        self.since_change = 0;
+        Some(view_distance - self.lowered)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use vanillite_config::{Profile, RuleSet, WorldRules};

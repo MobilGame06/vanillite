@@ -5,7 +5,7 @@
 //! group key must be unique across both sets. Performance knobs live under `performance.*`.
 
 use crate::rule::{
-    AntiXrayMode, DisabledOr, GeneratorEngine, PluginRuntime, RedstoneImplementation,
+    AntiXrayMode, ColdChunks, DisabledOr, GeneratorEngine, PluginRuntime, RedstoneImplementation,
     StorageLayout, VanillaOr, WorldFormat,
 };
 use crate::rules;
@@ -123,7 +123,7 @@ rules! {
             /// MiB of chunk records read ahead kept per dimension; under a memory limit
             /// (`performance.budget.memory`) at most 1/32 of it.
             read_cache: u32 = "read-cache", Performance, range = [0, 65_536], restart = true,
-                vanilla = 64;
+                vanilla = 64, performance = 8;
             /// Region files kept open per dimension while unused; files in use always stay
             /// open.
             max_open_files: u32 = "max-open-files", Performance, range = [16, 65_536],
@@ -567,7 +567,8 @@ rules! {
         chunks: ChunkRules = "performance.chunks" {
             /// Ticks a chunk stays loaded after no player or ticket needs it, so walking back
             /// does not load it again.
-            unload_delay: u16 = "unload-delay", Performance, range = [0, 6000], vanilla = 100;
+            unload_delay: u16 = "unload-delay", Performance, range = [0, 6000], vanilla = 100,
+                performance = 40;
             /// Background chunk jobs (loads, generation steps, light) in flight per world. Higher
             /// values load faster with many players at the cost of memory for queued work.
             max_jobs: u16 = "max-jobs", Performance, range = [1, 4096], vanilla = 64;
@@ -604,6 +605,18 @@ rules! {
             /// the fast network level, later ones about a tenth fewer bytes. 0 = off.
             packet_recompression: u8 = "packet-recompression", Performance, range = [0, 12],
                 vanilla = 11;
+            /// Keeps loaded chunks that do not tick (the border rings of the view, everything
+            /// outside the simulation distance) packed after `cold-after` seconds: "lz4" or
+            /// "zstd" (smaller, a little slower to unpack). A packed chunk is unpacked when it
+            /// is read again, which costs some microseconds once, for example when a player
+            /// walks towards it. Players notice nothing. "off" keeps every chunk unpacked.
+            cold_packing: ColdChunks = "cold-packing", Performance, restart = true,
+                vanilla = ColdChunks::Off,
+                paper = ColdChunks::Lz4, performance = ColdChunks::Zstd;
+            /// Seconds a chunk must not tick before it is packed (`cold-packing`).
+            cold_after: u16 = "cold-after", Performance, range = [1, 3600], restart = true,
+                vanilla = 30,
+                performance = 10;
         }
         /// Tile region mode: one world on several cores. The world is cut into fixed square
         /// tiles; the tiles' natural mob spawning and random ticks are worked out in parallel
@@ -945,6 +958,16 @@ rules! {
             /// Lowest simulation distance the regulator steps down to; "disabled" keeps it.
             min_simulation_distance: DisabledOr<u8> = "min-simulation-distance", Performance,
                 range = [2, 32], vanilla = DisabledOr::Value(5);
+            /// Share of the memory limit (`performance.budget.memory`, or the container's) in
+            /// percent above which the server's resident memory lowers the view distance one
+            /// chunk every `step-seconds`, down to `min-view-distance`; below this share minus
+            /// 10 it gives the chunks back one every two `step-seconds`. Checked once a second,
+            /// only with a memory limit. "disabled": the view distance never changes.
+            memory_percent: DisabledOr<u8> = "memory-percent", Performance, range = [20, 100],
+                vanilla = DisabledOr::Disabled, performance = DisabledOr::Value(85);
+            /// Lowest view distance memory pressure steps down to (`memory-percent`).
+            min_view_distance: u8 = "min-view-distance", Performance, range = [2, 32],
+                vanilla = 6;
         }
         /// Hoppers.
         hoppers: HopperRules = "performance.hoppers" {

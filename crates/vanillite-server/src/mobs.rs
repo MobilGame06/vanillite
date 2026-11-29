@@ -587,7 +587,7 @@ impl WorldMobs {
         if !self.generated.is_empty() {
             let mut waiting = Vec::new();
             for (chunk, waited) in std::mem::take(&mut self.generated) {
-                if level.chunks.chunk(chunk).is_none() {
+                if !level.chunks.is_loaded_full(chunk) {
                     // Generated chunks become live within a few ticks unless they unload.
                     if waited < 200 {
                         waiting.push((chunk, waited + 1));

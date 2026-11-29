@@ -912,6 +912,26 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Chunks › Cold Packing",
+      "description": "Keeps loaded chunks that do not tick (the border rings of the view, everything outside the simulation distance) packed after `cold-after` seconds: \"lz4\" or \"zstd\" (smaller, a little slower to unpack). A packed chunk is unpacked when it is read again, which costs some microseconds once, for example when a player walks towards it. Players notice nothing. \"off\" keeps every chunk unpacked. Applies to every world. default: the profile's value (paper profile: lz4). vanillite.toml: performance.chunks.cold-packing.",
+      "env_variable": "VANILLITE_PERFORMANCE__CHUNKS__COLD_PACKING",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,off,lz4,zstd",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Chunks › Cold After",
+      "description": "Seconds a chunk must not tick before it is packed (`cold-packing`). Applies to every world. Range: 1 to 3600. Empty: the profile's value (paper profile: 30). vanillite.toml: performance.chunks.cold-after.",
+      "env_variable": "VANILLITE_PERFORMANCE__CHUNKS__COLD_AFTER",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,3600",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Region Threading › Enabled",
       "description": "Turns the tile region mode on: natural mob spawning and random ticks of a world are worked out per tile (a fixed square of chunks) on several cores. Faster when players are spread out; no gain for a crowd in one place. Deviation: these phases draw their random numbers per tile, so a seeded world differs from Vanilla (same rates), and a player's mob cap can be exceeded by one tick's spawns at a tile border. On in the performance profile; `false` keeps Vanilla's exact serial order at no cost. Applies to every world. default: the profile's value (paper profile: false). vanillite.toml: performance.region-threading.enabled.",
       "env_variable": "VANILLITE_PERFORMANCE__REGION_THREADING__ENABLED",
@@ -1579,6 +1599,26 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Memory Percent",
+      "description": "Share of the memory limit (`performance.budget.memory`, or the container's) in percent above which the server's resident memory lowers the view distance one chunk every `step-seconds`, down to `min-view-distance`; below this share minus 10 it gives the chunks back one every two `step-seconds`. Checked once a second, only with a memory limit. \"disabled\": the view distance never changes. Applies to every world. Range: 20 to 100. Also accepts disabled. Empty: the profile's value (paper profile: disabled). vanillite.toml: performance.overload.memory-percent.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__MEMORY_PERCENT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Overload › Min View Distance",
+      "description": "Lowest view distance memory pressure steps down to (`memory-percent`). Applies to every world. Range: 2 to 32. Empty: the profile's value (paper profile: 6). vanillite.toml: performance.overload.min-view-distance.",
+      "env_variable": "VANILLITE_PERFORMANCE__OVERLOAD__MIN_VIEW_DISTANCE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:2,32",
       "field_type": "text"
     },
     {
