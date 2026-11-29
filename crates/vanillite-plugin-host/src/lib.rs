@@ -844,7 +844,8 @@ pub trait WorldAccess {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 
-    /// Merges data into a block entity as `/data merge block`.
+    /// Merges data into a block entity as `/data merge block`; Bukkit's persistent data
+    /// (`PublicBukkitValues`) and other servers' keys replace the old value instead.
     fn merge_block_entity_nbt(
         &mut self,
         _pos: [i32; 3],

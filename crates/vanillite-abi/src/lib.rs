@@ -2887,7 +2887,9 @@ abi! {
             /// sink; [`status::NOT_FOUND`] without one. Since ABI 1.5.
             pub block_entity_nbt:
                 unsafe extern "C" fn(*mut Context, u32, BlockPos, *const ByteSink) -> Status,
-            /// Merges SNBT into a block entity as `/data merge block`. Since ABI 1.5.
+            /// Merges SNBT into a block entity as `/data merge block`; Bukkit's persistent data
+            /// (`PublicBukkitValues`) and other servers' keys replace the old value instead (an
+            /// empty compound removes it). Since ABI 1.5.
             pub block_entity_merge: unsafe extern "C" fn(*mut Context, u32, BlockPos, Str) -> Status,
             /// Grants (non-zero) or revokes a player's advancement criterion (empty: all of the
             /// advancement), as `/advancement only`. Since ABI 1.5.

@@ -153,9 +153,48 @@ struct Entry {
     entity: BlockEntity,
     /// The ticker slot of this block entity, if it ticks.
     ticker: Option<u32>,
+    /// What the block entity keeps without using it; boxed, so a block entity without any costs
+    /// one pointer.
+    kept: Option<Box<Kept>>,
+}
+
+/// The saved data a live block entity keeps without using it.
+#[derive(Debug, Default)]
+struct Kept {
     /// `BlockEntity.components`: the item components the block entity keeps without using them
     /// (`item_name`, `lore`, `custom_data`, ...), in their saved form (`"components"`).
-    components: Option<Box<Compound>>,
+    components: Compound,
+    /// Keys other servers add to block entity data ([`foreign_key`]): Bukkit's persistent data
+    /// (`PublicBukkitValues`) and Paper's own keys, kept as they were loaded and saved again.
+    foreign: Compound,
+}
+
+impl Kept {
+    /// `kept` without what is empty, `None` when nothing is left.
+    fn pruned(kept: Kept) -> Option<Box<Kept>> {
+        (!kept.components.is_empty() || !kept.foreign.is_empty()).then(|| Box::new(kept))
+    }
+}
+
+/// Whether a key of saved block entity data is one another server adds and Vanilla never reads:
+/// Bukkit's persistent data (`PublicBukkitValues`) and keys with a `Bukkit.`, `Paper.` or
+/// `Spigot.` prefix. Vanillite keeps them on the block entity and saves them again.
+pub fn foreign_key(key: &str) -> bool {
+    key == "PublicBukkitValues"
+        || key.starts_with("Bukkit.")
+        || key.starts_with("Paper.")
+        || key.starts_with("Spigot.")
+}
+
+/// The foreign keys ([`foreign_key`]) of saved block entity data; empty compounds are dropped.
+fn foreign_of(nbt: &Compound) -> Compound {
+    let mut out = Compound::new();
+    for (key, value) in nbt.iter() {
+        if foreign_key(key) && !matches!(value, Tag::Compound(c) if c.is_empty()) {
+            out.insert(key, value.clone());
+        }
+    }
+    out
 }
 
 /// The block entities of a level, per chunk.
@@ -249,7 +288,7 @@ impl BlockEntities {
             Entry {
                 entity,
                 ticker,
-                components: None,
+                kept: None,
             },
         );
         let old_gateway = matches!(
@@ -302,19 +341,48 @@ impl BlockEntities {
 
     /// The components the block entity at `pos` keeps (`BlockEntity.components`).
     pub fn kept_components(&self, pos: BlockPos) -> Option<&Compound> {
-        self.chunks
-            .get(&pos.chunk())?
-            .get(&pos)?
-            .components
-            .as_deref()
+        let kept = self.chunks.get(&pos.chunk())?.get(&pos)?.kept.as_deref()?;
+        (!kept.components.is_empty()).then_some(&kept.components)
     }
 
     /// Sets the components the block entity at `pos` keeps.
     pub fn set_kept_components(&mut self, pos: BlockPos, components: Option<Compound>) {
         let chunk = pos.chunk();
         if let Some(e) = self.chunks.get_mut(&chunk).and_then(|c| c.get_mut(&pos)) {
-            e.components = components.filter(|c| !c.is_empty()).map(Box::new);
+            let mut kept = e.kept.take().map(|k| *k).unwrap_or_default();
+            kept.components = components.unwrap_or_default();
+            e.kept = Kept::pruned(kept);
             self.touched.insert(chunk);
+        }
+    }
+
+    /// The foreign keys ([`foreign_key`]) the block entity at `pos` keeps.
+    pub fn kept_foreign(&self, pos: BlockPos) -> Option<&Compound> {
+        let kept = self.chunks.get(&pos.chunk())?.get(&pos)?.kept.as_deref()?;
+        (!kept.foreign.is_empty()).then_some(&kept.foreign)
+    }
+
+    /// Sets the foreign keys the block entity at `pos` keeps.
+    pub fn set_kept_foreign(&mut self, pos: BlockPos, foreign: Compound) {
+        let chunk = pos.chunk();
+        if let Some(e) = self.chunks.get_mut(&chunk).and_then(|c| c.get_mut(&pos)) {
+            let mut kept = e.kept.take().map(|k| *k).unwrap_or_default();
+            kept.foreign = foreign;
+            e.kept = Kept::pruned(kept);
+            self.touched.insert(chunk);
+        }
+    }
+
+    /// Adds what the block entity at `pos` keeps (components, foreign keys) to its saved data.
+    fn add_kept(&self, pos: BlockPos, nbt: &mut Compound) {
+        let Some(kept) = self.entry(pos).and_then(|e| e.kept.as_deref()) else {
+            return;
+        };
+        if !kept.components.is_empty() {
+            nbt.insert("components", Tag::Compound(kept.components.clone()));
+        }
+        for (key, value) in kept.foreign.iter() {
+            nbt.insert(key, value.clone());
         }
     }
 
@@ -1053,9 +1121,7 @@ impl Level {
         let state = self.block(pos);
         if let Some(entity) = self.block_entities.get(pos) {
             let mut nbt = save(entity, state, pos);
-            if let Some(kept) = self.block_entities.kept_components(pos) {
-                nbt.insert("components", Tag::Compound(kept.clone()));
-            }
+            self.block_entities.add_kept(pos, &mut nbt);
             return Some(nbt);
         }
         let kind = state.block().info().block_entity;
@@ -1111,6 +1177,7 @@ impl Level {
                 self.block_entities
                     .set_kept_components(pos, saved_components(nbt));
             }
+            self.block_entities.set_kept_foreign(pos, foreign_of(nbt));
             crate::block::technical::command_block::loaded(self, pos, previous_auto);
         } else {
             let mut data = nbt.clone();
@@ -1177,7 +1244,10 @@ impl Level {
                 if !statue && let Some(kept) = saved_components(&nbt) {
                     self.block_entities
                         .set_kept_components(data.pos, Some(kept));
-                    self.block_entities.touched.remove(&chunk);
+                }
+                let foreign = foreign_of(&nbt);
+                if !foreign.is_empty() {
+                    self.block_entities.set_kept_foreign(data.pos, foreign);
                 }
             }
         }
@@ -1201,9 +1271,7 @@ impl Level {
         for (pos, entity) in self.block_entities.in_chunk(chunk) {
             let state = self.block(pos);
             let mut nbt = save(entity, state, pos);
-            if let Some(kept) = self.block_entities.kept_components(pos) {
-                nbt.insert("components", Tag::Compound(kept.clone()));
-            }
+            self.block_entities.add_kept(pos, &mut nbt);
             let mut bytes = Vec::new();
             if vanillite_nbt::write::write_network_compound(&nbt, &mut bytes).is_err() {
                 continue;
