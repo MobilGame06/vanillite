@@ -47,5 +47,6 @@ on vanillite > Open, and confirm. Or allow it in Terminal once:
     xattr -d com.apple.quarantine vanillite
 Then start it from Terminal in its folder as shown above.
 
-Licensed under the Apache License 2.0 (LICENSE, NOTICE). Not an official Minecraft
+Licensed under the Apache License 2.0 (LICENSE, NOTICE; `@START@ --license`
+prints both). Not an official Minecraft
 product; not approved by or associated with Mojang or Microsoft.

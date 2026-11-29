@@ -2,6 +2,7 @@
 
 mod cpu;
 mod health;
+mod license;
 mod logger;
 mod runtime;
 mod terminal;
@@ -155,6 +156,7 @@ Commands:
                    Minecraft version in this version (otherwise chunks are upgraded
                    when they are saved)
   version          Print the version
+  license          Print the licence (LICENSE) and notices (NOTICE)
 
 Options of run, health, convert, export and upgrade-world:
   --dir <path>   Server folder with config files and worlds (default: current folder)
@@ -192,6 +194,10 @@ fn main() -> ExitCode {
             println!("{}\n{}", version(), about());
             ExitCode::SUCCESS
         }
+        Some("license" | "--license") => {
+            license::print();
+            ExitCode::SUCCESS
+        }
         Some("help" | "--help" | "-h") => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -219,6 +225,9 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     let baseline = cpu::dispatch();
     let runtime = runtime::dispatch(&dir, &version());
     logger::init();
+    if cfg!(windows) {
+        license::write_missing(&dir);
+    }
     runtime.log();
     match baseline {
         Some(why) => log::info!("CPU build: {} ({why})", cpu::level()),

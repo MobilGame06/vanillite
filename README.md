@@ -88,8 +88,13 @@ x86_64, macOS aarch64 and x86_64), unpack it into its own folder and start it th
 ./vanillite            # Windows: vanillite.exe
 ```
 
+On Windows you can also download `vanillite-<version>-mc<minecraft>-windows-x86_64.exe` alone,
+without unpacking: put it into its own folder and start it. It carries the licence files: the
+first start writes `LICENSE`, `NOTICE` and `README.txt` next to it, and `vanillite --license`
+prints the licence and notices.
+
 `vanillite --help` lists the commands (`run`, `health`, `convert`, `export`, `upgrade-world`,
-`version`); `--dir <folder>` picks another server folder. Stop the server with `stop` or
+`version`, `license`); `--dir <folder>` picks another server folder. Stop the server with `stop` or
 Ctrl+C: both save the worlds.
 
 ### Docker
