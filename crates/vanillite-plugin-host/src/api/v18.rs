@@ -61,7 +61,7 @@ pub(crate) unsafe extern "C" fn world_open(
 ) -> Status {
     guard(|| {
         // SAFETY: the plugin passes the context of the running callback.
-        let Some(ctx) = (unsafe { ctx(raw) }) else {
+        let Some(mut ctx) = (unsafe { ctx(raw) }) else {
             return status::INVALID_ARGUMENT;
         };
         let Some(creator) = creator(spec) else {
