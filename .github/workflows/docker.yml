@@ -42,10 +42,10 @@ jobs:
           ref: ${{ inputs.release_tag || github.ref }}
           fetch-depth: 0
       # A rebuilt release keeps its source but takes the Dockerfile (build fixes) and the tag
-      # rules of the branch the workflow runs from.
+      # rules (and the licence files the Dockerfile needs) of the branch the workflow runs from.
       - name: Use this branch's Dockerfile and tag rules
         if: env.HAS_SECRETS == 'true' && inputs.release_tag != ''
-        run: git checkout "${{ github.sha }}" -- Dockerfile scripts/release/meta.sh
+        run: git checkout "${{ github.sha }}" -- Dockerfile scripts/release/meta.sh scripts/release/third-party-licenses.py scripts/release/licenses scripts/docker/THIRD-PARTY-IMAGE.txt
       - id: source
         if: env.HAS_SECRETS == 'true'
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

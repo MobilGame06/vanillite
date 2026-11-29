@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 26;
+pub const ABI_MINOR: u16 = 29;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -214,6 +214,20 @@ abi! {
         /// Replaces a packet's body (copied by the host before it returns); fails with
         /// [`status::INVALID_ARGUMENT`] for an empty or oversized body. Since ABI 1.7.
         pub type PacketSetFn = unsafe extern "C" fn(state: *mut c_void, body: Bytes) -> Status;
+        /// Puts a packet body (copied by the host before it returns) before or after the packet
+        /// a listener sees ([`packet_place`]). Since ABI 1.28.
+        pub type PacketInsertFn =
+            unsafe extern "C" fn(state: *mut c_void, place: u32, body: Bytes) -> Status;
+        /// Puts a transaction before or after the packet a listener sees ([`packet_place`]) and
+        /// writes its id. Since ABI 1.28.
+        pub type PacketTransactionFn =
+            unsafe extern "C" fn(state: *mut c_void, place: u32, id: *mut i32) -> Status;
+        /// A transaction handler: a client answered a transaction of the plugin. Since ABI 1.28.
+        pub type TransactionFn = unsafe extern "C" fn(
+            user: *mut c_void,
+            ctx: *mut Context,
+            event: *const TransactionEvent,
+        ) -> Status;
     }
     consts {
         /// Result codes ([`Status`]).
@@ -322,6 +336,8 @@ abi! {
             /// A player moved or turned ([`GameEvent`]: `entity` the player, `from`, `to`);
             /// cancellable: the player is set back to `from`. Handlers may change `to`: the
             /// player is teleported there. Fired per player and movement packet. Since ABI 1.6.
+            /// Since ABI 1.28 `flags` holds what the client's packet claims:
+            /// [`move_flag::ON_GROUND`] and [`move_flag::HORIZONTAL_COLLISION`].
             PLAYER_MOVE = 21,
             /// A player is about to be teleported ([`GameEvent`]: `entity`, `cause` from
             /// [`teleport_cause`], `from`, `to`); cancellable, `to` can be changed (also its
@@ -1323,6 +1339,30 @@ abi! {
             /// The height of its bounding box in blocks, for its current pose and size (read
             /// only). Since ABI 1.24.
             HEIGHT = 24,
+            /// Its yaw (`yRot`) in degrees; setting it turns it in place without a teleport.
+            /// Since ABI 1.27.
+            YAW = 25,
+            /// Its pitch (`xRot`) in degrees, -90 to 90. Since ABI 1.27.
+            PITCH = 26,
+            /// The yaw of its head (`yHeadRot`) in degrees. Since ABI 1.27.
+            HEAD_YAW = 27,
+            /// The yaw of a living entity's body (`yBodyRot`) in degrees. Since ABI 1.27.
+            BODY_YAW = 28,
+            /// Its pose (`Pose` in protocol order: 0 standing, 1 fall flying, 2 sleeping, 3
+            /// swimming, 5 crouching, ...); set only for an NPC ([`HostApi::npc_spawn`]) or a
+            /// mannequin. Since ABI 1.27.
+            POSE = 29,
+            /// An NPC's Vanilla AI (its goals, target selection and kind-specific AI); its
+            /// navigation and movement run either way. `INVALID_ARGUMENT` for an entity that
+            /// is no NPC. Since ABI 1.27.
+            NPC_AI = 30,
+            /// Whether a mob follows a path of its navigation (read only). Since ABI 1.27.
+            NAVIGATING = 31,
+            /// Setting it to 1 makes a mob jump with its next AI tick (`JumpControl.jump`);
+            /// reads 0. Since ABI 1.27.
+            JUMP = 32,
+            /// Whether a player NPC is shown in the tab list. Since ABI 1.27.
+            NPC_LISTED = 33,
         }
         /// Attribute modifier operations (`entity_attribute_modifier`), as `/attribute`.
         /// Since ABI 1.6.
@@ -1475,6 +1515,15 @@ abi! {
             BROADCAST = 1,
             /// The listener is skipped while the packet is cancelled.
             IGNORE_CANCELLED = 2,
+            /// For a `serialized` plugin: the listener runs without the plugin's lock, on the
+            /// network threads, at the same time as the plugin's other calls and as itself for
+            /// other connections. The packets of one connection and direction still come one at
+            /// a time and in order; a connection's clientbound and serverbound packets may come
+            /// at the same time on two threads. The listener and what it touches must be
+            /// thread-safe; host calls back into the plugin from it take the lock as usual. No
+            /// effect for a `concurrent` plugin. Since ABI 1.29 (older hosts refuse the flag
+            /// with [`status::UNSUPPORTED`](crate::status::UNSUPPORTED)).
+            CONCURRENT = 4,
         }
         /// Flags of a packet event ([`PacketEvent::flags`]). Since ABI 1.7.
         pub mod packet_event: u32 {
@@ -1493,6 +1542,14 @@ abi! {
         pub mod packet_limits: u32 {
             /// The longest packet body in bytes (Vanilla's limit of an uncompressed packet).
             MAX_BODY = 1 << 23,
+        }
+        /// What an NPC starts with ([`NpcSpec::flags`]). Since ABI 1.27.
+        pub mod npc_flag: u32 {
+            /// A player NPC is shown in the tab list.
+            LISTED = 1,
+            /// The NPC's Vanilla AI runs (goals, target selection); without it only its
+            /// navigation and movement do.
+            AI = 2,
         }
         /// How `block_set_id` and `blocks_set` change blocks. Since ABI 1.2.
         pub mod set_mode: u32 {
@@ -1514,6 +1571,134 @@ abi! {
             /// updates, no `onPlace`, no drops; block entities, points of interest, heightmaps
             /// and light follow the new blocks either way.
             UPDATE = 2,
+        }
+        /// What collision queries collide with besides blocks (`collision_boxes`, `box_check`).
+        /// Since ABI 1.28.
+        pub mod collide_flag: u32 {
+            /// The world border, as entities collide with it.
+            BORDER = 1,
+        }
+        /// What `box_check` found in a box. Since ABI 1.28.
+        pub mod box_hit: u32 {
+            /// A block's collision shape overlaps the box (Vanilla's `noCollision` is false;
+            /// touching faces do not count), or the world border with [`collide_flag::BORDER`].
+            COLLISION = 1,
+            /// A block the box touches holds a fluid (`containsAnyLiquid`).
+            LIQUID = 2,
+        }
+        /// Bits of [`MoveQuery::flags`], [`MoveResult::flags`] and the `flags` of
+        /// [`event::PLAYER_MOVE`]. Since ABI 1.28.
+        pub mod move_flag: u32 {
+            /// Query: the box stands on the ground, so it may step up. Result: the movement
+            /// ends on the ground (`verticalCollisionBelow`). Event: the client says so.
+            ON_GROUND = 1,
+            /// Result: the movement was cut along X.
+            COLLIDED_X = 2,
+            /// Result: the movement was cut along Y.
+            COLLIDED_Y = 4,
+            /// Result: the movement was cut along Z.
+            COLLIDED_Z = 8,
+            /// Result: cut along X or Z (`horizontalCollision`). Event: the client says so.
+            HORIZONTAL_COLLISION = 16,
+        }
+        /// Bits of [`PlayerState::flags`]. Since ABI 1.28.
+        pub mod player_flag: u32 {
+            /// On the ground as the server holds it (the last accepted move's claim).
+            ON_GROUND = 1,
+            /// Sprinting.
+            SPRINTING = 2,
+            /// The sneak key is held (`isShiftKeyDown`).
+            SNEAKING = 4,
+            /// Swimming.
+            SWIMMING = 8,
+            /// Gliding with an elytra.
+            FALL_FLYING = 16,
+            /// A passenger of a vehicle.
+            PASSENGER = 32,
+            /// The fields marked "detailed" are filled: the player's data was readable. It is not
+            /// while the server handles that player's packets (events such as
+            /// [`event::PLAYER_MOVE`] fired from a packet); [`event::PLAYERS_MOVED`] and tasks
+            /// always see it.
+            DETAILED = 1 << 16,
+            /// Detailed: flying (`Abilities.flying`).
+            FLYING = 1 << 17,
+            /// Detailed: a teleport waits for the client's confirmation
+            /// ([`PlayerState::teleport_id`]); its moves are ignored until then.
+            AWAITING_TELEPORT = 1 << 18,
+            /// Detailed: the client has loaded the world after joining or respawning
+            /// (`player_loaded`).
+            CLIENT_LOADED = 1 << 19,
+        }
+        /// Bits of [`PlayerState::input`]: the keys of the client's last `player_input`.
+        /// Since ABI 1.28.
+        pub mod input_key: u32 {
+            /// Forward.
+            FORWARD = 1,
+            /// Backward.
+            BACKWARD = 2,
+            /// Left.
+            LEFT = 4,
+            /// Right.
+            RIGHT = 8,
+            /// Jump.
+            JUMP = 16,
+            /// Sneak.
+            SHIFT = 32,
+            /// Sprint.
+            SPRINT = 64,
+        }
+        /// The edition of a player's client ([`ClientInfo::edition`]). Since ABI 1.28.
+        pub mod client_edition: u32 {
+            /// Java Edition.
+            JAVA = 0,
+            /// Bedrock Edition, through the server's Bedrock frontend.
+            BEDROCK = 1,
+        }
+        /// Bits of [`ClientInfo::flags`]. Since ABI 1.28.
+        pub mod client_flag: u32 {
+            /// The multi-version layer translates for the client: it speaks an older protocol
+            /// than the server.
+            TRANSLATED = 1,
+            /// The connection is in-process (a test bot, the Bedrock frontend): Java packets
+            /// to it make no network round trip.
+            VIRTUAL = 2,
+        }
+        /// The input mode of a Bedrock client ([`ClientInfo::input_mode`], its
+        /// `CurrentInputMode`). Since ABI 1.28.
+        pub mod input_mode: u32 {
+            /// Not known (Java clients do not tell).
+            UNKNOWN = 0,
+            /// Mouse and keyboard.
+            MOUSE = 1,
+            /// Touch screen.
+            TOUCH = 2,
+            /// Gamepad.
+            GAMEPAD = 3,
+            /// Motion controller (VR).
+            MOTION_CONTROLLER = 4,
+        }
+        /// Where [`PacketOut::insert`] and [`PacketOut::transaction`] put a packet. Since ABI
+        /// 1.28.
+        pub mod packet_place: u32 {
+            /// Right before the packet the listener sees.
+            BEFORE = 0,
+            /// Right after it.
+            AFTER = 1,
+        }
+        /// Transaction ids. Since ABI 1.28.
+        pub mod transaction_id: i32 {
+            /// The host's transactions use ids from here up (a `ping` packet's id); plugins that
+            /// send their own `ping` packets keep below it.
+            FIRST = 0x4000_0000,
+        }
+        /// Limits of the anti-cheat queries. Since ABI 1.28.
+        pub mod query_limits: u32 {
+            /// The longest side of a box `collision_boxes` and `box_check` take, and the
+            /// longest movement `collide_move` takes along an axis, in blocks.
+            MAX_EXTENT = 64,
+            /// Transactions that may wait for their answer at once, over all players; older
+            /// ones are forgotten (never answered) to make room.
+            MAX_PENDING = 65536,
         }
     }
     structs {
@@ -1576,6 +1761,13 @@ abi! {
             pub min: BlockPos,
             /// The highest corner.
             pub max: BlockPos,
+        }
+        /// An axis-aligned box in world coordinates. Since ABI 1.28.
+        pub struct Aabb {
+            /// The lowest corner.
+            pub min: Vec3,
+            /// The highest corner.
+            pub max: Vec3,
         }
         /// One 16×16×16 section of a [`ChunkData`]: block states as a palette with 4096
         /// indices, and the 64 biomes. Since ABI 1.26.
@@ -2596,6 +2788,20 @@ abi! {
             pub state: *mut c_void,
             /// Replaces the body (`id` + fields; the id may differ); the last call wins.
             pub set: PacketSetFn,
+            /// Sends another play packet body (`id` + fields) right before or after this packet
+            /// ([`packet_place`]), to this connection only and past the packet listeners; in
+            /// call order, also when the packet is cancelled. Only in the receiver stage of a
+            /// clientbound play packet: [`status::WRONG_PHASE`] in a broadcast or serverbound
+            /// call. Since ABI 1.28.
+            pub insert: PacketInsertFn,
+            /// Puts a transaction right before or after this packet ([`packet_place`]) and
+            /// writes its id: a `ping` the client answers with a `pong` once it has handled
+            /// every packet before it, reported to the plugin's transaction handlers
+            /// (`transaction_subscribe`) with the round trip. Before and after a velocity,
+            /// teleport or block change this tells when the client applied it. The same rules
+            /// as `insert`; [`status::WRONG_PHASE`] without a transaction handler. Since ABI
+            /// 1.28.
+            pub transaction: PacketTransactionFn,
         }
         /// What a packet listener sees. Since ABI 1.7.
         pub struct PacketEvent {
@@ -2629,6 +2835,122 @@ abi! {
             /// player's forwarded address once the login is done); empty in a broadcast call.
             /// Since ABI 1.16.
             pub address: Str,
+        }
+        /// An NPC to spawn ([`HostApi::npc_spawn`]): an entity a plugin controls, which is
+        /// never saved and never despawns. Since ABI 1.27.
+        pub struct NpcSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The entity type: `minecraft:player` for a player NPC (clients see a player with
+            /// the profile below; the server keeps a mannequin), else a living entity's type.
+            pub entity_type: Str,
+            /// Where it spawns.
+            pub pos: Vec3,
+            /// Yaw (also of its head and body) in degrees.
+            pub yaw: f32,
+            /// Pitch in degrees.
+            pub pitch: f32,
+            /// Its UUID; [`Uuid::NIL`] for a random one.
+            pub uuid: Uuid,
+            /// A player NPC's profile name (1 to 16 characters).
+            pub name: Str,
+            /// A player NPC's profile properties as a JSON array of `{"name", "value",
+            /// "signature"}` (`textures` carries the skin); empty for none.
+            pub properties: Str,
+            /// Bits of [`npc_flag`].
+            pub flags: u32,
+        }
+        /// A movement to collide (`collide_move`). Since ABI 1.28.
+        pub struct MoveQuery {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// [`move_flag::ON_GROUND`] when the box stands on the ground.
+            pub flags: u32,
+            /// The moving box, e.g. a player's bounding box ([`PlayerState::bounds`]).
+            pub bounds: Aabb,
+            /// The movement in blocks, at most [`query_limits::MAX_EXTENT`] along each axis.
+            pub movement: Vec3,
+            /// How high the box steps up onto blocks (the `step_height` attribute; 0.6 for
+            /// players), 0 for no step.
+            pub step_height: f32,
+        }
+        /// What `collide_move` answers. Since ABI 1.28.
+        pub struct MoveResult {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// [`move_flag`] bits.
+            pub flags: u32,
+            /// The movement that is left after the collisions, including a step up.
+            pub movement: Vec3,
+        }
+        /// A player's movement state as the server holds it (`player_state`). Fields marked
+        /// "detailed" are only filled with [`player_flag::DETAILED`]. Since ABI 1.28.
+        pub struct PlayerState {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// [`player_flag`] bits.
+            pub flags: u32,
+            /// Position of the feet.
+            pub pos: Vec3,
+            /// The bounding box at `pos` in its current pose.
+            pub bounds: Aabb,
+            /// Motion in blocks per tick (`getDeltaMovement`).
+            pub velocity: Vec3,
+            /// Yaw in degrees.
+            pub yaw: f32,
+            /// Pitch in degrees.
+            pub pitch: f32,
+            /// Detailed: the distance fallen since it last stood on the ground (`fallDistance`).
+            pub fall_distance: f64,
+            /// Detailed: the attack strength an attack would have now, 0 to 1
+            /// (`getAttackStrengthScale(0.5)`).
+            pub attack_strength: f32,
+            /// Detailed: [`input_key`] bits of the client's last `player_input`.
+            pub input: u32,
+            /// Detailed: the id of the teleport the client has not confirmed yet, -1 for none.
+            pub teleport_id: i32,
+        }
+        /// What `client_info` reports about a player's client. Since ABI 1.28.
+        pub struct ClientInfo {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// One of [`client_edition`].
+            pub edition: u32,
+            /// The Java protocol version the client speaks (older ones through the multi-version
+            /// layer); for Bedrock clients the server's own, which the frontend speaks for them.
+            pub protocol: i32,
+            /// [`client_flag`] bits.
+            pub flags: u32,
+            /// One of [`input_mode`] (Bedrock clients only).
+            pub input_mode: u32,
+            /// The Bedrock client's `DeviceOS` number, 0 for Java clients.
+            pub device_os: i32,
+        }
+        /// A transaction handler for `transaction_subscribe`. Since ABI 1.28.
+        pub struct TransactionSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The handler. It runs on the network thread that reads the answer, before the
+            /// client's packets after it are handled, with a context that owns no world.
+            pub run: TransactionFn,
+            /// Frees `user` once the handler is removed and no call is running.
+            pub drop: Option<DropFn>,
+            /// Passed to `run` and `drop`.
+            pub user: *mut c_void,
+        }
+        /// A client answered a transaction ([`TransactionFn`]). Since ABI 1.28.
+        pub struct TransactionEvent {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The transaction's id.
+            pub id: i32,
+            /// The connection, as [`PacketEvent::connection`].
+            pub connection: u64,
+            /// The player.
+            pub player: Uuid,
+            /// Nanoseconds from when the server wrote the transaction to the connection until
+            /// the answer arrived.
+            pub round_trip: u64,
         }
         /// The host's functions for plugins.
         pub struct HostApi {
@@ -3349,6 +3671,90 @@ abi! {
             /// index out of range or a section outside the world's height; nothing is written
             /// then. Since ABI 1.26.
             pub chunk_write: unsafe extern "C" fn(PluginId, *mut Context, u32, *mut ChunkData) -> Status,
+            /// Spawns an NPC ([`NpcSpec`]) in the owned world and writes its UUID: a mob, or a
+            /// player NPC that clients see as a player with the spec's profile and tab list
+            /// entry. It moves with Vanillite's physics; `mob_navigate`, `mob_move_to`,
+            /// `entity_set` ([`entity_prop::YAW`], [`entity_prop::NPC_AI`], ...),
+            /// `entity_item_set` and `entity_attack` control it, and the usual events report
+            /// what happens to it. It is never saved and never despawns; `entity_remove` removes
+            /// it. [`status::INVALID_ARGUMENT`] for an unknown or non-living type, a bad name or
+            /// properties, a UUID in use. Since ABI 1.27.
+            pub npc_spawn:
+                unsafe extern "C" fn(*mut Context, u32, *const NpcSpec, *mut Uuid) -> Status,
+            /// Changes a player NPC's profile (name and properties as in [`NpcSpec`]): its
+            /// viewers get the player again. [`status::INVALID_ARGUMENT`] for an entity that is
+            /// no player NPC. Since ABI 1.27.
+            pub npc_set_profile: unsafe extern "C" fn(*mut Context, u32, Uuid, Str, Str) -> Status,
+            /// Makes a mob walk straight towards a point at a speed modifier
+            /// (`MoveControl.setWantedPosition`), for one AI tick, without pathfinding; a plugin
+            /// that finds its own paths calls it every tick. Since ABI 1.27.
+            pub mob_move_to: unsafe extern "C" fn(*mut Context, u32, Uuid, Vec3, f64) -> Status,
+            /// A mob's melee attack on an entity of the owned world (`Mob.doHurtTarget`: its
+            /// attack damage with its weapon, knockback and enchantments, the attack event), with
+            /// the swing of its arm; writes 1 when it hit. Since ABI 1.27.
+            pub entity_attack:
+                unsafe extern "C" fn(*mut Context, u32, Uuid, Uuid, *mut u32) -> Status,
+            /// The collision boxes of the blocks of the owned world that intersect `area`, as
+            /// entities collide with them (Vanilla's `getBlockCollisions` in the empty
+            /// collision context; flags from [`collide_flag`]: the world border's too, cut to
+            /// the area): writes up to `cap` boxes and the total count. Chunks that are not
+            /// loaded have none. [`status::INVALID_ARGUMENT`] for a side longer than
+            /// [`query_limits::MAX_EXTENT`]. On the world's owner, also inside events fired
+            /// while a player's packets are handled. Since ABI 1.28.
+            pub collision_boxes: unsafe extern "C" fn(
+                *mut Context,
+                u32,
+                Aabb,
+                u32,
+                *mut Aabb,
+                usize,
+                *mut usize,
+            ) -> Status,
+            /// What a box of the owned world overlaps ([`box_hit`] bits; flags from
+            /// [`collide_flag`]), with the limits and threads of `collision_boxes`. Since ABI
+            /// 1.28.
+            pub box_check: unsafe extern "C" fn(*mut Context, u32, Aabb, u32, *mut u32) -> Status,
+            /// Collides a movement of a box with the owned world as Vanilla's `Entity.collide`
+            /// does (blocks, the world border, the step up), the same physics the server's own
+            /// movement check uses: what is left of the movement. With the threads of
+            /// `collision_boxes`. Since ABI 1.28.
+            pub collide_move: unsafe extern "C" fn(
+                *mut Context,
+                u32,
+                *const MoveQuery,
+                *mut MoveResult,
+            ) -> Status,
+            /// A player's movement state in the owned world ([`PlayerState`]). Since ABI 1.28.
+            pub player_state:
+                unsafe extern "C" fn(*mut Context, u32, Uuid, *mut PlayerState) -> Status,
+            /// What the server knows about an online player's client ([`ClientInfo`]), its game
+            /// version's name (e.g. `1.20.4` or a Bedrock version such as `1.26.60`) and the
+            /// brand it sent (`minecraft:brand`, e.g. `vanilla`; empty when it sent none) to the
+            /// buffers (each may be null). [`status::NOT_FOUND`] for a player who is not online.
+            /// From any thread. Since ABI 1.28.
+            pub client_info: unsafe extern "C" fn(
+                PluginId,
+                Uuid,
+                *mut ClientInfo,
+                *mut StrBuf,
+                *mut StrBuf,
+            ) -> Status,
+            /// Adds a transaction handler; writes its handle. A transaction is a `ping` with an
+            /// id from [`transaction_id::FIRST`] up; its answer reaches the handlers of the
+            /// plugin that sent it, never the packet listeners or the server. Without handlers
+            /// the server neither looks at `ping` nor at `pong` packets. From any thread. Since
+            /// ABI 1.28.
+            pub transaction_subscribe:
+                unsafe extern "C" fn(PluginId, *const TransactionSpec, *mut u64) -> Status,
+            /// Removes a transaction handler by its handle; calls that are running finish first.
+            /// Since ABI 1.28.
+            pub transaction_unsubscribe: unsafe extern "C" fn(PluginId, u64) -> Status,
+            /// Sends a transaction to a player, in order with the packets sent from this thread
+            /// (as `packet_send`), and writes its id; the round trip counts from when the
+            /// connection writes it. [`status::NOT_FOUND`] for a player who is offline,
+            /// [`status::WRONG_PHASE`] without a transaction handler. From any thread. Since
+            /// ABI 1.28.
+            pub transaction_send: unsafe extern "C" fn(PluginId, Uuid, *mut i32) -> Status,
         }
     }
 }

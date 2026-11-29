@@ -362,13 +362,14 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
             .get(&entity.id())
             .copied()
             .unwrap_or_default();
-        mob_data(&mut out, mob, arrows, all);
+        let as_player = entities.npc_player(entity.id()).is_some();
+        mob_data(&mut out, mob, arrows, all, as_player);
     }
     if let Some(special) = entities.special(entity.id()) {
         crate::mob::boss::special::entity_data(&mut out, special, all);
     }
     if let Some(d) = entities.decor(entity.id()) {
-        crate::decoration::entity_data(&mut DataWriter { out: &mut out, all }, d);
+        crate::decoration::entity_data(&mut DataWriter::new(&mut out, all), d);
     }
     if let Some(b) = entities.boat(entity.id()) {
         if all || b.hurt_time != 0 {
@@ -413,7 +414,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
         });
     }
     if let Some(d) = entities.missile(entity.id()) {
-        crate::mob::fam::missile_encode(&mut DataWriter { out: &mut out, all }, d);
+        crate::mob::fam::missile_encode(&mut DataWriter::new(&mut out, all), d);
     }
     if let Some(arrow) = entities.arrow(entity.id()) {
         if all || arrow.crit {
@@ -535,9 +536,16 @@ pub fn all_entity_data(
 pub struct DataWriter<'a> {
     out: &'a mut Vec<u8>,
     all: bool,
+    /// The entity is a player NPC that clients see as a player ([`crate::npc`]).
+    as_player: bool,
 }
 
 impl<'a> DataWriter<'a> {
+    /// Whether the entity is a player NPC that clients see as a player.
+    pub fn as_player(&self) -> bool {
+        self.as_player
+    }
+
     /// The buffer and whether every value is written (encoders of their own).
     pub fn parts(&mut self) -> (&mut Vec<u8>, bool) {
         (self.out, self.all)
@@ -545,13 +553,21 @@ impl<'a> DataWriter<'a> {
 
     /// A writer appending to `out` (`all`: every value, else only non-default ones).
     pub fn new(out: &'a mut Vec<u8>, all: bool) -> DataWriter<'a> {
-        DataWriter { out, all }
+        DataWriter {
+            out,
+            all,
+            as_player: false,
+        }
     }
 
     /// A writer of every value into `out` (tests of the kind encoders).
     #[cfg(test)]
     pub fn all_for_test(out: &'a mut Vec<u8>) -> DataWriter<'a> {
-        DataWriter { out, all: true }
+        DataWriter {
+            out,
+            all: true,
+            as_player: false,
+        }
     }
 
     /// An item with a custom encoding; `is_default` skips it when pairing.
@@ -664,6 +680,7 @@ fn mob_data(
     mob: &crate::mob::MobData,
     arrows: crate::mob::projectile::StuckArrows,
     all: bool,
+    as_player: bool,
 ) {
     use crate::mob::Kind;
     let living = crate::mob::kinds::living_flags(mob);
@@ -704,7 +721,14 @@ fn mob_data(
         }
     };
     if mob.kind.family() != crate::mob::Family::Classic {
-        crate::mob::fam::encode_data(&mut DataWriter { out, all }, mob);
+        crate::mob::fam::encode_data(
+            &mut DataWriter {
+                out,
+                all,
+                as_player,
+            },
+            mob,
+        );
         return;
     }
     match mob.kind {
@@ -862,6 +886,13 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
             // `HangingEntity.getAddEntityPacket`: the direction and the block position.
             let hanging = crate::decoration::add_entity_packet(entities, message.entity);
             let pos = hanging.map_or(pos, |(_, p)| p);
+            // A player NPC (a mannequin): clients see a player, created from its profile.
+            let npc_player = entities.npc_player(message.entity);
+            let kind = if npc_player.is_some() {
+                ids::PLAYER
+            } else {
+                kind
+            };
             let add = SharedPacket::of(&AddEntity {
                 entity_id: id,
                 uuid: Uuid(uuid),
@@ -914,6 +945,7 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
                     .player(message.entity)
                     .and_then(|p| crate::effect::living::player_pairing_attributes(id, p)),
             };
+            let info = npc_player.map(|n| SharedPacket::of(&crate::npc::info_update(uuid, n)));
             if data.is_none()
                 && attributes.is_none()
                 && gear.is_none()
@@ -921,10 +953,11 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
                 && riding.is_none()
                 && link.is_none()
             {
-                return Some(vec![add]);
+                return Some(info.into_iter().chain([add]).collect());
             }
             // `sendPairingData` bundles the spawn with its data and equipment.
-            let mut packets = vec![SharedPacket::of(&BundleDelimiter), add];
+            let mut packets: Vec<_> = info.into_iter().collect();
+            packets.extend([SharedPacket::of(&BundleDelimiter), add]);
             if let Some(items) = data {
                 packets.push(SharedPacket::of(&SetEntityData {
                     entity_id: id,
@@ -1098,6 +1131,7 @@ pub(crate) mod layout_tests {
                 &crate::mob::MobData::new(kind, 1),
                 Default::default(),
                 true,
+                false,
             );
             for (id, serializer) in WRITTEN.take() {
                 let expected = fields.iter().find(|f| f[0].as_u64() == Some(u64::from(id)));

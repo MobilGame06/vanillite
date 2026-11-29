@@ -122,6 +122,25 @@ pub struct PlayerInfo {
     pub address: String,
 }
 
+/// What `client_info` reports about a player's client ([`vanillite_abi::ClientInfo`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClientFacts {
+    /// One of [`vanillite_abi::client_edition`].
+    pub edition: u32,
+    /// The Java protocol version it speaks.
+    pub protocol: i32,
+    /// [`vanillite_abi::client_flag`] bits.
+    pub flags: u32,
+    /// One of [`vanillite_abi::input_mode`].
+    pub input_mode: u32,
+    /// The Bedrock `DeviceOS` number, 0 for Java.
+    pub device_os: i32,
+    /// The game version's name, e.g. `1.20.4`.
+    pub version: String,
+    /// The brand it sent, empty for none.
+    pub brand: String,
+}
+
 /// Tick statistics ([`vanillite_abi::ServerStats`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ServerStats {
@@ -340,6 +359,27 @@ pub struct Location {
     pub pitch: f32,
 }
 
+/// An NPC a plugin spawns ([`WorldAccess::spawn_npc`], `npc_spawn`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NpcSpawn<'a> {
+    /// The entity type (`minecraft:player` for a player NPC).
+    pub kind: &'a str,
+    /// Where.
+    pub pos: [f64; 3],
+    /// Yaw in degrees.
+    pub yaw: f32,
+    /// Pitch in degrees.
+    pub pitch: f32,
+    /// Its UUID; `None` for a random one.
+    pub uuid: Option<u128>,
+    /// A player NPC's profile name.
+    pub name: &'a str,
+    /// A player NPC's profile properties (a JSON array), empty for none.
+    pub properties: &'a str,
+    /// [`vanillite_abi::npc_flag`] bits.
+    pub flags: u32,
+}
+
 /// An entity as a box query reports it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EntityInfo {
@@ -468,6 +508,10 @@ pub trait ServerAccess: Send + Sync {
     /// What the Bedrock frontend knows about a player who joined through it, as the JSON of
     /// `bedrock_player`; `None` for Java players.
     fn bedrock_player(&self, _player: u128) -> Option<String> {
+        None
+    }
+    /// What the server knows about an online player's client (`client_info`).
+    fn client_info(&self, _player: u128) -> Option<ClientFacts> {
         None
     }
     /// Sends a Bedrock form's JSON to a player of the Bedrock frontend: the form id, or
@@ -1034,6 +1078,31 @@ pub trait WorldAccess {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 
+    /// Spawns an NPC; returns its UUID.
+    fn spawn_npc(&mut self, _npc: &NpcSpawn<'_>) -> Result<u128, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Changes a player NPC's profile (name, properties as JSON).
+    fn set_npc_profile(
+        &mut self,
+        _npc: u128,
+        _name: &str,
+        _properties: &str,
+    ) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Lets a mob walk straight towards a position for one AI tick (speed modifier).
+    fn move_to(&mut self, _mob: u128, _to: [f64; 3], _speed: f64) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// A mob's melee attack on an entity; whether it hit.
+    fn attack(&mut self, _mob: u128, _target: u128) -> Result<bool, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
     /// Adds a plugin goal to a mob; returns its id.
     fn add_goal(&mut self, _mob: u128, _goal: PluginGoal) -> Result<u64, Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
@@ -1113,6 +1182,39 @@ pub trait WorldAccess {
         _flags: u32,
         _ignore: Option<u128>,
     ) -> Result<vanillite_abi::RayHit, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// The block collision boxes (and the border's with `border`) that intersect `area`
+    /// (`collision_boxes`), each as `[min x, min y, min z, max x, max y, max z]`.
+    fn collision_boxes(
+        &self,
+        _area: [f64; 6],
+        _border: bool,
+        _out: &mut Vec<[f64; 6]>,
+    ) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// What `area` overlaps (`box_check`): [`vanillite_abi::box_hit`] bits.
+    fn box_check(&self, _area: [f64; 6], _border: bool) -> Result<u32, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// `Entity.collide` of a box (`collide_move`): the movement left and
+    /// [`vanillite_abi::move_flag`] bits.
+    fn collide_move(
+        &self,
+        _bounds: [f64; 6],
+        _movement: [f64; 3],
+        _step_height: f32,
+        _on_ground: bool,
+    ) -> Result<([f64; 3], u32), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// A player's movement state (`player_state`); the host sets `size`.
+    fn player_state(&self, _player: u128) -> Result<vanillite_abi::PlayerState, Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 
@@ -1414,7 +1516,17 @@ impl Plugin {
         if !self.enabled.load(Ordering::Acquire) {
             return status::DISABLED;
         }
-        self.enter(what, None, f)
+        self.enter(what, None, true, f)
+    }
+
+    /// [`Plugin::call`] without the lock of a serialized plugin (a listener it registered with
+    /// [`abi::packet_listen::CONCURRENT`]). Holding no lock, the call adds no edge to the wait
+    /// graph of the deadlock check; calls back into the plugin from it lock as usual.
+    pub(crate) fn call_unlocked(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
+        if !self.enabled.load(Ordering::Acquire) {
+            return status::DISABLED;
+        }
+        self.enter(what, None, false, f)
     }
 
     /// [`Plugin::call`] of an event handler of `kind`; it may nest into a call of the plugin
@@ -1423,21 +1535,28 @@ impl Plugin {
         if !self.enabled.load(Ordering::Acquire) {
             return status::DISABLED;
         }
-        self.enter("an event handler", Some((kind, nested)), f)
+        self.enter("an event handler", Some((kind, nested)), true, f)
     }
 
     /// [`Plugin::call`] also for a disabled plugin (cleanup: `disable`, dropping user data).
     pub(crate) fn call_always(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
-        self.enter(what, None, f)
+        self.enter(what, None, true, f)
     }
 
-    fn enter(&self, what: &str, event: Option<(u32, bool)>, f: impl FnOnce() -> Status) -> Status {
+    fn enter(
+        &self,
+        what: &str,
+        event: Option<(u32, bool)>,
+        locked: bool,
+        f: impl FnOnce() -> Status,
+    ) -> Status {
         let nested = event.is_some_and(|(_, n)| n);
         let _entered = match crash::enter(self.tag, nested) {
             Ok(entered) => entered,
             Err(refused) => return self.refuse(refused, what, event),
         };
-        let _lock = match self.serialized.as_ref().map(SerialLock::lock) {
+        let serial = self.serialized.as_ref().filter(|_| locked);
+        let _lock = match serial.map(SerialLock::lock) {
             Some(None) => return self.refuse(crash::Refused::Deadlock, what, event),
             lock => lock,
         };
@@ -1997,6 +2116,7 @@ impl PluginHost {
         }
         self.inner.events.remove_plugin(&self.inner, old.local);
         self.inner.packets.remove(old.local, None);
+        self.inner.packets.remove_transactions(old.local, None);
         self.inner
             .services
             .write()
@@ -2097,6 +2217,7 @@ impl Inner {
             .retain(|(p, _)| *p != local);
         self.events.remove_plugin(self, local);
         self.packets.remove(local, None);
+        self.packets.remove_transactions(local, None);
         self.tasks.drop_plugin(self, local);
         self.services
             .write()

@@ -368,5 +368,8 @@ jobs:
       # defaults.
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
+          tool: cargo-deny,cargo-about
       - run: cargo deny --log-level warn --all-features check
+      # The third-party licences the releases ship (scripts/release/third-party-licenses.py):
+      # fails when a dependency of the server has no readable or no allowed licence.
+      - run: python3 scripts/release/third-party-licenses.py --output "$RUNNER_TEMP/THIRD-PARTY-LICENSES"

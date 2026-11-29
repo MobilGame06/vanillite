@@ -106,6 +106,10 @@ pub mod id {
     pub const UPDATE_CLIENT_INPUT_LOCKS: u32 = 196;
     pub const CAMERA_PRESETS: u32 = 198;
     pub const CAMERA_INSTRUCTION: u32 = 300;
+    pub const SHOW_CREDITS: u32 = 75;
+    pub const MOVEMENT_EFFECT: u32 = 318;
+    pub const POSITION_TRACKING_DB_BROADCAST: u32 = 153;
+    pub const POSITION_TRACKING_DB_REQUEST: u32 = 154;
 }
 
 /// Inventory window ids.
@@ -224,6 +228,7 @@ pub mod actor_event {
     pub const START_ATTACKING: u8 = 4;
     pub const STOP_ATTACKING: u8 = 5;
     pub const USE_ITEM: u8 = 9;
+    pub const ELDER_GUARDIAN_CURSE: u8 = 35;
 }
 
 /// `animate` actions.
@@ -251,6 +256,7 @@ pub mod move_mode {
 /// Bits of `player_auth_input`'s input flags used here.
 pub mod input {
     pub const JUMP_DOWN: u32 = 3;
+    pub const JUMPING: u32 = 6;
     pub const SNEAKING: u32 = 8;
     pub const START_SPRINTING: u32 = 25;
     pub const STOP_SPRINTING: u32 = 26;
@@ -284,6 +290,8 @@ pub mod meta {
     pub const FLAGS: u32 = 0;
     pub const COLOR: u32 = 3;
     pub const NAME: u32 = 4;
+    /// The line under a player's name tag (the Java `below_name` objective).
+    pub const SCORE: u32 = 84;
     pub const OWNER: u32 = 5;
     pub const PLAYER_FLAGS: u32 = 26;
     pub const BED_POSITION: u32 = 28;
@@ -515,6 +523,10 @@ pub struct StartGame<'a> {
     pub hardcore: bool,
     pub world_name: &'a str,
     pub permission: u8,
+    /// Coordinates on screen (`showcoordinates`): Java shows them without reduced debug info.
+    pub show_coordinates: bool,
+    /// `doimmediaterespawn`: no death screen.
+    pub immediate_respawn: bool,
 }
 
 /// `start_game`.
@@ -578,10 +590,12 @@ pub fn start_game(p: &StartGame<'_>, v: &Version) -> Vec<u8> {
     out.push(1); // commands enabled
     out.push(0); // texture packs required
     // Game rules: the server decides; the client must not simulate these.
-    io::write_varu32(&mut out, 3);
+    io::write_varu32(&mut out, 5);
     game_rule_bool(&mut out, "naturalregeneration", false);
     game_rule_bool(&mut out, "dodaylightcycle", false);
     game_rule_bool(&mut out, "doweathercycle", false);
+    game_rule_bool(&mut out, "showcoordinates", p.show_coordinates);
+    game_rule_bool(&mut out, "doimmediaterespawn", p.immediate_respawn);
     // Experiments needed for the data-driven block properties.
     let experiments = [
         "data_driven_items",
@@ -2052,6 +2066,56 @@ pub fn game_rule_changed(name: &str, value: bool) -> Vec<u8> {
     let mut out = Vec::new();
     io::write_varu32(&mut out, 1);
     game_rule_bool(&mut out, name, value);
+    out
+}
+
+/// `show_credits` (status 0: start).
+pub fn show_credits(runtime_id: u64, status: i32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(12);
+    io::write_varu64(&mut out, runtime_id);
+    io::write_vari32(&mut out, status);
+    out
+}
+
+/// Reads `show_credits`: the status (1: the client finished or skipped the credits).
+pub fn read_show_credits(body: &[u8]) -> Result<i32> {
+    let mut r = Reader::new(body);
+    r.varu64()?;
+    r.vari32()
+}
+
+/// `movement_effect` of type `kind` (0: glide boost) for `duration` ticks.
+pub fn movement_effect(runtime_id: u64, kind: i32, duration: i32, tick: u64) -> Vec<u8> {
+    let mut out = Vec::with_capacity(20);
+    io::write_varu64(&mut out, runtime_id);
+    io::write_vari32(&mut out, kind);
+    io::write_vari32(&mut out, duration);
+    io::write_varu64(&mut out, tick);
+    out
+}
+
+/// Reads `position_tracking_db_client_request`: the tracking id of a query (action 0).
+pub fn read_tracking_request(body: &[u8]) -> Result<Option<i32>> {
+    let mut r = Reader::new(body);
+    let action = r.u8()?;
+    let id = r.vari32()?;
+    Ok((action == 0).then_some(id))
+}
+
+/// `position_tracking_db_server_broadcast`: the position of a tracking id (lodestone
+/// compasses), or `None`: not found.
+pub fn tracking_broadcast(id: i32, target: Option<(i32, [i32; 3])>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(96);
+    out.push(if target.is_some() { 0 } else { 2 });
+    io::write_vari32(&mut out, id);
+    let mut c = crate::nbt::Compound::default();
+    let (dim, pos) = target.unwrap_or_default();
+    c.int("dim", dim)
+        .string("id", &format!("0x{id:08X}"))
+        .int_list("pos", &pos)
+        .byte("status", if target.is_some() { 0 } else { 2 })
+        .byte("version", 1);
+    out.extend_from_slice(&c.root());
     out
 }
 

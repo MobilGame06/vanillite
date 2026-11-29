@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,6 +51,8 @@ type session struct {
 	moved int
 	// formCommand and formExpect: the plugin form step (-form-command, -form-expect).
 	formCommand, formExpect string
+	// once: input flags for the next player_auth_input only.
+	once []int
 }
 
 func newSession(conn *minecraft.Conn, p *problems, name string, in <-chan packet.Packet) *session {
@@ -179,6 +182,10 @@ func (s *session) input(blocks []protocol.PlayerBlockAction) {
 	if len(blocks) > 0 {
 		flags.Set(packet.InputFlagPerformBlockActions)
 	}
+	for _, f := range s.once {
+		flags.Set(f)
+	}
+	s.once = nil
 	_ = s.conn.WritePacket(&packet.PlayerAuthInput{
 		Pitch:            60,
 		Position:         s.pos,
@@ -741,6 +748,146 @@ func (s *session) run(idle time.Duration) {
 				return false
 			})
 		}},
+		{"game rules", func() bool {
+			// Java shows coordinates (F3) unless reduced_debug_info is on.
+			shown := false
+			for _, r := range s.data.GameRules {
+				if r.Name == "showcoordinates" {
+					shown, _ = r.Value.(bool)
+				}
+			}
+			if !shown {
+				s.p.add("start_game: showcoordinates is not on")
+			}
+			changed := func(name string, want bool) func(packet.Packet) bool {
+				return is(func(g *packet.GameRulesChanged) bool {
+					for _, r := range g.GameRules {
+						if v, ok := r.Value.(bool); ok && r.Name == name && v == want {
+							return true
+						}
+					}
+					return false
+				})
+			}
+			ok := s.commandThen("gamerule reduced_debug_info true", changed("showcoordinates", false)) &&
+				s.commandThen("gamerule reduced_debug_info false", changed("showcoordinates", true)) &&
+				s.commandThen("gamerule immediate_respawn true", changed("doimmediaterespawn", true))
+			s.command("gamerule immediate_respawn false")
+			return shown && ok
+		}},
+		{"item tags", func() bool {
+			s.command("clear @s")
+			s.idle(300 * time.Millisecond)
+			held := func(name string, f func(protocol.ItemStack) bool) func(packet.Packet) bool {
+				return func(packet.Packet) bool {
+					id, ok := s.items[name]
+					for _, it := range s.hotbar {
+						if ok && it.Stack.NetworkID == id && it.Stack.Count > 0 && f(it.Stack) {
+							return true
+						}
+					}
+					return false
+				}
+			}
+			// A loaded crossbow shows loaded.
+			if !s.commandThen(`give @s crossbow[charged_projectiles=[{id:"minecraft:arrow",count:1}]]`, held("minecraft:crossbow", func(st protocol.ItemStack) bool {
+				c, ok := st.NBTData["chargedItem"].(map[string]any)
+				return ok && c["Name"] == "minecraft:arrow"
+			})) {
+				return false
+			}
+			// Unbreakable, and what it may break in adventure mode.
+			if !s.commandThen(`give @s diamond_pickaxe[unbreakable={},can_break={blocks:"minecraft:stone"}]`, held("minecraft:diamond_pickaxe", func(st protocol.ItemStack) bool {
+				return st.NBTData["Unbreakable"] == uint8(1) && slices.Contains(st.CanBreak, "minecraft:stone")
+			})) {
+				return false
+			}
+			// A lodestone compass and the position its tracking handle stands for.
+			var handle int32
+			if !s.commandThen(`give @s compass[lodestone_tracker={target:{dimension:"minecraft:overworld",pos:[I;1,64,1]},tracked:false}]`, held("minecraft:lodestone_compass", func(st protocol.ItemStack) bool {
+				handle, _ = st.NBTData["trackingHandle"].(int32)
+				return handle != 0
+			})) {
+				return false
+			}
+			_ = s.conn.WritePacket(&packet.PositionTrackingDBClientRequest{RequestAction: packet.PositionTrackingDBRequestActionQuery, TrackingID: handle})
+			return s.wait("lodestone position", 5*time.Second, is(func(b *packet.PositionTrackingDBServerBroadcast) bool {
+				return b.TrackingID == handle && b.BroadcastAction == packet.PositionTrackingDBBroadcastActionUpdate && fmt.Sprint(b.Payload["pos"]) == "[1 64 1]"
+			}))
+		}},
+		{"below name", func() bool {
+			own := s.data.EntityRuntimeID
+			line := func(f func(string) bool) func(packet.Packet) bool {
+				return is(func(d *packet.SetActorData) bool {
+					v, ok := d.EntityMetadata[protocol.EntityDataKeyScore].(string)
+					return d.EntityRuntimeID == own && ok && f(v)
+				})
+			}
+			s.command(`scoreboard objectives add strict dummy "Strict"`)
+			s.command("scoreboard players set @s strict 7")
+			s.idle(300 * time.Millisecond)
+			if !s.commandThen("scoreboard objectives setdisplay below_name strict", line(func(v string) bool {
+				return strings.HasPrefix(v, "7 ") && strings.HasSuffix(v, "Strict")
+			})) {
+				return false
+			}
+			if !s.commandThen("scoreboard players set @s strict 9", line(func(v string) bool { return strings.HasPrefix(v, "9 ") })) {
+				return false
+			}
+			return s.commandThen("scoreboard objectives remove strict", line(func(v string) bool { return v == "" }))
+		}},
+		{"mount", func() bool {
+			// The client predicts a ridden horse: it needs the horse's speed and jump strength.
+			f := s.feet()
+			var horse uint64
+			if !s.commandThen(fmt.Sprintf(`summon horse %d %d %d {NoAI:1b,Tame:1b,attributes:[{id:"minecraft:jump_strength",base:0.9d}]}`, f[0]+2, f[1], f[2]), is(func(a *packet.AddActor) bool {
+				horse = a.EntityRuntimeID
+				return a.EntityType == "minecraft:horse"
+			})) {
+				return false
+			}
+			ok := s.wait("horse jump strength", 5*time.Second, is(func(u *packet.UpdateAttributes) bool {
+				for _, a := range u.Attributes {
+					if u.EntityRuntimeID == horse && a.Name == "minecraft:horse.jump_strength" && a.Value > 0.85 {
+						return true
+					}
+				}
+				return false
+			}))
+			s.command("kill @e[type=horse]")
+			return ok
+		}},
+		{"elytra boost", func() bool {
+			// A rocket used while gliding boosts the glide: Bedrock needs it as a movement effect.
+			s.command("clear @s")
+			s.command("gamemode survival")
+			s.command("item replace entity @s armor.chest with minecraft:elytra")
+			if !s.commandThen("give @s firework_rocket 3", s.hasItem("minecraft:firework_rocket")) {
+				return false
+			}
+			s.command("tp @s ~ ~30 ~")
+			s.idle(time.Second)
+			s.once = append(s.once, packet.InputFlagStartGliding)
+			s.idle(500 * time.Millisecond)
+			slot, rocket, _ := s.slotOf("minecraft:firework_rocket")
+			_ = s.conn.WritePacket(&packet.InventoryTransaction{TransactionData: &protocol.UseItemTransactionData{
+				ActionType:  protocol.UseItemActionClickAir,
+				TriggerType: protocol.TriggerTypePlayerInput,
+				HotBarSlot:  int32(slot),
+				HeldItem:    rocket,
+				Position:    s.pos,
+			}})
+			ok := s.wait("glide boost", 5*time.Second, is(func(m *packet.MovementEffect) bool {
+				return m.EntityRuntimeID == s.data.EntityRuntimeID && m.Type == packet.MovementEffectTypeGlideBoost && m.Duration > 0
+			})) && s.wait("glide boost end", 5*time.Second, is(func(m *packet.MovementEffect) bool {
+				return m.Type == packet.MovementEffectTypeGlideBoost && m.Duration == 0
+			}))
+			s.command("clear @s")
+			s.command("gamemode creative")
+			s.command("tp @s ~ ~-30 ~")
+			s.idle(time.Second)
+			return ok
+		}},
 		{"nether", func() bool {
 			s.command("gamemode creative")
 			s.command("execute in minecraft:the_nether run tp @s 0 130 0")
@@ -770,6 +917,26 @@ func (s *session) run(idle time.Duration) {
 			s.idle(1500 * time.Millisecond)
 			s.command(fmt.Sprintf("tp @s %.3f %.3f %.3f", in[0], in[1]-1.62, in[2]))
 			return s.changedTo("portal to the overworld", 0) && s.settled("overworld arrival", 3*time.Second)
+		}},
+		{"credits", func() bool {
+			// The end exit portal: the credits, then the respawn in the overworld once the
+			// client ends them.
+			s.idle(2 * time.Second)
+			s.command("gamemode creative")
+			s.command("execute in minecraft:the_end run tp @s 0 100 0")
+			if !s.changedTo("tp to the end", 2) || !s.settled("end arrival", 2*time.Second) {
+				return false
+			}
+			f := s.feet()
+			if !s.commandThen(fmt.Sprintf("setblock %d %d %d end_portal", f[0]+2, f[1], f[2]), blockAt(protocol.BlockPos{f[0] + 2, f[1], f[2]})) {
+				return false
+			}
+			s.command(fmt.Sprintf("tp @s %d.5 %d %d.5", f[0]+2, f[1], f[2]))
+			if !s.wait("credits", 10*time.Second, is(func(c *packet.ShowCredits) bool { return c.StatusType == packet.ShowCreditsStatusStart })) {
+				return false
+			}
+			_ = s.conn.WritePacket(&packet.ShowCredits{PlayerRuntimeID: s.data.EntityRuntimeID, StatusType: packet.ShowCreditsStatusEnd})
+			return s.changedTo("respawn after the credits", 0) && s.settled("overworld after the credits", 2*time.Second)
 		}},
 		{"death", func() bool {
 			s.idle(2 * time.Second)

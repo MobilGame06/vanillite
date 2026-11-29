@@ -1453,9 +1453,13 @@ pub fn movement_speed(t: &Tick<'_, '_>) -> f64 {
 
 /// `MoveControl.tick`.
 /// `Mob.setSpeed`: the speed is also the forward input.
-fn set_speed(m: &mut super::MobData, speed: f32) {
+fn set_speed(t: &mut Tick<'_, '_>, speed: f32) {
+    // `Mob.setSpeed` makes the forward input the speed; a player NPC ([`crate::npc`]) walks
+    // as a player does, with the full forward input at its speed.
+    let player = t.ents.npc_player(t.id).is_some();
+    let m = t.mob();
     m.speed = speed;
-    m.zza = speed;
+    m.zza = if player { 1.0 } else { speed };
 }
 
 pub fn tick_move_control(t: &mut Tick<'_, '_>) {
@@ -1547,7 +1551,7 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
             let width = t.core().dims().width;
             let step = t.mob_ref().attrs.step_height;
             #[allow(clippy::cast_possible_truncation)]
-            set_speed(t.mob(), (ctl.speed_modifier * speed_attr) as f32);
+            set_speed(t, (ctl.speed_modifier * speed_attr) as f32);
             let pos = t.block_pos();
             let state = t.level.block(pos);
             let shape = state.collision_shape();
@@ -1565,7 +1569,7 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
         }
         Operation::Jumping => {
             #[allow(clippy::cast_possible_truncation)]
-            set_speed(t.mob(), (ctl.speed_modifier * speed_attr) as f32);
+            set_speed(t, (ctl.speed_modifier * speed_attr) as f32);
             let fluid = {
                 let m = t.mob_ref();
                 m.fluids.in_water() || m.fluids.in_lava()

@@ -1,0 +1,21 @@
+[package]
+name = "vanillite-example-anticheat"
+description = "Example Vanillite anti-cheat plugin: movement, timer and combat checks on the server's own physics, with transactions around knockback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# `packets`: the typed packets of vanillite-protocol next to the raw packet bodies.
+vanillite-plugin = { workspace = true, features = ["packets"] }
+
+[lints]
+workspace = true

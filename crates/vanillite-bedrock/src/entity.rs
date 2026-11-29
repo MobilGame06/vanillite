@@ -118,6 +118,10 @@ pub struct Data {
     pub frozen: Option<i32>,
     /// The parrot variants on the left and right shoulder of a player (indices 19 and 20).
     pub shoulders: [Option<Option<i32>>; 2],
+    /// `DATA_ATTACHED_TO_TARGET` (index 9 of firework rockets): the entity a rocket boosts.
+    pub attached: Option<Option<i32>>,
+    /// `DATA_HEALTH_ID` (index 9 of living entities).
+    pub health: Option<f32>,
 }
 
 /// `Pose.SWIMMING` (also crawling).
@@ -210,6 +214,7 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
     let is_interaction = kind == "minecraft:interaction";
     let is_stand = kind == "minecraft:armor_stand";
     let is_player = kind == "minecraft:player";
+    let is_rocket = kind == "minecraft:firework_rocket";
     let mut d = Data::default();
     let mut r = Reader::new(raw);
     for _ in 0..64 {
@@ -246,6 +251,7 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
                 8 if is_interaction => d.width = Some(v),
                 9 if is_interaction => d.height = Some(v),
                 17 if is_player => d.absorption = Some(v),
+                9 => d.health = Some(v),
                 _ => {}
             }),
             serializer::STRING => r.string(32_767).map(|_| ()),
@@ -337,6 +343,9 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
             }),
             // Absent (0) or the value + 1.
             serializer::OPTIONAL_UNSIGNED_INT => r.varint().map(|v| {
+                if is_rocket && index == 9 {
+                    d.attached = Some((v > 0).then(|| v.saturating_sub(1)));
+                }
                 if is_player && (index == 19 || index == 20) {
                     let side = usize::from(index == 20);
                     if let Some(s) = d.shoulders.get_mut(side) {

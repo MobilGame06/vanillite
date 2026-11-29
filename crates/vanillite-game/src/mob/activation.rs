@@ -225,6 +225,10 @@ impl Activation {
     /// What mob `id` does this tick.
     pub fn check(&mut self, ents: &mut Entities, id: EntityId) -> Decision {
         let now = self.now;
+        // A plugin's NPC is steered every tick (`npc_spawn`).
+        if ents.npc(id).is_some() {
+            return Decision::Active;
+        }
         let Some(e) = ents.store.get(id) else {
             return Decision::Active;
         };

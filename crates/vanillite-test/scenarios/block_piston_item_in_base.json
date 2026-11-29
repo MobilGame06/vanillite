@@ -1,0 +1,21 @@
+{
+  "description": "Items inside moving piston bases (#448): a retracting sticky piston pulls a block up through an item into its extended base, whose shape box(0,4,0,16,16,16) is a 4-cell voxel grid that stops the pushed item at a cell line; a second sticky piston retracts under an item and extends again, pushing it out of its base shape.",
+  "tier": "fast",
+  "region": [[0, -61, 0], [4, -56, 7]],
+  "ticks": 30,
+  "setup": [
+    {"op": "set", "pos": [3, -59, 2], "block": "minecraft:redstone_block"},
+    {"op": "set", "pos": [2, -59, 2], "block": "minecraft:sticky_piston[extended=true,facing=down]"},
+    {"op": "set", "pos": [2, -60, 2], "block": "minecraft:piston_head[facing=down,type=sticky,short=false]"},
+    {"op": "set", "pos": [1, -60, 5], "block": "minecraft:redstone_block"},
+    {"op": "set", "pos": [2, -60, 5], "block": "minecraft:sticky_piston[extended=true,facing=up]"},
+    {"op": "set", "pos": [2, -59, 5], "block": "minecraft:piston_head[facing=up,type=sticky,short=false]"}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:item 2.2 -59.5 2.5 {Item:{id:\"minecraft:stone\",count:1},PickupDelay:100}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:item 2.5 -58.0 5.5 {Item:{id:\"minecraft:dirt\",count:1},PickupDelay:100}"},
+    {"tick": 8, "op": "place", "pos": [3, -59, 2], "block": "minecraft:air"},
+    {"tick": 8, "op": "place", "pos": [1, -60, 5], "block": "minecraft:air"},
+    {"tick": 16, "op": "place", "pos": [1, -60, 5], "block": "minecraft:redstone_block"}
+  ]
+}

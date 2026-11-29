@@ -47,5 +47,10 @@ on vanillite > Open, and confirm. Or allow it in Terminal once:
     xattr -d com.apple.quarantine vanillite
 Then start it from Terminal in its folder as shown above.
 
-Licensed under the Apache License 2.0 (LICENSE, NOTICE). Not an official Minecraft
+Licensed under the Apache License 2.0 (LICENSE, NOTICE; `@START@ --license`
+prints both). THIRD-PARTY-LICENSES lists the third-party software in the program
+with its licences (`@START@ --license --third-party` prints it). What the server
+downloads for Paper and Spigot plugins comes with its own licence files: the
+Bukkit layer (GNU GPL 3.0) in plugins/bukkit/, the Java runtime (Eclipse Temurin,
+GNU GPL 2.0 with the Classpath Exception) in its folder. Not an official Minecraft
 product; not approved by or associated with Mojang or Microsoft.

@@ -372,6 +372,7 @@ written by hand. `vanillite --version` and the first log line show both and the 
 |---|---|---|
 | Git tag, GitHub release | `v<version>+mc<minecraft>` | `v0.1.0-beta.1+mc26.3` |
 | Release archive | `vanillite-<version>-mc<minecraft>-<os>-<arch>.<tar.gz\|zip>` | `vanillite-0.1.0-beta.1-mc26.3-windows-x86_64.zip` |
+| Bare server binary (without archive) | `vanillite-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `vanillite-0.1.0-beta.1-mc26.3-linux-x86_64`, `vanillite-0.1.0-beta.1-mc26.3-windows-x86_64.exe` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.3` |
 | Docker tag, newest of a channel for a Minecraft version | `mc<minecraft>-<channel>`, stable: `mc<minecraft>` | `mc26.3-beta`, `mc26.3` |
 | Docker tag, newest of a channel | `<channel>` | `beta` |
@@ -390,8 +391,8 @@ To release: set the workspace version (and the `version` of every internal crate
 
 - `.github/workflows/release.yml` builds the release profile for Linux (static musl, x86_64 and
   aarch64, cargo-zigbuild, plus `vanillite-gnu` for plugins), Windows (x86_64, static C runtime) and macOS (aarch64 and x86_64),
-  packs each binary with LICENSE, NOTICE and a README.txt (`scripts/release/package.sh`,
-  template `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and
+  packs each binary with LICENSE, NOTICE, THIRD-PARTY-LICENSES and a README.txt
+  (`scripts/release/package.sh`, template `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and
   generated notes. A manual run (`gh workflow run release.yml --ref <branch>`) is a dry run: the
   archives become workflow artifacts and nothing is published.
 - `.github/workflows/docker.yml` pushes the linux/amd64 and linux/arm64 image to Docker Hub with
@@ -403,25 +404,86 @@ To release: set the workspace version (and the `version` of every internal crate
   published image of that release (`gh workflow run docker.yml --ref dev -f
   release_tag=v0.1.0-beta.3+mc26.3 -f retag=true`).
 
+THIRD-PARTY-LICENSES comes from `scripts/release/third-party-licenses.py` (needs cargo-about:
+`cargo install --locked cargo-about --features cli`): the licences of every crate in the
+server's dependency graph for the built targets, the bundled C sources and the static C library,
+checked against the allow list of `deny.toml`. The build embeds the file `VANILLITE_THIRD_PARTY_LICENSES`
+names (`vanillite license --third-party`); without it a note stands in its place. The Docker
+image and `cargo xtask docker` generate it themselves; CI's dependency job runs the script, so a
+new dependency without an allowed, readable licence fails there.
+
 The binaries hold everything but Mojang's data: the first start downloads the pinned server jar
 into `cache/` (internet access needed once, no Java).
 
 ### Signing the Windows build
 
-The release workflow publishes `vanillite.exe` unsigned. The signing certificate (Certum, cloud
-certificate in SimplySign) never leaves the owner's account, so the order is: the release is
-published first (the workflow's notes say "`vanillite.exe` code signature follows shortly ...;
-until then Windows SmartScreen may warn on the first start"), and the owner signs it later on
-their Windows PC with `scripts/release/sign-windows.ps1`. The README.txt in the archives is
-worded for both states.
-For the tag it downloads the Windows zip archives and SHA256SUMS (and checks them), signs
-`vanillite.exe` with signtool (SHA-256 file digest, RFC 3161 timestamp from
-`http://time.certum.pl`), verifies it with `signtool verify /pa`, packs the archive again with
-the same layout, updates SHA256SUMS and replaces both on the release (`gh release upload
---clobber`), then replaces the "signature follows shortly" sentence of the release notes with
-"`vanillite.exe` is code-signed (publisher: ...)" (`gh release edit --notes-file`). Archives
-already signed are skipped and the notes are still fixed, so it can run again; `-DryRun` does
-everything but the upload and the notes edit and prints what it would change. Linux and macOS archives and the Docker images are not touched.
+`vanillite.exe` is signed with a Certum code signing certificate kept in Certum's cloud
+(SimplySign). SimplySign has no command-line or API login, only the login dialog of SimplySign
+Desktop, so the release workflow does what a person would: the job `sign` (only on tags) runs on
+`windows-latest`, installs SimplySign Desktop (official installer, pinned by version and
+SHA-256 in `.github/workflows/release.yml`), fills its login dialog with the account e-mail and
+a TOTP code computed from the secret of the SimplySign app's QR code
+(`scripts/release/simplysign-login.ps1`, TOTP in `scripts/release/totp.ps1`, tested against the
+RFC 6238 vectors by `scripts/release/totp.tests.ps1`, which the job runs first), waits for the
+certificate in the user's certificate store and signs `vanillite.exe` in the Windows archive
+with `scripts/release/sign-windows.ps1 -ArchiveDir` (signtool, SHA-256 file digest, RFC 3161
+timestamp from `http://time.certum.pl`, `signtool verify /pa`) and puts the signed
+`vanillite.exe` in place of the bare executable asset. The signed files replace the build's
+artifact, so SHA256SUMS and the release are made from it and the notes say
+"`vanillite.exe` is code-signed (publisher: ...)".
+
+- Without the secrets (forks, or before they are set) the job only notes that, and the release
+  is published unsigned with the "code signature follows shortly" sentence, as before.
+- With the secrets, any failure (login rejected, no certificate, signing or verification
+  failed) fails the job and nothing is published: re-run the failed jobs of the workflow run
+  (Actions, the run, "Re-run failed jobs"). A rejected login is retried with a code of a later
+  TOTP period, at most three submissions in all, because repeated wrong codes can lock the
+  Certum account.
+- The secrets live in the GitHub environment `release-signing`, which only `v*` tags may use, so
+  pull requests, forks and other workflows cannot read them. The workflow never prints them
+  and masks each generated code. Whoever has the TOTP secret and the e-mail can sign as the
+  certificate owner until a new QR code is issued in SimplySign; treat it like the private key.
+
+Setting it up, once:
+
+1. In the Certum SimplySign web portal (or the SimplySign app), use "Regain access" to show a
+   new QR code for the SimplySign mobile app. Read the QR code's text (it starts with
+   `otpauth://totp/`, e.g. with a phone's QR scanner or `zbarimg` on a screenshot) and keep the
+   whole line. Scan the same QR code with the SimplySign app again, so the phone keeps working
+   (the old QR code stops working).
+2. On GitHub, in the repository: Settings > Environments > New environment, name
+   `release-signing`, Configure environment.
+3. Deployment branches and tags: "Selected branches and tags" > Add deployment branch or tag
+   rule > Ref type "Tag", name pattern `v*` > Add rule. Leave "Required reviewers" off, so a
+   tag is signed and published without waiting.
+4. Environment secrets > Add environment secret, twice:
+   - `CERTUM_SIMPLYSIGN_USER`: the e-mail address of the SimplySign account (the "ID" of the
+     SimplySign Desktop login).
+   - `CERTUM_TOTP_URI`: the whole `otpauth://totp/...` line from step 1, preferred because
+     it carries the TOTP parameters. Only the value after `secret=` (with or without the
+     trailing `=`) also works; then Certum's parameters are assumed: HMAC-SHA256, 6 digits,
+     30 s.
+5. Optional: Environment variables > Add environment variable `CERTUM_CERT_THUMBPRINT` with the
+   certificate's SHA-1 thumbprint (shown in the job log), if more than one certificate whose
+   subject contains "Open Source Developer" is in the account.
+
+The next release tag is then signed; check the job "Sign the Windows build" and Properties >
+Digital Signatures of the downloaded `vanillite.exe`.
+
+#### Signing by hand
+
+If the automatic signing cannot be used (secrets not set, SimplySign login changed), the
+release goes out unsigned and the owner signs it later on a Windows PC with
+`scripts/release/sign-windows.ps1`. The README.txt in the archives is worded for both states.
+For the tag it downloads the Windows zip archives, the bare Windows executables and SHA256SUMS
+(and checks them), signs `vanillite.exe` like the workflow does, packs the archive again with the
+same layout, puts the signed `vanillite.exe` in place of the bare executable, updates SHA256SUMS
+and replaces them on the release (`gh release upload --clobber`), then replaces the
+"signature follows shortly" sentence of the release notes with "`vanillite.exe` is code-signed
+(publisher: ...)" (`gh release edit --notes-file`). Archives already signed are skipped and the
+notes are still fixed, so it can run again; `-DryRun` does everything but the upload and the
+notes edit and prints what it would change. Linux and macOS archives and the Docker images are
+not touched.
 
 Once per PC: install SimplySign Desktop, the GitHub CLI (`winget install GitHub.cli`, then `gh
 auth login`) and the Windows SDK signing tools (`winget install Microsoft.WindowsSDK.10.0.26100`,
@@ -439,7 +501,7 @@ or "Windows SDK Signing Tools for Desktop Apps" in the Visual Studio Installer).
    `-Thumbprint <sha1>` selects the certificate instead of `-CertificateSubject` when several
    match. Every failed prerequisite (gh missing or logged out, signtool not found, SimplySign
    Desktop not running, certificate not in the store) stops the script with the fix.
-4. Check the release: the Windows zip and SHA256SUMS are new, the notes say `vanillite.exe` is
+4. Check the release: the Windows zip, the Windows `.exe` and SHA256SUMS are new, the notes say `vanillite.exe` is
    code-signed, and `vanillite.exe` shows a valid signature under Properties > Digital
    Signatures.
 

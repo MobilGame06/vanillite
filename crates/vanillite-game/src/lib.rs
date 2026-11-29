@@ -43,6 +43,7 @@ pub mod map;
 pub mod menu;
 pub mod minecart;
 pub mod mob;
+pub mod npc;
 pub mod player;
 pub mod poi;
 pub mod portal;

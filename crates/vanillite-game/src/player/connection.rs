@@ -529,7 +529,7 @@ impl Connection {
         body: &mut super::movement::Body,
         play: &PlayContext<'_>,
     ) {
-        use vanillite_abi::event;
+        use vanillite_abi::{event, move_flag as event_move};
         if !play.hooks.wants(event::PLAYER_MOVE)
             || self.movement.passenger
             || self.movement.awaiting_teleport()
@@ -547,6 +547,12 @@ impl Connection {
             |e| {
                 e.from = from;
                 e.to = to;
+                if body.on_ground {
+                    e.flags |= event_move::ON_GROUND;
+                }
+                if body.horizontal_collision {
+                    e.flags |= event_move::HORIZONTAL_COLLISION;
+                }
             },
         ) else {
             return;

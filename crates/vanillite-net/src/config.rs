@@ -12,6 +12,32 @@ pub struct RateLimit {
     pub burst: f32,
 }
 
+impl RateLimit {
+    /// The buckets of Paper's packet limiter (`packet-limiter.all-packets`): `rate` packets per
+    /// second averaged over `interval` seconds (Paper: 500 over 7 s). Movement, interaction,
+    /// inventory, answers to the server's pings and everything else each get that rate; chat,
+    /// commands and plugin messages keep tighter buckets (the game throttles chat and commands
+    /// on top, like Vanilla).
+    pub fn buckets(rate: f32, interval: f32) -> [RateLimit; Bucket::COUNT] {
+        let all = RateLimit {
+            rate,
+            burst: rate * interval,
+        };
+        let r = |rate: f32, burst: f32| RateLimit { rate, burst };
+        // Default, KeepAlive, Movement, Chat, Command, Interact, Inventory, Payload.
+        [
+            all,
+            all,
+            all,
+            r(10.0, 40.0),
+            r(20.0, 60.0),
+            all,
+            all,
+            r(50.0, 200.0),
+        ]
+    }
+}
+
 /// The server resource pack (`resource-pack*` and `require-resource-pack` of
 /// `server.properties`, Vanilla's `ServerResourcePackInfo`).
 #[derive(Debug, Clone, PartialEq)]
@@ -63,7 +89,9 @@ pub struct NetConfig {
     /// Outbound bytes queued per connection before it is dropped as not reading (SEC-17).
     /// Default 8 MiB.
     pub max_outbound_bytes: usize,
-    /// Inbound play packets queued per connection for the world (SEC-17). Default 1024.
+    /// Inbound play packets queued per connection for the world (SEC-17); a full queue kicks.
+    /// Default 4096 (about a minute of a playing client's packets, so server lag spikes never
+    /// kick).
     pub max_inbound_packets: usize,
     /// Joined connections waiting for the server (SEC-18). Default 256.
     pub max_pending_joins: usize,
@@ -111,7 +139,6 @@ impl std::fmt::Debug for IdleHook {
 
 impl Default for NetConfig {
     fn default() -> Self {
-        let r = |rate: f32, burst: f32| RateLimit { rate, burst };
         Self {
             bind: SocketAddr::from(([0, 0, 0, 0], 25565)),
             io_threads: 2,
@@ -130,19 +157,9 @@ impl Default for NetConfig {
             keepalive_interval: Duration::from_secs(15),
             auth_timeout: Duration::from_secs(10),
             max_outbound_bytes: 8 << 20,
-            max_inbound_packets: 1024,
+            max_inbound_packets: 4096,
             max_pending_joins: 256,
-            // Default, KeepAlive, Movement, Chat, Command, Interact, Inventory, Payload.
-            rate_limits: [
-                r(200.0, 500.0),
-                r(5.0, 20.0),
-                r(100.0, 300.0),
-                r(10.0, 40.0),
-                r(20.0, 60.0),
-                r(100.0, 300.0),
-                r(100.0, 300.0),
-                r(50.0, 200.0),
-            ],
+            rate_limits: RateLimit::buckets(500.0, 7.0),
             brand: "vanillite".into(),
             forwarding_secret: None,
             allow_direct_connections: false,

@@ -203,6 +203,15 @@ impl PacketFilter {
         self.flags |= abi::packet_listen::IGNORE_CANCELLED;
         self
     }
+
+    /// For a `serialized` plugin: the listener runs without the plugin's lock, on the network
+    /// threads, at the same time as the plugin's other calls and as itself for other
+    /// connections ([`abi::packet_listen::CONCURRENT`]); what it touches must be thread-safe.
+    /// Since ABI 1.29.
+    pub fn concurrent(mut self) -> PacketFilter {
+        self.flags |= abi::packet_listen::CONCURRENT;
+        self
+    }
 }
 
 /// A registered packet listener, for [`Server::remove_packet_listener`].
@@ -316,6 +325,54 @@ impl PacketEvent<'_> {
         Error::check(unsafe { (out.set)(out.state, abi::Bytes::new(&body)) })?;
         self.replaced = Some(body);
         Ok(())
+    }
+
+    fn out(&self) -> Result<&abi::PacketOut, Error> {
+        // SAFETY: the host's record is valid for the call.
+        let out = unsafe { self.raw.out.as_ref() }.ok_or(Error::Unsupported)?;
+        if (out.size as usize) < size_of::<abi::PacketOut>() {
+            return Err(Error::Unsupported);
+        }
+        Ok(out)
+    }
+
+    fn insert(&mut self, place: u32, body: &[u8]) -> Result<(), Error> {
+        let out = self.out()?;
+        // SAFETY: as in `replace`.
+        Error::check(unsafe { (out.insert)(out.state, place, abi::Bytes::new(body)) })
+    }
+
+    /// Sends another play packet body (`id` + fields) to this connection right before this
+    /// one, past the packet listeners (also when this one is cancelled). Only per receiver,
+    /// for clientbound play packets. Since ABI 1.28.
+    pub fn insert_before(&mut self, body: &[u8]) -> Result<(), Error> {
+        self.insert(abi::packet_place::BEFORE, body)
+    }
+
+    /// [`PacketEvent::insert_before`], right after this packet. Since ABI 1.28.
+    pub fn insert_after(&mut self, body: &[u8]) -> Result<(), Error> {
+        self.insert(abi::packet_place::AFTER, body)
+    }
+
+    fn transaction(&mut self, place: u32) -> Result<i32, Error> {
+        let out = self.out()?;
+        let mut id = 0;
+        // SAFETY: as in `replace`; the output is valid for the call.
+        Error::check(unsafe { (out.transaction)(out.state, place, &mut id) })?;
+        Ok(id)
+    }
+
+    /// Puts a transaction right before this packet and returns its id: the client answers it
+    /// once it has handled everything before ([`Server::on_transaction`]). One before and one
+    /// after a velocity, teleport or block change tell when the client applied it. Only per
+    /// receiver, for clientbound play packets, with a transaction handler. Since ABI 1.28.
+    pub fn transaction_before(&mut self) -> Result<i32, Error> {
+        self.transaction(abi::packet_place::BEFORE)
+    }
+
+    /// [`PacketEvent::transaction_before`], right after this packet. Since ABI 1.28.
+    pub fn transaction_after(&mut self) -> Result<i32, Error> {
+        self.transaction(abi::packet_place::AFTER)
     }
 
     /// The packet as type `P` of `vanillite-protocol`. `None` when it is another packet,

@@ -838,13 +838,15 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     } else {
         !t.mob_ref().no_ai && rider.is_none()
     };
+    // A plugin's NPC (a player NPC is a mannequin) is moved by its controls.
+    let npc = t.ents.npc(t.id).is_some();
     // `isImmobile`: dead or held by the kind (a stunned ravager).
     if t.mob_ref().is_dead_or_dying() || super::fam::is_immobile(t.mob_ref()) {
         let m = t.mob();
         m.jumping = false;
         m.xxa = 0.0;
         m.zza = 0.0;
-    } else if effective_ai && !decor {
+    } else if effective_ai && (!decor || npc) {
         server_ai_step(t);
         if !t.exists() || t.mob_ref().removed {
             return;
@@ -3204,7 +3206,10 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     }
     let id_based = t.mob_ref().tick_count + t.core().network_id().0;
     let full = id_based % 2 == 0 || t.mob_ref().tick_count <= 1;
-    if t.cx.ai_throttled {
+    let without_ai = t.ents.npc_without_ai(t.id);
+    if without_ai {
+        // A plugin's NPC without AI: only its controls run (Citizens' NPCs on Paper).
+    } else if t.cx.ai_throttled {
         // Dynamic activation: the mob goes on with the goals it chose before.
     } else if full {
         goals::tick_selector(t, goals::Which::Targets);
@@ -3217,7 +3222,9 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
         return;
     }
     nav::tick(t);
-    kinds::custom_server_ai_step(t);
+    if !without_ai {
+        kinds::custom_server_ai_step(t);
+    }
     if !t.exists() || t.mob_ref().removed {
         return;
     }

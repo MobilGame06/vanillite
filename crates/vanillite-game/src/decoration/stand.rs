@@ -423,7 +423,7 @@ pub fn apply_nbt(ents: &mut Entities, id: EntityId, tag: &Compound) -> bool {
         );
     }
     full.insert("UUID", crate::mob::nbt::uuid_tag(e.uuid()));
-    let Some(loaded) = crate::mob::nbt::load_mob(&full, 0) else {
+    let Some(mut loaded) = crate::mob::nbt::load_mob(&full, 0) else {
         return false;
     };
     let (pos, rot, velocity) = (loaded.pos, loaded.rot, loaded.velocity);
@@ -431,6 +431,15 @@ pub fn apply_nbt(ents: &mut Entities, id: EntityId, tag: &Compound) -> bool {
     if let Some(m) = ents.mob_mut(id) {
         let random = std::mem::replace(&mut m.random, vanillite_base::random::LegacyRandom::new(0));
         let tick = m.tick_count;
+        // `Entity.load` reads the saved data only: what is not saved (the navigation and
+        // controls a plugin's NPC walks with, its inputs) stays as it is.
+        let d = &mut loaded.data;
+        std::mem::swap(&mut d.nav, &mut m.nav);
+        std::mem::swap(&mut d.move_ctl, &mut m.move_ctl);
+        std::mem::swap(&mut d.look, &mut m.look);
+        std::mem::swap(&mut d.body, &mut m.body);
+        (d.jump, d.jumping, d.speed) = (m.jump, m.jumping, m.speed);
+        (d.xxa, d.yya, d.zza) = (m.xxa, m.yya, m.zza);
         *m = loaded.data;
         m.random = random;
         m.tick_count = tick;
@@ -1045,6 +1054,10 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     }
     w.varint(15, serializer::HUMANOID_ARM, i32::from(s.right_handed), 1);
     w.byte(16, s.layers, 0);
+    // A player NPC ([`crate::npc`]) is a player to clients: its data stops at `Avatar`'s.
+    if w.as_player() {
+        return;
+    }
     let profile = profile_wire(&s.profile);
     let empty = profile_wire(&Tag::Compound(Compound::new()));
     w.raw(17, serializer::RESOLVABLE_PROFILE, profile == empty, |o| {
