@@ -5,9 +5,9 @@
 //! one varies fastest.
 
 pub use crate::generated::blocks::{
-    BLOCK_COUNT, BLOCKS, BlockKind, INSTRUMENTS, MISC, PROPERTIES, PushReaction, SHAPE_SETS,
-    SHAPES, SOUND_TYPES, STATE_BLOCK, STATE_COUNT, STATE_FLAGS, STATE_FLUID, STATE_LIGHT,
-    STATE_MISC, STATE_SHAPES, flags, ids,
+    BLOCK_COUNT, BLOCKS, BlockKind, COLLISION_GRIDS, INSTRUMENTS, MISC, PROPERTIES, PushReaction,
+    SHAPE_SETS, SHAPES, SOUND_TYPES, STATE_BLOCK, STATE_COUNT, STATE_FLAGS, STATE_FLUID,
+    STATE_LIGHT, STATE_MISC, STATE_SHAPES, flags, ids,
 };
 
 use crate::fluid::FluidState;
@@ -85,6 +85,36 @@ pub struct StateMisc {
 
 /// A shape: boxes `[min_x, min_y, min_z, max_x, max_y, max_z]` in block coordinates.
 pub type Shape = &'static [[f64; 6]];
+
+/// The cells of a collision shape as Vanilla's `VoxelShape` stores them (`VoxelShape.collide`
+/// works cell by cell): the cell boundaries along each axis in block coordinates and the full
+/// cells as bits, index `(x * y_cells + y) * z_cells + z`.
+#[derive(Debug)]
+pub struct CollisionGrid {
+    pub x: &'static [f64],
+    pub y: &'static [f64],
+    pub z: &'static [f64],
+    pub full: &'static [u64],
+}
+
+impl CollisionGrid {
+    /// The cell boundaries along `axis` (0 = X, 1 = Y, 2 = Z).
+    #[inline]
+    pub fn coords(&self, axis: usize) -> &'static [f64] {
+        match axis {
+            0 => self.x,
+            1 => self.y,
+            _ => self.z,
+        }
+    }
+
+    /// Whether the cell (`x`, `y`, `z`) is full.
+    #[inline]
+    pub fn is_full(&self, x: usize, y: usize, z: usize) -> bool {
+        let i = (x * (self.y.len() - 1) + y) * (self.z.len() - 1) + z;
+        self.full[i / 64] >> (i % 64) & 1 != 0
+    }
+}
 
 impl BlockId {
     /// Static facts of this block.
@@ -273,6 +303,14 @@ impl BlockState {
     #[inline]
     pub fn collision_shape(self) -> Shape {
         self.shape(0)
+    }
+
+    /// The cell grid of [`BlockState::collision_shape`] when Vanilla stores it as more than one
+    /// cell; `None` when it collides like its single box (or is empty).
+    #[inline]
+    pub fn collision_grid(self) -> Option<&'static CollisionGrid> {
+        let set = &SHAPE_SETS[usize::from(STATE_SHAPES[self.index()])];
+        (set[6] != 0).then(|| &COLLISION_GRIDS[usize::from(set[6])])
     }
 
     /// Outline (selection) shape in an empty level, without the random offset.

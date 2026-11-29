@@ -613,7 +613,7 @@ pub fn merge_stacks_max(to: &ItemStack, from: &mut ItemStack, max: i32) -> ItemS
 /// [`crate::mob::physics::context_shape`]).
 fn block_boxes(
     area: &Aabb,
-    bottom: f64,
+    bottom: Option<f64>,
     block: &dyn crate::mob::physics::Blocks,
     out: &mut Vec<Aabb>,
 ) {
@@ -657,7 +657,7 @@ fn block_boxes(
                 let start = out.len();
                 let mut overlaps = false;
                 let (ox, oz) = crate::mob::physics::collision_offset(state, x, z);
-                for b in crate::mob::physics::context_shape(state, dy, Some(bottom)) {
+                for b in crate::mob::physics::context_shape(state, dy, bottom) {
                     let shape = Aabb::new(
                         (b[0] + ox) + dx,
                         b[1] + dy,
@@ -675,31 +675,6 @@ fn block_boxes(
             }
         }
     }
-}
-
-const EPS: f64 = 1.0e-7;
-
-/// `Shapes.collide` along one axis (0 = x, 1 = y, 2 = z).
-fn collide_axis(axis: usize, b: &Aabb, shapes: &[Aabb], mut delta: f64) -> f64 {
-    let lo = |a: &Aabb, i: usize| [a.min_x, a.min_y, a.min_z][i];
-    let hi = |a: &Aabb, i: usize| [a.max_x, a.max_y, a.max_z][i];
-    for s in shapes {
-        if delta.abs() < EPS {
-            return 0.0;
-        }
-        let overlaps = (0..3)
-            .filter(|&i| i != axis)
-            .all(|i| hi(s, i) - EPS > lo(b, i) && lo(s, i) + EPS < hi(b, i));
-        if !overlaps {
-            continue;
-        }
-        if delta > 0.0 && lo(s, axis) >= hi(b, axis) - EPS {
-            delta = delta.min(lo(s, axis) - hi(b, axis));
-        } else if delta < 0.0 && hi(s, axis) <= lo(b, axis) + EPS {
-            delta = delta.max(hi(s, axis) - lo(b, axis));
-        }
-    }
-    delta
 }
 
 /// The result of `Entity.move`.
@@ -724,9 +699,8 @@ pub fn move_with_collisions(
     height: f64,
     movement: Vec3,
     block: &dyn crate::mob::physics::Blocks,
-    scratch: &mut Vec<Aabb>,
 ) -> Moved {
-    let mut b = Aabb::new(
+    let b = Aabb::new(
         pos.x - half_width,
         pos.y,
         pos.z - half_width,
@@ -734,32 +708,24 @@ pub fn move_with_collisions(
         pos.y + height,
         pos.z + half_width,
     );
-    let (mut x, mut y, mut z) = (movement.x, movement.y, movement.z);
-    if x * x + y * y + z * z > 0.0 {
-        block_boxes(&b.expand_towards(x, y, z), b.min_y, block, scratch);
-        if y != 0.0 {
-            y = collide_axis(1, &b, scratch, y);
-            if y != 0.0 {
-                b = b.offset(0.0, y, 0.0);
-            }
-        }
-        let z_first = x.abs() < z.abs();
-        if z_first && z != 0.0 {
-            z = collide_axis(2, &b, scratch, z);
-            if z != 0.0 {
-                b = b.offset(0.0, 0.0, z);
-            }
-        }
-        if x != 0.0 {
-            x = collide_axis(0, &b, scratch, x);
-            if !z_first && x != 0.0 {
-                b = b.offset(x, 0.0, 0.0);
-            }
-        }
-        if !z_first && z != 0.0 {
-            z = collide_axis(2, &b, scratch, z);
-        }
+    thread_local! {
+        static COLLIDERS: std::cell::RefCell<Vec<crate::mob::physics::Collider>> =
+            const { std::cell::RefCell::new(Vec::new()) };
     }
+    let moved = COLLIDERS.with_borrow_mut(|colliders| {
+        crate::mob::physics::collide_in_context(
+            block,
+            b,
+            movement,
+            0.0,
+            false,
+            colliders,
+            false,
+            crate::mob::physics::SnowCollision::None,
+            true,
+        )
+    });
+    let (x, y, z) = (moved.x, moved.y, moved.z);
     // `Entity.move`: a tiny remaining movement that collisions mostly ate is not applied.
     let length = x * x + y * y + z * z;
     let wanted = movement.x * movement.x + movement.y * movement.y + movement.z * movement.z;
@@ -780,13 +746,25 @@ pub fn move_with_collisions(
     }
 }
 
-/// Whether the box collides with any block (`noCollision` negated).
+/// Whether the box of an entity collides with any block (`noCollision(entity, box)`
+/// negated).
 pub fn collides(
     b: &Aabb,
     block: &dyn crate::mob::physics::Blocks,
     scratch: &mut Vec<Aabb>,
 ) -> bool {
-    block_boxes(b, b.min_y, block, scratch);
+    collides_in_context(b, Some(b.min_y), block, scratch)
+}
+
+/// [`collides`] in the collision context of an entity with its feet at `bottom`, `None` for
+/// the empty context (`noCollision(box)`).
+pub fn collides_in_context(
+    b: &Aabb,
+    bottom: Option<f64>,
+    block: &dyn crate::mob::physics::Blocks,
+    scratch: &mut Vec<Aabb>,
+) -> bool {
+    block_boxes(b, bottom, block, scratch);
     scratch.iter().any(|s| s.intersects(b))
 }
 
@@ -826,10 +804,11 @@ pub struct TickInput {
 
 /// `Entity.getBlockSpeedFactor`: the block at the item, else (when that is neither water nor
 /// a bubble column and has the factor 1) the block below that affects its movement.
-fn block_speed_factor(
+pub(crate) fn block_speed_factor(
     block: &dyn crate::mob::physics::Blocks,
     pos: Vec3,
     supporting: Option<BlockPos>,
+    below_offset: f32,
 ) -> f32 {
     let state = block.state(BlockPos::containing(pos.x, pos.y, pos.z));
     let here = state.block().info().speed_factor;
@@ -837,7 +816,7 @@ fn block_speed_factor(
     if here != 1.0 || name == "minecraft:water" || name == "minecraft:bubble_column" {
         return here;
     }
-    let below = on_pos(block, pos, supporting, 0.500_001);
+    let below = on_pos(block, pos, supporting, below_offset);
     block.state(below).block().info().speed_factor
 }
 
@@ -1009,7 +988,7 @@ pub fn tick(
                 data.stuck = Vec3::ZERO;
                 v = Vec3::ZERO;
             }
-            let moved = move_with_collisions(old, half, height, delta, block, scratch);
+            let moved = move_with_collisions(old, half, height, delta, block);
             // `Entity.move` records its way; without one the item is walked where it is.
             data.last_movement = Some(if moved.applied {
                 crate::survival::inside::Movement {
@@ -1091,7 +1070,12 @@ pub fn tick(
         }
         // `Entity.move`: `getBlockSpeedFactor` (soul sand, honey) slows the horizontal motion.
         if !no_physics {
-            let factor = f64::from(block_speed_factor(block, out.pos, data.supporting));
+            let factor = f64::from(block_speed_factor(
+                block,
+                out.pos,
+                data.supporting,
+                0.500_001,
+            ));
             v = Vec3::new(v.x * factor, v.y, v.z * factor);
         }
         // `getAirDrag()` and the ground friction are floats, widened to double.

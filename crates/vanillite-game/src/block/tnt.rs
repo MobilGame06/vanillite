@@ -180,6 +180,7 @@ pub(crate) fn spawn_primed(
             owner,
             explosion_power: DEFAULT_POWER,
             fall_distance: 0.0,
+            stuck: Vec3::ZERO,
         },
     );
     let parent = owner
@@ -249,7 +250,19 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     }
     // `wasTouchingWater` of the last `updateFluidInteraction`, which resets the fall distance.
     let in_water = crate::experience_orb::touching_water(level, &aabb);
-    let moved = move_self(level, id, pos, aabb, velocity, gravity);
+    // `Entity.move`: a stuck entity makes the slowed move and stands still.
+    let (delta, current) = if data.stuck.length_sqr() > 1.0e-7 {
+        if let Some(d) = level.entities.primed_tnt_mut(id) {
+            d.stuck = Vec3::ZERO;
+        }
+        (
+            velocity.multiply(data.stuck.x, data.stuck.y, data.stuck.z),
+            Vec3::ZERO,
+        )
+    } else {
+        (velocity, velocity)
+    };
+    let moved = move_self(level, id, pos, aabb, delta, current, gravity);
     let Some(entity) = level.entities.store.get(id) else {
         return;
     };
@@ -289,10 +302,32 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         crate::survival::inside::Movement {
             from: pos,
             to: new_pos,
-            original: Some(velocity),
+            original: Some(delta),
         }
     };
     super::plate::entity_inside_along(level, id, dims, &[way], None);
+    // `makeStuckInBlock` of cobweb and powder snow on the way.
+    let mut stuck = None;
+    crate::survival::inside::Walker {
+        blocks: &level.view(),
+        facts: None,
+        dims,
+        fast_fall: false,
+    }
+    .walk(&[way], |cell| {
+        if cell.in_block
+            && let Some(m) = falling::stuck_multiplier(cell.state.block())
+        {
+            stuck = Some(m);
+        }
+        true
+    });
+    if let Some(m) = stuck
+        && let Some(d) = level.entities.primed_tnt_mut(id)
+    {
+        d.fall_distance = 0.0;
+        d.stuck = m;
+    }
     // `BubbleColumnBlock.entityInside`.
     let mut pushed = level.entities.store.get(id).map(|e| e.velocity());
     if let Some(v) = pushed.as_mut()
@@ -411,6 +446,7 @@ fn move_self(
     pos: Vec3,
     aabb: Aabb,
     delta: Vec3,
+    current: Vec3,
     gravity: f64,
 ) -> Moved {
     let movement = falling::collide(&level.view(), aabb, delta);
@@ -432,11 +468,10 @@ fn move_self(
         floor(new_pos.z),
     );
     let effect_state = level.block(effect_pos);
-    let mut velocity = delta;
+    let mut velocity = current;
     let mut bounced = false;
     if (moved_vertically && vertical) || horizontal {
         // `restituteMovementAfterCollisions` with the entity's bounciness of 0.
-        let current = delta;
         if x_collision {
             velocity.x = -current.x * 0.0;
         }

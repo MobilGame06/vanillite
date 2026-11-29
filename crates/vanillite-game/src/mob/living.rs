@@ -1528,7 +1528,7 @@ fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
         delta,
         step,
         on_ground,
-        &mut t.cx.boxes,
+        &mut t.cx.colliders,
         on_lava,
         snow,
         true,

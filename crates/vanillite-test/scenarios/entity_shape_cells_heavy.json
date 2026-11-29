@@ -1,0 +1,1197 @@
+{
+  "description": "TNT, experience orbs and falling blocks that start inside block shapes (#337): the Entity.collide of entities without step-up against the shapes' cells (stairs, fences, walls, slabs, grindstones, cauldrons, scaffolding, honey, powder snow, partial blocks).",
+  "tier": "fast",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      86,
+      -55,
+      9
+    ]
+  ],
+  "ticks": 30,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        1
+      ],
+      "block": "minecraft:oak_stairs[facing=east,half=bottom]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        4
+      ],
+      "block": "minecraft:oak_stairs[facing=east,half=bottom]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        7
+      ],
+      "block": "minecraft:oak_stairs[facing=east,half=bottom]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        1
+      ],
+      "block": "minecraft:oak_stairs[facing=north,half=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        4
+      ],
+      "block": "minecraft:oak_stairs[facing=north,half=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        7
+      ],
+      "block": "minecraft:oak_stairs[facing=north,half=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        1
+      ],
+      "block": "minecraft:oak_fence[north=true,east=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        4
+      ],
+      "block": "minecraft:oak_fence[north=true,east=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        7
+      ],
+      "block": "minecraft:oak_fence[north=true,east=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        1
+      ],
+      "block": "minecraft:cobblestone_wall[up=true,east=low,west=tall]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        4
+      ],
+      "block": "minecraft:cobblestone_wall[up=true,east=low,west=tall]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        7
+      ],
+      "block": "minecraft:cobblestone_wall[up=true,east=low,west=tall]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -60,
+        1
+      ],
+      "block": "minecraft:smooth_stone_slab[type=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -60,
+        4
+      ],
+      "block": "minecraft:smooth_stone_slab[type=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -60,
+        7
+      ],
+      "block": "minecraft:smooth_stone_slab[type=top]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        16,
+        -60,
+        1
+      ],
+      "block": "minecraft:grindstone[face=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        16,
+        -60,
+        4
+      ],
+      "block": "minecraft:grindstone[face=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        16,
+        -60,
+        7
+      ],
+      "block": "minecraft:grindstone[face=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        19,
+        -60,
+        1
+      ],
+      "block": "minecraft:cauldron"
+    },
+    {
+      "op": "set",
+      "pos": [
+        19,
+        -60,
+        4
+      ],
+      "block": "minecraft:cauldron"
+    },
+    {
+      "op": "set",
+      "pos": [
+        19,
+        -60,
+        7
+      ],
+      "block": "minecraft:cauldron"
+    },
+    {
+      "op": "set",
+      "pos": [
+        22,
+        -60,
+        1
+      ],
+      "block": "minecraft:hopper"
+    },
+    {
+      "op": "set",
+      "pos": [
+        22,
+        -60,
+        4
+      ],
+      "block": "minecraft:hopper"
+    },
+    {
+      "op": "set",
+      "pos": [
+        22,
+        -60,
+        7
+      ],
+      "block": "minecraft:hopper"
+    },
+    {
+      "op": "set",
+      "pos": [
+        25,
+        -60,
+        1
+      ],
+      "block": "minecraft:anvil[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        25,
+        -60,
+        4
+      ],
+      "block": "minecraft:anvil[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        25,
+        -60,
+        7
+      ],
+      "block": "minecraft:anvil[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        28,
+        -60,
+        1
+      ],
+      "block": "minecraft:soul_sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        28,
+        -60,
+        4
+      ],
+      "block": "minecraft:soul_sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        28,
+        -60,
+        7
+      ],
+      "block": "minecraft:soul_sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        31,
+        -60,
+        1
+      ],
+      "block": "minecraft:enchanting_table"
+    },
+    {
+      "op": "set",
+      "pos": [
+        31,
+        -60,
+        4
+      ],
+      "block": "minecraft:enchanting_table"
+    },
+    {
+      "op": "set",
+      "pos": [
+        31,
+        -60,
+        7
+      ],
+      "block": "minecraft:enchanting_table"
+    },
+    {
+      "op": "set",
+      "pos": [
+        34,
+        -60,
+        1
+      ],
+      "block": "minecraft:honey_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        34,
+        -60,
+        4
+      ],
+      "block": "minecraft:honey_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        34,
+        -60,
+        7
+      ],
+      "block": "minecraft:honey_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        37,
+        -60,
+        1
+      ],
+      "block": "minecraft:lectern[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        37,
+        -60,
+        4
+      ],
+      "block": "minecraft:lectern[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        37,
+        -60,
+        7
+      ],
+      "block": "minecraft:lectern[facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        40,
+        -60,
+        1
+      ],
+      "block": "minecraft:brewing_stand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        40,
+        -60,
+        4
+      ],
+      "block": "minecraft:brewing_stand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        40,
+        -60,
+        7
+      ],
+      "block": "minecraft:brewing_stand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        43,
+        -60,
+        1
+      ],
+      "block": "minecraft:composter"
+    },
+    {
+      "op": "set",
+      "pos": [
+        43,
+        -60,
+        4
+      ],
+      "block": "minecraft:composter"
+    },
+    {
+      "op": "set",
+      "pos": [
+        43,
+        -60,
+        7
+      ],
+      "block": "minecraft:composter"
+    },
+    {
+      "op": "set",
+      "pos": [
+        46,
+        -60,
+        1
+      ],
+      "block": "minecraft:snow[layers=5]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        46,
+        -60,
+        4
+      ],
+      "block": "minecraft:snow[layers=5]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        46,
+        -60,
+        7
+      ],
+      "block": "minecraft:snow[layers=5]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        49,
+        -60,
+        1
+      ],
+      "block": "minecraft:scaffolding[distance=0,bottom=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        49,
+        -60,
+        4
+      ],
+      "block": "minecraft:scaffolding[distance=0,bottom=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        49,
+        -60,
+        7
+      ],
+      "block": "minecraft:scaffolding[distance=0,bottom=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        52,
+        -60,
+        1
+      ],
+      "block": "minecraft:powder_snow"
+    },
+    {
+      "op": "set",
+      "pos": [
+        52,
+        -60,
+        4
+      ],
+      "block": "minecraft:powder_snow"
+    },
+    {
+      "op": "set",
+      "pos": [
+        52,
+        -60,
+        7
+      ],
+      "block": "minecraft:powder_snow"
+    },
+    {
+      "op": "set",
+      "pos": [
+        55,
+        -60,
+        1
+      ],
+      "block": "minecraft:bell[attachment=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        55,
+        -60,
+        4
+      ],
+      "block": "minecraft:bell[attachment=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        55,
+        -60,
+        7
+      ],
+      "block": "minecraft:bell[attachment=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        58,
+        -60,
+        1
+      ],
+      "block": "minecraft:daylight_detector"
+    },
+    {
+      "op": "set",
+      "pos": [
+        58,
+        -60,
+        4
+      ],
+      "block": "minecraft:daylight_detector"
+    },
+    {
+      "op": "set",
+      "pos": [
+        58,
+        -60,
+        7
+      ],
+      "block": "minecraft:daylight_detector"
+    },
+    {
+      "op": "set",
+      "pos": [
+        61,
+        -60,
+        1
+      ],
+      "block": "minecraft:iron_bars[east=true,west=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        61,
+        -60,
+        4
+      ],
+      "block": "minecraft:iron_bars[east=true,west=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        61,
+        -60,
+        7
+      ],
+      "block": "minecraft:iron_bars[east=true,west=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        64,
+        -60,
+        1
+      ],
+      "block": "minecraft:glass_pane[north=true,south=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        64,
+        -60,
+        4
+      ],
+      "block": "minecraft:glass_pane[north=true,south=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        64,
+        -60,
+        7
+      ],
+      "block": "minecraft:glass_pane[north=true,south=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        67,
+        -60,
+        1
+      ],
+      "block": "minecraft:mud"
+    },
+    {
+      "op": "set",
+      "pos": [
+        67,
+        -60,
+        4
+      ],
+      "block": "minecraft:mud"
+    },
+    {
+      "op": "set",
+      "pos": [
+        67,
+        -60,
+        7
+      ],
+      "block": "minecraft:mud"
+    },
+    {
+      "op": "set",
+      "pos": [
+        70,
+        -60,
+        1
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        70,
+        -60,
+        4
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        70,
+        -60,
+        7
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        73,
+        -60,
+        1
+      ],
+      "block": "minecraft:lantern[hanging=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        73,
+        -60,
+        4
+      ],
+      "block": "minecraft:lantern[hanging=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        73,
+        -60,
+        7
+      ],
+      "block": "minecraft:lantern[hanging=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        76,
+        -60,
+        1
+      ],
+      "block": "minecraft:dirt_path"
+    },
+    {
+      "op": "set",
+      "pos": [
+        76,
+        -60,
+        4
+      ],
+      "block": "minecraft:dirt_path"
+    },
+    {
+      "op": "set",
+      "pos": [
+        76,
+        -60,
+        7
+      ],
+      "block": "minecraft:dirt_path"
+    },
+    {
+      "op": "set",
+      "pos": [
+        79,
+        -60,
+        1
+      ],
+      "block": "minecraft:oak_stairs[facing=south,half=bottom,shape=outer_left]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        79,
+        -60,
+        4
+      ],
+      "block": "minecraft:oak_stairs[facing=south,half=bottom,shape=outer_left]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        79,
+        -60,
+        7
+      ],
+      "block": "minecraft:oak_stairs[facing=south,half=bottom,shape=outer_left]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        82,
+        -60,
+        1
+      ],
+      "block": "minecraft:iron_chain[axis=x]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        82,
+        -60,
+        4
+      ],
+      "block": "minecraft:iron_chain[axis=x]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        82,
+        -60,
+        7
+      ],
+      "block": "minecraft:iron_chain[axis=x]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 1.3 -59.8 1.5 {fuse:200,Motion:[0.3d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 1.3 -59.8 4.5 {Value:3s,Motion:[-0.32d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 1.3 -57.8 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.3d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 4.5 -59.4 1.7 {fuse:200,Motion:[0.0d,0.0d,-0.3d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 4.5 -59.4 4.7 {Value:3s,Motion:[-0.02d,0.25d,0.32999999999999996d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 4.5 -57.4 7.7 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[-0.3d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 7.5 -59.7 1.5 {fuse:200,Motion:[0.05d,0.0d,-0.3d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 7.5 -59.7 4.5 {Value:3s,Motion:[-0.07d,0.25d,0.32999999999999996d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 7.5 -57.7 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[-0.3d,-0.1d,-0.05d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 10.5 -59.8 1.5 {fuse:200,Motion:[-0.3d,0.0d,0.05d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 10.5 -59.8 4.5 {Value:3s,Motion:[0.27999999999999997d,0.25d,-0.020000000000000004d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 10.5 -57.8 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.05d,-0.1d,0.3d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 13.5 -59.4 1.5 {fuse:200,Motion:[0.1d,0.3d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 13.5 -59.4 4.5 {Value:3s,Motion:[-0.12000000000000001d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 13.5 -57.4 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.1d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 16.5 -59.6 1.5 {fuse:200,Motion:[0.0d,0.0d,0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 16.5 -59.6 4.5 {Value:3s,Motion:[-0.02d,0.25d,-0.22d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 16.5 -57.6 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.25d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 19.1 -59.5 1.5 {fuse:200,Motion:[0.3d,0.0d,0.02d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 19.1 -59.5 4.5 {Value:3s,Motion:[-0.32d,0.25d,0.009999999999999998d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 19.1 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.02d,-0.1d,-0.3d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 22.5 -59.3 1.5 {fuse:200,Motion:[0.0d,0.0d,-0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 22.5 -59.3 4.5 {Value:3s,Motion:[-0.02d,0.25d,0.28d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 22.5 -57.3 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[-0.25d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 25.5 -59.9 1.5 {fuse:200,Motion:[0.25d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 25.5 -59.9 4.5 {Value:3s,Motion:[-0.27d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 25.5 -57.9 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 28.5 -59.5 1.5 {fuse:200,Motion:[0.1d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 28.5 -59.5 4.5 {Value:3s,Motion:[-0.12000000000000001d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 28.5 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.1d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 31.5 -59.7 1.5 {fuse:200,Motion:[0.05d,0.0d,0.05d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 31.5 -59.7 4.5 {Value:3s,Motion:[-0.07d,0.25d,-0.020000000000000004d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 31.5 -57.7 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.05d,-0.1d,-0.05d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 34.5 -59.6 1.5 {fuse:200,Motion:[0.0d,0.0d,0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 34.5 -59.6 4.5 {Value:3s,Motion:[-0.02d,0.25d,-0.22d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 34.5 -57.6 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.25d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 37.5 -59.95 1.5 {fuse:200,Motion:[-0.25d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 37.5 -59.95 4.5 {Value:3s,Motion:[0.23d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 37.5 -57.95 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 40.5 -59.95 1.5 {fuse:200,Motion:[0.0d,0.0d,0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 40.5 -59.95 4.5 {Value:3s,Motion:[-0.02d,0.25d,-0.22d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 40.5 -57.95 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.25d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 43.1 -59.5 1.5 {fuse:200,Motion:[0.3d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 43.1 -59.5 4.5 {Value:3s,Motion:[-0.32d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 43.1 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.3d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 46.5 -59.8 1.5 {fuse:200,Motion:[0.0d,0.0d,-0.2d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 46.5 -59.8 4.5 {Value:3s,Motion:[-0.02d,0.25d,0.23d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 46.5 -57.8 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[-0.2d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 49.5 -59.7 1.5 {fuse:200,Motion:[0.1d,0.0d,0.1d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 49.5 -59.7 4.5 {Value:3s,Motion:[-0.12000000000000001d,0.25d,-0.07d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 49.5 -57.7 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.1d,-0.1d,-0.1d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 52.5 -59.7 1.5 {fuse:200,Motion:[0.1d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 52.5 -59.7 4.5 {Value:3s,Motion:[-0.12000000000000001d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 52.5 -57.7 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.1d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 55.5 -59.7 1.5 {fuse:200,Motion:[0.25d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 55.5 -59.7 4.5 {Value:3s,Motion:[-0.27d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 55.5 -57.7 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 58.5 -59.9 1.5 {fuse:200,Motion:[0.2d,0.0d,0.1d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 58.5 -59.9 4.5 {Value:3s,Motion:[-0.22d,0.25d,-0.07d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 58.5 -57.9 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.1d,-0.1d,-0.2d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 61.5 -59.5 1.5 {fuse:200,Motion:[0.0d,0.0d,0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 61.5 -59.5 4.5 {Value:3s,Motion:[-0.02d,0.25d,-0.22d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 61.5 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.25d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 64.5 -59.5 1.5 {fuse:200,Motion:[0.25d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 64.5 -59.5 4.5 {Value:3s,Motion:[-0.27d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 64.5 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.25d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 67.5 -59.5 1.5 {fuse:200,Motion:[0.0d,0.0d,0.15d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 67.5 -59.5 4.5 {Value:3s,Motion:[-0.02d,0.25d,-0.12d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 67.5 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.15d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 70.5 -59.5 1.5 {fuse:200,Motion:[0.2d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 70.5 -59.5 4.5 {Value:3s,Motion:[-0.22d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 70.5 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.2d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 73.5 -59.9 1.5 {fuse:200,Motion:[0.2d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 73.5 -59.9 4.5 {Value:3s,Motion:[-0.22d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 73.5 -57.9 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.2d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 76.5 -59.5 1.5 {fuse:200,Motion:[0.0d,0.0d,0.2d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 76.5 -59.5 4.5 {Value:3s,Motion:[-0.02d,0.25d,-0.17d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 76.5 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.2d,-0.1d,-0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 79.3 -59.7 1.3 {fuse:200,Motion:[0.2d,0.0d,0.2d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 79.3 -59.7 4.3 {Value:3s,Motion:[-0.22d,0.25d,-0.17d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 79.3 -57.7 7.3 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.2d,-0.1d,-0.2d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt 82.5 -59.5 1.5 {fuse:200,Motion:[0.2d,0.0d,0.0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 82.5 -59.5 4.5 {Value:3s,Motion:[-0.22d,0.25d,0.03d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:falling_block 82.5 -57.5 7.5 {BlockState:\"minecraft:white_concrete\",Time:1,Motion:[0.0d,-0.1d,-0.2d]}"
+    }
+  ]
+}

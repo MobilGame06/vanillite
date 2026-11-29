@@ -862,6 +862,7 @@ fn summon_one(
                 Some(Tag::Double(v)) => *v,
                 _ => 0.0,
             },
+            stuck: vanillite_base::Vec3::ZERO,
         };
         entities.spawn_primed_tnt(new, data)
     } else {

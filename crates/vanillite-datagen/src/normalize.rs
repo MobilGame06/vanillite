@@ -347,6 +347,10 @@ fn blocks(report: &Value, extracted: &Value, registries: &Value, out: &Path) -> 
         &out.join("shapes.json"),
         &lines(&as_array(&extracted["shapes"])?),
     )?;
+    write(
+        &out.join("collision_grids.json"),
+        &lines(&as_array(&extracted["collision_grids"])?),
+    )?;
     Ok(())
 }
 

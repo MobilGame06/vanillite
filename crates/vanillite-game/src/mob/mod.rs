@@ -1085,6 +1085,8 @@ pub struct MobContext {
     /// The path searches queued for the parallel path phase.
     pub paths: nav::PathQueue,
     pub boxes: Vec<Aabb>,
+    /// The shapes of `Entity.collide`, reused between moves.
+    pub colliders: Vec<physics::Collider>,
     /// `movementThisTick` of the mob that ticks: the moves of `Entity.move`, for the blocks
     /// on their way (`applyEffectsFromBlocks`).
     pub movements: Vec<crate::survival::inside::Movement>,

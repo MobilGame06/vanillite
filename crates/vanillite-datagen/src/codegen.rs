@@ -204,6 +204,12 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
     let blocks = arr(&read_json(&data.join("blocks.json"))?)?;
     let states = arr(&read_json(&data.join("block_states.json"))?)?;
     let shapes = arr(&read_json(&data.join("shapes.json"))?)?;
+    let grids_file = data.join("collision_grids.json");
+    let grids = if grids_file.exists() {
+        arr(&read_json(&grids_file)?)?
+    } else {
+        Vec::new()
+    };
     let item_ids = ids(regs, "minecraft:item")?;
     let be_ids = ids(regs, "minecraft:block_entity_type")?;
     let sound_ids = ids(regs, "minecraft:sound_event")?;
@@ -295,8 +301,8 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
     let mut flags = Vec::with_capacity(state_count);
     let mut light = Vec::with_capacity(state_count);
     let mut fluid = Vec::with_capacity(state_count);
-    let mut shape_sets: Vec<[u64; 6]> = Vec::new();
-    let mut shape_set_index: HashMap<[u64; 6], usize> = HashMap::new();
+    let mut shape_sets: Vec<[u64; 7]> = Vec::new();
+    let mut shape_set_index: HashMap<[u64; 7], usize> = HashMap::new();
     let mut state_shapes = Vec::with_capacity(state_count);
     let mut instruments: Vec<String> = Vec::new();
     let mut push_reactions: Vec<String> = Vec::new();
@@ -324,12 +330,16 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
         }
         fluid.push(fl);
 
-        let mut set = [0u64; 6];
+        let mut set = [0u64; 7];
         for (slot, kind) in set.iter_mut().zip(SHAPE_KINDS) {
             *slot = facts[*kind]
                 .as_u64()
                 .ok_or_else(|| format!("state {i}: no {kind} shape (extractor failed)"))?;
         }
+        set[6] = facts
+            .get("collision_grid")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
         let next = shape_sets.len();
         let si = *shape_set_index.entry(set).or_insert_with(|| {
             shape_sets.push(set);
@@ -377,7 +387,7 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
     }
 
     let mut o = String::from(HEADER);
-    o.push_str("\nuse crate::block::{BlockId, BlockInfo, PropertyInfo, SoundType, StateMisc};\n\n");
+    o.push_str("\nuse crate::block::{BlockId, BlockInfo, CollisionGrid, PropertyInfo, SoundType, StateMisc};\n\n");
     let mut kinds: Vec<String> = blocks.iter().map(|b| kind_of(b).to_owned()).collect();
     kinds.sort();
     kinds.dedup();
@@ -481,8 +491,9 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
     );
     let _ = writeln!(
         o,
-        "/// Shape ids (into `SHAPES`): collision, outline, interaction, support, visual, occlusion.\n\
-         pub static SHAPE_SETS: [[u16; 6]; {}] = [",
+        "/// Shape ids (into `SHAPES`): collision, outline, interaction, support, visual, occlusion,\n\
+         /// then the collision cell grid (into `COLLISION_GRIDS`, 0 = none).\n\
+         pub static SHAPE_SETS: [[u16; 7]; {}] = [",
         shape_sets.len()
     );
     for chunk in shape_sets.chunks(6) {
@@ -535,7 +546,9 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
             .collect();
         let _ = writeln!(o, "    &[{}],", boxes.join(", "));
     }
-    o.push_str("];\n\n/// Block ids by name.\npub mod ids {\n    use super::BlockId;\n");
+    o.push_str("];\n\n");
+    collision_grids(&mut o, &grids)?;
+    o.push_str("/// Block ids by name.\npub mod ids {\n    use super::BlockId;\n");
     for (id, b) in blocks.iter().enumerate() {
         let _ = writeln!(
             o,
@@ -1195,6 +1208,54 @@ fn blocks_attacks_info(v: &Value) -> String {
         v["block_sound"].as_str().unwrap_or_default(),
         v["disabled_sound"].as_str().unwrap_or_default(),
     )
+}
+
+/// `COLLISION_GRIDS`: the cell grids of collision shapes with more than one full cell (entry 0
+/// stands for none), with their full cells as bits, x then y then z (z varies fastest).
+fn collision_grids(o: &mut String, grids: &[Value]) -> Result<()> {
+    let _ = writeln!(
+        o,
+        "/// Cell grids of the collision shapes `VoxelShape.collide` sees as more than one cell.\n\
+         pub static COLLISION_GRIDS: [CollisionGrid; {}] = [",
+        grids.len().max(1)
+    );
+    let empty = "    CollisionGrid { x: &[], y: &[], z: &[], full: &[] },";
+    if grids.is_empty() {
+        let _ = writeln!(o, "{empty}");
+    }
+    for (i, g) in grids.iter().enumerate() {
+        if i == 0 {
+            let _ = writeln!(o, "{empty}");
+            continue;
+        }
+        let coords = |axis: &str| -> Result<String> {
+            Ok(arr(&g[axis])?
+                .iter()
+                .map(f64_of)
+                .collect::<Vec<_>>()
+                .join(", "))
+        };
+        let bits = g["full"].as_str().ok_or("collision grid: no full cells")?;
+        let mut words = vec![0u64; bits.len().div_ceil(64)];
+        for (j, c) in bits.bytes().enumerate() {
+            if c == b'1' {
+                words[j / 64] |= 1 << (j % 64);
+            }
+        }
+        let _ = writeln!(
+            o,
+            "    CollisionGrid {{ x: &[{}], y: &[{}], z: &[{}], full: &[{}] }},",
+            coords("x")?,
+            coords("y")?,
+            coords("z")?,
+            join(&words)
+        );
+    }
+    o.push_str("];\n\n");
+    if grids.len() > usize::from(u16::MAX) {
+        return Err("too many collision grids for u16".into());
+    }
+    Ok(())
 }
 
 fn f32_of(v: &Value) -> String {
