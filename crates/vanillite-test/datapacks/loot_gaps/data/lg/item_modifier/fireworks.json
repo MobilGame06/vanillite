@@ -1,0 +1,1 @@
+{"type": "minecraft:set_fireworks", "flight_duration": 3, "explosions": {"values": [{"shape": "star", "colors": [255], "has_trail": true}], "mode": "append"}}

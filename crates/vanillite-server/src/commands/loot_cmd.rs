@@ -135,10 +135,25 @@ pub(crate) fn with_context<R>(
         environment: Some(&environment),
         ..LootContext::empty()
     };
-    let result = match params.sequence {
-        Some(key) => level.with_random_sequence(key, |r| f(&data, &ctx, r)),
-        None => f(&data, &ctx, level.random()),
-    };
+    let mut random = level.lend_random();
+    let level_ref = &*level;
+    let result = crate::progress::with_loot_world(
+        level_ref,
+        &entities,
+        global,
+        params.this_entity,
+        |world| {
+            let ctx = LootContext {
+                world: Some(world),
+                ..ctx
+            };
+            match params.sequence {
+                Some(key) => level_ref.with_random_sequence(key, |r| f(&data, &ctx, r)),
+                None => f(&data, &ctx, &mut random),
+            }
+        },
+    );
+    level.restore_random(random);
     level.entities = entities;
     result
 }
@@ -216,7 +231,7 @@ fn stored_number(global: &crate::global::Global, id: &str, path: &NbtPath) -> Op
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn test_predicate(
     entities: &vanillite_game::entities::Entities,
-    chunks: Option<&vanillite_world::chunks::Chunks>,
+    level: Option<&vanillite_game::level::Level>,
     global: &crate::global::Global,
     this: Option<EntityId>,
     origin: Vec3,
@@ -245,6 +260,7 @@ pub(crate) fn test_predicate(
     let storage = |id: &str, path: &NbtPath| stored_number(global, id, path);
     // `LocationCheck`: the block at the origin moved by the offset, if loaded.
     let at = BlockPos::containing(origin.x, origin.y, origin.z);
+    let chunks = level.map(|l| &l.chunks);
     let neighbour = |dx: i32, dy: i32, dz: i32| {
         chunks
             .and_then(|c| c.block(at.offset(dx, dy, dz)))
@@ -265,8 +281,19 @@ pub(crate) fn test_predicate(
         storage: Some(&storage),
         ..LootContext::empty()
     };
-    data.loot
-        .test_predicate(predicate.0.as_deref(), predicate.1.as_ref(), &ctx, rng)
+    match level {
+        Some(level) => crate::progress::with_loot_world(level, entities, global, this, |world| {
+            let ctx = LootContext {
+                world: Some(world),
+                ..ctx
+            };
+            data.loot
+                .test_predicate(predicate.0.as_deref(), predicate.1.as_ref(), &ctx, rng)
+        }),
+        None => data
+            .loot
+            .test_predicate(predicate.0.as_deref(), predicate.1.as_ref(), &ctx, rng),
+    }
 }
 
 /// `getSourceHandItem`.

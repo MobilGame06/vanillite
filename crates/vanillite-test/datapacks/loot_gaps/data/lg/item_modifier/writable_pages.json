@@ -1,0 +1,1 @@
+{"type": "minecraft:set_writable_book_pages", "pages": ["a", {"raw": "b", "filtered": "c"}], "mode": "replace_all"}

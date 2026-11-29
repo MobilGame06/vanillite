@@ -1,0 +1,1 @@
+{"type": "minecraft:set_attributes", "replace": false, "modifiers": [{"id": "lg:a", "attribute": "minecraft:attack_damage", "operation": "add_value", "amount": {"type": "minecraft:uniform", "min": 1, "max": 5}, "slot": ["mainhand", "offhand", "armor"]}, {"id": "lg:b", "attribute": "minecraft:movement_speed", "operation": "add_multiplied_total", "amount": 0.25, "slot": "any"}]}

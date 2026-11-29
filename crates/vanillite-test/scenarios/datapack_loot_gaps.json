@@ -1,0 +1,488 @@
+{
+  "description": "Data pack item modifiers and conditions beyond Vanilla's own data (#409): set_item, set_attributes (add and replace, random slot and amount), set_contents and modify_contents (container and bundle), set_loot_table, fill_player_head, book covers and pages, fireworks and firework explosions, banner patterns, toggle_tooltips, set_custom_model_data, filtered with a component predicate; predicates with equipment, effects, team, slots, nbt, location, player game mode, location_check position/dimension/sky, time_check and enchantment_active_check, the predicate selector argument and the component predicates of item predicate arguments.",
+  "tier": "fast",
+  "dimensions": true,
+  "block_entities": true,
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      15,
+      -58,
+      15
+    ]
+  ],
+  "ticks": 9,
+  "datapack": "loot_gaps",
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        1.5,
+        -60.0,
+        2.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 0 -60 0 minecraft:chest"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace block 0 -60 0 container.0 with minecraft:paper"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 2 -60 0 minecraft:barrel"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 4 -60 0 minecraft:barrel"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.0 with minecraft:stick"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.0 lg:set_item"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.1 with minecraft:diamond_sword"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.1 lg:attributes"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.2 with minecraft:diamond_helmet"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.2 lg:attributes_replace"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.3 with minecraft:shulker_box"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.3 lg:contents"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.4 with minecraft:bundle"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.4 lg:bundle"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.5 with minecraft:chest"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.5 lg:loot_table"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.6 with minecraft:player_head"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.6 lg:head"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.7 with minecraft:written_book"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.7 lg:book_cover"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.8 with minecraft:written_book"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.8 lg:written_pages"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.9 with minecraft:writable_book"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.9 lg:writable_pages"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.10 with minecraft:firework_rocket"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.10 lg:fireworks"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.11 with minecraft:firework_star"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.11 lg:explosion"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.12 with minecraft:white_banner"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.12 lg:banner"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.13 with minecraft:diamond_sword"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.13 lg:tooltips"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.14 with minecraft:stick"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.14 lg:model_data"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.15 with minecraft:potion[potion_contents={potion:\"minecraft:healing\"}]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.15 lg:filtered"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.16 with minecraft:potion"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run item modify block 2 -60 0 container.16 lg:filtered"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item modify block 2 -60 0 container.3 lg:modify_contents"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item modify block 2 -60 0 container.13 lg:tooltips_show"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item modify block 2 -60 0 container.7 lg:written_pages"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item modify block 2 -60 0 container.10 lg:fireworks"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item modify block 2 -60 0 container.12 lg:banner"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item modify block 2 -60 0 container.14 lg:model_data"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item modify block 2 -60 0 container.1 lg:attributes"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item replace block 4 -60 0 container.0 from block 2 -60 0 container.4"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "item modify block 4 -60 0 container.0 lg:bundle"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "team add red"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "item replace entity @a weapon.mainhand with minecraft:diamond_sword"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "item replace entity @a hotbar.1 with minecraft:apple"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "tag @a add lg"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a0 int 1 run execute as @a at @s if predicate lg:equipment"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a1 int 1 run execute as @a at @s if predicate lg:effects"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a2 int 1 run execute as @a at @s if predicate lg:team"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a3 int 1 run execute as @a at @s if predicate lg:slots"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a4 int 1 run execute as @a at @s if predicate lg:nbt_location"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a5 int 1 run execute as @a at @s if predicate lg:creative"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a6 int 1 run execute as @a at @s if predicate lg:location"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a7 int 1 run execute as @a at @s if predicate lg:nether"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a8 int 1 run execute as @a at @s if predicate lg:time"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a9 int 1 run execute as @a at @s if predicate lg:time_exact"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p a10 int 1 run execute as @a at @s if predicate lg:enchant_active"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p as int 1 run execute if entity @e[predicate=lg:equipment]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p ai1 int 1 run execute if items block 2 -60 0 container.* *[potion_contents~{potions:\"minecraft:healing\"}]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p ai2 int 1 run execute if items block 2 -60 0 container.* *[container~{items:{contains:[{items:\"minecraft:stone\"}]}}]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p ai3 int 1 run execute if items block 2 -60 0 container.* *[written_book_content~{author:\"Author\"}]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p ai4 int 1 run execute if items block 2 -60 0 container.* *[firework_explosion~{shape:\"creeper\",has_trail:true}]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result storage t:p ai5 int 1 run execute if items block 2 -60 0 container.* *[attribute_modifiers~{modifiers:{contains:[{attribute:\"minecraft:armor\"}]}}]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "data modify block 0 -60 0 Items[0].components.\"minecraft:custom_data\" set from storage t:p"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "team join red @a"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "effect give @a minecraft:speed 30 1"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "gamemode creative @a"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "item replace entity @a weapon.mainhand with minecraft:stick"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b0 int 1 run execute as @a at @s if predicate lg:equipment"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b1 int 1 run execute as @a at @s if predicate lg:effects"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b2 int 1 run execute as @a at @s if predicate lg:team"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b3 int 1 run execute as @a at @s if predicate lg:slots"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b4 int 1 run execute as @a at @s if predicate lg:nbt_location"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b5 int 1 run execute as @a at @s if predicate lg:creative"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b6 int 1 run execute as @a at @s if predicate lg:location"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b7 int 1 run execute as @a at @s if predicate lg:nether"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b8 int 1 run execute as @a at @s if predicate lg:time"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b9 int 1 run execute as @a at @s if predicate lg:time_exact"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p b10 int 1 run execute as @a at @s if predicate lg:enchant_active"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p bs int 1 run execute if entity @e[predicate=lg:equipment]"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p bi1 int 1 run execute if items block 2 -60 0 container.* *[potion_contents~{potions:\"minecraft:healing\"}]"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p bi2 int 1 run execute if items block 2 -60 0 container.* *[container~{items:{contains:[{items:\"minecraft:stone\"}]}}]"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p bi3 int 1 run execute if items block 2 -60 0 container.* *[written_book_content~{author:\"Author\"}]"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p bi4 int 1 run execute if items block 2 -60 0 container.* *[firework_explosion~{shape:\"creeper\",has_trail:true}]"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute store result storage t:p bi5 int 1 run execute if items block 2 -60 0 container.* *[attribute_modifiers~{modifiers:{contains:[{attribute:\"minecraft:armor\"}]}}]"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "data modify block 0 -60 0 Items[0].components.\"minecraft:custom_data\" set from storage t:p"
+    }
+  ]
+}
