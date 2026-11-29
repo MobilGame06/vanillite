@@ -15,14 +15,15 @@
 # /var/lib/vanillite-disk-guard/keep (`keep`), every recording that holds a marker file (keep,
 # KEEP, marked*, mark.json) or says "marked": true in its meta.json (`/vanillite session mark`,
 # a divergence the replay found, #374), every recording kept on vanillite-test2
-# (/opt/vanillite-work/recordings/kept) and a session that is still being recorded (written to
-# in the last 10 minutes).
+# (/opt/vanillite-work/recordings/kept, the replay state in recordings/state and replayed, the
+# Vanilla data in /opt/vanillite-work/.cache) and a session that is still being recorded
+# (written to in the last 10 minutes).
 #
 # Always (retention), test: a finished recording with less than 64 KiB of packets (a session in
 # which nothing happened) after 1 day; any recording after 7 days; all but the newest 40 per
 # server; the autodeploy build dir when it grows over 30 GiB. test2: copies in
 # recordings/new and temp dirs in tmp/ of /opt/vanillite-work nobody touched for a day (left
-# behind by aborted runs). bench: nothing beyond vanillite-bench-auto's own limits.
+# behind by aborted runs), parity temp dirs in /tmp (a tmpfs) untouched for an hour. bench: nothing beyond vanillite-bench-auto's own limits.
 # From 80 % disk use (soft) the least valuable go first until 75 % are reached: test: near-empty
 # recordings, rotated logs and the journal (down to 200 MB), the autodeploy build dir, then the
 # oldest recordings except the newest 10 per server; test2: rotated logs and journal, the build
@@ -62,7 +63,8 @@ kept() {
             case "$k/" in "$p"/*) return 0 ;; esac
         done < "$keepfile"
     fi
-    case "$p/" in "$work"/recordings/kept/*) return 0 ;; esac
+    case "$p/" in "$work"/recordings/kept/* | "$work"/recordings/state/* | "$work"/recordings/replayed/* \
+        | "$work"/.cache/*) return 0 ;; esac
     [ -d "$p" ] || return 1
     [ -n "$(find "$p" -maxdepth 2 \( -name keep -o -name KEEP -o -name 'marked*' \
         -o -name mark.json \) -print -quit 2> /dev/null)" ] && return 0
@@ -162,6 +164,12 @@ retention() {
                 | while read -r d; do
                     [ -z "$(find "$d" -mmin -1440 -print -quit 2> /dev/null)" ] \
                         && del "$d" "left behind by an aborted run, untouched for a day" /run/vanillite-lock
+                done
+            # /tmp is a tmpfs here: leftovers of parity runs cost RAM.
+            find /tmp -mindepth 1 -maxdepth 1 \( -name 'vanillite-parity*' -o -name 'vanillite-scenario-*' \) \
+                -mmin +60 2> /dev/null | while read -r d; do
+                    [ -z "$(find "$d" -mmin -60 -print -quit 2> /dev/null)" ] \
+                        && del "$d" "parity temp dir in /tmp, untouched for an hour" /run/vanillite-lock
                 done
             ;;
     esac
