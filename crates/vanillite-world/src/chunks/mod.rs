@@ -118,6 +118,10 @@ impl ChunkCache {
     #[inline]
     fn note(&self, pos: ChunkPos) -> bool {
         let key = ChunkCache::key(pos);
+        // Most reads hit the chunk of the read before.
+        if self.0[0].load(Ordering::Relaxed) == key {
+            return true;
+        }
         let mut cache = [0u64; 4];
         for (value, slot) in cache.iter_mut().zip(&self.0) {
             *value = slot.load(Ordering::Relaxed);
@@ -1479,6 +1483,36 @@ impl Chunks {
     /// that share the chunks between threads (tile region mode) only run then.
     pub fn reads_are_pure(&self) -> bool {
         self.unknown.is_empty()
+    }
+
+    /// What [`Chunks::block`] at every one of `positions`, in their order, does besides
+    /// reading: the chunk cache and the `unknown` tickets (nothing while reads are pure). With
+    /// `accessible_only` only the positions in accessible chunks count, like reads behind an
+    /// `isLoaded` check. A caller that knows what the blocks are (from section palettes) skips
+    /// the reads and keeps their effects (#422).
+    pub fn note_reads(&self, positions: impl IntoIterator<Item = BlockPos>, accessible_only: bool) {
+        if self.unknown.is_empty() {
+            return;
+        }
+        // A read of the chunk of the read before hits the chunk cache: it does nothing.
+        let mut last = None;
+        for pos in positions {
+            let chunk = pos.chunk();
+            if last == Some(chunk) {
+                continue;
+            }
+            last = Some(chunk);
+            if accessible_only && !self.is_accessible(chunk) {
+                continue;
+            }
+            if self
+                .holders
+                .get(&chunk)
+                .is_some_and(|h| h.is_full() && h.level <= FULL_LEVEL)
+            {
+                self.note_tracked_read(chunk, true);
+            }
+        }
     }
 
     /// Whether a chunk is accessible as a full chunk, without touching the chunk cache.
@@ -3531,6 +3565,15 @@ impl Chunks {
     #[cold]
     #[inline(never)]
     fn tracked_block(&self, pos: BlockPos) -> Option<BlockStateId> {
+        // Inside the build height of a full chunk: the cached section read of the untracked
+        // path, then the chunk cache (a spawn chunk's `unknown` ticket lives on while mobs read
+        // it, so this is the read path of whole servers, #422).
+        if let Some((state, loaded_now)) = self.holders.full_block(pos) {
+            if loaded_now {
+                self.note_tracked_read(pos.chunk(), true);
+            }
+            return Some(state);
+        }
         let chunk_pos = pos.chunk();
         let holder = self.holders.get(&chunk_pos)?;
         let chunk = holder.chunk.as_ref().filter(|_| holder.is_full())?;
