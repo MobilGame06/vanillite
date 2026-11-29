@@ -140,6 +140,16 @@ impl Vault {
                 .get("override_loot_table_to_display")
                 .and_then(Tag::as_str)
                 .map(qualify);
+            // `VaultConfig.validate`: an activation range above the deactivation range fails
+            // the codec, and the default config applies.
+            if v.activation_range > v.deactivation_range {
+                let d = Vault::default();
+                v.loot_table = d.loot_table;
+                v.activation_range = d.activation_range;
+                v.deactivation_range = d.deactivation_range;
+                v.key_item = d.key_item;
+                v.override_loot_table_to_display = None;
+            }
         }
         if let Some(Tag::Compound(server)) = nbt.get("server_data") {
             v.rewarded_players = uuid_list(server.get("rewarded_players"));

@@ -135,6 +135,11 @@ fn num_f32(tag: Option<&Tag>, default: f32) -> f32 {
     num(tag).map_or(default, |v| v as f32)
 }
 
+/// `Codec.floatRange(0, MAX)`: a negative value takes the default.
+fn non_negative(v: f32, default: f32) -> f32 {
+    if v >= 0.0 { v } else { default }
+}
+
 impl TrialConfig {
     /// `TrialSpawnerConfig.DIRECT_CODEC` from NBT.
     pub fn from_nbt(c: &Compound) -> TrialConfig {
@@ -153,18 +158,32 @@ impl TrialConfig {
             _ => d.loot_tables_to_eject,
         };
         TrialConfig {
-            spawn_range: num_i32(c.get("spawn_range"), d.spawn_range),
-            total_mobs: num_f32(c.get("total_mobs"), d.total_mobs),
-            simultaneous_mobs: num_f32(c.get("simultaneous_mobs"), d.simultaneous_mobs),
-            total_mobs_added_per_player: num_f32(
-                c.get("total_mobs_added_per_player"),
+            // A field out of its codec's range takes its default.
+            spawn_range: Some(num_i32(c.get("spawn_range"), d.spawn_range))
+                .filter(|v| (1..=128).contains(v))
+                .unwrap_or(d.spawn_range),
+            total_mobs: non_negative(num_f32(c.get("total_mobs"), d.total_mobs), d.total_mobs),
+            simultaneous_mobs: non_negative(
+                num_f32(c.get("simultaneous_mobs"), d.simultaneous_mobs),
+                d.simultaneous_mobs,
+            ),
+            total_mobs_added_per_player: non_negative(
+                num_f32(
+                    c.get("total_mobs_added_per_player"),
+                    d.total_mobs_added_per_player,
+                ),
                 d.total_mobs_added_per_player,
             ),
-            simultaneous_mobs_added_per_player: num_f32(
-                c.get("simultaneous_mobs_added_per_player"),
+            simultaneous_mobs_added_per_player: non_negative(
+                num_f32(
+                    c.get("simultaneous_mobs_added_per_player"),
+                    d.simultaneous_mobs_added_per_player,
+                ),
                 d.simultaneous_mobs_added_per_player,
             ),
-            ticks_between_spawn: num_i32(c.get("ticks_between_spawn"), d.ticks_between_spawn),
+            ticks_between_spawn: Some(num_i32(c.get("ticks_between_spawn"), d.ticks_between_spawn))
+                .filter(|v| *v >= 0)
+                .unwrap_or(d.ticks_between_spawn),
             spawn_potentials: SpawnPotentials::from_nbt(c.get("spawn_potentials"))
                 .unwrap_or_default(),
             loot_tables_to_eject: loot,
@@ -415,11 +434,22 @@ impl TrialSpawner {
     /// `TrialSpawner.load` (state data and configuration).
     pub fn load(c: &Compound) -> TrialSpawner {
         let long = |k: &str| c.get(k).and_then(Tag::as_i64).unwrap_or(0);
+        // `FullConfig.MAP_CODEC`: a field out of its codec's range takes its default.
+        let cooldown = Some(num_i32(c.get("target_cooldown_length"), 36000))
+            .filter(|v| *v >= 0)
+            .unwrap_or(36000);
+        let range = Some(num_i32(c.get("required_player_range"), 14))
+            .filter(|v| (1..=128).contains(v))
+            .unwrap_or(14);
+        let (normal_config, ominous_config) = (
+            ConfigRef::load(c.get("normal_config")),
+            ConfigRef::load(c.get("ominous_config")),
+        );
         TrialSpawner {
-            normal_config: ConfigRef::load(c.get("normal_config")),
-            ominous_config: ConfigRef::load(c.get("ominous_config")),
-            target_cooldown_length: num_i32(c.get("target_cooldown_length"), 36000).max(0),
-            required_player_range: num_i32(c.get("required_player_range"), 14).clamp(1, 128),
+            normal_config,
+            ominous_config,
+            target_cooldown_length: cooldown,
+            required_player_range: range,
             detected_players: uuid_list(c.get("registered_players")),
             current_mobs: uuid_list(c.get("current_mobs"))
                 .into_iter()

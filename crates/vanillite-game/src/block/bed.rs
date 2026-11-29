@@ -108,9 +108,9 @@ impl BedRule {
     }
 }
 
-/// `Level.isDarkOutside`: no fixed time (a sky) and a sky darkened by 4 or more.
+/// `Level.isDarkOutside`: no fixed time and a sky darkened by 4 or more.
 pub fn is_dark_outside(level: &Level) -> bool {
-    level.settings.has_sky_light && level.spawner_env.env.sky_darken >= 4
+    level.spawner_env.env.is_dark_outside()
 }
 
 /// `instanceof AbstractBedBlock`.

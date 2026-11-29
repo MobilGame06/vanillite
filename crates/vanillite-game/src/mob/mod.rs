@@ -577,6 +577,8 @@ pub struct Environment {
     pub raining: bool,
     /// The dimension has sky light.
     pub has_sky_light: bool,
+    /// `DimensionType.hasFixedTime`.
+    pub has_fixed_time: bool,
     /// `monster_spawn_block_light_limit` of the dimension type.
     pub monster_block_light_limit: i32,
     /// `monster_spawn_light_level` of the dimension type as an inclusive range.
@@ -624,6 +626,7 @@ impl Default for Environment {
             thundering: false,
             raining: false,
             has_sky_light: true,
+            has_fixed_time: false,
             monster_block_light_limit: 0,
             monster_light_test: (0, 7),
             ambient_light: 0.0,
@@ -690,14 +693,14 @@ impl Environment {
         }
     }
 
-    /// `Level.isBrightOutside`.
+    /// `Level.isBrightOutside`: never in a dimension with a fixed time.
     pub fn is_bright_outside(&self) -> bool {
-        self.has_sky_light && self.sky_darken < 4
+        !self.has_fixed_time && self.sky_darken < 4
     }
 
-    /// `Level.isDarkOutside`: false without a sky like `isBrightOutside`.
+    /// `Level.isDarkOutside`: false with a fixed time like `isBrightOutside`.
     pub fn is_dark_outside(&self) -> bool {
-        self.has_sky_light && self.sky_darken >= 4
+        !self.has_fixed_time && self.sky_darken >= 4
     }
 }
 

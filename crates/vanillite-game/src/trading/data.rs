@@ -8,7 +8,7 @@ use vanillite_nbt::{Compound, List, Tag};
 
 use super::{ItemCost, MerchantOffer, MerchantOffers};
 use crate::item::ItemStack;
-use crate::loot::{LootCondition, LootEval, LootFloat, LootFunction, LootInt};
+use crate::loot::{LootCondition, LootEval, LootFloat, LootFunction, LootInt, LootTables};
 
 /// Component type ids with their wire values.
 type Components = Vec<(u16, Box<[u8]>)>;
@@ -22,11 +22,11 @@ pub struct TradeCost {
 }
 
 impl TradeCost {
-    fn parse(v: &Value) -> Result<TradeCost, String> {
+    fn parse(v: &Value, tables: Option<&LootTables>) -> Result<TradeCost, String> {
         let o = v.as_object().ok_or("trade cost is not an object")?;
         let item = item_id(o.get("id").and_then(Value::as_str).ok_or("missing id")?)?;
         let count = match o.get("count") {
-            Some(c) => LootInt::parse(c)?,
+            Some(c) => LootInt::parse_in(c, tables)?,
             None => LootInt::constant(1),
         };
         Ok(TradeCost {
@@ -70,7 +70,11 @@ pub struct VillagerTrade {
 
 impl VillagerTrade {
     /// Parses a `minecraft:villager_trade` entry.
-    pub fn parse(id: &str, v: &Value) -> Result<VillagerTrade, String> {
+    pub fn parse(
+        id: &str,
+        v: &Value,
+        tables: Option<&LootTables>,
+    ) -> Result<VillagerTrade, String> {
         let o = v.as_object().ok_or("not an object")?;
         let gives = o.get("gives").ok_or("missing gives")?;
         let gives_item = item_id(
@@ -85,32 +89,40 @@ impl VillagerTrade {
             .and_then(|c| i32::try_from(c).ok())
             .unwrap_or(1);
         let mut stack = ItemStack::new(gives_item, count);
-        for (t, value) in components(gives.get("components"))? {
+        // `ItemStackTemplate`: a `DataComponentPatch` with its `!` removals.
+        let patch = component_patch(gives.get("components"))?;
+        for (t, value) in patch.added {
             stack.set_component(t, value);
         }
+        for t in patch.removed {
+            stack.remove_component(t);
+        }
         let int = |key: &str, default: i32| -> Result<LootInt, String> {
-            o.get(key)
-                .map_or(Ok(LootInt::constant(default)), LootInt::parse)
+            o.get(key).map_or(Ok(LootInt::constant(default)), |v| {
+                LootInt::parse_in(v, tables)
+            })
         };
         Ok(VillagerTrade {
-            wants: TradeCost::parse(o.get("wants").ok_or("missing wants")?)?,
+            wants: TradeCost::parse(o.get("wants").ok_or("missing wants")?, tables)?,
             additional_wants: o
                 .get("additional_wants")
-                .map(TradeCost::parse)
+                .map(|v| TradeCost::parse(v, tables))
                 .transpose()?,
             gives: stack,
             max_uses: int("max_uses", 4)?,
             xp: int("xp", 1)?,
             reputation_discount: o
                 .get("reputation_discount")
-                .map_or(Ok(LootFloat::constant(0.0)), LootFloat::parse)?,
+                .map_or(Ok(LootFloat::constant(0.0)), |v| {
+                    LootFloat::parse_in(v, tables)
+                })?,
             merchant_predicate: o
                 .get("merchant_predicate")
-                .map(|c| LootCondition::parse(c, id))
+                .map(|c| LootCondition::parse_in(c, id, tables))
                 .transpose()?,
             given_item_modifier: o
                 .get("given_item_modifier")
-                .map(|f| LootFunction::parse(f, id))
+                .map(|f| LootFunction::parse_in(f, id, tables))
                 .transpose()?,
             double_trade_price_enchantments: o
                 .get("double_trade_price_enchantments")
@@ -199,16 +211,18 @@ pub struct TradeData {
 
 impl TradeData {
     /// Parses the registries: `trades` in registry id order, `sets` by id; `tag` resolves a
-    /// `minecraft:villager_trade` tag (without `#`) to ids in tag order and `trade_id` an id.
+    /// `minecraft:villager_trade` tag (without `#`) to ids in tag order and `trade_id` an id;
+    /// references to named predicates, item modifiers and providers resolve in `tables`.
     pub fn load(
         trades: &[(String, Value)],
         sets: &[(String, Value)],
         tag: &dyn Fn(&str) -> Vec<u32>,
         trade_id: &dyn Fn(&str) -> Option<u32>,
+        tables: Option<&LootTables>,
     ) -> TradeData {
         let trades = trades
             .iter()
-            .map(|(id, json)| match VillagerTrade::parse(id, json) {
+            .map(|(id, json)| match VillagerTrade::parse(id, json, tables) {
                 Ok(t) => Some(t),
                 Err(e) => {
                     log::warn!("villager trade {id}: {e}; skipped");
@@ -218,7 +232,7 @@ impl TradeData {
             .collect();
         let mut by_id = HashMap::new();
         for (id, json) in sets {
-            match parse_set(json, tag, trade_id) {
+            match parse_set(json, tag, trade_id, tables) {
                 Ok(set) => {
                     by_id.insert(id.clone(), set);
                 }
@@ -283,6 +297,7 @@ fn parse_set(
     v: &Value,
     tag: &dyn Fn(&str) -> Vec<u32>,
     trade_id: &dyn Fn(&str) -> Option<u32>,
+    tables: Option<&LootTables>,
 ) -> Result<TradeSet, String> {
     let o = v.as_object().ok_or("not an object")?;
     let mut trades = Vec::new();
@@ -294,7 +309,7 @@ fn parse_set(
     }
     Ok(TradeSet {
         trades,
-        amount: LootInt::parse(o.get("amount").ok_or("missing amount")?)?,
+        amount: LootInt::parse_in(o.get("amount").ok_or("missing amount")?, tables)?,
         allow_duplicates: o
             .get("allow_duplicates")
             .and_then(Value::as_bool)
@@ -336,14 +351,18 @@ fn item_id(name: &str) -> Result<u16, String> {
 /// A `components` object (`DataComponentPatch` or `DataComponentExactPredicate` JSON) as wire
 /// values.
 fn components(v: Option<&Value>) -> Result<Components, String> {
+    Ok(component_patch(v)?.added)
+}
+
+/// A `components` object as a patch (added values and `!` removals).
+fn component_patch(v: Option<&Value>) -> Result<vanillite_protocol::item::ComponentPatch, String> {
     let Some(v) = v else {
-        return Ok(Vec::new());
+        return Ok(Default::default());
     };
     let Tag::Compound(c) = json_to_nbt(v) else {
         return Err("components are not an object".into());
     };
-    let patch = crate::item_nbt::patch_from_nbt(&c);
-    Ok(patch.added)
+    Ok(crate::item_nbt::patch_from_nbt(&c))
 }
 
 /// JSON as NBT (numbers become ints or doubles), for component codecs.

@@ -34,14 +34,15 @@ impl ItemCost {
         stack
     }
 
-    /// `test(stack)`: the item with the exact components.
+    /// `test(stack)`: the item with the exact components (`DataComponentExactPredicate`: the
+    /// stack's value, patched or the item's default, equals each one).
     pub fn test(&self, stack: &ItemStack) -> bool {
         stack.item == self.item
             && !stack.is_empty()
-            && self
-                .components
-                .iter()
-                .all(|(t, v)| stack.component(*t) == Some(&v[..]))
+            && self.components.iter().all(|(t, v)| {
+                crate::item_nbt::effective_component(stack, *t)
+                    .is_some_and(|a| vanillite_protocol::item_defaults::values_equal(*t, &a, v))
+            })
     }
 }
 

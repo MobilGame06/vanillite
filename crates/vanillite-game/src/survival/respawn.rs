@@ -79,7 +79,22 @@ pub fn find_respawn_and_use_spawn_block(
     if !forced {
         return None;
     }
-    let free = |s: BlockState| !crate::block::is_solid(s) && !crate::block::is_liquid(s);
+    // `Block.isPossibleToRespawnInThis`: not solid and no liquid; banners, signs and
+    // pressure plates always (they override it).
+    let free = |s: BlockState| {
+        use vanillite_data::block::BlockKind as K;
+        matches!(
+            s.block().info().kind,
+            K::BannerBlock
+                | K::WallBannerBlock
+                | K::StandingSignBlock
+                | K::WallSignBlock
+                | K::CeilingHangingSignBlock
+                | K::WallHangingSignBlock
+                | K::PressurePlateBlock
+                | K::WeightedPressurePlateBlock
+        ) || (!crate::block::is_solid(s) && !crate::block::is_liquid(s))
+    };
     (free(state) && free(level.block(pos.offset(0, 1, 0)))).then(|| {
         (
             Vec3::new(

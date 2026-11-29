@@ -55,6 +55,8 @@ pub struct DimensionFacts {
     pub has_ender_dragon_fight: bool,
     /// `has_skylight`.
     pub has_sky_light: bool,
+    /// `has_fixed_time`: no day and night (`isBrightOutside`/`isDarkOutside` are false).
+    pub has_fixed_time: bool,
     /// `ambient_light`.
     pub ambient_light: f32,
     /// `monster_spawn_block_light_limit`.

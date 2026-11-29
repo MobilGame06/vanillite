@@ -181,6 +181,8 @@ pub struct LevelSettings {
     pub send_command_feedback: bool,
     /// `mobGriefing` game rule (`MOB_GRIEFING`).
     pub mob_griefing: bool,
+    /// `universal_anger` game rule.
+    pub universal_anger: bool,
     /// `projectiles_can_break_blocks` game rule.
     pub projectiles_can_break_blocks: bool,
     /// `block_explosion_drop_decay` game rule.
@@ -239,6 +241,7 @@ impl Default for LevelSettings {
             max_command_sequence_length: 65536,
             send_command_feedback: true,
             mob_griefing: true,
+            universal_anger: false,
             projectiles_can_break_blocks: true,
             block_explosion_drop_decay: true,
             mob_explosion_drop_decay: true,
@@ -293,6 +296,7 @@ impl LevelSettings {
         if let Some(v) = get("mob_griefing") {
             self.mob_griefing = v != 0;
         }
+        self.universal_anger = rules.bool(Rule::UNIVERSAL_ANGER);
         if let Some(v) = get("projectiles_can_break_blocks") {
             self.projectiles_can_break_blocks = v != 0;
         }

@@ -1,0 +1,259 @@
+{
+  "description": "Survival gaps of #471 with the data pack gaps_471: the armor score criterion follows the equipment and the armor attribute; a brewing recipe with a list of input potions and an output with components (one bottle outside the list stays); crafters craft a shapeless recipe whose result has components and a crafting_transmute whose result adds a component over the input's; trial spawner fields out of their codec's range take their defaults and a vault config with an activation range above its deactivation range falls back to the default config; a furnace with fractional experience of two recipes pops its orbs recipe by recipe; shears on a full beehive drop the data pack's harvest/beehive table; a compostable provider of a type outside the composter's fast subset (uniform) adds layers; the archaeology table sees the brush as its tool; a fishing bobber hitting a target block powers it.",
+  "tier": "fast",
+  "dimensions": true,
+  "datapack": "gaps_471",
+  "feedback": true,
+  "block_entities": true,
+  "level_rng": true,
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "time": 6000,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      23,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 130,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        15,
+        -60,
+        4
+      ],
+      "block": "minecraft:beehive[facing=west,honey_level=5]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -60,
+        2
+      ],
+      "block": "minecraft:composter[level=0]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        6,
+        -60,
+        1
+      ],
+      "to": [
+        6,
+        -58,
+        1
+      ],
+      "block": "minecraft:target"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        0,
+        90
+      ]
+    },
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        1.5
+      ],
+      "rot": [
+        -90,
+        10
+      ]
+    },
+    {
+      "name": "bea",
+      "type": "minecraft:player",
+      "pos": [
+        13.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        -90,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -61 8 minecraft:suspicious_sand{LootTable:\"g471:arch\"}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "scoreboard objectives add arm armor"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 20 -60 8 minecraft:brewing_stand{BrewTime:1,Fuel:5,Items:[{Slot:0b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:thick\"}}},{Slot:1b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:awkward\"}}},{Slot:2b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:mundane\"}}},{Slot:3b,id:\"minecraft:stick\",count:2}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 10 -60 12 minecraft:crafter[orientation=east_up]{Items:[{Slot:0b,id:\"minecraft:dirt\",count:1},{Slot:1b,id:\"minecraft:stick\",count:1}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 10 -60 9 minecraft:crafter[orientation=east_up]{Items:[{Slot:0b,id:\"minecraft:iron_sword\",count:1,components:{\"minecraft:damage\":5}},{Slot:4b,id:\"minecraft:gold_ingot\",count:1}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 20 -60 13 minecraft:vault{config:{activation_range:10.0d,deactivation_range:5.0d,loot_table:\"minecraft:chests/simple_dungeon\"}}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 22 -60 2 minecraft:trial_spawner{required_player_range:200,target_cooldown_length:100}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 4 -60 12 minecraft:furnace[facing=north]{RecipesUsed:{\"minecraft:iron_ingot_from_smelting_iron_ore\":3,\"minecraft:glass\":3}}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace entity @a armor.chest with minecraft:diamond_chestplate"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "setblock 10 -59 12 minecraft:redstone_block"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "setblock 10 -59 9 minecraft:redstone_block"
+    },
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        8,
+        -61,
+        8
+      ],
+      "face": "up",
+      "item": "minecraft:brush"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "setblock 4 -60 12 minecraft:air destroy"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "execute as @a run scoreboard players get @s arm"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "attribute @a minecraft:armor base set 3"
+    },
+    {
+      "tick": 4,
+      "op": "use",
+      "entity": "bea",
+      "pos": [
+        15,
+        -60,
+        4
+      ],
+      "face": "west",
+      "item": "minecraft:shears"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "setblock 22 -60 2 minecraft:air"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "setblock 20 -60 13 minecraft:air"
+    },
+    {
+      "tick": 6,
+      "op": "use",
+      "entity": "bea",
+      "pos": [
+        13,
+        -60,
+        2
+      ],
+      "face": "up",
+      "item": "minecraft:stick",
+      "count": 3,
+      "components": "{\"minecraft:compostable\":{layers:\"g471:two_or_three\"}}"
+    },
+    {
+      "tick": 7,
+      "op": "use",
+      "entity": "bea",
+      "pos": [
+        13,
+        -60,
+        2
+      ],
+      "face": "up"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "execute as @a run scoreboard players get @s arm"
+    },
+    {
+      "tick": 8,
+      "op": "use_item",
+      "entity": "alex",
+      "item": "minecraft:fishing_rod"
+    },
+    {
+      "tick": 14,
+      "op": "command",
+      "command": "execute if entity @e[type=minecraft:item,nbt={Item:{id:\"minecraft:golden_sword\",components:{\"minecraft:custom_name\":\"Gilded\",\"minecraft:damage\":5}}}]"
+    },
+    {
+      "tick": 14,
+      "op": "command",
+      "command": "execute if entity @e[type=minecraft:item,nbt={Item:{id:\"minecraft:diamond\",count:2,components:{\"minecraft:custom_name\":\"Shiny\",\"minecraft:rarity\":\"epic\"}}}]"
+    },
+    {
+      "tick": 14,
+      "op": "command",
+      "command": "execute if entity @e[type=minecraft:item,nbt={Item:{id:\"minecraft:diamond\",count:2}}]"
+    }
+  ]
+}

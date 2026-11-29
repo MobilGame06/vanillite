@@ -1173,11 +1173,10 @@ pub fn static_decorations(stack: &ItemStack) -> Vec<(String, u16, f64, f64, f32)
         .collect()
 }
 
-/// `MapItemSavedData.addTargetDecoration`: a decoration at `pos` in the stack's
-/// `map_decorations`.
-pub fn add_target_decoration(stack: &mut ItemStack, pos: BlockPos, key: &str, kind: &str) {
-    use vanillite_protocol::codec::{DecodeLimited, Encode};
-    let mut c = stack
+/// The stack's `map_decorations` as a compound (empty without).
+fn decorations_nbt(stack: &ItemStack) -> Compound {
+    use vanillite_protocol::codec::DecodeLimited;
+    stack
         .component(components::MAP_DECORATIONS)
         .and_then(|v| {
             vanillite_protocol::types::Nbt::decode_limited(&mut Reader::new(v), 1 << 21).ok()
@@ -1186,7 +1185,34 @@ pub fn add_target_decoration(stack: &mut ItemStack, pos: BlockPos, key: &str, ki
             Some(Tag::Compound(c)) => Some(c),
             _ => None,
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// Copies the `map_id` of `from` onto `stack` and adds `from`'s decorations to the stack's
+/// (`ExplorationMapFunction.run` on a stack that is not empty: its item stays).
+pub fn take_exploration_map(stack: &mut ItemStack, from: &ItemStack) {
+    use vanillite_protocol::codec::Encode;
+    if let Some(id) = from.component(components::MAP_ID) {
+        stack.set_component(components::MAP_ID, id.into());
+    }
+    let added = decorations_nbt(from);
+    if added.is_empty() {
+        return;
+    }
+    let mut c = decorations_nbt(stack);
+    for (k, v) in added.iter() {
+        c.insert(k, v.clone());
+    }
+    let mut out = Vec::new();
+    vanillite_protocol::types::Nbt(Some(Tag::Compound(c))).encode(&mut out);
+    stack.set_component(components::MAP_DECORATIONS, out.into_boxed_slice());
+}
+
+/// `MapItemSavedData.addTargetDecoration`: a decoration at `pos` in the stack's
+/// `map_decorations`.
+pub fn add_target_decoration(stack: &mut ItemStack, pos: BlockPos, key: &str, kind: &str) {
+    use vanillite_protocol::codec::Encode;
+    let mut c = decorations_nbt(stack);
     let mut entry = Compound::new();
     entry.insert("type", Tag::String(kind.to_owned()));
     entry.insert("x", Tag::Double(f64::from(pos.x)));
@@ -1507,14 +1533,15 @@ pub fn render_biome_preview(
 
 /// What exploration maps need of the server: the structure search and the biome tags.
 pub trait Explorer: Send + Sync {
-    /// `ChunkGenerator.findNearestMapStructure(level, #tag, origin, radius, skipKnown)`; with
+    /// `ChunkGenerator.findNearestMapStructure(level, structures, origin, radius, skipKnown)`
+    /// (`destination`: structure ids and `#tag`s); with
     /// `known` (`skipKnownStructures`) it first claims the start the origin is in
     /// (`claimStructureAt`) and finds and references only unreferenced starts.
     #[allow(clippy::too_many_arguments)]
     fn nearest_structure(
         &self,
         terrain: &vanillite_worldgen::generator::TerrainGenerator,
-        tag: &str,
+        destination: &[String],
         origin: BlockPos,
         radius: i32,
         min_y: i32,

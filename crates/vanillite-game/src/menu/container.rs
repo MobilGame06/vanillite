@@ -1148,9 +1148,9 @@ impl ContainerView<'_> {
                 .filter(|id| d.recipes.cooking.iter().any(|r| r.id == *id))
                 .collect()
         });
-        let mut rewards = crate::block::furnace::pop_experience(self.level, pos);
         // Bukkit's `FurnaceExtractEvent`: plugins may change the (summed) experience.
         if let Some(hooks) = self.level.hooks_for(vanillite_abi::event::FURNACE_EXTRACT) {
+            let mut rewards = crate::block::furnace::pop_experience(self.level, pos);
             /// The most experience a plugin may give.
             const MAX_XP: i64 = 100_000;
             let taken = if item == 0 || count <= 0 {
@@ -1168,10 +1168,12 @@ impl ContainerView<'_> {
             };
             hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
             rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
-        }
-        let at = self.player_pos;
-        for xp in rewards {
-            self.level.award_experience(at, xp);
+            let at = self.player_pos;
+            for xp in rewards {
+                self.level.award_experience(at, xp);
+            }
+        } else {
+            crate::block::furnace::award_experience(self.level, pos, self.player_pos);
         }
         if !known.is_empty() {
             self.inv.awards.push(Award::Recipes(known.clone()));
@@ -1824,9 +1826,12 @@ pub fn still_valid(
         }
         Storage::Local => {
             let block = level.block(menu.pos).block();
-            let fits = block == menu.block
-                || (menu.kind == MenuKind::Anvil
-                    && block.info().kind == vanillite_data::block::BlockKind::AnvilBlock);
+            // `AnvilMenu.isValidBlock`: any block of `#anvil`.
+            let fits = if menu.kind == MenuKind::Anvil {
+                super::workstation::is_anvil_block(level.block(menu.pos))
+            } else {
+                block == menu.block
+            };
             fits && in_range(menu.pos)
         }
         Storage::Entity(id) => {

@@ -301,21 +301,6 @@ fn game_data_of<'scope, 'env>(
             .tag_ids("minecraft:enchantment", tag)
             .unwrap_or_default()
     });
-    let trades = vanillite_game::trading::data::TradeData::load(
-        &json_entries("minecraft:villager_trade"),
-        &json_entries("minecraft:trade_set"),
-        &|tag| {
-            packs
-                .tag_ids("minecraft:villager_trade", tag)
-                .unwrap_or_default()
-        },
-        &|id| {
-            packs
-                .registry("minecraft:villager_trade")
-                .and_then(|r| r.id_of(id))
-                .and_then(|i| u32::try_from(i).ok())
-        },
-    );
     let entity_tag_bits = vanillite_game::entity_tags::EntityTagBits::from_tags(
         registry_tags.get("minecraft:entity_type"),
     );
@@ -327,11 +312,6 @@ fn game_data_of<'scope, 'env>(
             .cloned()
             .unwrap_or_default()
     });
-    log::info!(
-        "Loaded {} villager trades in {} trade sets",
-        trades.trades.len(),
-        trades.sets.len()
-    );
     let clocks = json_entries("minecraft:world_clock");
     let (dimension_types, biomes, timelines) = (
         json_entries("minecraft:dimension_type"),
@@ -357,6 +337,27 @@ fn game_data_of<'scope, 'env>(
     let mut loot = loot.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
     log::info!("Loaded {} loot tables", loot.len());
     loot.set_block_tags(std::sync::Arc::clone(&block_tags));
+    let trades = vanillite_game::trading::data::TradeData::load(
+        &json_entries("minecraft:villager_trade"),
+        &json_entries("minecraft:trade_set"),
+        &|tag| {
+            packs
+                .tag_ids("minecraft:villager_trade", tag)
+                .unwrap_or_default()
+        },
+        &|id| {
+            packs
+                .registry("minecraft:villager_trade")
+                .and_then(|r| r.id_of(id))
+                .and_then(|i| u32::try_from(i).ok())
+        },
+        Some(&loot),
+    );
+    log::info!(
+        "Loaded {} villager trades in {} trade sets",
+        trades.trades.len(),
+        trades.sets.len()
+    );
     GameData {
         trades,
         tools,

@@ -52,16 +52,9 @@ pub fn listeners(
     for e in potion::stew_effects(stack) {
         add_effect(kind, e, host);
     }
-    // `OminousBottleAmplifier`: the ominous bottle has it by default (0).
-    let amplifier = match crate::consumable::patched(stack, ids::OMINOUS_BOTTLE_AMPLIFIER) {
-        crate::consumable::Patched::Value(b) => {
-            vanillite_protocol::codec::Reader::new(b).varint().ok()
-        }
-        crate::consumable::Patched::Removed => None,
-        crate::consumable::Patched::Default => (vanillite_data::registry::ITEM.name(stack.item)
-            == Some("minecraft:ominous_bottle"))
-        .then_some(0),
-    };
+    // `OminousBottleAmplifier`: the stack's component, else the item's default.
+    let amplifier = crate::item_nbt::effective_component(stack, ids::OMINOUS_BOTTLE_AMPLIFIER)
+        .and_then(|b| vanillite_protocol::codec::Reader::new(&b).varint().ok());
     if let Some(amplifier) = amplifier {
         add_effect(
             kind,

@@ -2,14 +2,13 @@
 //! composter gives bone meal. How many layers an item adds is the `minecraft:context_int_provider`
 //! its `minecraft:compostable` component names, evaluated in a `BLOCK_INTERACT` loot context.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use serde_json::Value;
 use vanillite_base::random::RandomSource;
 use vanillite_base::{BlockPos, Vec3};
 use vanillite_data::block::{BlockId, BlockState, ids};
-use vanillite_data::item::ITEMS;
 use vanillite_world::entity::EntityId;
 use vanillite_worldgen::behaviour::StateExt;
 
@@ -31,6 +30,9 @@ pub enum IntProvider {
     },
     /// `minecraft:weighted_list`: one entry by weight (`WeightedList.getRandomOrThrow`).
     Weighted(Vec<(IntProvider, i32)>),
+    /// Any other provider of the packs: evaluated by the full `context_int_provider` engine
+    /// of the loot tables (the block state in the context).
+    Full(Box<str>),
 }
 
 /// A `minecraft:match_block` condition on the block of the loot context.
@@ -136,6 +138,19 @@ impl IntProvider {
     pub fn get<R: RandomSource>(&self, state: BlockState, random: &mut R) -> i32 {
         match self {
             IntProvider::Constant(n) => *n,
+            IntProvider::Full(id) => {
+                let Some(data) = crate::player::play::game_data() else {
+                    return 0;
+                };
+                let ctx = crate::loot::LootContext {
+                    block_state: Some(state),
+                    ..crate::loot::LootContext::empty()
+                };
+                match data.loot.compute_int(Some(id), None, &ctx, random) {
+                    Ok(Ok(n)) => n,
+                    _ => 0,
+                }
+            }
             IntProvider::Dispatcher { cases, default } => cases
                 .iter()
                 .find(|(c, _)| c.test(state))
@@ -177,18 +192,14 @@ pub fn load_providers(roots: &[PathBuf]) -> HashMap<String, IntProvider> {
         }
     }
     // Every entry: patched `compostable` and `brewing_fuel` components may name any of them.
-    let used: HashSet<&str> = ITEMS.iter().map(|i| i.compostable).collect();
+    // The kinds this module covers run here; the others through the loot tables' engine.
     let mut out = HashMap::new();
     for (id, json) in crate::loot::read_files(&files) {
-        match json.ok().and_then(|v| IntProvider::parse(&v)) {
-            Some(p) => {
-                out.insert(id, p);
-            }
-            None if used.contains(id.as_str()) => {
-                log::warn!("Unsupported context_int_provider {id}");
-            }
-            None => {}
-        }
+        let p = json
+            .ok()
+            .and_then(|v| IntProvider::parse(&v))
+            .unwrap_or_else(|| IntProvider::Full(id.as_str().into()));
+        out.insert(id, p);
     }
     out
 }
@@ -388,10 +399,16 @@ mod provider_tests {
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(
             providers,
-            [(
-                "minecraft:compostable/low".to_owned(),
-                IntProvider::Constant(1)
-            )]
+            [
+                (
+                    "minecraft:compostable/low".to_owned(),
+                    IntProvider::Constant(1)
+                ),
+                (
+                    "minecraft:cooking/other".to_owned(),
+                    IntProvider::Full("minecraft:cooking/other".into())
+                )
+            ]
             .into()
         );
     }

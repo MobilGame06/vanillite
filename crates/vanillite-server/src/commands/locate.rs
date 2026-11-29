@@ -578,18 +578,27 @@ impl vanillite_game::map::Explorer for MapExplorer {
     fn nearest_structure(
         &self,
         terrain: &TerrainGenerator,
-        tag: &str,
+        destination: &[String],
         origin: BlockPos,
         radius: i32,
         min_y: i32,
         height: i32,
         known: Option<&vanillite_game::level::structure_refs::StructureReferences>,
     ) -> Option<BlockPos> {
-        let names = self.tags.get("minecraft:worldgen/structure")?.get(tag)?;
-        let wanted: Vec<StructureId> = names
-            .iter()
-            .filter_map(|n| terrain.structures().structure_id(n))
-            .collect();
+        // The holder set: structure ids and `#tag`s.
+        let tags = self.tags.get("minecraft:worldgen/structure");
+        let mut wanted: Vec<StructureId> = Vec::new();
+        for entry in destination {
+            match entry.strip_prefix('#') {
+                Some(tag) => wanted.extend(
+                    tags.and_then(|t| t.get(tag))
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|n| terrain.structures().structure_id(n)),
+                ),
+                None => wanted.extend(terrain.structures().structure_id(entry)),
+            }
+        }
         if wanted.is_empty() {
             return None;
         }

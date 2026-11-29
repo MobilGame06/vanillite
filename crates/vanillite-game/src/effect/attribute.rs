@@ -288,6 +288,41 @@ impl Modifiers {
         attribute.sanitize(result)
     }
 
+    /// [`Self::value`] with `extra`'s modifiers of `attribute` added (a player's equipment),
+    /// an `extra` modifier replacing an own one with the same id; allocates nothing.
+    pub fn value_with(&self, extra: &Modifiers, attribute: Attribute, base: f64) -> f64 {
+        if extra.of(attribute).next().is_none() {
+            return self.value(attribute, base);
+        }
+        let base = match &self.bases {
+            None => base,
+            Some(_) => self.base(attribute).unwrap_or(base),
+        };
+        let all = || {
+            self.of(attribute)
+                .filter(|m| !extra.of(attribute).any(|e| e.id == m.id))
+                .chain(extra.of(attribute))
+        };
+        let mut base = base;
+        for m in all() {
+            if m.operation == Operation::AddValue {
+                base += m.amount;
+            }
+        }
+        let mut result = base;
+        for m in all() {
+            if m.operation == Operation::AddMultipliedBase {
+                result += base * m.amount;
+            }
+        }
+        for m in all() {
+            if m.operation == Operation::AddMultipliedTotal {
+                result *= 1.0 + m.amount;
+            }
+        }
+        attribute.sanitize(result)
+    }
+
     /// The attributes changed since the last call, cleared.
     pub fn take_dirty(&mut self) -> Vec<Attribute> {
         let mut out = Vec::new();

@@ -352,7 +352,10 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
                     b.hooked_network = t.ents.store.get(target).map_or(0, |e| e.network_id().0 + 1);
                     data_dirty = true;
                 }
-                Hit::Block(at) => {
+                Hit::Block(block, at) => {
+                    // `Projectile.onHitBlock`: the block's `onProjectileHit` (target blocks,
+                    // bells, dripleaves, …) first.
+                    missile::hit_block(t.level, t.cx, t.id, block, at);
                     // `onHitBlock`: `normalize().scale(hitResult.distanceTo(this))`, a squared
                     // distance.
                     let len = v.length();
@@ -507,7 +510,8 @@ fn store(t: &mut MissileTick<'_, '_>, mut d: MissileData, b: Bobber, own: &Legac
 enum Hit {
     Miss,
     Entity(EntityId),
-    Block(Vec3),
+    /// The block and where on it.
+    Block(vanillite_base::BlockPos, Vec3),
 }
 
 /// `ProjectileUtil.getHitResultOnMoveVector(this, canHitEntity)`: living entities, vehicles
@@ -546,7 +550,7 @@ fn find_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3, v: Vec3, aa
     t.cx.ids = candidates;
     match (best, block_hit) {
         (Some((e, _)), _) => Hit::Entity(e),
-        (None, Some((_, at))) => Hit::Block(at),
+        (None, Some((block, at))) => Hit::Block(block, at),
         (None, None) => Hit::Miss,
     }
 }

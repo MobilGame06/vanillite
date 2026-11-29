@@ -151,6 +151,8 @@ pub(crate) fn time_set_marker(
             clocks.clocks.get(clock).map_or(0, |c| c.total_ticks),
         )
     };
+    // `ServerClockManager.modifyClock` sends the clock whatever the marker did.
+    clock_changed(global, clock);
     match result {
         MoveResult::NoTimeMarkerFound => Err(error(
             "commands.time.no_time_marker_found",
@@ -161,7 +163,6 @@ pub(crate) fn time_set_marker(
             vec![ErrArg::Str(name), ErrArg::Str(marker)],
         )),
         MoveResult::Moved => {
-            clock_changed(global, clock);
             source.send_success(
                 global,
                 Component::translatable_args(

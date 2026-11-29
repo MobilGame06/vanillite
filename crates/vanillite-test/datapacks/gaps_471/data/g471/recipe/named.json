@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": ["minecraft:dirt", "minecraft:stick"],
+  "result": {
+    "components": {
+      "minecraft:custom_name": "Shiny",
+      "minecraft:rarity": "epic"
+    },
+    "count": 2,
+    "id": "minecraft:diamond"
+  }
+}

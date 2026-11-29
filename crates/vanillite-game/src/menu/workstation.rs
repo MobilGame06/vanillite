@@ -80,6 +80,25 @@ pub fn crafting_enchantments(stack: &ItemStack) -> Vec<(u32, i32)> {
     enchant::read(stack.component(enchantment_component(stack)))
 }
 
+/// `state.is(BlockTags.ANVIL)` (the anvil class without data packs).
+pub(crate) fn is_anvil_block(state: vanillite_data::block::BlockState) -> bool {
+    match crate::player::play::game_data() {
+        Some(d) if d.block_tags.contains_key("minecraft:anvil") => {
+            d.block_in_tag(state.block().0, "minecraft:anvil")
+        }
+        _ => state.block().info().kind == vanillite_data::block::BlockKind::AnvilBlock,
+    }
+}
+
+/// `EnchantmentHelper.canStoreEnchantments`: the stack has its enchantment component (every
+/// item has `enchantments` by default, the enchanted book `stored_enchantments`), so only a
+/// patch removing it takes it away.
+fn can_store_enchantments(stack: &ItemStack) -> bool {
+    !stack
+        .patch()
+        .is_some_and(|p| p.is_removed(enchantment_component(stack)))
+}
+
 fn enchantment_component(stack: &ItemStack) -> u16 {
     if item::item_id(stack) == items::ENCHANTED_BOOK {
         components::STORED_ENCHANTMENTS
@@ -256,7 +275,9 @@ impl ContainerView<'_> {
             .chars()
             .filter(|&c| c != '\u{a7}' && c >= ' ' && c != '\u{7f}')
             .collect();
-        if filtered.chars().count() > 50 || self.menu.item_name.as_deref() == Some(&filtered) {
+        // `String.length`: UTF-16 code units.
+        if filtered.encode_utf16().count() > 50 || self.menu.item_name.as_deref() == Some(&filtered)
+        {
             return false;
         }
         let blank = filtered.trim().is_empty();
@@ -305,7 +326,7 @@ impl ContainerView<'_> {
         let input = self.local(0);
         self.menu.only_renaming = false;
         self.set_data(0, 1);
-        if input.is_empty() {
+        if input.is_empty() || !can_store_enchantments(&input) {
             self.set_local(2, ItemStack::EMPTY);
             self.set_data(0, 0);
             return;
@@ -323,9 +344,12 @@ impl ContainerView<'_> {
             view.set_data(0, 0);
         };
         if !addition.is_empty() {
-            let using_book = addition
-                .component(components::STORED_ENCHANTMENTS)
-                .is_some();
+            // `addition.has(STORED_ENCHANTMENTS)`: patched, or the enchanted book's default.
+            let using_book = match addition.patch() {
+                Some(p) if p.get(components::STORED_ENCHANTMENTS).is_some() => true,
+                Some(p) if p.is_removed(components::STORED_ENCHANTMENTS) => false,
+                _ => item::item_id(&addition) == items::ENCHANTED_BOOK,
+            };
             if item::is_damageable(&result) && e.is_valid_repair_item(&input, &addition) {
                 let mut repair = item::damage(&result).min(item::max_damage(&result) / 4);
                 if repair <= 0 {
@@ -489,7 +513,7 @@ impl ContainerView<'_> {
         // The anvil wears (12 %, the player's own random) unless the player is in creative.
         let pos = self.menu.pos;
         let state = self.level.block(pos);
-        let is_anvil = state.block().info().kind == vanillite_data::block::BlockKind::AnvilBlock;
+        let is_anvil = is_anvil_block(state);
         if !self.menu.state.creative && is_anvil && self.player_random_float() < 0.12 {
             let damaged = if state.block() == vanillite_data::block::ids::ANVIL {
                 Some(vanillite_data::block::ids::CHIPPED_ANVIL)
@@ -875,10 +899,19 @@ fn smithing_result(
                 result,
             } => {
                 if fits(t, template) && fits(b, base) && fits(a, addition) {
-                    // `createWithOriginalComponents(result, base)`.
+                    // `createWithOriginalComponents(result, base)`: the base's patch, then the
+                    // result's own components (`ItemStackTemplate.apply`).
                     let mut out = base.clone();
                     out.item = result.item;
                     out.count = result.count;
+                    if let Some(own) = result.patch() {
+                        for (t, v) in &own.added {
+                            out.set_component(*t, v.clone());
+                        }
+                        for &t in &own.removed {
+                            out.remove_component(t);
+                        }
+                    }
                     return out;
                 }
             }
@@ -963,7 +996,12 @@ impl ContainerView<'_> {
         };
         let item = self.local(0);
         let enchantable = d.enchanting.enchantable(&item);
-        let unenchanted = enchant::read(item.component(components::ENCHANTMENTS)).is_empty();
+        // `isEnchantable`: the `enchantments` component (every item's default) is there and
+        // empty.
+        let unenchanted = !item
+            .patch()
+            .is_some_and(|p| p.is_removed(components::ENCHANTMENTS))
+            && enchant::read(item.component(components::ENCHANTMENTS)).is_empty();
         if item.is_empty() || enchantable == 0 || !unenchanted {
             for i in 0..3 {
                 self.set_data(i, 0);
@@ -1136,6 +1174,9 @@ impl ContainerView<'_> {
         self.inv.awards.push(Award::Trigger(
             crate::advancements::trigger::Event::EnchantedItem(enchanted, cost),
         ));
+        // `enchantmentSeed.set(player.getEnchantmentSeed())` before `slotsChanged`.
+        let seed = self.enchantment_seed();
+        self.set_data(3, seed);
         self.enchantment_changed();
         let pos = self.menu.pos;
         let pitch = self.level.random().next_float() * 0.1 + 0.9;

@@ -179,7 +179,14 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
             let s = st(m);
             let captain =
                 s.patrol_leader && raider::is_ominous_banner(m.equipment.get(EquipmentSlot::Head));
-            v.raider = Some((s.raid.is_some(), captain));
+            // `hasRaid`: its own raid, or an active raid within 96 blocks (`getRaidAt`).
+            let has_raid = crate::raid::current_raid(ents, m).is_some() || {
+                let p = e.pos();
+                ents.raids
+                    .raid_at(vanillite_base::BlockPos::containing(p.x, p.y, p.z))
+                    .is_some()
+            };
+            v.raider = Some((has_raid, captain));
         }
         if with_target {
             v.target = m.target.and_then(|t| target_view(ents, t));

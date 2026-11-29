@@ -149,8 +149,26 @@ pub fn brush(
     stack: &mut ItemStack,
     slot: crate::item::EquipmentSlot,
 ) -> bool {
-    // Player luck is 0 until the `luck` attribute exists.
-    let done = brush_block(level, game_time, pos, Some(player), 0.0, face);
+    // `withLuck(user.getLuck())` and the brush as the archaeology context's tool.
+    #[allow(clippy::cast_possible_truncation)]
+    let luck = crate::mob::attack::player_attribute(
+        &level.entities,
+        player,
+        "minecraft:luck",
+        0.0,
+        -1024.0,
+        1024.0,
+    ) as f32;
+    let brush = stack.clone();
+    let done = brush_block(
+        level,
+        game_time,
+        pos,
+        Some(player),
+        luck,
+        face,
+        Some(&brush),
+    );
     if done {
         super::hurt_item(level, stack, 1, player, slot);
     }
@@ -166,6 +184,7 @@ pub fn brush_block(
     user: Option<EntityId>,
     luck: f32,
     direction: Direction,
+    tool: Option<&ItemStack>,
 ) -> bool {
     let Some(BlockEntity::Brushable(b)) = level.block_entity_mut(pos) else {
         return false;
@@ -178,14 +197,14 @@ pub fn brush_block(
         return false;
     }
     b.cooldown_ends_at = time + COOLDOWN;
-    unpack_loot(level, pos, user, luck);
+    unpack_loot(level, pos, user, luck, tool);
     let Some(BlockEntity::Brushable(b)) = level.block_entity_mut(pos) else {
         return false;
     };
     let previous = b.completion();
     b.brush_count += 1;
     if b.brush_count >= REQUIRED {
-        brushing_completed(level, pos, user, luck);
+        brushing_completed(level, pos, user, luck, tool);
         return true;
     }
     let completion = b.completion();
@@ -199,7 +218,13 @@ pub fn brush_block(
 }
 
 /// `unpackLootTable`: the archaeology table gives the item.
-fn unpack_loot(level: &mut Level, pos: BlockPos, user: Option<EntityId>, luck: f32) {
+fn unpack_loot(
+    level: &mut Level,
+    pos: BlockPos,
+    user: Option<EntityId>,
+    luck: f32,
+    tool: Option<&ItemStack>,
+) {
     let Some(BlockEntity::Brushable(b)) = level.block_entity_mut(pos) else {
         return;
     };
@@ -213,7 +238,7 @@ fn unpack_loot(level: &mut Level, pos: BlockPos, user: Option<EntityId>, luck: f
         f64::from(pos.z) + 0.5,
     );
     super::chest_loot::generated_loot(level, user, &table);
-    let loot = super::chest_loot::roll(level, &table, seed, origin, luck, user, None);
+    let loot = super::chest_loot::roll(level, &table, seed, origin, luck, user, tool);
     if loot.len() > 1 {
         log::warn!(
             "Expected max 1 loot from loot table {table}, but got {}",
@@ -227,16 +252,28 @@ fn unpack_loot(level: &mut Level, pos: BlockPos, user: Option<EntityId>, luck: f
 }
 
 /// `brushingCompleted`.
-fn brushing_completed(level: &mut Level, pos: BlockPos, user: Option<EntityId>, luck: f32) {
-    drop_content(level, pos, user, luck);
+fn brushing_completed(
+    level: &mut Level,
+    pos: BlockPos,
+    user: Option<EntityId>,
+    luck: f32,
+    tool: Option<&ItemStack>,
+) {
+    drop_content(level, pos, user, luck, tool);
     let state = level.block(pos);
     level.level_event(None, 3008, pos, i32::from(state.0));
     level.set_block_and_update(pos, turns_into(state));
 }
 
 /// `dropContent`.
-fn drop_content(level: &mut Level, pos: BlockPos, user: Option<EntityId>, luck: f32) {
-    unpack_loot(level, pos, user, luck);
+fn drop_content(
+    level: &mut Level,
+    pos: BlockPos,
+    user: Option<EntityId>,
+    luck: f32,
+    tool: Option<&ItemStack>,
+) {
+    unpack_loot(level, pos, user, luck, tool);
     let Some(BlockEntity::Brushable(b)) = level.block_entity_mut(pos) else {
         return;
     };
