@@ -34,7 +34,7 @@
 //! cargo xtask bench list | report | publish <time|latest|results.json> | nightly [--no-push]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask setup [--global] | regen
-//! cargo xtask clean-stale [--incremental-hours N] [--unit-hours N] [--every MIN] [--dry-run] [<dir>...]
+//! cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--<kind>-hours N] [--<kind>-gib N] [<dir>...]
 //! ```
 
 mod bench;
@@ -323,13 +323,21 @@ pub const USAGE: &str = "usage:
   cargo xtask regen
       After a merge: rewrite the generated files (the egg, the configuration reference) from
       their sources; cargo updates Cargo.lock on the way.
-  cargo xtask clean-stale [--incremental-hours N] [--unit-hours N] [--every MIN] [--dry-run]
-                          [<dir>...]
+  cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--incremental-hours N]
+                          [--incremental-gib N] [--unit-hours N] [--tmp-hours N] [--tmp-gib N]
+                          [--output-hours N] [<dir>...]
       Free disk space in cargo target directories: below each <dir> (default this checkout's
       target directory) every profile directory no build holds the lock of loses incremental
-      caches not written for N hours (default 4; the next build of such a crate compiles it in
-      full once), older incremental sessions, and build units none of whose files was read for
-      N hours (default 48). Safe while other builds run. --every repeats it every MIN minutes.";
+      caches not written for N hours (default 2), older incremental sessions, the least recently
+      built incremental caches beyond N GiB per profile directory (default 6; the next build of
+      such a crate compiles it in full once), and build units none of whose files was read for
+      N hours (default 48). Each <dir> also loses tmp/ entries not written for N hours (default
+      6) or beyond N GiB (default 2), and run outputs (parity-*, loadtest*, *-sweep) not written
+      for N hours (default 72). Nothing written in the last 30 minutes goes. Safe while other
+      builds run. --every repeats it every MIN minutes. --auto: this checkout's target directory
+      only, at most every 30 minutes, as a detached low-priority background process (result in
+      target/.clean-stale-stamp); every other xtask command starts it first
+      (VANILLITE_NO_AUTO_CLEAN=1 turns that off).";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -343,6 +351,9 @@ fn main() -> ExitCode {
     {
         eprintln!("error: {e}");
         return ExitCode::FAILURE;
+    }
+    if !matches!(args.as_slice(), ["clean-stale", ..] | ["merge-driver", ..]) {
+        clean::auto(&repo_root());
     }
     let result = match args.as_slice() {
         ["vanilla", "update", rest @ ..] => vanilla_update(rest),
