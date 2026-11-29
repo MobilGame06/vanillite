@@ -1,4 +1,4 @@
-abi 1.24
+abi 1.25
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -938,7 +938,7 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1504 align=8
+struct HostApi size=1520 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1129,3 +1129,5 @@ struct HostApi size=1504 align=8
   player_data_load: unsafeextern"C"fn(PluginId,Uuid,*constByteSink)->Status @1480
   player_data_save: unsafeextern"C"fn(PluginId,Uuid,Bytes)->Status @1488
   registry_entry: unsafeextern"C"fn(PluginId,Str,Str,*constByteSink)->Status @1496
+  chunk_capture: unsafeextern"C"fn(*mutContext,u32,i32,i32,*mutu64)->Status @1504
+  chunk_capture_nbt: unsafeextern"C"fn(PluginId,u64,*constByteSink)->Status @1512

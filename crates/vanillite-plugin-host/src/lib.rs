@@ -637,6 +637,14 @@ impl GlobalWorlds for NoWorlds {
 }
 
 /// One world, borrowed by its owner for the duration of a plugin call.
+/// A chunk captured on its world's owner ([`WorldAccess::chunk_capture`]), completed on another
+/// thread.
+pub trait ChunkCaptured: Send {
+    /// The chunk as Vanilla's chunk NBT (a named root with an empty name, uncompressed);
+    /// `None` for a chunk that was never saved. May wait for storage.
+    fn nbt(self: Box<Self>) -> Result<Option<Vec<u8>>, Status>;
+}
+
 pub trait WorldAccess {
     /// The world's index.
     fn id(&self) -> u32;
@@ -987,6 +995,11 @@ pub trait WorldAccess {
 
     /// How far a chunk is loaded ([`vanillite_abi::chunk_state`]).
     fn chunk_state(&self, _x: i32, _z: i32) -> Result<u32, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Captures a chunk to be read on another thread (`chunk_capture`).
+    fn chunk_capture(&self, _x: i32, _z: i32) -> Result<Box<dyn ChunkCaptured>, Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 
