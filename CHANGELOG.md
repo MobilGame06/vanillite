@@ -3,6 +3,69 @@
 The changes of each Vanillite release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.5
+
+Minecraft Java Edition 26.3.
+
+### Clients
+
+- Java 1.20 to 1.20.4 clients can join through the built-in version translation, next to 1.20.5
+  and newer. `multiversion.versions` chooses the versions a server accepts (default `"all"`).
+  Explosions and item cooldowns are now also shown correctly to 1.20.5 to 1.21.1 clients.
+- All 260 play packets of Vanilla 26.3 are sent and handled.
+- Bedrock: joins work again (the world is sent in the order the client expects), walking no
+  longer rubber-bands, and players who return through a Nether portal leave the loading screen.
+  Further gaps closed: attack cooldown, off-hand use, spear stabs, attributes, camera, parrots,
+  sleeping, arm swings, elytra flight, eating, entity events and absorption.
+
+### Gameplay
+
+- More behaviour that aims to match Vanilla 26.3, checked tick by tick against Vanilla, in
+  several rounds over blocks, mobs and data packs: pistons and minecarts collide exactly like
+  Vanilla with moving blocks, passengers tick after their vehicle, plus many fixes in riding,
+  pets, combat, villagers, conversions, projectile hits and team pushing.
+- Data packs: full loot predicates, more item modifiers and copy functions, the pack filter also
+  for recipes, functions and advancements, inline noise settings in dimensions, and tags,
+  providers, mob variants and dimension environments read from the packs instead of built in.
+- PvP knockback, command parse errors and respawning behave like Vanilla.
+- Experimental minecart improvements: in worlds with the `minecart_improvements` feature flag,
+  minecarts move with Vanilla's new minecart behaviour.
+- Chunks, entities and player data of older Minecraft versions are upgraded when they load.
+
+### Performance
+
+- Overload regulator (`performance.overload`, on in the `performance` and `crowd` profiles):
+  while world ticks take too long, the server sheds load step by step (spawn intervals, waking
+  inactive mobs, path finding budget, simulation distance) and gives it back once the ticks are
+  fast again; under memory pressure the view distance steps down. Explosions are cheaper.
+- Faster joins: a warm-up after the start, spawn chunks loaded at login, chunks a player waits
+  for are sent between ticks, so the first chunks arrive sooner. `performance.chunks.fast-view-fill`
+  (on from the `performance` profile) fills a joining player's view at the pace the client asks for.
+- Parallel path finding for mobs in the `performance` profile; cheaper mob ticks in every
+  profile without a change in behaviour.
+- Redstone: wire cascades skip updates that change nothing and remember their neighbourhoods.
+- Less memory: chunks nobody is near are kept packed in memory, Vanilla data and registry tags
+  are stored once and more compactly, and memory is handed back more often.
+- Faster world generation and light updates for block changes, still bit-exact with Vanilla.
+- `performance.chunks.vanilla-feature-order` decorates neighbouring chunks in Vanilla's order
+  (on in `vanilla` and `paper`); off, decoration is faster.
+- Data-pack functions on big command storage run faster.
+
+### Server and plugins
+
+- Plugin ABI 1.14 to 1.26: batch reads and writes of whole chunk sections (1.26), chunk capture
+  for map renderers, registry entry data, entity size and viewers, loading and saving offline
+  players' data, persistent data on block entities and nested persistent data, nested event
+  handlers, plugin world generators with generator steps, biomes and populators (chosen per
+  world, also from `bukkit.yml`), teams and boss bars, weather, statistics, per-player time,
+  weather and abilities, Bedrock player facts and forms, and a world overload event.
+- Paper and Spigot plugins: fixes for Dynmap, squaremap, Shopkeepers, OpenInv, FancyNpcs,
+  Simple Voice Chat, InvSee++ (offline players), NBT-API and Multiverse.
+- The first start in a Paper or Spigot server folder takes over its settings, worlds and plugins.
+- Operator tools: session recording saves what players did, and the replay viewer
+  (`/vanillite replay`) plays a recording again in a world of its own. Both are off by default;
+  see [Operator tools](https://docs.vanillite.org/guides/operator-tools).
+
 ## 0.1.0-beta.4
 
 Minecraft Java Edition 26.3.
