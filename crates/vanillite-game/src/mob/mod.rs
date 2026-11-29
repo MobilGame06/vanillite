@@ -158,6 +158,9 @@ pub struct MobData {
     pub no_jump_delay: i32,
     pub horizontal_collision: bool,
     pub vertical_collision: bool,
+    /// `mainSupportingBlockPos` and `onGroundNoBlocks` (`Entity.checkSupportingBlock`).
+    pub supporting: Option<BlockPos>,
+    pub ground_no_blocks: bool,
     pub fluids: FluidContact,
     pub stuck_speed: Vec3,
     /// The last damage and the game time it was taken (`lastDamageSource`, `lastDamageStamp`).
@@ -332,6 +335,8 @@ impl MobData {
             no_jump_delay: 0,
             horizontal_collision: false,
             vertical_collision: false,
+            supporting: None,
+            ground_no_blocks: false,
             fluids: FluidContact::default(),
             stuck_speed: Vec3::ZERO,
             last_damage: None,
@@ -1729,5 +1734,5 @@ mod size_tests {
         );
     }
 
-    const LIMIT: usize = 1824;
+    const LIMIT: usize = 1856;
 }

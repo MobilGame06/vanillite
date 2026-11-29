@@ -566,6 +566,8 @@ impl ServerBuilder {
             min_chunks_per_tick: config.server.storage_autosave.min_chunks_per_tick as usize,
             commit_interval: u64::from(storage_rules.commit_interval) * 20,
             max_backlog: (storage_rules.max_pending_writes as usize) << 20,
+            // Under a memory limit 1/32 of it per dimension (32 MiB at 1 GiB).
+            max_unsaved_unloaded: budget.cache_bytes(1.0 / 32.0, 8 << 20, 64 << 20),
         };
         slot("chunk-storage", &origin);
         let terrains = crate::world_setup::GeneratorsByDimension::default();
@@ -884,6 +886,7 @@ impl ServerBuilder {
             watchdog: Some(watchdog),
             net: Some(net),
             test_bots: Vec::new(),
+            replay: replay::Viewer::default(),
             dupe_waiting: Vec::new(),
             joins_this_tick: 0,
             layout,
@@ -1194,6 +1197,8 @@ pub struct Server {
     net: Option<NetState>,
     /// UUIDs of the test bots this server started (`debug.test-bots`).
     test_bots: Vec<u128>,
+    /// The replay viewer (`debug.replay-library`).
+    replay: replay::Viewer,
     /// Joins whose UUID was still online, with the tick they arrived in: they wait until the
     /// kicked older session has left (Vanilla's `WAITING_FOR_DUPE_DISCONNECT`).
     dupe_waiting: Vec<(vanillite_net::Joined, u64)>,
@@ -1408,6 +1413,7 @@ impl Server {
         // `/vanillite profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.profiler.is_active();
         self.global_pre_phase();
+        self.tick_replay();
         self.tick_clocks();
         // Joins left over from the last tick's limit (others are taken between ticks, see
         // `ServerMsg::Arrivals`). Until its login a player gets no broadcast (`NetSink`'s
@@ -3238,6 +3244,9 @@ impl Server {
 
 #[path = "server/lent.rs"]
 mod lent;
+
+#[path = "server/replay.rs"]
+mod replay;
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]

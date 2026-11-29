@@ -173,6 +173,14 @@ pub(super) fn after_tick(t: &mut Tick<'_, '_>) {
     // `isAbove(liquid collision shape)`: the feet over the top of the lower half of the block.
     if t.pos().y > f64::from(pos.y) + 0.5 - f64::from(1.0e-5_f32) && !above_lava {
         t.core_mut().set_flags(EntityFlags::ON_GROUND, true);
+        let bottom = t.aabb().min_y;
+        crate::mob::living::check_supporting_block(
+            t,
+            true,
+            None,
+            Some(bottom),
+            crate::mob::physics::SnowCollision::None,
+        );
     } else {
         let v = t.velocity() * 0.5;
         t.set_velocity(Vec3::new(v.x, v.y + 0.05, v.z));

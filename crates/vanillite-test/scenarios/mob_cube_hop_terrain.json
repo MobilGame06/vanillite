@@ -1,0 +1,456 @@
+{
+ "description": "Slimes and magma cubes of all sizes hop on flat and uneven ground (steps, slabs, snow, stairs, soul sand, slime blocks) and push each other; no target in reach (#373).",
+ "difficulty": "normal",
+ "time": 1000,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   31,
+   -50,
+   31
+  ]
+ ],
+ "ticks": 800,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    31,
+    -57,
+    0
+   ],
+   "block": "minecraft:cobblestone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    31
+   ],
+   "to": [
+    31,
+    -57,
+    31
+   ],
+   "block": "minecraft:cobblestone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    31
+   ],
+   "block": "minecraft:cobblestone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    31,
+    -60,
+    0
+   ],
+   "to": [
+    31,
+    -57,
+    31
+   ],
+   "block": "minecraft:cobblestone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    15,
+    -60,
+    1
+   ],
+   "to": [
+    16,
+    -57,
+    30
+   ],
+   "block": "minecraft:cobblestone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    17,
+    -60,
+    2
+   ],
+   "to": [
+    20,
+    -60,
+    6
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    18,
+    -59,
+    3
+   ],
+   "to": [
+    19,
+    -59,
+    4
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    22,
+    -60,
+    2
+   ],
+   "to": [
+    25,
+    -60,
+    9
+   ],
+   "block": "minecraft:stone_slab[type=bottom]"
+  },
+  {
+   "op": "fill",
+   "from": [
+    26,
+    -60,
+    4
+   ],
+   "to": [
+    29,
+    -59,
+    7
+   ],
+   "block": "minecraft:dirt"
+  },
+  {
+   "op": "fill",
+   "from": [
+    27,
+    -58,
+    5
+   ],
+   "to": [
+    28,
+    -58,
+    6
+   ],
+   "block": "minecraft:oak_slab[type=bottom]"
+  },
+  {
+   "op": "fill",
+   "from": [
+    17,
+    -60,
+    10
+   ],
+   "to": [
+    22,
+    -60,
+    13
+   ],
+   "block": "minecraft:snow[layers=3]"
+  },
+  {
+   "op": "set",
+   "pos": [
+    24,
+    -60,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "set",
+   "pos": [
+    26,
+    -60,
+    14
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "set",
+   "pos": [
+    28,
+    -60,
+    11
+   ],
+   "block": "minecraft:cobblestone_wall"
+  },
+  {
+   "op": "fill",
+   "from": [
+    18,
+    -60,
+    16
+   ],
+   "to": [
+    29,
+    -60,
+    16
+   ],
+   "block": "minecraft:oak_stairs[facing=north]"
+  },
+  {
+   "op": "fill",
+   "from": [
+    18,
+    -60,
+    17
+   ],
+   "to": [
+    29,
+    -60,
+    17
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    18,
+    -59,
+    18
+   ],
+   "to": [
+    29,
+    -59,
+    18
+   ],
+   "block": "minecraft:oak_stairs[facing=north]"
+  },
+  {
+   "op": "fill",
+   "from": [
+    18,
+    -60,
+    18
+   ],
+   "to": [
+    29,
+    -60,
+    18
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    18,
+    -59,
+    19
+   ],
+   "to": [
+    29,
+    -59,
+    22
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    20,
+    -60,
+    25
+   ],
+   "to": [
+    22,
+    -60,
+    28
+   ],
+   "block": "minecraft:soul_sand"
+  },
+  {
+   "op": "fill",
+   "from": [
+    25,
+    -60,
+    25
+   ],
+   "to": [
+    28,
+    -60,
+    28
+   ],
+   "block": "minecraft:slime_block"
+  },
+  {
+   "op": "fill",
+   "from": [
+    23,
+    -60,
+    24
+   ],
+   "to": [
+    23,
+    -59,
+    29
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "entities": [
+  {
+   "name": "slime_a",
+   "type": "minecraft:slime",
+   "pos": [
+    9.5,
+    -60.0,
+    17.5
+   ],
+   "rot": [
+    37.0,
+    0.0
+   ],
+   "seed": 3731
+  },
+  {
+   "name": "slime_b",
+   "type": "minecraft:slime",
+   "pos": [
+    24.5,
+    -59.0,
+    21.5
+   ],
+   "rot": [
+    200.0,
+    0.0
+   ],
+   "seed": 3732
+  },
+  {
+   "name": "magma_a",
+   "type": "minecraft:magma_cube",
+   "pos": [
+    12.5,
+    -60.0,
+    28.5
+   ],
+   "rot": [
+    300.0,
+    0.0
+   ],
+   "seed": 3733
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 3.5 -60.0 3.5 {Size:0}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 7.3 -60.0 4.6 {Size:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 11.2 -60.0 4.1 {Size:3}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:magma_cube 3.6 -60.0 13.5 {Size:0}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:magma_cube 7.5 -60.0 12.8 {Size:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:magma_cube 11.4 -60.0 13.2 {Size:3}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 5.0 -60.0 21.0 {Size:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 5.6 -60.0 21.3 {Size:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 10.5 -60.0 24.5 {Size:7}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:magma_cube 4.5 -60.0 27.5 {Size:2}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 18.5 -58.0 3.5 {Size:0}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 23.5 -59.5 5.5 {Size:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 27.5 -57.5 5.5 {Size:3}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:magma_cube 19.5 -59.8 11.5 {Size:0}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:magma_cube 25.5 -60.0 12.5 {Size:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:magma_cube 22.5 -58.0 20.5 {Size:3}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 21.5 -60.0 26.5 {Size:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:magma_cube 26.5 -59.0 26.5 {Size:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 27.0 -58.0 20.0 {Size:2}"
+  }
+ ],
+ "level_rng": true,
+ "tier": "fast"
+}

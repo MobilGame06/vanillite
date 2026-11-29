@@ -109,6 +109,9 @@ if [ -d target/parity-fuzz ]; then
     cp -r target/parity-fuzz "$out/session-replay"
     rm -rf "$out/session-replay/work"
     picks >> "$out/session-replay/summary.md"
+    # The replay viewer on vanillite-test shows the results (#386); best effort.
+    rsync "$out/session-replay/summary.md" "vanillite-verdicts:./$(date -u +%Y%m%d-%H%M%S).md" \
+        || echo "cannot send the summary to the replay viewer" >&2
 fi
 # Marked even when the replay failed: the summary says so, and a recording that breaks the
 # replay must not block the next ones.

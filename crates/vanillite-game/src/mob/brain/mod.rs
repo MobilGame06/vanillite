@@ -115,6 +115,9 @@ impl Schedule {
     }
 }
 
+/// The most children a gate or sequence has (`getFullLookBehavior` has ten).
+pub const MAX_CHILDREN: usize = 16;
+
 /// One behaviour in the brain's arena.
 #[derive(Clone, Debug)]
 pub struct Node {
@@ -332,6 +335,10 @@ impl Brain {
             children: Vec::new(),
             random,
         });
+        assert!(
+            children.len() <= MAX_CHILDREN,
+            "a gate has more than MAX_CHILDREN children"
+        );
         let mut list = Vec::with_capacity(children.len());
         for (child, weight) in children {
             let node = self.add_spec(child);

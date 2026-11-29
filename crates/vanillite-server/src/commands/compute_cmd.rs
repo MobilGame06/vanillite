@@ -41,12 +41,14 @@ pub(crate) fn compute(
     } else {
         None
     };
-    if args.has("computeTarget") {
+    let target_entity = if args.has("computeTarget") {
         let selector = args
             .selector("computeTarget")
             .ok_or_else(|| missing("computeTarget"))?;
-        super::select::single(env, source, selector)?;
-    }
+        super::select::single(env, source, selector)?.entity
+    } else {
+        None
+    };
     let this_entity = source
         .entity
         .as_ref()
@@ -56,6 +58,7 @@ pub(crate) fn compute(
         origin: Some(source.pos),
         this_entity,
         block_state,
+        target_entity,
         ..Params::default()
     };
     let parsed = loot_cmd::with_context(env, params, |data, ctx, rng| match ty {

@@ -235,26 +235,31 @@ pub fn supporting_block(
     at: Vec3,
     bottom: f64,
 ) -> Option<BlockPos> {
+    supporting_block_in_context(blocks, area, at, bottom, None, SnowCollision::None)
+}
+
+/// [`supporting_block`] with the lava and powder snow collisions of the entity's context.
+pub fn supporting_block_in_context(
+    blocks: &dyn Blocks,
+    area: &Aabb,
+    at: Vec3,
+    bottom: f64,
+    lava_bottom: Option<f64>,
+    snow: SnowCollision,
+) -> Option<BlockPos> {
     let mut best: Option<(BlockPos, f64)> = None;
-    block_boxes_each(
-        blocks,
-        area,
-        None,
-        SnowCollision::None,
-        Some(bottom),
-        |pos, _| {
-            let (dx, dy, dz) = (
-                f64::from(pos.x) + 0.5 - at.x,
-                f64::from(pos.y) + 0.5 - at.y,
-                f64::from(pos.z) + 0.5 - at.z,
-            );
-            let d = dx * dx + dy * dy + dz * dz;
-            let greater = |b: BlockPos| (pos.y, pos.z, pos.x) > (b.y, b.z, b.x);
-            if best.is_none_or(|(b, bd)| d < bd || d == bd && greater(b)) {
-                best = Some((pos, d));
-            }
-        },
-    );
+    block_boxes_each(blocks, area, lava_bottom, snow, Some(bottom), |pos, _| {
+        let (dx, dy, dz) = (
+            f64::from(pos.x) + 0.5 - at.x,
+            f64::from(pos.y) + 0.5 - at.y,
+            f64::from(pos.z) + 0.5 - at.z,
+        );
+        let d = dx * dx + dy * dy + dz * dz;
+        let greater = |b: BlockPos| (pos.y, pos.z, pos.x) > (b.y, b.z, b.x);
+        if best.is_none_or(|(b, bd)| d < bd || d == bd && greater(b)) {
+            best = Some((pos, d));
+        }
+    });
     best.map(|(p, _)| p)
 }
 

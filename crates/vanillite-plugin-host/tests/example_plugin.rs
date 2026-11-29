@@ -548,7 +548,15 @@ fn example_plugin_runs_through_the_abi() {
         None
     ));
     let death = host
-        .player_death(0, PLAYER, "minecraft:fall", None, "\"Alex fell\"", false)
+        .player_death(
+            None,
+            0,
+            PLAYER,
+            "minecraft:fall",
+            None,
+            "\"Alex fell\"",
+            false,
+        )
         .expect("the example listens to deaths");
     assert!(death.keep_inventory);
     assert!(

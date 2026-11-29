@@ -1,23 +1,29 @@
 //! Light after block changes: only the cells a change can reach are recomputed.
 //!
 //! Light is the largest fixed point of "source level, or the best neighbour minus the cost of
-//! the step". A change at a block can only alter cells that light passing through it reaches:
+//! the step". Normally the changes run through Vanilla's queue (`LightEngine.runLightUpdates`):
+//! from every changed cell, the decrease clears the neighbours darker than the cell (light
+//! that may have come through it), the brighter neighbours light the cleared cells again, and
+//! the increase spreads the new light. It only visits the cells whose light can change.
+//!
+//! In two rare cases (see `Update::incremental`) a change instead resets the box it can reach:
 //! with `L` the highest level stored at the block and its six neighbours (or the level the new
-//! block emits), those lie within `L - 1` steps. Such a box is reset and propagated again from
-//! the sources inside it and from the stored levels of the cells around it, which the change
-//! cannot reach and which therefore stay right. The result equals a recomputation of the whole
-//! area ([`crate::BfsLightEngine::relight_area`]); boxes of several changes are processed one
-//! after another, each on the result of the one before.
+//! block emits), the cells within `L - 1` steps. Such a box is propagated again from the
+//! sources inside it and from the stored levels of the cells around it. Both equal a
+//! recomputation of the whole area ([`crate::BfsLightEngine::relight_area`]).
 //!
 //! Sky light sources are the cells at and above a column's lowest source
 //! (`ChunkSkyLightSources`). Only sources hold level 15, so the lowest source before the change
 //! is read from the stored light, the one after it from the blocks; the cells between them
-//! switch and get a box as well. Columns of chunks without a change keep their sources.
+//! switch (sources removed are decreased, sources added increased, or both get a box). Columns
+//! of chunks without a change keep their sources.
 
 use std::sync::Arc;
 
 use vanillite_base::hash::FxHashMap;
 use vanillite_base::{BlockPos, ChunkPos, Direction};
+use vanillite_chunk::SectionBlocks;
+use vanillite_chunk::facts::AIR;
 use vanillite_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
 use vanillite_chunk::slots::{ChunkStatus, Neighbours, ProtoChunk};
 
@@ -190,47 +196,25 @@ pub(crate) fn update(
     chunks.sort_unstable();
     chunks.dedup();
 
-    let mut sky = Vec::new();
-    let mut block = Vec::new();
+    let mut switches = Vec::new();
     if has_sky {
         for &pos in &chunks {
-            update.sky_columns(pos, &changes, &mut sky);
+            update.sky_columns(pos, &changes, &mut switches);
         }
     }
-    for &pos in &changes {
-        let cell = [pos.x, pos.y - update.min_y, pos.z];
-        let emission = update
-            .state(cell)
-            .map_or(0, |state| LightFacts::light(state).0);
-        for (kind, regions, emitted) in [
-            (Kind::Sky, &mut sky, 0),
-            (Kind::Block, &mut block, emission),
-        ] {
-            if kind == Kind::Sky && !has_sky {
-                continue;
-            }
-            let mut level = emitted.max(update.stored(kind, cell));
-            for dir in Direction::ALL {
-                let [dx, dy, dz] = dir.normal();
-                level = level.max(update.stored(kind, [cell[0] + dx, cell[1] + dy, cell[2] + dz]));
-            }
-            if level > 0 {
-                let reach = i32::from(level) - 1;
-                add_region(
-                    area,
-                    regions,
-                    Region {
-                        min: cell.map(|c| c - reach),
-                        max: cell.map(|c| c + reach),
-                    },
-                );
-            }
+    if update.incremental(has_sky, &changes) {
+        let mut block = Queue::new(Kind::Block);
+        update.seed_block(&mut block, &changes);
+        update.run(&mut block);
+        update.write_back(block);
+        if has_sky {
+            let mut sky = Queue::new(Kind::Sky);
+            update.seed_sky(&mut sky, &changes, &switches);
+            update.run(&mut sky);
+            update.write_back(sky);
         }
-    }
-    for (kind, regions) in [(Kind::Sky, sky), (Kind::Block, block)] {
-        for region in regions {
-            update.recompute(kind, region);
-        }
+    } else {
+        update.recompute_boxes(has_sky, &changes, &switches);
     }
     if has_sky {
         for &pos in &chunks {
@@ -268,6 +252,109 @@ struct Scratch {
     old: Vec<u8>,
     new: Vec<u8>,
     queue: [Vec<u32>; 16],
+}
+
+/// Directions as a mask of `1 << Direction as u8`.
+const ALL_DIRECTIONS: u8 = 0x3F;
+/// No light layer for the cells of a section key.
+const NOT_STORED: u32 = u32::MAX;
+
+#[inline]
+fn step(cell: [i32; 3], dir: Direction) -> [i32; 3] {
+    let [dx, dy, dz] = dir.normal();
+    [cell[0] + dx, cell[1] + dy, cell[2] + dz]
+}
+
+/// A light layer the queue reads and writes, copied on first use.
+struct Slot<'a> {
+    chunk: &'a ProtoChunk,
+    layer: usize,
+    /// `None`: a layer below or above the world, all air.
+    blocks: Option<SectionBlocks<'a>>,
+    levels: Box<[u8; NIBBLE_BYTES]>,
+    dirty: bool,
+}
+
+/// The cells whose light the queue still has to lower or raise, and the layers it works on.
+struct Queue<'a> {
+    kind: Kind,
+    /// Section key (x, layer below the world -1, z; in sections) to slot.
+    index: FxHashMap<[i32; 3], u32>,
+    last: ([i32; 3], u32),
+    slots: Vec<Slot<'a>>,
+    /// (cell, level it had, directions to look at).
+    decrease: Vec<([i32; 3], u8, u8)>,
+    /// Per level: (cell, directions to light, the level comes from the cell's emission).
+    increase: [Vec<([i32; 3], u8, bool)>; 16],
+}
+
+impl<'a> Queue<'a> {
+    fn new(kind: Kind) -> Self {
+        Queue {
+            kind,
+            index: FxHashMap::default(),
+            last: ([i32::MIN; 3], NOT_STORED),
+            slots: Vec::new(),
+            decrease: Vec::new(),
+            increase: Default::default(),
+        }
+    }
+
+    /// The slot and nibble of a cell, `None` where no light is stored
+    /// (`storingLightForSection`).
+    #[inline]
+    fn at(&mut self, update: &mut Update<'a>, cell: [i32; 3]) -> Option<(u32, usize)> {
+        let key = cell.map(|c| c >> 4);
+        let slot = if key == self.last.0 {
+            self.last.1
+        } else {
+            let slot = match self.index.get(&key) {
+                Some(&slot) => slot,
+                None => {
+                    let slot = match update.slot(self.kind, key) {
+                        Some(slot) => {
+                            self.slots.push(slot);
+                            (self.slots.len() - 1) as u32
+                        }
+                        None => NOT_STORED,
+                    };
+                    self.index.insert(key, slot);
+                    slot
+                }
+            };
+            self.last = (key, slot);
+            slot
+        };
+        (slot != NOT_STORED).then(|| {
+            let index = (((cell[1] & 15) << 8) | ((cell[2] & 15) << 4) | (cell[0] & 15)) as usize;
+            (slot, index)
+        })
+    }
+
+    #[inline]
+    fn level(&self, slot: u32, index: usize) -> u8 {
+        (self.slots[slot as usize].levels[index >> 1] >> ((index & 1) * 4)) & 15
+    }
+
+    #[inline]
+    fn set(&mut self, slot: u32, index: usize, level: u8) {
+        let slot = &mut self.slots[slot as usize];
+        let shift = (index & 1) * 4;
+        let byte = &mut slot.levels[index >> 1];
+        *byte = (*byte & !(15 << shift)) | (level << shift);
+        slot.dirty = true;
+    }
+
+    #[inline]
+    fn state(&self, slot: u32, index: usize) -> u16 {
+        self.slots[slot as usize].blocks.map_or(0, |blocks| {
+            blocks.block(
+                (index & 15) as u32,
+                (index >> 8) as u32,
+                ((index >> 4) & 15) as u32,
+            )
+        })
+    }
 }
 
 struct Update<'a> {
@@ -380,8 +467,34 @@ impl<'a> Update<'a> {
         )
     }
 
+    /// A copy of the light layer of a section key for the queue, `None` where no light is
+    /// stored: no usable chunk, outside the layers, or a layer below or above the world the
+    /// chunk keeps no light in.
+    fn slot(&mut self, kind: Kind, key: [i32; 3]) -> Option<Slot<'a>> {
+        let sections = self.height >> 4;
+        if !(-1..=sections).contains(&key[1]) {
+            return None;
+        }
+        let chunk = self.chunk(ChunkPos::new(key[0], key[2]))?;
+        let store = self.store(chunk.pos);
+        if (key[1] < 0 && !store[0]) || (key[1] == sections && !store[1]) {
+            return None;
+        }
+        let layer = (key[1] + 1) as usize;
+        Some(Slot {
+            chunk,
+            layer,
+            blocks: (0..sections)
+                .contains(&key[1])
+                .then(|| chunk.chunk.section_blocks(key[1] as usize)),
+            levels: Box::new(view(self.light_of(chunk), kind, layer).to_bytes()),
+            dirty: false,
+        })
+    }
+
     /// Compares the lowest sky source of every column of a chunk with changes before (from the
-    /// stored light) and after (from the blocks), and adds a box around the cells that switch.
+    /// stored light) and after (from the blocks), and notes the columns whose sources move
+    /// (`[x, z, old, new]`: the cells from the lower to below the higher of both switch).
     /// All columns: a section that becomes or stops being empty moves sources of other columns.
     ///
     /// A column open down to its bottom block is open below the world as well
@@ -392,11 +505,10 @@ impl<'a> Update<'a> {
     /// A changed column of a chunk loaded with its light was open before if it was open down to
     /// its bottom block: loading takes the sources from the blocks (`ChunkSkyLightSources
     /// .fillFrom`, no edge test below the bottom block), whatever the stored light says.
-    fn sky_columns(&mut self, pos: ChunkPos, changes: &[BlockPos], regions: &mut Vec<Region>) {
+    fn sky_columns(&mut self, pos: ChunkPos, changes: &[BlockPos], switches: &mut Vec<[i32; 4]>) {
         let Some(proto) = self.chunk(pos) else {
             return;
         };
-        let area = self.area;
         let chunk = &proto.chunk;
         let sections = chunk.section_count();
         let light = chunk.light();
@@ -453,18 +565,298 @@ impl<'a> Update<'a> {
                 if old == new {
                     continue;
                 }
-                let (wx, wz) = (pos.x * 16 + x as i32, pos.z * 16 + z as i32);
-                add_region(
-                    area,
-                    regions,
-                    Region {
-                        min: [wx - 14, old.min(new) - 14, wz - 14],
-                        max: [wx + 14, old.max(new) - 1 + 14, wz + 14],
-                    },
-                );
+                switches.push([pos.x * 16 + x as i32, pos.z * 16 + z as i32, old, new]);
             }
         }
         self.lowest.insert(pos, lowest);
+    }
+
+    /// Whether the light of the changes can be updated by the queue from the changed cells
+    /// (`LightEngine.runLightUpdates`), which only visits the cells whose light changes. With a
+    /// consistent light that is the same as recomputing the boxes the changes reach. The boxes
+    /// remain for two rare cases: sky light filled below the world (it depends on chunks that
+    /// keep light below the world next to ones that keep none), and a change in a bottom or top
+    /// section that may make it empty or filled, which moves the layers that hold light.
+    fn incremental(&mut self, has_sky: bool, changes: &[BlockPos]) -> bool {
+        if has_sky && self.fill_below {
+            let area = self.area;
+            let (mut keeps, mut not) = (false, false);
+            for chunk in area.iter().filter(|chunk| usable(chunk)) {
+                if self.store(chunk.pos)[0] {
+                    keeps = true;
+                } else {
+                    not = true;
+                }
+            }
+            if keeps && not {
+                return false;
+            }
+        }
+        let air = |state| vanillite_chunk::facts::block_flags(state) & AIR != 0;
+        let last = (self.height >> 4) - 1;
+        let mut seen: Vec<(ChunkPos, i32)> = Vec::new();
+        let mut states = [0u16; 4096];
+        for change in changes {
+            let section = (change.y - self.min_y) >> 4;
+            if (section != 0 && section != last) || seen.contains(&(change.chunk(), section)) {
+                continue;
+            }
+            seen.push((change.chunk(), section));
+            let Some(chunk) = self.chunk(change.chunk()) else {
+                continue;
+            };
+            let blocks = chunk.chunk.section_blocks(section as usize);
+            if blocks.is_empty() {
+                return false;
+            }
+            // Filled before as well if a block that did not change is not air.
+            blocks.copy_to(&mut states);
+            let base = [
+                change.chunk().x * 16,
+                self.min_y + section * 16,
+                change.chunk().z * 16,
+            ];
+            let kept = states.iter().enumerate().any(|(cell, &state)| {
+                !air(state) && {
+                    let pos = BlockPos::new(
+                        base[0] + (cell & 15) as i32,
+                        base[1] + (cell >> 8) as i32,
+                        base[2] + ((cell >> 4) & 15) as i32,
+                    );
+                    changes
+                        .binary_search_by_key(&(pos.x, pos.z, pos.y), |c| (c.x, c.z, c.y))
+                        .is_err()
+                }
+            });
+            if !kept {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// `BlockLightEngine.checkNode` for every changed cell.
+    fn seed_block(&mut self, queue: &mut Queue<'a>, changes: &[BlockPos]) {
+        for pos in changes {
+            let cell = [pos.x, pos.y - self.min_y, pos.z];
+            let Some((slot, index)) = queue.at(self, cell) else {
+                continue;
+            };
+            let emission = LightFacts::light(queue.state(slot, index)).0;
+            let old = queue.level(slot, index);
+            if emission < old {
+                queue.set(slot, index, 0);
+                queue.decrease.push((cell, old, ALL_DIRECTIONS));
+            } else {
+                // Pulls the light of the neighbours in.
+                queue.decrease.push((cell, 1, ALL_DIRECTIONS));
+            }
+            if emission > 0 {
+                queue.increase[usize::from(emission)].push((cell, ALL_DIRECTIONS, true));
+            }
+        }
+    }
+
+    /// `SkyLightEngine.checkNode` for every changed cell, after the sources of the columns
+    /// whose lowest source moved switched (`updateSourcesInColumn`).
+    fn seed_sky(&mut self, queue: &mut Queue<'a>, changes: &[BlockPos], switches: &[[i32; 4]]) {
+        for &[x, z, old, new] in switches {
+            for y in old.min(new)..old.max(new) {
+                let cell = [x, y, z];
+                let Some((slot, index)) = queue.at(self, cell) else {
+                    continue;
+                };
+                if new > old {
+                    queue.set(slot, index, 0);
+                    queue.decrease.push((cell, 15, ALL_DIRECTIONS));
+                } else {
+                    queue.set(slot, index, 15);
+                    queue.increase[15].push((cell, ALL_DIRECTIONS, false));
+                }
+            }
+        }
+        for pos in changes {
+            let cell = [pos.x, pos.y - self.min_y, pos.z];
+            let Some((slot, index)) = queue.at(self, cell) else {
+                continue;
+            };
+            let column = ((pos.z & 15) * 16 + (pos.x & 15)) as usize;
+            let source = self
+                .lowest
+                .get(&pos.chunk())
+                .is_some_and(|lowest| cell[1] + 16 >= i32::from(lowest[column]));
+            if source {
+                queue.decrease.push((cell, 15, ALL_DIRECTIONS));
+                queue.increase[15].push((cell, ALL_DIRECTIONS, false));
+            } else {
+                let old = queue.level(slot, index);
+                if old > 0 {
+                    queue.set(slot, index, 0);
+                    queue.decrease.push((cell, old, ALL_DIRECTIONS));
+                } else {
+                    queue.decrease.push((cell, 1, ALL_DIRECTIONS));
+                }
+            }
+        }
+    }
+
+    /// `LightEngine.propagateDecrease` until no cell is left, then `propagateIncrease`, highest
+    /// level first. The decrease clears every neighbour darker than the cell it comes from
+    /// (light that may have come through it) and lets the brighter ones light the cleared cells
+    /// again.
+    fn run(&mut self, queue: &mut Queue<'a>) {
+        let block = queue.kind == Kind::Block;
+        while let Some((cell, from, directions)) = queue.decrease.pop() {
+            for dir in Direction::ALL {
+                if directions & (1 << dir as u8) == 0 {
+                    continue;
+                }
+                let target = step(cell, dir);
+                let Some((slot, index)) = queue.at(self, target) else {
+                    continue;
+                };
+                let level = queue.level(slot, index);
+                if level == 0 {
+                    continue;
+                }
+                let back = 1 << dir.opposite() as u8;
+                if level < from {
+                    queue.set(slot, index, 0);
+                    let emission = if block {
+                        LightFacts::light(queue.state(slot, index)).0
+                    } else {
+                        0
+                    };
+                    if emission < level {
+                        queue.decrease.push((target, level, ALL_DIRECTIONS & !back));
+                    }
+                    if emission > 0 {
+                        queue.increase[usize::from(emission)].push((target, ALL_DIRECTIONS, true));
+                    }
+                } else {
+                    queue.increase[usize::from(level)].push((target, back, false));
+                }
+            }
+        }
+        for level in (1..=15u8).rev() {
+            while let Some((cell, directions, emission)) = queue.increase[usize::from(level)].pop()
+            {
+                let Some((slot, index)) = queue.at(self, cell) else {
+                    continue;
+                };
+                let mut current = queue.level(slot, index);
+                if emission && current < level {
+                    queue.set(slot, index, level);
+                    current = level;
+                }
+                if current != level || level < 2 {
+                    continue;
+                }
+                let from = queue.state(slot, index);
+                for dir in Direction::ALL {
+                    if directions & (1 << dir as u8) == 0 {
+                        continue;
+                    }
+                    let target = step(cell, dir);
+                    let Some((slot, index)) = queue.at(self, target) else {
+                        continue;
+                    };
+                    let current = queue.level(slot, index);
+                    if level - 1 <= current {
+                        continue;
+                    }
+                    let to = queue.state(slot, index);
+                    let reached = level.saturating_sub(LightFacts::opacity(to));
+                    if reached <= current || self.facts.occludes(from, to, dir) {
+                        continue;
+                    }
+                    queue.set(slot, index, reached);
+                    if reached > 1 {
+                        let back = 1 << dir.opposite() as u8;
+                        queue.increase[usize::from(reached)].push((
+                            target,
+                            ALL_DIRECTIONS & !back,
+                            false,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Stores the layers whose levels the queue changed.
+    fn write_back(&mut self, queue: Queue<'a>) {
+        for slot in queue.slots {
+            if !slot.dirty {
+                continue;
+            }
+            let chunk = slot.chunk;
+            if view(self.light_of(chunk), queue.kind, slot.layer).to_bytes() == *slot.levels {
+                continue;
+            }
+            let light = self
+                .light
+                .entry(chunk.pos)
+                .or_insert_with(|| chunk.chunk.light().clone());
+            let layers = match queue.kind {
+                Kind::Sky => light.sky_mut(),
+                Kind::Block => light.block_mut(),
+            };
+            layers[slot.layer] = layer_of(*slot.levels);
+        }
+    }
+
+    /// The light of the changes by recomputing the boxes they reach, one after another.
+    fn recompute_boxes(&mut self, has_sky: bool, changes: &[BlockPos], switches: &[[i32; 4]]) {
+        let area = self.area;
+        let mut sky = Vec::new();
+        let mut block = Vec::new();
+        for &[wx, wz, old, new] in switches {
+            add_region(
+                area,
+                &mut sky,
+                Region {
+                    min: [wx - 14, old.min(new) - 14, wz - 14],
+                    max: [wx + 14, old.max(new) - 1 + 14, wz + 14],
+                },
+            );
+        }
+        for &pos in changes {
+            let cell = [pos.x, pos.y - self.min_y, pos.z];
+            let emission = self
+                .state(cell)
+                .map_or(0, |state| LightFacts::light(state).0);
+            for (kind, regions, emitted) in [
+                (Kind::Sky, &mut sky, 0),
+                (Kind::Block, &mut block, emission),
+            ] {
+                if kind == Kind::Sky && !has_sky {
+                    continue;
+                }
+                let mut level = emitted.max(self.stored(kind, cell));
+                for dir in Direction::ALL {
+                    let [dx, dy, dz] = dir.normal();
+                    level =
+                        level.max(self.stored(kind, [cell[0] + dx, cell[1] + dy, cell[2] + dz]));
+                }
+                if level > 0 {
+                    let reach = i32::from(level) - 1;
+                    add_region(
+                        area,
+                        regions,
+                        Region {
+                            min: cell.map(|c| c - reach),
+                            max: cell.map(|c| c + reach),
+                        },
+                    );
+                }
+            }
+        }
+        for (kind, regions) in [(Kind::Sky, sky), (Kind::Block, block)] {
+            for region in regions {
+                self.recompute(kind, region);
+            }
+        }
     }
 
     /// Resets the cells of a box and propagates their light again from the sources inside it

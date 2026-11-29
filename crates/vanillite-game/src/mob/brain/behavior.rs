@@ -930,12 +930,12 @@ fn node_copy(t: &Tick<'_, '_>, node: u16) -> Option<super::Node> {
     })
 }
 
-fn children(t: &Tick<'_, '_>, node: u16) -> ([super::Child; 8], usize) {
+fn children(t: &Tick<'_, '_>, node: u16) -> ([super::Child; super::MAX_CHILDREN], usize) {
     let mut out = [super::Child {
         node: 0,
         weight: 0,
         rand_weight: 0.0,
-    }; 8];
+    }; super::MAX_CHILDREN];
     let Some(n) = t
         .mob_ref()
         .brain
@@ -944,8 +944,8 @@ fn children(t: &Tick<'_, '_>, node: u16) -> ([super::Child; 8], usize) {
     else {
         return (out, 0);
     };
-    let len = n.children.len().min(8);
-    out[..len].copy_from_slice(&n.children[..len]);
+    let len = n.children.len();
+    out[..len].copy_from_slice(&n.children);
     (out, len)
 }
 

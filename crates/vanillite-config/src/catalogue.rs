@@ -289,6 +289,13 @@ rules! {
             /// session (`<start time>/` with `world/`, `meta.json`, `packets.jsonl`).
             session_recording_dir: String = "session-recording-dir", Setting, restart = true,
                 vanilla = "recordings".to_owned();
+            /// The replay viewer (`/vanillite replay`): folder of the recording library,
+            /// relative to the server folder (one session recording per folder). A recording
+            /// loads into the world `replay` and plays tick by tick with its players as
+            /// in-process players; viewers watch as spectators. Empty turns it off. For test
+            /// servers.
+            replay_library: String = "replay-library", Setting, restart = true,
+                vanilla = String::new();
         }
         /// Player info forwarding from a proxy in front of the server (Velocity "modern"
         /// forwarding, also used by `vanillite-proxy`).

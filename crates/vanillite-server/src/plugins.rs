@@ -1121,6 +1121,10 @@ impl WorldAccess for LevelView<'_> {
         world_api::entity_nbt(self, entity)
     }
 
+    fn item(&self, entity: u128, slot: &str) -> Result<vanillite_nbt::Compound, i32> {
+        world_api::item(self, entity, slot)
+    }
+
     fn block_entity_nbt(&self, pos: [i32; 3]) -> Result<vanillite_nbt::Compound, i32> {
         world_api::block_entity_nbt(self, pos)
     }
@@ -1147,6 +1151,14 @@ impl WorldAccess for LevelView<'_> {
 
     fn vehicle(&self, entity: u128) -> Result<Option<u128>, i32> {
         entity_api::vehicle(self, entity)
+    }
+
+    fn mob_target(&self, mob: u128) -> Result<Option<u128>, i32> {
+        entity_api::mob_target(self, mob)
+    }
+
+    fn set_mob_target(&mut self, _mob: u128, _target: Option<u128>) -> Result<(), i32> {
+        Err(vanillite_abi::status::WRONG_OWNER)
     }
 
     fn navigate(&mut self, _mob: u128, _to: [f64; 3], _speed: f64) -> Result<(), i32> {
@@ -1716,24 +1728,26 @@ impl GameHooks for WorldHooks {
 
     fn player_death(
         &self,
+        world: HookWorld<'_>,
         player: u128,
         damage_type: &str,
         killer: Option<u128>,
         death: &mut vanillite_game::hooks::Death,
     ) {
         self.hooks()
-            .player_death(player, damage_type, killer, death);
+            .player_death(world, player, damage_type, killer, death);
     }
 
     fn entity_death(
         &self,
+        world: HookWorld<'_>,
         entity: u128,
         entity_type: &str,
         damage_type: &str,
         killer: Option<u128>,
     ) {
         self.hooks()
-            .entity_death(entity, entity_type, damage_type, killer);
+            .entity_death(world, entity, entity_type, damage_type, killer);
     }
 
     fn player_interact(
@@ -1918,6 +1932,7 @@ impl GameHooks for Hooks<'_> {
 
     fn player_death(
         &self,
+        world: HookWorld<'_>,
         player: u128,
         damage_type: &str,
         killer: Option<u128>,
@@ -1932,6 +1947,7 @@ impl GameHooks for Hooks<'_> {
             .map(Component::to_json_string)
             .unwrap_or_default();
         let Some(outcome) = self.host.player_death(
+            Some(&mut LevelView::new(world, self.world)),
             self.world,
             player,
             damage_type,
@@ -1949,13 +1965,23 @@ impl GameHooks for Hooks<'_> {
 
     fn entity_death(
         &self,
+        world: HookWorld<'_>,
         entity: u128,
         entity_type: &str,
         damage_type: &str,
         killer: Option<u128>,
     ) {
-        self.host
-            .entity_death(self.world, entity, entity_type, damage_type, killer);
+        if !self.host.wants(vanillite_abi::event::ENTITY_DEATH) {
+            return;
+        }
+        self.host.entity_death(
+            Some(&mut LevelView::new(world, self.world)),
+            self.world,
+            entity,
+            entity_type,
+            damage_type,
+            killer,
+        );
     }
 
     fn player_interact(

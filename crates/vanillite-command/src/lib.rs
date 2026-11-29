@@ -34,6 +34,7 @@ pub mod values;
 
 pub use argument::{ArgValue, ArgumentType, GameProfileArg, Message, MessagePart};
 pub use error::{Arg, CommandError, ErrorContext};
+pub use game_args::slot_range;
 pub use game_values::*;
 pub use limits::Limits;
 pub use parse::{Args, ParseResults, Parsed, Stage};

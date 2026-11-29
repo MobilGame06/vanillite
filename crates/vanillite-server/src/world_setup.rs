@@ -1024,7 +1024,7 @@ pub(crate) fn exploit_settings(
 
 /// Sets the budgets of `performance.simulation`; `vanilla_max_chained` is
 /// `max-chained-neighbor-updates` of `server.properties`.
-pub(crate) fn apply_simulation_rules(
+pub fn apply_simulation_rules(
     settings: &mut vanillite_game::level::LevelSettings,
     rules: &vanillite_config::WorldRules,
     vanilla_max_chained: i32,

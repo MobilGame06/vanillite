@@ -12,8 +12,16 @@
 //! parity-fuzz --java <java> --agent <agent.jar> --classpath <cp> --work-dir <dir> --out <dir>
 //!             [--seed N] [--count N] [--minutes N] [--jobs N] [--shrink-rounds N]
 //!             [--replay <scenario.json>...] [--session <recording dir>... [--ticks N]]
-//!             [--coverage <coverage.json>]
+//!             [--coverage <coverage.json>] [--fluids <sites.json>|synthetic]
+//!             [--profiles vanilla,paper,performance]
 //! ```
+//!
+//! `--fluids` generates fluid scenarios instead (#372, [`vanillite_test::fluid_fuzz`]): on the
+//! prepared sites of `sites.json` (written by `cargo xtask parity fluids`) and the synthetic
+//! ones, `--ticks` long (default 300), named `fluid_<seed>`. `--profiles` (default `vanilla`;
+//! with `--fluids` all three) runs Vanillite in each profile against the one Vanilla
+//! recording; a divergence of another profile has the signature `[<profile>] ...`. The
+//! names of the scenarios that equal Vanilla in every profile go to `<out>/equal.txt`.
 //!
 //! `--coverage` weights the generated scenarios towards the behaviours, mobs, items and blocks
 //! whose Vanilla code the parity scenarios exercise least (`cargo xtask parity coverage`, #257).
@@ -29,8 +37,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+use vanillite_test::fluid_fuzz;
 use vanillite_test::fuzz;
-use vanillite_test::game_world::GameWorld;
 use vanillite_test::runner;
 use vanillite_test::scenario::Scenario;
 use vanillite_test::trace::Trace;
@@ -55,6 +63,10 @@ struct Args {
     ticks: Option<u32>,
     /// Weights from the coverage of Vanilla's code (`--coverage <coverage.json>`, #257).
     bias: Option<fuzz::Bias>,
+    /// Fluid scenarios on these sites (`--fluids`, #372).
+    fluids: Option<Vec<fluid_fuzz::Site>>,
+    /// The profiles Vanillite runs every scenario in.
+    profiles: Vec<String>,
 }
 
 fn args() -> Result<Args, String> {
@@ -73,6 +85,8 @@ fn args() -> Result<Args, String> {
         sessions: Vec::new(),
         ticks: None,
         bias: None,
+        fluids: None,
+        profiles: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -100,12 +114,39 @@ fn args() -> Result<Args, String> {
                     serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
                 a.bias = Some(fuzz::Bias::from_coverage(&json));
             }
+            "--fluids" => {
+                let path = v()?;
+                let mut sites = fluid_fuzz::Site::synthetic();
+                if path != "synthetic" {
+                    sites.extend(fluid_fuzz::Site::read(Path::new(&path))?);
+                }
+                a.fluids = Some(sites);
+            }
+            "--profiles" => {
+                a.profiles = v()?.split(',').map(str::to_owned).collect();
+                if let Some(p) = a
+                    .profiles
+                    .iter()
+                    .find(|p| vanillite_config::Profile::parse(p).is_none())
+                {
+                    return Err(format!("--profiles: unknown profile {p}"));
+                }
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }
     if a.count.is_none() && a.minutes.is_none() && a.replay.is_empty() && a.sessions.is_empty() {
         a.count = Some(20);
     }
+    if a.profiles.is_empty() {
+        a.profiles = if a.fluids.is_some() {
+            vec!["vanilla".into(), "paper".into(), "performance".into()]
+        } else {
+            vec!["vanilla".into()]
+        };
+    }
+    // Vanilla first: a divergence there is the one to shrink.
+    a.profiles.sort_by_key(|p| p != "vanilla");
     Ok(a)
 }
 
@@ -286,11 +327,21 @@ fn record_vanilla(
         .collect()
 }
 
-/// Runs a scenario in Vanillite.
-fn run_vanillite(name: &str, text: &str) -> Result<Trace, String> {
-    let scenario = Scenario::parse(name, text)?;
+/// Runs a scenario in Vanillite in `profile`.
+fn run_vanillite(name: &str, text: &str, profile: &str) -> Result<Trace, String> {
+    let scenario = if profile == "vanilla" {
+        Scenario::parse(name, text)?
+    } else {
+        let mut json: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        json["profile"] = Value::String(profile.to_owned());
+        Scenario::parse(name, &json.to_string())?
+    };
     let run = std::panic::catch_unwind(|| {
-        runner::record(&scenario, GameWorld::factory, Execution::Serial)
+        runner::record(
+            &scenario,
+            vanillite_test::server_world::factory,
+            Execution::Serial,
+        )
     });
     match run {
         Ok(r) => r,
@@ -327,6 +378,9 @@ fn evaluate(
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = if names.iter().any(|n| n.starts_with("session_")) {
         args.jobs.max(1)
+    } else if args.fluids.is_some() {
+        // Snapshot terrain holds a hundred chunks and more per run.
+        (args.jobs * 2).max(1)
     } else {
         std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
     };
@@ -344,18 +398,7 @@ fn evaluate(
                             Err(e) => Outcome::VanillaError(e.clone()),
                             Ok(expected) => match Trace::parse(expected) {
                                 Err(e) => Outcome::VanillaError(format!("bad trace: {e}")),
-                                Ok(expected) => match run_vanillite(name, &texts[i]) {
-                                    Err(e) => Outcome::VanilliteError(e),
-                                    Ok(actual) => {
-                                        let diff = expected.diff(&actual, DIFF_LIMIT);
-                                        match expected.first_divergence(&actual) {
-                                            None => Outcome::Same,
-                                            Some(t) => {
-                                                Outcome::Diverges(t, fuzz::signature(&diff), diff)
-                                            }
-                                        }
-                                    }
-                                },
+                                Ok(expected) => compare(&args.profiles, &expected, name, &texts[i]),
                             },
                         };
                         done.push((i, outcome));
@@ -376,6 +419,33 @@ fn evaluate(
         (started.elapsed() - vanilla_time).as_secs_f64()
     );
     outcomes.into_iter().map(|o| o.1).collect()
+}
+
+/// Vanillite in every profile against the Vanilla trace: the first profile that differs.
+fn compare(profiles: &[String], expected: &Trace, name: &str, text: &str) -> Outcome {
+    for profile in profiles {
+        let tag = |s: String| {
+            if profile == "vanilla" {
+                s
+            } else {
+                format!("[{profile}] {s}")
+            }
+        };
+        let outcome = match run_vanillite(name, text, profile) {
+            Err(e) => Outcome::VanilliteError(tag(e)),
+            Ok(actual) => {
+                let diff = expected.diff(&actual, DIFF_LIMIT);
+                match expected.first_divergence(&actual) {
+                    None => Outcome::Same,
+                    Some(t) => Outcome::Diverges(t, tag(fuzz::signature(&diff)), diff),
+                }
+            }
+        };
+        if !matches!(outcome, Outcome::Same) {
+            return outcome;
+        }
+    }
+    Outcome::Same
 }
 
 /// Size of a scenario for shrinking: actions, setup steps, entities, ticks.
@@ -469,6 +539,8 @@ fn main() -> std::process::ExitCode {
     let mut sessions: Vec<(String, String)> = Vec::new();
     // The marks of the replayed sessions per scenario name (#374).
     let mut marked: BTreeMap<String, String> = BTreeMap::new();
+    // The generated scenarios that equal Vanilla in every profile.
+    let mut equal: Vec<String> = Vec::new();
     loop {
         let mut batch = Vec::new();
         if !args.replay.is_empty() || !args.sessions.is_empty() {
@@ -556,11 +628,19 @@ fn main() -> std::process::ExitCode {
                 break;
             }
             for _ in 0..left {
-                batch.push((
-                    format!("fuzz_{seed}"),
-                    fuzz::generate_biased(seed, args.bias.as_ref()),
-                    seed,
-                ));
+                match &args.fluids {
+                    Some(sites) => {
+                        match fluid_fuzz::generate(seed, sites, args.ticks.unwrap_or(300)) {
+                            Ok(json) => batch.push((format!("fluid_{seed}"), json, seed)),
+                            Err(e) => eprintln!("parity-fuzz: fluid seed {seed}: {e}"),
+                        }
+                    }
+                    None => batch.push((
+                        format!("fuzz_{seed}"),
+                        fuzz::generate_biased(seed, args.bias.as_ref()),
+                        seed,
+                    )),
+                }
                 seed += 1;
             }
         }
@@ -590,7 +670,10 @@ fn main() -> std::process::ExitCode {
                 sessions.push((name.clone(), result));
             }
             match &outcome {
-                Outcome::Same => same += 1,
+                Outcome::Same => {
+                    same += 1;
+                    equal.push(name.clone());
+                }
                 Outcome::VanillaError(e) => {
                     invalid += 1;
                     println!(
@@ -628,9 +711,15 @@ fn main() -> std::process::ExitCode {
     }
     // The shrunk scenarios and the summary.
     let mut summary = format!(
-        "# Parity fuzz\n\n{ran} scenarios (seeds from {}), {same} equal, {invalid} invalid \
-         (Vanilla rejected them), {} distinct divergences, {:.0} s.\n\n",
+        "# Parity fuzz{}\n\n{ran} scenarios (seeds from {}, profiles {}), {same} equal, {invalid} \
+         invalid (Vanilla rejected them), {} distinct divergences, {:.0} s.\n\n",
+        if args.fluids.is_some() {
+            " (fluids, #372)"
+        } else {
+            ""
+        },
         args.seed,
+        args.profiles.join(", "),
         found.len(),
         started.elapsed().as_secs_f64()
     );
@@ -645,11 +734,16 @@ fn main() -> std::process::ExitCode {
     for (sig, (name, mut json, outcome, seed)) in found {
         let prefix = if name.starts_with("session_") {
             "session"
+        } else if name.starts_with("fluid_") {
+            "fluid_fuzz"
         } else {
             "fuzz"
         };
         let file_name = format!("{prefix}_{}", slug(&sig));
-        if !name.starts_with("session_") {
+        if name.starts_with("fluid_") {
+            let before = json["description"].as_str().unwrap_or_default().to_owned();
+            json["description"] = Value::String(format!("{before} Shrunk: {sig}."));
+        } else if !name.starts_with("session_") {
             json["description"] = Value::String(format!(
                 "Random parity scenario (#132), seed {seed}, shrunk: {sig}."
             ));
@@ -665,6 +759,7 @@ fn main() -> std::process::ExitCode {
         let _ = writeln_summary(&mut summary, &file_name, &name, &sig, &outcome);
     }
     let _ = std::fs::write(args.out.join("summary.md"), &summary);
+    let _ = std::fs::write(args.out.join("equal.txt"), equal.join("\n") + "\n");
     println!("\n{summary}");
     std::process::ExitCode::SUCCESS
 }

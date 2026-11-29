@@ -183,12 +183,25 @@ if [ ! -f /opt/vanillite-work/.ssh/recordings ]; then
     runuser -u vanillite-work -- ssh-keygen -q -t ed25519 -N '' -C vanillite-test2-recordings \
         -f /opt/vanillite-work/.ssh/recordings
 fi
+# With a second key the replay writes its summaries into the library of the replay viewer
+# (ssh host vanillite-verdicts, only /var/lib/vanillite-replays/verdicts there, #386).
+if [ ! -f /opt/vanillite-work/.ssh/verdicts ]; then
+    runuser -u vanillite-work -- ssh-keygen -q -t ed25519 -N '' -C vanillite-test2-verdicts \
+        -f /opt/vanillite-work/.ssh/verdicts
+fi
 if [ -n "${VANILLITE_RECORDINGS_HOST:-}" ]; then
     write_if_changed /opt/vanillite-work/.ssh/config <<EOF
 Host vanillite-recordings
     HostName $VANILLITE_RECORDINGS_HOST
     User root
     IdentityFile ~/.ssh/recordings
+    IdentitiesOnly yes
+    BatchMode yes
+    StrictHostKeyChecking accept-new
+Host vanillite-verdicts
+    HostName $VANILLITE_RECORDINGS_HOST
+    User root
+    IdentityFile ~/.ssh/verdicts
     IdentitiesOnly yes
     BatchMode yes
     StrictHostKeyChecking accept-new
