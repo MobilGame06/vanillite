@@ -65,10 +65,12 @@ rules! {
         memory: MemoryRules = "performance.memory" {
             /// Seconds without players after which the server frees what it can build again:
             /// the tables of the world generators, structure templates and caches (the first
-            /// time 2 seconds after the start if nobody joined). They come back in the
-            /// background when a player logs in (new chunks then start a moment later, chunks
-            /// from disk do not wait). In-game behaviour does not change; disabled keeps
-            /// everything in memory.
+            /// time 2 seconds after the start if nobody joined). What a join needs (the
+            /// advancements, the spawn world's generator) is built again in the background
+            /// right after the start's release and when a client pings the server list; the
+            /// rest when a player logs in (new chunks then start a moment later, chunks from
+            /// disk do not wait). In-game behaviour does not change; disabled keeps everything
+            /// in memory.
             release_when_empty: DisabledOr<u32> = "release-when-empty", Setting,
                 range = [1, 86_400], vanilla = DisabledOr::Value(60);
         }
@@ -590,6 +592,18 @@ rules! {
             /// a chunk's neighbours are ready.
             vanilla_feature_order: bool = "vanilla-feature-order", Performance, vanilla = true,
                 paper = false, spigot = false, performance = false;
+            /// Keeps the chunks around the world spawn loaded, below full (they do not tick
+            /// and hold no live entities), and loads or generates them from the start, so the
+            /// first players appear at once. Costs the memory of 81 chunks. `false` (the
+            /// `vanilla` and `technical` profiles): the spawn area loads when a player joins,
+            /// like Vanilla, so new terrain there is generated in Vanilla's order.
+            warm_spawn: bool = "warm-spawn", Performance, vanilla = false, paper = true,
+                spigot = true, performance = true;
+            /// Compresses a chunk packet again at this libdeflate level (1 to 12) once a
+            /// second player loads the chunk, in the background: the first players get it at
+            /// the fast network level, later ones about a tenth fewer bytes. 0 = off.
+            packet_recompression: u8 = "packet-recompression", Performance, range = [0, 12],
+                vanilla = 11;
         }
         /// Tile region mode: one world on several cores. The world is cut into fixed square
         /// tiles; the tiles' natural mob spawning and random ticks are worked out in parallel

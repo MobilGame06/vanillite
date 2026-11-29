@@ -888,6 +888,7 @@ impl ServerBuilder {
             empty_ticks: 0,
             memory_settle_ticks: 0,
             generators_released: false,
+            warmed_up: false,
             ticks_until_autosave: 0,
             average_tick_nanos: 0.0,
             last_tick_nanos: 0,
@@ -1195,6 +1196,8 @@ pub struct Server {
     memory_settle_ticks: u32,
     /// The worlds released their generators: the next login has them built ahead.
     generators_released: bool,
+    /// [`Server::warm_up`] ran after the start.
+    warmed_up: bool,
     ticks_until_autosave: i64,
     average_tick_nanos: f64,
     /// `lastTickNanos`: when the last full tick (tick and wait) ended.
@@ -1387,6 +1390,11 @@ impl Server {
             self.empty_ticks = 0;
         }
         self.release_memory_when_empty();
+        if !self.warmed_up && self.tick_count + 1 >= START_RELEASE_TICKS {
+            // After the start's release: what the first joins need comes back at once.
+            self.warmed_up = true;
+            self.warm_up();
+        }
         self.budget.release_thread_memory();
         let pause_seconds =
             u64::try_from(self.config.properties.pause_when_empty_seconds).unwrap_or(0);
@@ -1573,9 +1581,31 @@ impl Server {
         }
     }
 
+    /// Builds ahead, in the background, what a join needs and an empty server released: the
+    /// advancements and the spawn world's generator; with `performance.chunks.warm-spawn` the
+    /// spawn area is kept loaded from now on. After the start and when a client asks for the
+    /// status (the server list pings before a join), so a join waits for none of it.
+    fn warm_up(&mut self) {
+        crate::systems::GameSystems::prefetch_advancements(&self.global, &self.compute);
+        self.run_in_world(
+            WorldId(0),
+            Box::new(|w: &mut ServerWorld| {
+                w.prepare_generator();
+                w.warm_spawn();
+            }),
+        );
+    }
+
     /// Decides the waiting logins, then takes joined connections into the game, at most
     /// `security.max-joins-per-tick`.
     fn accept_joins(&mut self) {
+        if self
+            .net
+            .as_ref()
+            .is_some_and(|net| net.network.take_join_hint())
+        {
+            self.warm_up();
+        }
         while let Some(check) = self.net.as_ref().and_then(NetState::next_login) {
             if std::mem::take(&mut self.generators_released) {
                 // Built while the client configures, before its first chunks need them.

@@ -10,7 +10,7 @@ use vanillite_config::{TrackingRules, WorldRules};
 use vanillite_game::entities::Entities;
 use vanillite_game::level::Level;
 use vanillite_game::level::tiles::{Phases, TileRun};
-use vanillite_world::chunks::{Chunks, FULL_LEVEL, TicketId};
+use vanillite_world::chunks::{Chunks, FULL_LEVEL, MAX_FOCUS, MAX_TICKET_LEVEL, TicketId};
 use vanillite_world::entity::EntityId;
 use vanillite_world::tracking::{EntityTracker, TrackerInput, TrackerOutput, Viewer};
 
@@ -24,6 +24,10 @@ use crate::world_updates::WorldUpdates;
 /// `PrepareSpawnTask.PREPARE_CHUNK_RADIUS`: chunks around the spawn that are full before a
 /// joining player is placed.
 const PREPARE_CHUNK_RADIUS: u8 = 3;
+
+/// Radius of the chunks [`ServerWorld::warm_spawn`] keeps loaded around the world spawn: the
+/// prepared spawn area and the ring around it its light reads.
+const WARM_SPAWN_RADIUS: i32 = PREPARE_CHUNK_RADIUS as i32 + 1;
 
 /// `TicketType.PLAYER_SPAWN`'s timeout: a prepared spawn ticket goes this many ticks after
 /// its connection ended.
@@ -130,6 +134,9 @@ pub struct ServerWorld {
     spawn_waiting: Vec<(TicketId, ChunkPos, crate::players::Arrival)>,
     /// Spawn tickets of logins still configuring.
     spawn_prepared: Vec<PreparedSpawn>,
+    /// `performance.chunks.warm-spawn`: whether the server asked to keep the spawn area warm
+    /// ([`ServerWorld::warm_spawn`]), and the centre and tickets that hold it.
+    warm_spawn: (bool, Option<(ChunkPos, Vec<TicketId>)>),
     /// The players' chunk ticket and simulation ticket at each centre chunk with the number
     /// of players there: equal tickets at one chunk give the same levels as one, so dense
     /// players crossing chunks do not recompute the levels of their whole view.
@@ -266,6 +273,7 @@ impl ServerWorld {
         }
         let mut packets = ChunkPackets::default();
         packets.set_anti_xray(&rules.anti_xray, &dimension);
+        packets.set_recompression(rules.chunks.packet_recompression);
         let rule_simulation_distance =
             u8::try_from(level.chunks.settings().simulation_distance).unwrap_or(10);
         ServerWorld {
@@ -289,6 +297,7 @@ impl ServerWorld {
             player_tickets: FxHashMap::default(),
             spawn_waiting: Vec::new(),
             spawn_prepared: Vec::new(),
+            warm_spawn: (false, None),
             focus: Vec::new(),
             center_tickets: FxHashMap::default(),
             effects: LevelEffects::default(),
@@ -499,6 +508,7 @@ impl ServerWorld {
             }
         };
         self.spawn_waiting.push((ticket, chunk, arrival));
+        self.update_urgent_spawns();
         self.place_ready_spawns(global);
     }
 
@@ -538,11 +548,70 @@ impl ServerWorld {
             connection,
             closed_at: None,
         });
+        self.update_urgent_spawns();
+    }
+
+    /// The spawn areas of the logins and joins still waiting for them go before all other
+    /// chunk work ([`Chunks::set_urgent`]): a join into new terrain does not wait behind the
+    /// views of the players already online. Only the order of the work changes.
+    fn update_urgent_spawns(&mut self) {
+        let mut areas: Vec<(ChunkPos, u8)> = Vec::new();
+        let centers = self
+            .spawn_waiting
+            .iter()
+            .map(|(_, center, _)| *center)
+            .chain(self.spawn_prepared.iter().map(|p| p.chunk));
+        for center in centers {
+            if areas.len() >= MAX_FOCUS {
+                break;
+            }
+            if !areas.iter().any(|(c, _)| *c == center) {
+                areas.push((center, PREPARE_CHUNK_RADIUS));
+            }
+        }
+        self.level.chunks.set_urgent(&areas);
+    }
+
+    /// `performance.chunks.warm-spawn`: from now on the chunks around the world spawn stay
+    /// loaded below full (no ticks, no live entities; generated first in new terrain), so a
+    /// joining player there only waits for them to become full. Called by the server after
+    /// the start; the area follows the world spawn.
+    pub(crate) fn warm_spawn(&mut self) {
+        self.warm_spawn.0 = true;
+        self.update_warm_spawn();
+    }
+
+    /// Places, moves or removes the tickets of [`ServerWorld::warm_spawn`].
+    fn update_warm_spawn(&mut self) {
+        let wanted =
+            (self.warm_spawn.0 && self.rules.chunks.warm_spawn).then(|| self.spawn_chunk(None));
+        let current = self.warm_spawn.1.as_ref().map(|(center, _)| *center);
+        if wanted == current {
+            return;
+        }
+        let chunks = &mut self.level.chunks;
+        if let Some((_, tickets)) = self.warm_spawn.1.take() {
+            for ticket in tickets {
+                chunks.remove_ticket(ticket);
+            }
+        }
+        self.warm_spawn.1 = wanted.map(|center| {
+            let r = WARM_SPAWN_RADIUS;
+            let tickets = (-r..=r)
+                .flat_map(|dz| (-r..=r).map(move |dx| (dx, dz)))
+                .map(|(dx, dz)| {
+                    let pos = ChunkPos::new(center.x.wrapping_add(dx), center.z.wrapping_add(dz));
+                    chunks.add_ticket_deferred(pos, MAX_TICKET_LEVEL)
+                })
+                .collect();
+            (center, tickets)
+        });
     }
 
     /// Drops the prepared spawn tickets whose connection ended [`PREPARED_SPAWN_TIMEOUT`]
     /// ticks ago.
     fn expire_prepared_spawns(&mut self, now: u64) {
+        let before = self.spawn_prepared.len();
         let chunks = &mut self.level.chunks;
         self.spawn_prepared.retain_mut(|p| {
             if p.connection.strong_count() > 0 {
@@ -555,6 +624,9 @@ impl ServerWorld {
             chunks.remove_ticket(p.ticket);
             false
         });
+        if self.spawn_prepared.len() != before {
+            self.update_urgent_spawns();
+        }
     }
 
     /// Places the waiting joins whose spawn chunks are full.
@@ -573,6 +645,9 @@ impl ServerWorld {
                 })
             });
         self.spawn_waiting = waiting;
+        if !ready.is_empty() {
+            self.update_urgent_spawns();
+        }
         for (ticket, _, arrival) in ready {
             self.place_player(global, arrival);
             // The player's own tickets hold the chunks now.
@@ -716,6 +791,8 @@ impl ServerWorld {
         self.mobs.set_rules(&rules);
         self.packets
             .set_anti_xray(&rules.anti_xray, &self.dimension);
+        self.packets
+            .set_recompression(rules.chunks.packet_recompression);
         self.rules = rules;
     }
 
@@ -731,6 +808,7 @@ impl ServerWorld {
             self.survival.compute = Some(ctx.compute.clone());
         }
         self.level.entities.elsewhere.set_tick(ctx.tick);
+        self.update_warm_spawn();
         self.place_ready_spawns(ctx.global);
         if self.memory_released && self.level.entities.players.iter().next().is_some() {
             // Players are back: the generator is built ahead, off the tick.
@@ -977,6 +1055,7 @@ impl ServerWorld {
         for pos in &self.level.output().block_entity_updates {
             self.packets.invalidate_chunk(pos.chunk());
         }
+        self.packets.recompress(ctx.compute);
         self.updates.broadcast(&mut self.level, ctx.global, self.id);
         lap!(self, Chunks);
         self.track_entities(ctx.compute);
