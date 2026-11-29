@@ -422,7 +422,7 @@ pub fn fill_biomes_from_noise(chunk: &mut ProtoChunk, resolver: &mut impl BiomeR
     let pos = chunk.pos();
     let (quart_min_x, quart_min_z) = (pos.x << 2, pos.z << 2);
     let min_section = chunk.min_y() >> 4;
-    let sections = chunk.sections().len() as i32;
+    let sections = chunk.biome_sections().len() as i32;
     for section_y in min_section..min_section + sections {
         let quart_min_y = section_y << 2;
         for x in 0..4 {

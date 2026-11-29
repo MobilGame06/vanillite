@@ -2215,6 +2215,7 @@ impl Chunks {
                     chunk.status = next;
                     if next == ChunkStatus::Full {
                         chunk.generation = None;
+                        chunk.chunk.pack_blocks();
                         self.generated_full.push(pos);
                     }
                     holder.sync_full();
@@ -2565,8 +2566,12 @@ impl Chunks {
                 }
             }
             if holder.unsaved()
-                && let Some(chunk) = holder.chunk
+                && let Some(mut chunk) = holder.chunk
             {
+                // Storage sees packed blocks only.
+                if chunk.chunk.is_dense() {
+                    Arc::make_mut(&mut chunk).chunk.pack_blocks();
+                }
                 save.push(Snapshot {
                     entities: holder.entities_dirty
                         && (holder.entities_stored || !chunk.entities.is_empty()),
@@ -2785,6 +2790,10 @@ impl Chunks {
             return None;
         }
         let chunk = holder.chunk.as_mut()?;
+        // Storage sees packed blocks only: a chunk saved during its generation stays packed.
+        if chunk.chunk.is_dense() {
+            Arc::make_mut(chunk).chunk.pack_blocks();
+        }
         let blocks = std::mem::take(&mut holder.dirty);
         let entities = std::mem::take(&mut holder.entities_dirty)
             && (holder.entities_stored || !chunk.entities.is_empty());
@@ -3507,6 +3516,36 @@ impl Chunks {
 fn light_changes(light: &dyn LightEngine, old: &ProtoChunk, new: &ProtoChunk) -> Vec<BlockPos> {
     let (pos, min_y) = (old.pos, old.chunk.min_y());
     let mut changed = Vec::new();
+    if old.chunk.is_dense() || new.chunk.is_dense() {
+        // Section by section in entry order (`(y << 8) | (z << 4) | x`), as for paletted ones.
+        let both = old.chunk.dense_blocks().zip(new.chunk.dense_blocks());
+        let (mut a, mut b) = ([0u16; 4096], [0u16; 4096]);
+        for index in 0..old.chunk.section_count().min(new.chunk.section_count()) {
+            if both.is_some_and(|(before, after)| before.same_section(after, index)) {
+                continue;
+            }
+            let (before, after) = (
+                old.chunk.section_blocks(index),
+                new.chunk.section_blocks(index),
+            );
+            before.copy_to(&mut a);
+            after.copy_to(&mut b);
+            if a == b {
+                continue;
+            }
+            let base_y = min_y + index as i32 * 16;
+            for (cell, (&a, &b)) in a.iter().zip(&b).enumerate() {
+                if a != b && light.changes_light(a, b) {
+                    changed.push(BlockPos::new(
+                        pos.x * 16 + (cell & 15) as i32,
+                        base_y + (cell >> 8) as i32,
+                        pos.z * 16 + ((cell >> 4) & 15) as i32,
+                    ));
+                }
+            }
+        }
+        return changed;
+    }
     for (index, (before, after)) in old
         .chunk
         .sections()

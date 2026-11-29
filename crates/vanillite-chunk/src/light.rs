@@ -256,10 +256,7 @@ pub fn forget_unkept_light(
     let filled = |index: usize, section: isize| {
         usize::try_from(section).ok().is_some_and(|section| {
             area[index].is_some_and(|chunk| {
-                chunk
-                    .sections()
-                    .get(section)
-                    .is_some_and(|s| !s.summary().is_empty())
+                section < chunk.section_count() && !chunk.section_blocks(section).is_empty()
             })
         })
     };
@@ -308,10 +305,7 @@ pub fn restore_kept_light(
     let filled = |index: usize, section: isize| {
         usize::try_from(section).ok().is_some_and(|section| {
             area[index].is_some_and(|chunk| {
-                chunk
-                    .sections()
-                    .get(section)
-                    .is_some_and(|s| !s.summary().is_empty())
+                section < chunk.section_count() && !chunk.section_blocks(section).is_empty()
             })
         })
     };

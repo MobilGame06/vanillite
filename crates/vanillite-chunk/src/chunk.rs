@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use crate::dense::{DenseBlocks, SectionBlocks};
 use crate::facts::{self, BiomeId, BlockStateId};
 use crate::heightmap::{Heightmap, HeightmapKind, Heightmaps};
 use crate::light::ChunkLight;
@@ -21,6 +22,9 @@ pub struct Chunk {
     light: ChunkLight,
     heightmaps: Heightmaps,
     hot: HotSections,
+    /// The blocks while the chunk is generated ([`Self::set_dense`] to [`Self::pack_blocks`]);
+    /// the sections' block containers are air meanwhile and must not be read.
+    dense: Option<DenseBlocks>,
 }
 
 impl PartialEq for Chunk {
@@ -30,6 +34,7 @@ impl PartialEq for Chunk {
             && self.sections == other.sections
             && self.light == other.light
             && self.heightmaps == other.heightmaps
+            && self.dense == other.dense
     }
 }
 
@@ -93,6 +98,7 @@ impl Chunk {
             + self.light.heap_bytes()
             + size_of::<Heightmaps>()
             + self.heightmaps.heap_bytes()
+            + self.dense.as_ref().map_or(0, |d| d.heap_bytes())
     }
 
     /// An empty chunk (air, one biome) from `min_y` with `height` blocks; both multiples of 16.
@@ -113,6 +119,7 @@ impl Chunk {
             sections,
             light: ChunkLight::new(count),
             heightmaps: Heightmaps::new(height, &HeightmapKind::LIVE),
+            dense: None,
         }
     }
 
@@ -128,6 +135,34 @@ impl Chunk {
         min_section: i32,
         sections: Vec<Arc<Section>>,
         light: ChunkLight,
+        stored: [Option<Heightmap>; 6],
+    ) -> Self {
+        Self::from_parts(min_section, sections, None, light, stored)
+    }
+
+    /// [`Self::from_stored`] of a chunk being generated whose blocks are `dense`: `sections`
+    /// hold its biomes, their block containers are air. The chunk stays dense until
+    /// [`Self::pack_blocks`].
+    pub fn from_dense(
+        min_section: i32,
+        sections: Vec<Arc<Section>>,
+        dense: DenseBlocks,
+        light: ChunkLight,
+        stored: [Option<Heightmap>; 6],
+    ) -> Self {
+        assert_eq!(
+            dense.sections(),
+            sections.len(),
+            "dense blocks of another height"
+        );
+        Self::from_parts(min_section, sections, Some(dense), light, stored)
+    }
+
+    fn from_parts(
+        min_section: i32,
+        sections: Vec<Arc<Section>>,
+        dense: Option<DenseBlocks>,
+        light: ChunkLight,
         mut stored: [Option<Heightmap>; 6],
     ) -> Self {
         assert!(sections.len() <= MAX_SECTIONS, "too many sections");
@@ -137,12 +172,21 @@ impl Chunk {
             "light needs sections + 2 layers"
         );
         let height = (sections.len() * 16) as u32;
+        let hot = match dense {
+            // Nothing known about the blocks: may tick, not all conductors.
+            Some(_) => HotSections {
+                maybe_ticking: u64::MAX,
+                solid: 0,
+            },
+            None => HotSections::of(&sections),
+        };
         let mut chunk = Self {
             min_section,
-            hot: HotSections::of(&sections),
+            hot,
             sections: sections.into_boxed_slice(),
             light,
             heightmaps: Heightmaps::new(height, &HeightmapKind::LIVE),
+            dense,
         };
         let mut prime = [false; 6];
         for kind in HeightmapKind::LIVE {
@@ -174,16 +218,69 @@ impl Chunk {
         (self.sections.len() * 16) as u32
     }
 
-    /// Sections from the bottom.
+    /// Sections from the bottom. Panics while the chunk is dense ([`Self::is_dense`]): then
+    /// [`Self::section_blocks`] reads the blocks and [`Self::biome_sections`] the biomes.
     #[inline]
     pub fn sections(&self) -> &[Arc<Section>] {
+        assert!(self.dense.is_none(), "sections of a dense chunk");
         &self.sections
+    }
+
+    /// Number of sections.
+    #[inline]
+    pub fn section_count(&self) -> usize {
+        self.sections.len()
+    }
+
+    /// The sections for their biomes: while the chunk is dense, their block containers are air
+    /// (the blocks are in [`Self::dense_blocks`]).
+    #[inline]
+    pub fn biome_sections(&self) -> &[Arc<Section>] {
+        &self.sections
+    }
+
+    /// The blocks of section `index`, paletted or dense.
+    #[inline]
+    pub fn section_blocks(&self, index: usize) -> SectionBlocks<'_> {
+        match &self.dense {
+            Some(dense) => SectionBlocks::Dense(dense.section(index)),
+            None => SectionBlocks::Paletted(&self.sections[index]),
+        }
+    }
+
+    /// Whether the blocks are dense (a chunk being generated, [`Self::from_dense`]).
+    #[inline]
+    pub fn is_dense(&self) -> bool {
+        self.dense.is_some()
+    }
+
+    /// The dense blocks, if the chunk is dense.
+    #[inline]
+    pub fn dense_blocks(&self) -> Option<&DenseBlocks> {
+        self.dense.as_ref()
+    }
+
+    /// Packs dense blocks into the sections' block containers (the one point where a
+    /// generated chunk's blocks become paletted: when it becomes full, or before it is saved
+    /// or unloaded earlier). Returns whether the chunk was dense.
+    pub fn pack_blocks(&mut self) -> bool {
+        let Some(dense) = self.dense.take() else {
+            return false;
+        };
+        for (index, section) in self.sections.iter_mut().enumerate() {
+            let blocks = dense.pack_section(index);
+            *section = Arc::new(Section::from_containers(blocks, section.biomes().clone()));
+        }
+        self.hot = HotSections::of(&self.sections);
+        true
     }
 
     /// Section `index` for writing; copies it if a snapshot shares it. Writing blocks through
     /// this skips the heightmaps; call [`prime_heightmaps`](Self::prime_heightmaps) afterwards.
+    /// Panics while the chunk is dense.
     #[inline]
     pub fn section_mut(&mut self, index: usize) -> &mut Section {
+        assert!(self.dense.is_none(), "sections of a dense chunk");
         self.hot.forget(index);
         Arc::make_mut(&mut self.sections[index])
     }
@@ -311,6 +408,10 @@ impl Chunk {
     #[inline]
     pub fn block(&self, x: u32, y: i32, z: u32) -> Option<BlockStateId> {
         let index = self.section_index(y)?;
+        if let Some(dense) = &self.dense {
+            let row = (y - self.min_y()) as usize;
+            return Some(dense.get(dense.index(x as i32, row, z as i32)));
+        }
         Some(self.sections[index].block(x, (y & 15) as u32, z))
     }
 
@@ -325,8 +426,22 @@ impl Chunk {
     ) -> Option<BlockStateId> {
         let index = self.section_index(y)?;
         let local_y = (y & 15) as u32;
-        let section = &self.sections[index];
         let state_flags = facts::block_flags(state);
+        if let Some(dense) = &mut self.dense {
+            let row = (y - self.min_section * 16) as usize;
+            let at = dense.index(x as i32, row, z as i32);
+            if (dense.non_air(index) == 0 && state_flags & facts::AIR != 0)
+                || dense.get(at) == state
+            {
+                return None;
+            }
+            let old = dense.set(index, at, state);
+            for kind in HeightmapKind::LIVE {
+                self.update_heightmap(kind, x, y, z, state_flags);
+            }
+            return Some(old);
+        }
+        let section = &self.sections[index];
         if (section.summary().is_empty() && state_flags & facts::AIR != 0)
             || section.block(x, local_y, z) == state
         {
@@ -371,8 +486,8 @@ impl Chunk {
     fn highest_matching(&self, kind: HeightmapKind, x: u32, z: u32, from: i32) -> Option<i32> {
         let top = self.section_index(from.min(self.min_y() + self.height() as i32 - 1))?;
         for index in (0..=top).rev() {
-            let section = &self.sections[index];
-            if section.summary().is_empty() {
+            let section = self.section_blocks(index);
+            if section.is_empty() {
                 continue;
             }
             let base = (self.min_section + index as i32) * 16;
@@ -413,18 +528,17 @@ impl Chunk {
         // Relative heights per type and column (`x + z * 16`); 0 is "no matching block".
         let mut heights = [[0u32; 256]; 6];
         // Sections above the highest one with a block cannot match (none in a new chunk).
-        let filled = self
-            .sections
-            .iter()
-            .rposition(|section| !section.summary().is_empty())
+        let filled = (0..self.sections.len())
+            .rposition(|index| !self.section_blocks(index).is_empty())
             .map_or(0, |top| top + 1);
         for z in 0..16 {
             for x in 0..16 {
                 let column = (x + z * 16) as usize;
                 let mut found = [false; 6];
                 let mut remaining = kinds.len();
-                'column: for (index, section) in self.sections[..filled].iter().enumerate().rev() {
-                    if section.summary().is_empty() {
+                'column: for index in (0..filled).rev() {
+                    let section = self.section_blocks(index);
+                    if section.is_empty() {
                         continue;
                     }
                     for local_y in (0..16).rev() {

@@ -70,10 +70,8 @@ impl BfsLightEngine {
                 if lit && chunk.light().block().first() != Some(&LightNibbles::Absent) {
                     return Some(-1);
                 }
-                let filled = chunk
-                    .sections()
-                    .iter()
-                    .position(|section| !section.summary().is_empty())?;
+                let filled = (0..chunk.section_count())
+                    .position(|index| !chunk.section_blocks(index).is_empty())?;
                 Some(filled as i32 - 1)
             })
             .min()
@@ -271,10 +269,10 @@ fn border_storage(chunks: &[Option<&Chunk>], size: usize) -> Vec<[bool; 2]> {
         .iter()
         .map(|chunk| {
             chunk.map_or([false; 2], |c| {
-                let sections = c.sections();
+                let count = c.section_count();
                 [
-                    sections.first().is_some_and(|s| !s.summary().is_empty()),
-                    sections.last().is_some_and(|s| !s.summary().is_empty()),
+                    count > 0 && !c.section_blocks(0).is_empty(),
+                    count > 0 && !c.section_blocks(count - 1).is_empty(),
                 ]
             })
         })
@@ -303,11 +301,12 @@ fn border_storage(chunks: &[Option<&Chunk>], size: usize) -> Vec<[bool; 2]> {
 /// Whether light can get from the bottom row of the world into the layer below it: a cell
 /// there that lets light through or emits it.
 fn bottom_open(chunk: &Chunk) -> bool {
-    let Some(section) = chunk.sections().first() else {
+    if chunk.section_count() == 0 {
         return false;
-    };
+    }
+    let section = chunk.section_blocks(0);
     let passes = |state: u16| LightFacts::opacity(state) < 15 || LightFacts::light(state).0 > 0;
-    if let Some(state) = section.blocks().single() {
+    if let Some(state) = section.single() {
         return passes(state);
     }
     (0..16).any(|z| (0..16).any(|x| passes(section.block(x, 0, z))))
@@ -322,10 +321,7 @@ fn grid_pos(origin: ChunkPos, size: i32, i: usize) -> ChunkPos {
 
 /// Index of the highest section with a non-air block.
 pub(crate) fn highest_filled_section(chunk: &Chunk) -> Option<usize> {
-    chunk
-        .sections()
-        .iter()
-        .rposition(|section| !section.summary().is_empty())
+    (0..chunk.section_count()).rposition(|index| !chunk.section_blocks(index).is_empty())
 }
 
 /// `ChunkSkyLightSources.findLowestSourceY` of column x/z of a chunk, in cells above the bottom
@@ -338,8 +334,8 @@ pub(crate) fn lowest_source(facts: &LightFacts, chunk: &Chunk, lx: u32, lz: u32)
     let mut top_state = air;
     let mut top_y = (top + 1) * 16;
     for index in (0..=top).rev() {
-        let section = &chunk.sections()[index];
-        if section.summary().is_empty() {
+        let section = chunk.section_blocks(index);
+        if section.is_empty() {
             top_state = air;
             top_y = index * 16;
             continue;
@@ -409,7 +405,7 @@ impl<'a> Grid<'a> {
         mut buffers: Box<GridBuffers>,
     ) -> Self {
         let any = chunks.iter().flatten().next();
-        let (min_y, sections) = any.map_or((0, 0), |c| (c.min_y(), c.sections().len()));
+        let (min_y, sections) = any.map_or((0, 0), |c| (c.min_y(), c.section_count()));
         // Above the highest non-air section of the area every cell is a sky source and no block
         // light reaches past the section above it: the grid ends there.
         let top = chunks
@@ -481,9 +477,10 @@ impl<'a> Grid<'a> {
         let Some(y) = y.checked_sub(self.bottom) else {
             return self.store[(z >> 4) * self.size + (x >> 4)][0].then_some(0);
         };
-        let Some(section) = chunk.sections().get(y >> 4) else {
+        if y >> 4 >= chunk.section_count() {
             return self.store[(z >> 4) * self.size + (x >> 4)][1].then_some(0);
-        };
+        }
+        let section = chunk.section_blocks(y >> 4);
         Some(section.block((x & 15) as u32, (y & 15) as u32, (z & 15) as u32))
     }
 
@@ -517,15 +514,15 @@ impl<'a> Grid<'a> {
             if open.is_empty() {
                 break;
             }
-            let section = &chunk.sections()[index];
-            if section.summary().is_empty() {
+            let section = chunk.section_blocks(index);
+            if section.is_empty() {
                 for &column in &open {
                     top_state[usize::from(column)] = air;
                     top_y[usize::from(column)] = index * 16;
                 }
                 continue;
             }
-            if let Some(state) = section.blocks().single() {
+            if let Some(state) = section.single() {
                 // A section of one state: its top block below the column's last block, then
                 // 15 times the state below itself.
                 let within = occluded(state, state);
@@ -545,7 +542,7 @@ impl<'a> Grid<'a> {
                 });
                 continue;
             }
-            section.blocks().copy_to(&mut blocks);
+            section.copy_to(&mut blocks);
             open.retain(|&column| {
                 let column = usize::from(column);
                 for local in (0..16).rev() {
@@ -651,17 +648,15 @@ impl<'a> Grid<'a> {
             }
             let base_x = (i % self.size) * 16;
             let base_z = (i / self.size) * 16;
-            for (index, section) in chunk.sections().iter().enumerate() {
-                if section.summary().is_empty() {
+            for index in 0..chunk.section_count() {
+                let section = chunk.section_blocks(index);
+                if section.is_empty() {
                     continue;
                 }
-                if !section
-                    .blocks()
-                    .may_contain(|state| LightFacts::light(state).0 > 0)
-                {
+                if !section.may_contain(|state| LightFacts::light(state).0 > 0) {
                     continue;
                 }
-                section.blocks().copy_to(&mut blocks);
+                section.copy_to(&mut blocks);
                 for y in 0..16usize {
                     for z in 0..16usize {
                         for x in 0..16usize {
