@@ -2,7 +2,9 @@
 //! `ScheduledTick`).
 //!
 //! Every full chunk has a container of its ticks, ordered by trigger time, priority and the
-//! sub-tick counter (Vanilla's `DRAIN_ORDER`) and unique per type and position. Once per world
+//! sub-tick counter (Vanilla's `DRAIN_ORDER`) and unique per type and position. The ticks a chunk
+//! was stored with stay pending (delays frozen, not drained) until the chunk starts ticking
+//! ([`LevelTicks::unpack`], `LevelChunk.unpackTicks`). Once per world
 //! tick [`LevelTicks::collect`] drains the due ticks of all ticking chunks in Vanilla's order (at
 //! most a budget per tick); the world then runs them one by one ([`LevelTicks::next_to_run`])
 //! and new ticks scheduled meanwhile wait for a later tick. The type of a tick is a block id for
@@ -143,6 +145,8 @@ pub struct ChunkTicks {
     origin: (i32, i32),
     queue: BinaryHeap<Reverse<Queued>>,
     unique: FxHashSet<u64>,
+    /// `pendingTicks`: the stored ticks until the chunk starts ticking, in stored order.
+    pending: Vec<SavedTick>,
 }
 
 impl ChunkTicks {
@@ -151,6 +155,7 @@ impl ChunkTicks {
             origin: (chunk.x.wrapping_shl(4), chunk.z.wrapping_shl(4)),
             queue: BinaryHeap::new(),
             unique: FxHashSet::default(),
+            pending: Vec::new(),
         }
     }
 
@@ -180,48 +185,53 @@ impl ChunkTicks {
         }
     }
 
-    /// Whether a tick of `kind` is scheduled at `pos`.
-    fn contains(&self, pos: BlockPos, kind: u16) -> bool {
-        let (Ok(y), Ok(x), Ok(z)) = (
-            i16::try_from(pos.y),
-            i8::try_from(pos.x.wrapping_sub(self.origin.0)),
-            i8::try_from(pos.z.wrapping_sub(self.origin.1)),
-        ) else {
-            return false;
-        };
-        self.unique.contains(&unique_key(kind, y, x, z))
+    /// The unique key of a position and type, `None` if too far from the chunk to pack.
+    fn key(&self, pos: BlockPos, kind: u16) -> Option<u64> {
+        Some(unique_key(
+            kind,
+            i16::try_from(pos.y).ok()?,
+            i8::try_from(pos.x.wrapping_sub(self.origin.0)).ok()?,
+            i8::try_from(pos.z.wrapping_sub(self.origin.1)).ok()?,
+        ))
     }
 
-    /// The ticks, unordered.
+    /// Whether a tick of `kind` is scheduled at `pos`.
+    fn contains(&self, pos: BlockPos, kind: u16) -> bool {
+        self.key(pos, kind)
+            .is_some_and(|key| self.unique.contains(&key))
+    }
+
+    /// The scheduled ticks, unordered (`getAll`: not the pending ones).
     fn iter(&self) -> impl Iterator<Item = ScheduledTick> + '_ {
         self.queue
             .iter()
             .map(|Reverse(queued)| queued.unpack(self.origin))
     }
 
-    /// Number of ticks.
+    /// Number of ticks, pending ones included (`count`).
     pub fn len(&self) -> usize {
-        self.queue.len()
+        self.queue.len() + self.pending.len()
     }
 
     /// Whether there are no ticks.
     pub fn is_empty(&self) -> bool {
-        self.queue.is_empty()
+        self.len() == 0
     }
 
-    /// `pack(gameTime)`: the ticks in sub-tick order with delays relative to `game_time`.
+    /// `pack(gameTime)`: the pending ticks as stored, then the scheduled ones in sub-tick
+    /// order with delays relative to `game_time`.
     fn pack(&self, game_time: i64) -> Vec<SavedTick> {
         let mut ticks: Vec<ScheduledTick> = self.iter().collect();
         ticks.sort_unstable_by_key(|t| t.sub_tick);
-        ticks
-            .into_iter()
-            .map(|t| SavedTick {
-                kind: t.kind,
-                pos: t.pos,
-                delay: i32::try_from(t.trigger - game_time).unwrap_or(i32::MAX),
-                priority: t.priority.0,
-            })
-            .collect()
+        let mut out = Vec::with_capacity(self.pending.len() + ticks.len());
+        out.extend_from_slice(&self.pending);
+        out.extend(ticks.into_iter().map(|t| SavedTick {
+            kind: t.kind,
+            pos: t.pos,
+            delay: i32::try_from(t.trigger - game_time).unwrap_or(i32::MAX),
+            priority: t.priority.0,
+        }));
+        out
     }
 }
 
@@ -266,29 +276,62 @@ impl LevelTicks {
         self.to_run_set.shrink_to_fit();
     }
 
-    /// Adds the container of a chunk that became live, with the ticks it was stored with
-    /// (`LevelChunkTicks.unpack`: stored ticks get sub-tick values below every new tick, in
-    /// stored order). `sub_tick` is the level's counter.
-    pub fn add_container(&mut self, chunk: ChunkPos, saved: &[SavedTick], game_time: i64) {
+    /// Adds the container of a chunk that became full (`registerTickContainerInLevel`), with
+    /// the ticks it was stored with: they stay pending until [`Self::unpack`] (they block
+    /// ticks of the same type and position, are saved as they are and do not run).
+    pub fn add_container(&mut self, chunk: ChunkPos, saved: Vec<SavedTick>) {
         let mut container = ChunkTicks::new(chunk);
+        container.unique.reserve(saved.len());
+        for tick in &saved {
+            if let Some(key) = container.key(tick.pos, tick.kind) {
+                container.unique.insert(key);
+            }
+        }
+        container.pending = saved;
+        self.containers.insert(chunk, container);
+    }
+
+    /// `LevelChunkTicks.unpack(gameTime)` when the chunk starts ticking: its pending ticks are
+    /// scheduled in stored order with sub-tick values `-n..0` (below every new tick), each
+    /// moving the container's next tick like a new one (`chunkScheduleUpdater`). Returns
+    /// whether there were any.
+    pub fn unpack(&mut self, chunk: ChunkPos, game_time: i64) -> bool {
+        let Some(container) = self.containers.get_mut(&chunk) else {
+            return false;
+        };
+        if container.pending.is_empty() {
+            return false;
+        }
+        let pending = std::mem::take(&mut container.pending);
         // Exactly the stored ticks: grown by doubling, a fresh chunk's queue kept up to twice
         // the room (several MiB around one player, #313).
-        container.queue.reserve_exact(saved.len());
-        container.unique.reserve(saved.len());
-        let first = -i64::try_from(saved.len()).unwrap_or(i64::MAX);
-        for (sub_tick, tick) in (first..).zip(saved) {
-            container.schedule(ScheduledTick {
+        container.queue.reserve_exact(pending.len());
+        let first = -i64::try_from(pending.len()).unwrap_or(i64::MAX);
+        for (sub_tick, tick) in (first..).zip(&pending) {
+            let tick = ScheduledTick {
                 kind: tick.kind,
                 pos: tick.pos,
                 trigger: game_time + i64::from(tick.delay),
                 priority: TickPriority(tick.priority),
                 sub_tick,
-            });
+            };
+            // `scheduleUnchecked`: the unique set already holds the pending ticks.
+            let Some(queued) = Queued::pack(&tick, container.origin) else {
+                continue;
+            };
+            container.queue.push(Reverse(queued));
+            if container.peek() == Some(tick) {
+                self.next_tick.put(chunk.as_long(), tick.trigger);
+            }
         }
-        if let Some(next) = container.peek() {
-            self.next_tick.put(chunk.as_long(), next.trigger);
-        }
-        self.containers.insert(chunk, container);
+        true
+    }
+
+    /// Whether a chunk's container still holds pending stored ticks.
+    pub fn has_pending(&self, chunk: ChunkPos) -> bool {
+        self.containers
+            .get(&chunk)
+            .is_some_and(|c| !c.pending.is_empty())
     }
 
     /// Removes the container of a chunk that unloads and returns its ticks relative to
@@ -363,7 +406,14 @@ impl LevelTicks {
                     .into_iter()
                     .filter(|Reverse(queued)| !inside(queued.unpack(origin).pos))
                     .collect();
-                container.unique = kept.iter().map(|Reverse(queued)| queued.unique()).collect();
+                let mut unique: FxHashSet<u64> =
+                    kept.iter().map(|Reverse(queued)| queued.unique()).collect();
+                for tick in &container.pending {
+                    if let Some(key) = container.key(tick.pos, tick.kind) {
+                        unique.insert(key);
+                    }
+                }
+                container.unique = unique;
                 container.queue = kept.into_iter().collect();
                 if container.queue.len() == before {
                     continue;
@@ -517,8 +567,8 @@ mod tests {
     #[test]
     fn drains_by_priority_then_schedule_order_across_chunks() {
         let mut ticks = LevelTicks::default();
-        ticks.add_container(ChunkPos::new(0, 0), &[], 0);
-        ticks.add_container(ChunkPos::new(1, 0), &[], 0);
+        ticks.add_container(ChunkPos::new(0, 0), Vec::new());
+        ticks.add_container(ChunkPos::new(1, 0), Vec::new());
         assert!(ticks.schedule(tick(1, 1, 5, 0, 1)));
         assert!(ticks.schedule(tick(1, 17, 5, 0, 2)));
         assert!(ticks.schedule(tick(1, 2, 5, 0, 3)));
@@ -536,7 +586,7 @@ mod tests {
     #[test]
     fn budget_leaves_the_rest_for_later() {
         let mut ticks = LevelTicks::default();
-        ticks.add_container(ChunkPos::new(0, 0), &[], 0);
+        ticks.add_container(ChunkPos::new(0, 0), Vec::new());
         for i in 0..5 {
             ticks.schedule(tick(1, i, 1, 0, i64::from(i)));
         }
@@ -548,13 +598,63 @@ mod tests {
     fn saved_ticks_round_trip_and_run_before_new_ones() {
         let mut ticks = LevelTicks::default();
         let chunk = ChunkPos::new(0, 0);
-        ticks.add_container(chunk, &[], 100);
+        ticks.add_container(chunk, Vec::new());
         ticks.schedule(tick(7, 4, 103, 1, 10));
         ticks.schedule(tick(7, 5, 101, 0, 11));
         let saved = ticks.remove_container(chunk, 100);
         assert_eq!(saved.iter().map(|t| t.delay).collect::<Vec<_>>(), [3, 1]);
-        ticks.add_container(chunk, &saved, 50);
+        ticks.add_container(chunk, saved);
+        // Pending until the chunk ticks: they block the same tick, keep their delays and do
+        // not run.
+        assert!(!ticks.schedule(tick(7, 5, 60, 0, 0)));
+        assert_eq!(run(&mut ticks, 53, 10), Vec::<i32>::new());
+        assert_eq!(
+            ticks
+                .pack(chunk, 40)
+                .iter()
+                .map(|t| t.delay)
+                .collect::<Vec<_>>(),
+            [3, 1]
+        );
+        assert!(ticks.unpack(chunk, 50));
         ticks.schedule(tick(7, 6, 53, 1, 0));
         assert_eq!(run(&mut ticks, 53, 10), [5, 4, 6]);
+    }
+
+    /// Drain order of one tick in each of 8 ticking chunks (all tying), with `ring` more
+    /// chunks whose stored ticks are pending or, with `unpack_ring`, unpacked.
+    fn drain_with_ring(ring: i32, unpack_ring: bool) -> Vec<i32> {
+        let mut ticks = LevelTicks::default();
+        let saved = |x: i32, z: i32| {
+            vec![SavedTick {
+                kind: 1,
+                pos: BlockPos::new(x * 16, 0, z * 16),
+                delay: 1,
+                priority: 0,
+            }]
+        };
+        for x in 0..8 {
+            ticks.add_container(ChunkPos::new(x, 0), saved(x, 0));
+            ticks.unpack(ChunkPos::new(x, 0), 0);
+        }
+        for x in 0..ring {
+            ticks.add_container(ChunkPos::new(x, 1), saved(x, 1));
+            if unpack_ring {
+                ticks.unpack(ChunkPos::new(x, 1), 0);
+            }
+        }
+        ticks.collect(1, 100, |c| c.z == 0, |_| {});
+        std::iter::from_fn(|| ticks.next_to_run())
+            .map(|(pos, _)| pos.x >> 4)
+            .collect()
+    }
+
+    #[test]
+    fn pending_stored_ticks_leave_the_drain_order_alone() {
+        // `nextTickForContainer` holds only containers with scheduled ticks: those of chunks
+        // that do not tick yet (stored ticks still pending) do not resize it (#389).
+        let alone = drain_with_ring(0, false);
+        assert_eq!(drain_with_ring(24, false), alone);
+        assert_ne!(drain_with_ring(24, true), alone);
     }
 }

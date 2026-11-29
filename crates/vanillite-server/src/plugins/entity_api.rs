@@ -136,7 +136,7 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     if let Some(m) = entities.mob(id) {
         return Ok(match prop {
             p::HEALTH => f64::from(m.health),
-            p::MAX_HEALTH => m.attrs.max_health,
+            p::MAX_HEALTH => live_max_health(entities, id).unwrap_or(m.attrs.max_health),
             p::ABSORPTION => f64::from(m.absorption),
             p::FIRE_TICKS => f64::from(m.fire_ticks),
             p::FREEZE_TICKS => f64::from(m.ticks_frozen),
@@ -293,6 +293,12 @@ fn set_player(
     Ok(())
 }
 
+/// A mob's `getMaxHealth` now: the attribute's value, also right after a plugin changed its
+/// base or modifiers (the cached value follows with the next effect sync).
+fn live_max_health(entities: &Entities, id: EntityId) -> Option<f64> {
+    vanillite_game::effect::attribute_map::value(entities, id, Attribute::MAX_HEALTH).ok()
+}
+
 fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: bool) -> Result<()> {
     use entity_prop as p;
     if prop == p::HEALTH && value == 0.0 {
@@ -301,6 +307,7 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
         return Ok(());
     }
     let entities = w.0.entities_mut();
+    let live_max = live_max_health(entities, id);
     let m = entities.mob_mut(id).ok_or(status::NOT_FOUND)?;
     // Whether the synched entity data changed.
     let mut data_changed = true;
@@ -310,7 +317,7 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
                 return Err(status::INVALID_ARGUMENT);
             }
             #[allow(clippy::cast_possible_truncation)]
-            let max = m.attrs.max_health as f32;
+            let max = live_max.unwrap_or(m.attrs.max_health) as f32;
             m.health = float(value, 0.0..=max)?;
         }
         // `setAbsorptionAmount`: clamped to the maximum.

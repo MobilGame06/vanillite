@@ -14,7 +14,7 @@
 //! cargo xtask parity replay <recording dir | port:name | port:latest>... [--ticks N]
 //! cargo xtask parity soak [--jobs N] [--minutes N] [<scenario>...]
 //! cargo xtask parity quick
-//! cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only] [<world>...]
+//! cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only] [<world>...]
 //! cargo xtask parity coverage [--jobs N] [--heap SIZE] [--fuzz-minutes N] [--report-only] [--history FILE] [<scenario>...]
 //! cargo xtask parity coverage --trend [FILE]
 //! cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
@@ -35,9 +35,11 @@
 //! cargo xtask bench list | report | publish <time|latest|results.json> | nightly [--no-push]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask setup [--global] | regen
+//! cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--<kind>-hours N] [--<kind>-gib N] [<dir>...]
 //! ```
 
 mod bench;
+mod clean;
 mod configdoc;
 mod coverage;
 mod data;
@@ -105,7 +107,7 @@ pub const USAGE: &str = "usage:
       and unpacked if needed; needs a JDK 25). --all records every repository golden, --bulk
       also the bulk scenario goldens into $VANILLITE_GOLDENS (default target/goldens); names
       (part like ChunkGoldens or chunk, or scenario) record just those.
-  cargo xtask parity fuzz [--seed N] [--count N] [--minutes N] [--jobs N] [--adopt] [--no-coverage]
+  cargo xtask parity fuzz [--seed N] [--count N] [--minutes N] [--jobs N] [--heap SIZE] [--adopt] [--no-coverage]
       Random parity scenarios (#132): generate scenarios with a packet-level player from
       consecutive seeds (default: 20 from seed 1), record them in Vanilla and run them in
       Vanillite, shrink every divergence to a small scenario. Writes target/parity-fuzz/found/
@@ -114,7 +116,8 @@ pub const USAGE: &str = "usage:
       Also: --replay <scenario.json> runs given scenarios without generating. With a
       target/parity-coverage/coverage.json (parity coverage) the generator picks behaviours,
       mobs, items and blocks whose Vanilla code is least exercised more often (--no-coverage:
-      not).
+      not). --jobs recorder JVMs (and as many Vanillite runs at once), --heap their -Xmx
+      (default 1536m).
   cargo xtask parity replay <recording dir | port:name | port:latest>... [--ticks N] [--jobs N]
       Replay recorded server sessions (debug.session-recording, #152) in Vanilla and
       Vanillite on its world snapshot and compare them tick by tick; a divergence is shrunk
@@ -135,12 +138,14 @@ pub const USAGE: &str = "usage:
       their goldens, serial and parallel, on all cores (about a minute), and the stream
       identity check of 16 players on the real server (#284: every connection's packets with
       parallel tick phases equal the serial ones). The full fast tier runs on every land.
-  cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--prepare-only] [<world>...]
+  cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only]
+                            [<world>...]
       Complex real-world worlds and schematics (redstone, farms, machines; #244) against
       Vanilla: the corpus crates/vanillite-test/parity-worlds.toml is downloaded into
       ~/.cache/vanillite/parity-worlds/ (SHA-256 checked), upgraded or pasted by the pinned
       Vanilla server, then run like soak scenarios (blocks, ticks, entities and block entities
-      per tick). Writes target/parity-worlds/summary.md and <world>.md. Runs nightly.
+      per tick). --heap sets each recorder JVM's -Xmx (default 4G). Writes
+      target/parity-worlds/summary.md and <world>.md. Runs nightly.
   cargo xtask parity fluids [--synthetic] [--worlds N] [--seed N] [--count N] [--minutes N]
                             [--jobs N] [--ticks N] [--profiles a,b] [--adopt N]
       The fluid fuzzer (#372): random air becomes water or lava (sources, flowing and falling
@@ -341,7 +346,22 @@ pub const USAGE: &str = "usage:
       additions there merge without conflicts. --global: for all clones of this user.
   cargo xtask regen
       After a merge: rewrite the generated files (the egg, the configuration reference) from
-      their sources; cargo updates Cargo.lock on the way.";
+      their sources; cargo updates Cargo.lock on the way.
+  cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--incremental-hours N]
+                          [--incremental-gib N] [--unit-hours N] [--tmp-hours N] [--tmp-gib N]
+                          [--output-hours N] [<dir>...]
+      Free disk space in cargo target directories: below each <dir> (default this checkout's
+      target directory) every profile directory no build holds the lock of loses incremental
+      caches not written for N hours (default 2), older incremental sessions, the least recently
+      built incremental caches beyond N GiB per profile directory (default 6; the next build of
+      such a crate compiles it in full once), and build units none of whose files was read for
+      N hours (default 48). Each <dir> also loses tmp/ entries not written for N hours (default
+      6) or beyond N GiB (default 2), and run outputs (parity-*, loadtest*, *-sweep) not written
+      for N hours (default 72). Nothing written in the last 30 minutes goes. Safe while other
+      builds run. --every repeats it every MIN minutes. --auto: this checkout's target directory
+      only, at most every 30 minutes, as a detached low-priority background process (result in
+      target/.clean-stale-stamp); every other xtask command starts it first
+      (VANILLITE_NO_AUTO_CLEAN=1 turns that off).";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -355,6 +375,9 @@ fn main() -> ExitCode {
     {
         eprintln!("error: {e}");
         return ExitCode::FAILURE;
+    }
+    if !matches!(args.as_slice(), ["clean-stale", ..] | ["merge-driver", ..]) {
+        clean::auto(&repo_root());
     }
     let result = match args.as_slice() {
         ["vanilla", "update", rest @ ..] => vanilla_update(rest),
@@ -387,6 +410,7 @@ fn main() -> ExitCode {
         ["bench", rest @ ..] => bench::run(&repo_root(), rest),
         ["setup", rest @ ..] => merge::setup(rest),
         ["regen"] => merge::regen(&repo_root()),
+        ["clean-stale", rest @ ..] => clean::run(&repo_root(), rest),
         ["merge-driver", base, ours, theirs, marker, path] => {
             merge::driver(base, ours, theirs, marker, path)
         }

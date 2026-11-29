@@ -243,6 +243,11 @@ rm -f "$tmp"
 
 echo "== nightly heavy tests (vanillite-nightly.timer, 00:30 Europe/Berlin)"
 install -d /var/lib/vanillite-nightly
+# The coverage history and its trend live next to the runs (root's directory); nightly.sh writes
+# them as vanillite-work (#347).
+for f in coverage-history.jsonl coverage-trend.md; do
+    [ -e "/var/lib/vanillite-nightly/$f" ] || install -m 644 -o vanillite-work -g vanillite-work /dev/null "/var/lib/vanillite-nightly/$f"
+done
 write_if_changed /usr/local/bin/vanillite-nightly 755 <<'EOF'
 #!/usr/bin/env bash
 # Usage: vanillite-nightly [run | status]

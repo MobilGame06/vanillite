@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 19;
+pub const ABI_MINOR: u16 = 21;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -591,6 +591,12 @@ abi! {
         pub mod subscribe_flag: u32 {
             /// The handler is skipped while the event is cancelled (Bukkit's `ignoreCancelled`).
             IGNORE_CANCELLED = 1,
+            /// The handler may run while its plugin is already in a call on the same thread:
+            /// an event its own action fires (spawning, an explosion, damage) reaches it at
+            /// once, nested, as in Bukkit. It gets its own context; the outer call's context is
+            /// unusable until the handler returns. Nesting is limited
+            /// ([`limits::MAX_CALL_DEPTH`]). Without it such a call is dropped. Since ABI 1.21.
+            NESTED = 2,
         }
         /// Event priorities: handlers run from the lowest to the highest value, then monitors.
         pub mod priority: i32 {
@@ -716,6 +722,9 @@ abi! {
             MAX_BOX_VOLUME = 1 << 24,
             /// The first event kind `event_register` hands out. Since ABI 1.5.
             FIRST_CUSTOM_EVENT = 192,
+            /// How many plugin calls may be nested on one thread
+            /// ([`subscribe_flag::NESTED`]); a deeper call is dropped. Since ABI 1.21.
+            MAX_CALL_DEPTH = 8,
             /// The last event kind `event_register` hands out. Since ABI 1.5.
             LAST_CUSTOM_EVENT = 255,
             /// The longest plugin message in bytes (Vanilla's limit of client payloads).
@@ -794,6 +803,11 @@ abi! {
             BYTE_ARRAY = 7,
             /// A UTF-8 string.
             STRING = 8,
+            /// A list, as its SNBT text (UTF-8). Since ABI 1.20.
+            LIST = 9,
+            /// A compound (Bukkit's nested `PersistentDataContainer`), as its SNBT text
+            /// (UTF-8). Since ABI 1.20.
+            COMPOUND = 10,
             /// `i32` values.
             INT_ARRAY = 11,
             /// `i64` values.
@@ -2668,8 +2682,8 @@ abi! {
             /// Since ABI 1.5.
             pub event_register: unsafe extern "C" fn(PluginId, Str, *mut u32) -> Status,
             /// Fires a plugin event ([`CustomEvent`]) to the handlers of its kind on the calling
-            /// thread (not to the firing plugin's own: plugins are never re-entered); `ctx`
-            /// (may be null) is the caller's context, whose world the handlers may touch.
+            /// thread (not to the firing plugin's own); `ctx` (may be null) is the caller's
+            /// context, whose world the handlers may touch.
             /// Writes whether a handler cancelled it. Since ABI 1.5.
             pub event_fire:
                 unsafe extern "C" fn(PluginId, *mut Context, u32, Bytes, *mut u32) -> Status,

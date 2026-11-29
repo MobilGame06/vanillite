@@ -1,3 +1,3 @@
-tick = 217
-cause = "a pressure plate the player is teleported onto schedules its tick with delay 19, Vanilla 20: Vanillite applies the players' block effects before the level tick, Vanilla in the connection tick after it"
-owner = "gameplay-developer #377"
+tick = 255
+cause = "give with an invalid item component value: Vanilla fails while parsing the item argument (a syntax error with context, the command block keeps the context line as LastOutput), Vanillite checks the component values when the command runs and sends no context"
+owner = "game-systems-developer #394"

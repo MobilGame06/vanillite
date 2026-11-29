@@ -48,6 +48,8 @@ pub struct Java {
     pub agent: PathBuf,
     pub classpath: String,
     pub work_dir: PathBuf,
+    /// The recorder JVM's `-Xmx`.
+    pub heap: String,
 }
 
 /// How a soak scenario ended.
@@ -628,7 +630,7 @@ fn vanilla(
         .arg(format!("-javaagent:{}", java.agent.display()))
         // A bounded heap: without it the JVM grows towards a quarter of the host's memory, and
         // several recorders side by side (`parity worlds --jobs`) get OOM-killed.
-        .arg("-Xmx4G")
+        .arg(format!("-Xmx{}", java.heap))
         .arg("-cp")
         .arg(&java.classpath)
         .arg("dev.vanillite.extractor.golden.ScenarioRecorder")

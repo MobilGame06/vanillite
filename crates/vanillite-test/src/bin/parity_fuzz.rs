@@ -10,11 +10,16 @@
 //!
 //! ```text
 //! parity-fuzz --java <java> --agent <agent.jar> --classpath <cp> --work-dir <dir> --out <dir>
-//!             [--seed N] [--count N] [--minutes N] [--jobs N] [--shrink-rounds N]
+//!             [--seed N] [--count N] [--minutes N] [--jobs N] [--heap SIZE] [--shrink-rounds N]
 //!             [--replay <scenario.json>...] [--session <recording dir>... [--ticks N]]
 //!             [--coverage <coverage.json>] [--fluids <sites.json>|synthetic]
 //!             [--profiles vanilla,paper,performance]
 //! ```
+//!
+//! `--jobs` is the number of recorder JVMs and of the scenarios Vanillite runs at once; `--heap`
+//! is each recorder's `-Xmx` (default 1536m). The recorders stay up while Vanillite runs, so
+//! both are bounded: on the 6 GiB nightly host a JVM per core next to a Vanillite world per core
+//! ran out of memory (#347).
 //!
 //! `--fluids` generates fluid scenarios instead (#372, [`vanillite_test::fluid_fuzz`]): on the
 //! prepared sites of `sites.json` (written by `cargo xtask parity fluids`) and the synthetic
@@ -67,6 +72,7 @@ struct Args {
     count: Option<u64>,
     minutes: Option<u64>,
     jobs: usize,
+    heap: String,
     shrink_rounds: usize,
     replay: Vec<PathBuf>,
     sessions: Vec<PathBuf>,
@@ -94,6 +100,7 @@ fn args() -> Result<Args, String> {
         count: None,
         minutes: None,
         jobs: std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 8)),
+        heap: "1536m".to_owned(),
         shrink_rounds: 40,
         replay: Vec::new(),
         sessions: Vec::new(),
@@ -122,6 +129,7 @@ fn args() -> Result<Args, String> {
             "--count" => a.count = Some(v()?.parse().map_err(|e| format!("--count: {e}"))?),
             "--minutes" => a.minutes = Some(v()?.parse().map_err(|e| format!("--minutes: {e}"))?),
             "--jobs" => a.jobs = v()?.parse().map_err(|e| format!("--jobs: {e}"))?,
+            "--heap" => a.heap = v()?,
             "--shrink-rounds" => {
                 a.shrink_rounds = v()?.parse().map_err(|e| format!("--shrink-rounds: {e}"))?;
             }
@@ -214,6 +222,7 @@ impl Recorder {
         let mut child = Command::new(&args.java)
             .current_dir(&args.work_dir)
             .arg(format!("-javaagent:{}", args.agent))
+            .arg(format!("-Xmx{}", args.heap))
             .arg("-cp")
             .arg(&args.classpath)
             .arg("dev.vanillite.extractor.golden.ScenarioRecorder")
@@ -394,16 +403,14 @@ fn evaluate(
     let started = Instant::now();
     let vanilla = record_vanilla(args, recorders, dir, &names);
     let vanilla_time = started.elapsed();
-    // Vanillite runs on all cores; scenarios are independent. Session replays are large: as
-    // many at once as recorders, so their traces fit into memory.
+    // Vanillite runs as many scenarios at once as there are recorders: the recorder JVMs stay
+    // up meanwhile, and a Vanillite world per core next to them does not fit a small host (#347).
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let threads = if names.iter().any(|n| n.starts_with("session_")) {
-        args.jobs.max(1)
-    } else if args.fluids.is_some() {
+    let threads = if args.fluids.is_some() {
         // Snapshot terrain holds a hundred chunks and more per run.
         (args.jobs * 2).max(1)
     } else {
-        std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+        args.jobs.max(1)
     };
     let mut outcomes: Vec<(usize, Outcome)> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads.min(batch.len()))
@@ -704,6 +711,11 @@ fn main() -> std::process::ExitCode {
     let mut sessions: Vec<(String, String)> = Vec::new();
     // The marks of the replayed sessions per scenario name (#374).
     let mut marked: BTreeMap<String, String> = BTreeMap::new();
+    // Recordings go in groups of as many as there are recorders: a session's scenario (its world
+    // snapshot) and both traces are large, and all of a night's recordings at once ran out of
+    // memory (#347).
+    let mut next_session = 0;
+    let mut replays_done = false;
     // The generated scenarios that equal Vanilla in every profile.
     let mut equal: Vec<String> = Vec::new();
     // The session scenarios by name (#392) and the resynced ones still to run.
@@ -713,12 +725,20 @@ fn main() -> std::process::ExitCode {
     loop {
         let mut batch = Vec::new();
         if !args.replay.is_empty() || !args.sessions.is_empty() {
+            // The resyncs of the last group go first.
             if !pending.is_empty() {
                 batch = std::mem::take(&mut pending);
-            } else if ran > 0 {
+            } else if replays_done && next_session >= args.sessions.len() {
                 break;
             }
-            for dir in args.sessions.iter().filter(|_| ran == 0) {
+            let group = if batch.is_empty() {
+                args.jobs.max(1)
+            } else {
+                0
+            };
+            let dirs = args.sessions.iter().skip(next_session).take(group);
+            next_session += group;
+            for dir in dirs {
                 let stem = dir
                     .file_name()
                     .and_then(|s| s.to_str())
@@ -784,7 +804,7 @@ fn main() -> std::process::ExitCode {
                     }
                 }
             }
-            for p in args.replay.iter().filter(|_| ran == 0) {
+            for p in args.replay.iter().filter(|_| !replays_done) {
                 let Ok(text) = std::fs::read_to_string(p) else {
                     eprintln!("parity-fuzz: cannot read {}", p.display());
                     continue;
@@ -795,6 +815,16 @@ fn main() -> std::process::ExitCode {
                 };
                 let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("replay");
                 batch.push((stem.to_owned(), json, 0));
+            }
+            replays_done = true;
+            // As many scenarios at once as recorders (a session's segments are many), the rest
+            // after them.
+            if batch.len() > args.jobs.max(1) {
+                let rest = batch.split_off(args.jobs.max(1));
+                pending.splice(0..0, rest);
+            }
+            if batch.is_empty() {
+                continue;
             }
         } else {
             let left = args

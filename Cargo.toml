@@ -127,12 +127,13 @@ strip = true
 panic = "unwind"
 
 # Optimised build for quick iteration (test server deploys, local measurements):
-# close to release speed, a fraction of its build time.
+# close to release speed, a fraction of its build time. No incremental caches: at opt-level 3
+# they save little, take gigabytes per checkout and keep sccache from caching the crates (#391).
 [profile.release-fast]
 inherits = "release"
 lto = false
 codegen-units = 16
-incremental = true
+incremental = false
 strip = false
 
 # Release code generation with symbols, for perf, flamegraphs and heaptrack.

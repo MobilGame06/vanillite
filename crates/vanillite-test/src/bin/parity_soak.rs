@@ -9,8 +9,11 @@
 //! ```text
 //! parity-soak --java <java> --agent <agent.jar> --classpath <cp> --work-dir <dir> --out <dir>
 //!             [--dir <scenario dir>] [--title <summary title>] [--jobs N] [--minutes N]
-//!             [<scenario>...]
+//!             [--heap SIZE] [<scenario>...]
 //! ```
+//!
+//! `--heap` is each recorder JVM's `-Xmx` (default 4G); the 6 GiB nightly host runs the world
+//! scenarios with less (#347).
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -36,6 +39,7 @@ fn args() -> Result<Args, String> {
         agent: PathBuf::new(),
         classpath: String::new(),
         work_dir: PathBuf::from("."),
+        heap: "4G".to_owned(),
     };
     let mut out = PathBuf::from("target/parity-soak");
     let mut jobs = 2;
@@ -54,6 +58,7 @@ fn args() -> Result<Args, String> {
             "--out" => out = value()?.into(),
             "--dir" => dir = value()?.into(),
             "--title" => title = value()?,
+            "--heap" => java.heap = value()?,
             "--jobs" => jobs = value()?.parse().map_err(|e| format!("--jobs: {e}"))?,
             "--minutes" => {
                 minutes = Some(value()?.parse().map_err(|e| format!("--minutes: {e}"))?);

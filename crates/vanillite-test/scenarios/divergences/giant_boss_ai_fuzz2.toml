@@ -1,3 +1,3 @@
-tick = 625
-cause = "two named invulnerable husks summoned into the command block room vanish in Vanilla, not in Vanillite; no command removes them"
-owner = "gameplay-developer #379"
+tick = 683
+cause = "the level random state differs after the scripted player died in the void; cause not found yet"
+owner = "gameplay-developer #395"
