@@ -1,3 +1,3 @@
-tick = 131
-cause = "the scripted player (resistance V) dies in Vanilla (deathCount score), not in Vanillite; cause not found"
-owner = "gameplay-developer #379"
+tick = 151
+cause = "the level random state differs after the scripted player died in the void; cause not found yet (20 ticks after its death at tick 131: remove at the end of tickDeath)"
+owner = "gameplay-developer #395"

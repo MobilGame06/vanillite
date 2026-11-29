@@ -1,3 +1,3 @@
-tick = 178
-cause = "the scripted player (resistance V) loses 12.5 health in Vanilla after a teleport, not in Vanillite; cause not found"
-owner = "gameplay-developer #379"
+tick = 194
+cause = "the player's position (x by 0.011) and body rotation differ two ticks after it stepped on the pressure plate at -11 16 18 (pushed by entities?); cause not found yet"
+owner = "gameplay-developer #395"
