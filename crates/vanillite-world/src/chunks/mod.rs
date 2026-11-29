@@ -228,6 +228,9 @@ pub struct ChunkSettings {
     /// synchronous `getChunk` with which Vanilla loads the destination of a teleport. Only
     /// for the parity harness (the exact Vanilla order): it blocks the tick.
     pub blocking_tickets: bool,
+    /// Features steps follow Vanilla's order ([`Chunks::decorates_before`],
+    /// `performance.chunks.vanilla-feature-order`).
+    pub vanilla_feature_order: bool,
 }
 
 /// Tuning of saving (`storage.*`).
@@ -273,6 +276,7 @@ impl Default for ChunkSettings {
             max_relights: 1024,
             save: SaveSettings::default(),
             blocking_tickets: false,
+            vanilla_feature_order: true,
         }
     }
 }
@@ -1171,7 +1175,10 @@ impl Chunks {
             // closer to a player (level 25 to 24) needs no check.
             if new < old && required_status(new) != required_status(old) {
                 self.enqueue(pos);
-            } else if new > old && required_status(new) != required_status(old) {
+            } else if new > old
+                && required_status(new) != required_status(old)
+                && self.settings.vanilla_feature_order
+            {
                 // Chunks waiting to decorate after it may not have to any more.
                 self.wake(pos);
             }
@@ -1198,7 +1205,9 @@ impl Chunks {
             {
                 self.slots.store.cancel(token);
             }
-            self.wake(pos);
+            if self.settings.vanilla_feature_order {
+                self.wake(pos);
+            }
         }
     }
 
@@ -2124,6 +2133,7 @@ impl Chunks {
             return Check::Blocked(other);
         }
         if next == ChunkStatus::Features
+            && self.settings.vanilla_feature_order
             && let Some(other) = self.decorates_before(pos)
         {
             // It may wait on this chunk after a level change swapped their order: it checks
