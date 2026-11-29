@@ -97,6 +97,14 @@ impl From<io::Error> for ReadError {
     }
 }
 
+/// Paper's light engine (Starlight) marks the light it wrote: `starlight.light_version` in the
+/// chunk, `starlight.blocklight_state` and `starlight.skylight_state` in each section. They are
+/// dropped on read: the light this server writes is Vanilla's, and stale marks next to it make
+/// Paper reject the chunk's light ("Failed to parse light data"); without them Paper relights.
+fn is_starlight(name: &[u8]) -> bool {
+    name.starts_with(b"starlight.")
+}
+
 /// Appends an entry name (ASCII, so modified UTF-8 is the same).
 fn push_name(out: &mut Vec<u8>, name: &str) {
     out.extend_from_slice(&(name.len() as u16).to_be_bytes());
@@ -339,7 +347,7 @@ impl Codec {
                 (name, _) => {
                     c.skip(ty)?;
                     // Decoded tags of an unexpected type are dropped, like Vanilla ignores them.
-                    if !DECODED.iter().any(|d| d.as_bytes() == name) {
+                    if !DECODED.iter().any(|d| d.as_bytes() == name) && !is_starlight(name) {
                         extra.extend_from_slice(&at[..at.len() - c.rest().len()]);
                     }
                 }
@@ -468,7 +476,8 @@ impl Codec {
                 (b"SkyLight", TagType::ByteArray) => parts.sky_light = c.array(ty)?,
                 (name, _) => {
                     c.skip(ty)?;
-                    if !SECTION_DECODED.iter().any(|d| d.as_bytes() == name) {
+                    if !SECTION_DECODED.iter().any(|d| d.as_bytes() == name) && !is_starlight(name)
+                    {
                         parts
                             .unknown
                             .extend_from_slice(&at[..at.len() - c.rest().len()]);
@@ -725,11 +734,19 @@ impl Codec {
         root.insert("Heightmaps", heightmaps);
 
         let mut entities = Vec::with_capacity(chunk.block_entities.len());
+        let full = chunk.status == ChunkStatus::Full;
         for entity in &chunk.block_entities {
-            if let Some(tag) =
+            if let Some(mut tag) =
                 vanillite_nbt::read::read_network(&mut &entity.nbt[..], &mut Budget::file())
                     .map_err(nbt_err)?
             {
+                // `LevelChunk.getBlockEntityNbtForSaving` marks every block entity.
+                if full
+                    && let Tag::Compound(c) = &mut tag
+                    && c.get("keepPacked").is_none()
+                {
+                    c.insert("keepPacked", false);
+                }
                 entities.push(tag);
             }
         }
@@ -1283,6 +1300,40 @@ pub(crate) mod tests {
             Some(&Tag::Compound(Compound::new().with("level", 7)))
         );
         assert!(section.get("block_states").is_some());
+    }
+
+    /// Paper's Starlight marks of a chunk and its sections are not written back (#461): Paper
+    /// rejects a chunk's light when they no longer match it.
+    #[test]
+    fn starlight_marks_are_dropped() {
+        let chunks = golden();
+        let codec = codec(&chunks);
+        let (pos, _, root) = &chunks[0];
+        let mut root = root.clone();
+        root.insert("starlight.light_version", 10);
+        let Some(Tag::List(sections)) = root.remove("sections") else {
+            panic!("no sections");
+        };
+        let mut sections = sections.0;
+        for section in &mut sections {
+            if let Tag::Compound(section) = section {
+                section.insert("starlight.skylight_state", 2);
+                section.insert("starlight.blocklight_state", 2);
+            }
+        }
+        root.insert("sections", List(sections));
+        let written = codec.write(&codec.read(*pos, root).unwrap()).unwrap();
+        assert!(written.get("starlight.light_version").is_none());
+        let Some(Tag::List(sections)) = written.get("sections") else {
+            panic!("no sections written");
+        };
+        for section in sections.0.iter().filter_map(Tag::as_compound) {
+            assert!(
+                section
+                    .iter()
+                    .all(|(key, _)| !key.starts_with("starlight."))
+            );
+        }
     }
 
     /// A stored heightmap of the wrong size or with heights above the chunk is primed instead.

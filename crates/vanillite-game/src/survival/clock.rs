@@ -235,9 +235,16 @@ impl Clocks {
         for c in &self.clocks {
             let mut state = Compound::with_capacity(4);
             state.insert("total_ticks", Tag::Long(c.total_ticks));
-            state.insert("partial_tick", Tag::Float(c.partial_tick));
-            state.insert("rate", Tag::Float(c.rate));
-            state.insert("paused", Tag::Byte(i8::from(c.paused)));
+            // `ClockState.CODEC`: fields at their default are left out.
+            if c.partial_tick != 0.0 {
+                state.insert("partial_tick", Tag::Float(c.partial_tick));
+            }
+            if c.rate != 1.0 {
+                state.insert("rate", Tag::Float(c.rate));
+            }
+            if c.paused {
+                state.insert("paused", Tag::Byte(1));
+            }
             out.insert(c.id.clone(), Tag::Compound(state));
         }
         out

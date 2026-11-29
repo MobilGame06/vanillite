@@ -365,9 +365,12 @@ pub fn ageable_group(m: &mut MobData, ctx: &SpawnContext<'_>, spawn_baby: bool, 
 
 /// `AgeableMob` and `Animal` NBT: age and love.
 pub fn save_ageable(m: &MobData, out: &mut Compound) {
-    out.insert("Age", m.age);
-    out.insert("ForcedAge", m.forced_age);
-    out.insert("AgeLocked", m.age_locked);
+    // `AgeableMob.addAdditionalSaveData`: only kinds that `canBeABaby`.
+    if m.kind != Kind::Parrot {
+        out.insert("Age", m.age);
+        out.insert("ForcedAge", m.forced_age);
+        out.insert("AgeLocked", m.age_locked);
+    }
     out.insert("InLove", m.in_love);
     if let Some(c) = m.love_cause {
         out.insert("LoveCause", uuid_ints(c));

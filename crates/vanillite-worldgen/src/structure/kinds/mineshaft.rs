@@ -1267,7 +1267,7 @@ impl StructurePiece for MineshaftPiece {
                 two_floored,
             } => {
                 tag.insert("tf", Tag::Byte(i8::from(*two_floored)));
-                tag.insert("D", Tag::Int(data_2d(*direction) as i32));
+                tag.insert("D", Tag::Byte(data_2d(*direction) as i8));
             }
             MineshaftKind::Stairs => {}
         }

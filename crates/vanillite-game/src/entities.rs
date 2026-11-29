@@ -111,6 +111,18 @@ pub struct PrimedTntData {
 /// The key of the plugins' persistent data in an entity's NBT (Paper's `BukkitValues`).
 pub const PERSISTENT_DATA: &str = "BukkitValues";
 
+/// Whether a key of saved entity data is one Paper, Spigot or Bukkit adds and Vanilla never
+/// reads (`Paper.SpawnReason`, `Bukkit.Aware`, `Spigot.ticksLived`, `WorldUUIDMost`, ...).
+/// Vanillite keeps them on the entity and saves them again, so a world goes back to Paper with
+/// them (#461).
+pub fn foreign_entity_key(key: &str) -> bool {
+    key.starts_with("Paper.")
+        || key.starts_with("Bukkit.")
+        || key.starts_with("Spigot.")
+        || key == "WorldUUIDMost"
+        || key == "WorldUUIDLeast"
+}
+
 /// Entity state few entities have, set by NBT.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EntityExtra {
@@ -165,6 +177,9 @@ pub struct Entities {
     /// Plugins' persistent data (`BukkitValues`, as Paper saves it) of the entities that have
     /// any.
     persistent: std::collections::HashMap<EntityId, vanillite_nbt::Compound>,
+    /// The keys Paper, Spigot and Bukkit add to saved entities ([`foreign_entity_key`]) of the
+    /// entities loaded with any: kept as they are and saved again.
+    foreign: std::collections::HashMap<EntityId, vanillite_nbt::Compound>,
     /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
     /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
     destroyed: Vec<u128>,
@@ -767,6 +782,20 @@ impl Entities {
         }
     }
 
+    /// The keys of another server ([`foreign_entity_key`]) an entity was loaded with.
+    pub fn foreign_data(&self, id: EntityId) -> Option<&vanillite_nbt::Compound> {
+        self.foreign.get(&id)
+    }
+
+    /// Replaces the keys of another server an entity keeps (loading).
+    pub fn set_foreign_data(&mut self, id: EntityId, data: vanillite_nbt::Compound) {
+        if data.is_empty() {
+            self.foreign.remove(&id);
+        } else if self.store.contains(id) {
+            self.foreign.insert(id, data);
+        }
+    }
+
     /// The rare NBT state of an entity.
     pub fn extra(&self, id: EntityId) -> Option<&EntityExtra> {
         self.extras.get(&id)
@@ -942,6 +971,9 @@ impl Entities {
         }
         self.tags.remove(&id);
         self.persistent.remove(&id);
+        if !self.foreign.is_empty() {
+            self.foreign.remove(&id);
+        }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {
             self.stuck_arrows.remove(&id);
@@ -977,6 +1009,9 @@ impl Entities {
         let removed = self.store.despawn(id)?;
         self.tags.remove(&id);
         self.persistent.remove(&id);
+        if !self.foreign.is_empty() {
+            self.foreign.remove(&id);
+        }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {
             self.stuck_arrows.remove(&id);

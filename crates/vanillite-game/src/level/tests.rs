@@ -749,6 +749,60 @@ fn entity_custom_data_round_trips() {
     assert_eq!(saved.get("data"), Some(&vanillite_nbt::Tag::Compound(data)));
 }
 
+/// A slime keeps its size through loading and saving (#461: it grew by one on every load).
+#[test]
+fn slime_size_round_trips() {
+    for size in [0, 1, 3] {
+        let mut level = flat_level();
+        let nbt = vanillite_nbt::snbt::parse_compound(&format!(
+            "{{id:\"minecraft:slime\",Pos:[4.5d,-60.0d,4.5d],Size:{size}}}"
+        ))
+        .expect("snbt");
+        assert!(level.load_entity(nbt));
+        let slime = level
+            .entities
+            .mobs
+            .iter()
+            .map(|(id, _)| id)
+            .next()
+            .expect("slime");
+        let saved = level.save_entity(slime).expect("saved");
+        assert_eq!(saved.get("Size"), Some(&vanillite_nbt::Tag::Int(size)));
+    }
+}
+
+/// The keys Paper, Spigot and Bukkit add to a saved entity survive loading and saving, so a
+/// world goes back to Paper with them (#461).
+#[test]
+fn foreign_entity_keys_round_trip() {
+    let mut level = flat_level();
+    let nbt = vanillite_nbt::snbt::parse_compound(
+        "{id:\"minecraft:zombie\",Pos:[4.5d,-60.0d,4.5d],\"Paper.SpawnReason\":\"NATURAL\",\
+         \"Bukkit.Aware\":0b,\"Paper.ShouldBurnInDay\":0b,\"Spigot.ticksLived\":42,\
+         WorldUUIDMost:5L,WorldUUIDLeast:6L}",
+    )
+    .expect("snbt");
+    assert!(level.load_entity(nbt.clone()));
+    let zombie = level
+        .entities
+        .mobs
+        .iter()
+        .map(|(id, _)| id)
+        .next()
+        .expect("zombie");
+    let saved = level.save_entity(zombie).expect("saved");
+    for key in [
+        "Paper.SpawnReason",
+        "Bukkit.Aware",
+        "Paper.ShouldBurnInDay",
+        "Spigot.ticksLived",
+        "WorldUUIDMost",
+        "WorldUUIDLeast",
+    ] {
+        assert_eq!(saved.get(key), nbt.get(key), "{key}");
+    }
+}
+
 /// A world editor's fast section write (batch block ABI, #371): the new chest gets its block
 /// entity, the NBT written next keeps its items, and writing the block away removes it.
 #[test]

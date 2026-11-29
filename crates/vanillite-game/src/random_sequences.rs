@@ -171,11 +171,15 @@ impl RandomSequences {
                 Compound::with_capacity(1).with("source", vec![lo, hi]),
             );
         }
-        Compound::with_capacity(4)
-            .with("salt", self.salt)
-            .with("include_world_seed", self.include_world_seed)
-            .with("include_sequence_id", self.include_sequence_id)
-            .with("sequences", sequences)
+        // `RandomSequences.CODEC`: the flags at their default (true) are left out.
+        let mut out = Compound::with_capacity(4).with("salt", self.salt);
+        if !self.include_world_seed {
+            out.insert("include_world_seed", false);
+        }
+        if !self.include_sequence_id {
+            out.insert("include_sequence_id", false);
+        }
+        out.with("sequences", sequences)
     }
 }
 

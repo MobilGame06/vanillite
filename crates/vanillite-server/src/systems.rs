@@ -273,7 +273,18 @@ impl GameSystems {
         if let Some(c) = read(SCOREBOARD) {
             *self.scoreboard() = Scoreboard::from_nbt(&c);
         }
-        if let Some(c) = read(SCHEDULED_EVENTS).or_else(|| legacy_scheduled_events(legacy)) {
+        // Paper 26 keeps the scheduled functions in the overworld's folder.
+        let paper = || {
+            let overworld = vanillite_storage::dimension_dir(data.dir(), "minecraft:overworld");
+            vanillite_storage::read_saved_data(&overworld, SCHEDULED_EVENTS).unwrap_or_else(|e| {
+                log::error!("Cannot read {SCHEDULED_EVENTS} of the overworld: {e}");
+                None
+            })
+        };
+        if let Some(c) = read(SCHEDULED_EVENTS)
+            .or_else(paper)
+            .or_else(|| legacy_scheduled_events(legacy))
+        {
             *self.scheduled() = TimerQueue::from_nbt(&c);
         }
         if let Some(c) = read(STOPWATCHES) {
