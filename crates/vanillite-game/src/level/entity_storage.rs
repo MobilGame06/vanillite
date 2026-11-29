@@ -516,6 +516,12 @@ impl Level {
             Some(Tag::Compound(c)) => Some(c.clone()),
             _ => None,
         };
+        let mut foreign = Compound::new();
+        for (key, value) in nbt.iter() {
+            if crate::entities::foreign_entity_key(key) {
+                foreign.insert(key, value.clone());
+            }
+        }
         let base = crate::mob::entity_nbt::base_keys(&nbt);
         let Some(vehicle) = self.create_entity(nbt)? else {
             return Some(None);
@@ -523,6 +529,7 @@ impl Level {
         crate::mob::entity_nbt::load_base(&mut self.entities, vehicle, &base, false);
         self.entities.set_tags(vehicle, tags);
         self.entities.set_persistent_data(vehicle, persistent);
+        self.entities.set_foreign_data(vehicle, foreign);
         loaded.push(vehicle);
         for tag in passengers {
             let Tag::Compound(c) = tag else {
@@ -686,6 +693,11 @@ impl Level {
             Some(data) => nbt.insert(PERSISTENT_DATA, data.clone()),
             None => {
                 nbt.remove(PERSISTENT_DATA);
+            }
+        }
+        if let Some(foreign) = self.entities.foreign_data(id) {
+            for (key, value) in foreign.iter() {
+                nbt.insert(key, value.clone());
             }
         }
         Some(nbt)

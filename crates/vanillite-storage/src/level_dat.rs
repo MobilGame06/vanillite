@@ -151,8 +151,13 @@ impl LevelData {
         string_list(self.other.get("enabled_features"))
     }
 
-    /// Sets `enabled_features`.
+    /// Sets `enabled_features`; the default (`minecraft:vanilla` only) is left out like
+    /// Vanilla's `lenientOptionalFieldOf` does.
     pub fn set_enabled_features(&mut self, features: &[String]) {
+        if features == ["minecraft:vanilla"] {
+            self.other.remove("enabled_features");
+            return;
+        }
         self.other.insert(
             "enabled_features",
             List(features.iter().map(|s| Tag::from(s.as_str())).collect()),

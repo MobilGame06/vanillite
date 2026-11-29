@@ -105,6 +105,9 @@ pub struct LevelState {
     /// The files of clocks, rules and weather as they were read: fields this server does not
     /// know (rules of other servers, clocks of removed data packs) are written back.
     loaded: [Compound; 3],
+    /// The overworld's saved data when the world kept its clocks, rules or weather there
+    /// (Paper 26 keeps them per world): they are written there too, so Paper reads them back.
+    per_world: Option<SavedDataStore>,
     /// `false` after `/save-off`: autosaves skip the worlds' chunks (Vanilla's `noSave`).
     pub(crate) auto_save: AtomicBool,
     writer: FileWriter,
@@ -157,9 +160,25 @@ impl LevelState {
         };
         let game_time = level_data.game_time;
         let legacy = &level_data.other;
+        // Paper 26 keeps the clocks, rules and weather of each world in its own folder (its
+        // world-wide files are stale): the overworld's are the world's. Vanilla never writes
+        // them there.
+        let overworld = SavedDataStore::new(
+            vanillite_storage::dimension_dir(level_dir, "minecraft:overworld"),
+            writer.clone(),
+        );
+        let mut per_world = false;
+        let mut read_world = |id: &str| {
+            let data = overworld.read(id).unwrap_or_else(|e| {
+                log::error!("Cannot read {id} of the overworld: {e}");
+                None
+            });
+            per_world |= data.is_some();
+            data.or_else(|| read(id))
+        };
 
         let mut clocks = packs.map(load_clocks).unwrap_or_default();
-        let clocks_data = read(WORLD_CLOCKS);
+        let clocks_data = read_world(WORLD_CLOCKS);
         match &clocks_data {
             Some(data) => clocks.load(data),
             // Older worlds keep the day time in `level.dat` (`DayTimeToClockFix`).
@@ -172,12 +191,12 @@ impl LevelState {
                 }
             }
         }
-        let rules_data = read(GAME_RULES);
+        let rules_data = read_world(GAME_RULES);
         let rules = rules_data
             .as_ref()
             .map(GameRules::from_nbt)
             .unwrap_or_default();
-        let weather_data = read(WEATHER);
+        let weather_data = read_world(WEATHER);
         let weather = match &weather_data {
             Some(data) => WeatherData::load(data),
             None => WeatherData::load(&legacy_weather(legacy)),
@@ -206,6 +225,7 @@ impl LevelState {
             },
             data,
             loaded: [clocks_data, rules_data, weather_data].map(Option::unwrap_or_default),
+            per_world: per_world.then_some(overworld),
             auto_save: AtomicBool::new(true),
             writer,
         }
@@ -314,18 +334,35 @@ impl LevelState {
         &self.writer
     }
 
+    /// The `data` of `game_rules.dat`: `max_minecart_speed` only with the
+    /// `minecart_improvements` experiment, like Vanilla visits only the rules of enabled
+    /// features.
+    fn game_rules_nbt(&self) -> vanillite_nbt::Compound {
+        let mut rules = self.rules().to_nbt();
+        let improved = lock(&self.level_data)
+            .enabled_features()
+            .is_some_and(|f| f.iter().any(|f| f == "minecraft:minecart_improvements"));
+        if !improved {
+            rules.remove("minecraft:max_minecart_speed");
+        }
+        rules
+    }
+
     /// Queues the writes of `level.dat`, the clocks, rules and weather and of every
     /// registered world-wide saved data (Vanilla saves these also with `/save-off`).
     pub(crate) fn save(&self) {
         let files = [
             (WORLD_CLOCKS, self.clocks().save()),
-            (GAME_RULES, self.rules().to_nbt()),
+            (GAME_RULES, self.game_rules_nbt()),
             (WEATHER, self.weather().save()),
         ];
         for ((id, data), loaded) in files.into_iter().zip(&self.loaded) {
             let mut merged = loaded.clone();
             for (key, tag) in data.iter() {
                 merged.insert(key, tag.clone());
+            }
+            if let Some(per_world) = &self.per_world {
+                per_world.write(id, merged.clone());
             }
             self.data.write(id, merged);
         }
@@ -527,4 +564,56 @@ pub fn load_block_facts(packs: &LoadedPacks) -> BlockFacts {
         [fluid("minecraft:water"), fluid("minecraft:flowing_water")],
         [fluid("minecraft:lava"), fluid("minecraft:flowing_lava")],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use vanillite_game::survival::rules::Rule;
+
+    use super::*;
+
+    /// A Paper 26 world keeps its rules, weather and clocks in the overworld's folder (its
+    /// world-wide files are stale): they are read from there and written back there too (#461).
+    #[test]
+    fn paper_per_world_data_is_used_and_kept() {
+        let dir = std::env::temp_dir().join(format!("vl-paper-level-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let overworld = vanillite_storage::dimension_dir(&dir, "minecraft:overworld");
+        let rules = Compound::new().with("minecraft:keep_inventory", Tag::Byte(1));
+        vanillite_storage::write_saved_data(&overworld, GAME_RULES, rules).unwrap();
+        let weather = Compound::new()
+            .with("raining", Tag::Byte(1))
+            .with("rain_time", 1234);
+        vanillite_storage::write_saved_data(&overworld, WEATHER, weather).unwrap();
+        let stale = Compound::new().with("minecraft:keep_inventory", Tag::Byte(0));
+        vanillite_storage::write_saved_data(&dir, GAME_RULES, stale).unwrap();
+        let setup = LevelSetup {
+            level_name: "world".to_owned(),
+            game_type: 0,
+            hardcore: false,
+            spawn: (vanillite_base::Vec3::new(0.0, 64.0, 0.0), 0.0),
+        };
+        let writer = FileWriter::start().unwrap();
+        let level = LevelState::load(&dir, None, Difficulty::Easy, &setup, writer.clone());
+        let keep = Rule::by_name("keep_inventory").unwrap();
+        assert!(level.rules().bool(keep));
+        assert_eq!(
+            level
+                .weather()
+                .save()
+                .get("rain_time")
+                .and_then(Tag::as_i64),
+            Some(1234)
+        );
+        level.rules_mut().set(keep, 0);
+        level.save();
+        writer.flush();
+        for folder in [&dir, &overworld] {
+            let saved = vanillite_storage::read_saved_data(folder, GAME_RULES)
+                .unwrap()
+                .unwrap();
+            assert_eq!(saved.get("minecraft:keep_inventory"), Some(&Tag::Byte(0)));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

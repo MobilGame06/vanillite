@@ -250,6 +250,12 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
     }
     if let Some(owner) = m.owner {
         out.insert("Owner", uuid_ints(owner));
+    }
+    // `TamableAnimal.addAdditionalSaveData`, also without an owner; horses have no `Sitting`.
+    if matches!(
+        m.kind,
+        Kind::Wolf | Kind::Cat | Kind::Parrot | Kind::Nautilus | Kind::ZombieNautilus
+    ) {
         out.insert("Sitting", m.order_to_sit);
     }
     if let Some(l) = m.pending_leash {

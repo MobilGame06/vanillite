@@ -619,9 +619,7 @@ pub fn save(m: &MobData, out: &mut Compound) {
     let list = if a.inventory.is_empty() {
         Vec::new()
     } else {
-        let mut c = crate::inventory::stack_to_nbt(&a.inventory);
-        c.insert("Slot", 0_i8);
-        vec![Tag::Compound(c)]
+        vec![Tag::Compound(crate::inventory::stack_to_nbt(&a.inventory))]
     };
     out.insert("Inventory", List(list));
     out.insert("listener", Tag::Compound(a.vibration.save(|_| None)));

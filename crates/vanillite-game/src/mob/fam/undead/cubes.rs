@@ -41,6 +41,9 @@ pub struct CubeState {
     pub last_body: ItemStack,
     /// What the archetypes of the swallowed block give it.
     pub traits: Traits,
+    /// `SulfurCube`: whether it was a baby at its last `aiStep` (not saved), to see the age
+    /// boundary.
+    pub was_baby: bool,
 }
 
 /// The effects of the archetypes of a sulfur cube's swallowed block (`floatsInLiquids`,
@@ -224,6 +227,7 @@ impl Default for CubeState {
             invulnerable: false,
             last_body: ItemStack::EMPTY,
             traits: Traits::default(),
+            was_baby: false,
         }
     }
 }
@@ -555,8 +559,11 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     let kind = t.mob_ref().kind;
     if kind == Kind::SulfurCube {
         let m = t.mob();
-        // `ageBoundaryReached`: grown up cubes are of size 2.
-        if !m.baby && size(m) == 1 && m.is_alive() {
+        let baby = m.baby;
+        let was_baby = std::mem::replace(&mut cs_mut(m).was_baby, baby);
+        // `ageBoundaryReached`: a cube that grew up is of size 2; an adult of size 1 from
+        // saved data or a command stays so.
+        if was_baby && !baby && m.is_alive() {
             set_size(m, 2, true);
             let dims = kinds::mob_dimensions(t.mob_ref());
             t.core_mut().set_dims(dims);

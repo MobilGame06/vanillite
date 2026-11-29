@@ -449,23 +449,28 @@ impl MapData {
         c.insert("zCenter", Tag::Int(self.z_center));
         c.insert("scale", Tag::Byte(self.scale));
         c.insert("colors", Tag::ByteArray(self.colors.clone()));
-        c.insert(
-            "trackingPosition",
-            Tag::Byte(i8::from(self.tracking_position)),
-        );
-        c.insert(
-            "unlimitedTracking",
-            Tag::Byte(i8::from(self.unlimited_tracking)),
-        );
-        c.insert("locked", Tag::Byte(i8::from(self.locked)));
-        c.insert(
-            "banners",
-            Tag::List(List(self.banners.iter().map(Banner::save).collect())),
-        );
-        c.insert(
-            "frames",
-            Tag::List(List(self.frames.iter().map(Frame::save).collect())),
-        );
+        // `MapItemSavedData.CODEC`: fields at their default are left out.
+        if !self.tracking_position {
+            c.insert("trackingPosition", Tag::Byte(0));
+        }
+        if self.unlimited_tracking {
+            c.insert("unlimitedTracking", Tag::Byte(1));
+        }
+        if self.locked {
+            c.insert("locked", Tag::Byte(1));
+        }
+        if !self.banners.is_empty() {
+            c.insert(
+                "banners",
+                Tag::List(List(self.banners.iter().map(Banner::save).collect())),
+            );
+        }
+        if !self.frames.is_empty() {
+            c.insert(
+                "frames",
+                Tag::List(List(self.frames.iter().map(Frame::save).collect())),
+            );
+        }
         c
     }
 
