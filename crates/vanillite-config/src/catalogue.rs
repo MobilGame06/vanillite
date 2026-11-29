@@ -298,10 +298,14 @@ rules! {
             session_checkpoint_minutes: u32 = "session-checkpoint-minutes", Setting, range = [0, 1440],
                 restart = true, vanilla = 10;
             /// The replay viewer (`/vanillite replay`): folder of the recording library,
-            /// relative to the server folder (one session recording per folder). A recording
-            /// loads into the world `replay` and plays tick by tick with its players as
-            /// in-process players; viewers watch as spectators. Empty turns it off. For test
-            /// servers.
+            /// relative to the server folder (one session recording per folder, as
+            /// `session-recording` writes them). A recording loads into the world `replay` and
+            /// plays tick by tick with its players as in-process players. All players of the
+            /// server watch in creative mode and cannot change any world; players with the
+            /// permission `vanillite.command.replay` (default: operator level 3) control it
+            /// with hotbar items and menus (recordings by source server, play, speed, seek,
+            /// follow a player), the others may follow a player and read the info. Empty turns
+            /// it off.
             replay_library: String = "replay-library", Setting, restart = true,
                 vanilla = String::new();
         }

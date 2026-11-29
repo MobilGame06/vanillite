@@ -2103,6 +2103,15 @@ impl Server {
         });
     }
 
+    /// Runs a command of the server itself on the overworld, without feedback.
+    fn run_quiet_command(&mut self, line: &str) {
+        let global = Arc::clone(&self.global);
+        let line = line.to_owned();
+        self.run_on_overworld(move |w, others| {
+            crate::commands::run_quiet_command(w, others, &global, &line);
+        });
+    }
+
     /// Runs `task` on the overworld now with the other worlds' levels at hand (sequential
     /// mode), else as a task of the overworld's thread without them.
     fn run_on_overworld(

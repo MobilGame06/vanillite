@@ -78,6 +78,9 @@ struct ViewerUi {
     follow: Option<String>,
     /// The server tick of its last control click (one right click comes as two packets).
     last_use: u64,
+    /// It may control the replay (the permission of `/vanillite replay`); others only watch,
+    /// follow and read the info.
+    control: bool,
 }
 
 // The control items of the hotbar, by slot.
@@ -662,16 +665,16 @@ impl Server {
             },
             ["play"] => self.replay_control(|server, r| {
                 r.pause_at = None;
-                server.run_console_command("tick unfreeze");
+                server.run_quiet_command("tick unfreeze");
                 format!("Playing from {}", clock(r.tick))
             }),
             ["pause"] => self.replay_control(|server, r| {
-                server.run_console_command("tick freeze");
+                server.run_quiet_command("tick freeze");
                 format!("Paused at {} (tick {})", clock(r.tick), r.tick)
             }),
             ["speed", x] => match x.trim_end_matches('x').parse::<f32>() {
                 Ok(x) if (0.05..=50.0).contains(&x) => self.replay_control(|server, _| {
-                    server.run_console_command(&format!("tick rate {}", 20.0 * x));
+                    server.run_quiet_command(&format!("tick rate {}", 20.0 * x));
                     format!("Speed {x}x")
                 }),
                 _ => err("The speed is a number from 0.05 to 50".to_owned()),
@@ -703,8 +706,8 @@ impl Server {
                 if !known {
                     return err(format!("{name} is not in the replay now"));
                 }
-                self.run_console_command(&format!("gamemode spectator {who}"));
-                self.run_console_command(&format!("tp {who} {name}"));
+                self.run_quiet_command(&format!("gamemode spectator {who}"));
+                self.run_quiet_command(&format!("tp {who} {name}"));
                 vec![text(format!("Following {name}"), NamedColor::Yellow)]
             }
             ["info"] => self.replay_info(),
@@ -713,8 +716,8 @@ impl Server {
                     return err("No replay is loaded".to_owned());
                 }
                 self.replay_clear(None);
-                self.run_console_command("tick rate 20");
-                self.run_console_command("tick unfreeze");
+                self.run_quiet_command("tick rate 20");
+                self.run_quiet_command("tick unfreeze");
                 vec![text("Replay stopped", NamedColor::Yellow)]
             }
             _ => {
@@ -880,7 +883,7 @@ impl Server {
             (Some(d), v) => out.push(
                 text(
                     format!(
-                        " Parity replay: diverges at tick {d}{} (seek divergence: {})",
+                        " Check: diverges at tick {d}{} (seek divergence: {})",
                         v.as_deref().map(|v| format!(" - {v}")).unwrap_or_default(),
                         clock(recording.before_divergence().unwrap_or(0))
                     ),
@@ -890,8 +893,8 @@ impl Server {
                     "/vanillite replay seek divergence".to_owned(),
                 )),
             ),
-            (None, Some(v)) => out.push(text(format!(" Parity replay: {v}"), NamedColor::Green)),
-            (None, None) => out.push(text(" Parity replay: not yet", NamedColor::Gray)),
+            (None, Some(v)) => out.push(text(format!(" Check: {v}"), NamedColor::Green)),
+            (None, None) => {}
         }
         if info.marked {
             out.push(text(" Marked for review", NamedColor::LightPurple));
@@ -931,10 +934,10 @@ impl Server {
             let ticks = target - replay.tick;
             replay.pause_at = Some(target);
             if ticks > 0 {
-                self.run_console_command("tick unfreeze");
-                self.run_console_command(&format!("tick sprint {ticks}"));
+                self.run_quiet_command("tick unfreeze");
+                self.run_quiet_command(&format!("tick sprint {ticks}"));
             } else {
-                self.run_console_command("tick freeze");
+                self.run_quiet_command("tick freeze");
             }
         } else {
             let recording = replay.recording.clone();
@@ -952,7 +955,7 @@ impl Server {
             self.replay.resume = false;
         }
         // Nothing ticks in the replay world before its tick 0.
-        self.run_console_command("tick freeze");
+        self.run_quiet_command("tick freeze");
         self.replay_clear(Some((recording, seek)));
     }
 
@@ -985,7 +988,7 @@ impl Server {
             Some(world) => {
                 for viewer in viewers {
                     if viewer.world == world {
-                        self.run_console_command(&format!(
+                        self.run_quiet_command(&format!(
                             "execute in minecraft:overworld run tp {} ~ ~ ~",
                             viewer.name
                         ));
@@ -1102,17 +1105,17 @@ impl Server {
             ),
             format!("difficulty {difficulty}"),
         ] {
-            self.run_console_command(&command);
+            self.run_quiet_command(&command);
         }
         let keep = std::mem::take(&mut self.replay.keep);
         if let Some([x, y, z]) = start {
             for viewer in self.ui_viewers() {
-                self.run_console_command(&format!("gamemode creative {}", viewer.name));
+                self.run_quiet_command(&format!("gamemode creative {}", viewer.name));
                 let [x, y, z] = keep
                     .iter()
                     .find(|(n, _)| *n == viewer.name)
                     .map_or([x, y + 3.0, z], |(_, at)| *at);
-                self.run_console_command(&format!(
+                self.run_quiet_command(&format!(
                     "execute in {DIMENSION} run tp {} {x} {y} {z}",
                     viewer.name
                 ));
@@ -1132,8 +1135,8 @@ impl Server {
         match seek {
             Some(target) if target > 0 => {
                 replay.pause_at = Some(target);
-                self.run_console_command("tick unfreeze");
-                self.run_console_command(&format!("tick sprint {target}"));
+                self.run_quiet_command("tick unfreeze");
+                self.run_quiet_command(&format!("tick sprint {target}"));
                 self.replay_say(text(
                     format!("{id} loaded, seeking to {}", clock(target)),
                     NamedColor::Yellow,
@@ -1222,7 +1225,7 @@ impl Server {
                         .iter()
                         .any(|b| b.name == *player && b.tx.is_some())
                     {
-                        self.run_console_command(&format!(
+                        self.run_quiet_command(&format!(
                             "execute as {player} at {player} run {command}"
                         ));
                     }
@@ -1245,7 +1248,7 @@ impl Server {
                     NamedColor::Yellow,
                 ));
             } else {
-                self.run_console_command("tick freeze");
+                self.run_quiet_command("tick freeze");
                 self.replay_say(text(
                     format!("Paused at {} (tick {})", clock(replay.tick), replay.tick),
                     NamedColor::Yellow,
@@ -1256,7 +1259,7 @@ impl Server {
         if replay.tick > replay.recording.end() {
             replay.ended = true;
             self.replay.dirty = true;
-            self.run_console_command("tick freeze");
+            self.run_quiet_command("tick freeze");
             self.replay_say(text(
                 "The recording is over. /vanillite replay seek 0 to watch it again",
                 NamedColor::Yellow,
@@ -1478,19 +1481,26 @@ impl Server {
         }
         let viewers = self.ui_viewers();
         // A viewer is new once its world has it (the game mode command finds it).
-        for v in viewers.iter().filter(|v| v.presence.read(u64::MAX).is_some()) {
+        for v in viewers
+            .iter()
+            .filter(|v| v.presence.read(u64::MAX).is_some())
+        {
+            let control = self.may_control(v.uuid.0);
             if let std::collections::hash_map::Entry::Vacant(e) =
                 self.replay.viewers.entry(v.uuid.0)
             {
-                e.insert(ViewerUi::default());
-                self.run_console_command(&format!("gamemode creative {}", v.name));
+                e.insert(ViewerUi {
+                    control,
+                    ..ViewerUi::default()
+                });
+                self.run_quiet_command(&format!("gamemode creative {}", v.name));
                 // Into the replay that runs, at its first player.
                 if let State::Running(r) = &self.replay.state
                     && v.world != r.world
                     && let Some(b) = r.bots.iter().find(|b| b.tx.is_some())
                 {
                     let command = format!("execute in {DIMENSION} run tp {} {}", v.name, b.name);
-                    self.run_console_command(&command);
+                    self.run_quiet_command(&command);
                 }
                 self.replay.dirty = true;
             }
@@ -1502,6 +1512,17 @@ impl Server {
             }
             online
         });
+        if tick.is_multiple_of(20) || !actions.is_empty() {
+            for v in &viewers {
+                let control = self.may_control(v.uuid.0);
+                if let Some(ui) = self.replay.viewers.get_mut(&v.uuid.0)
+                    && ui.control != control
+                {
+                    ui.control = control;
+                    self.replay.dirty = true;
+                }
+            }
+        }
         for action in actions {
             self.viewer_action(action, &viewers);
         }
@@ -1550,6 +1571,26 @@ impl Server {
         let Some(viewer) = viewers.iter().find(|v| v.uuid.0 == uuid).cloned() else {
             return;
         };
+        let control = self.replay.viewers.get(&uuid).is_some_and(|u| u.control);
+        let watching = match &action {
+            Action::Use { item, .. } => {
+                let bare = item.strip_prefix("minecraft:").unwrap_or(item);
+                [FOLLOW, INFO]
+                    .iter()
+                    .any(|c| c.strip_prefix("minecraft:") == Some(bare))
+            }
+            Action::Menu { screen, .. } => matches!(screen, Screen::Players { .. }),
+        };
+        if !control && !watching {
+            return self.tell(
+                &viewer.name,
+                vec![text(
+                    "You may watch only: controlling the replay needs the permission \
+                     vanillite.command.replay",
+                    NamedColor::Red,
+                )],
+            );
+        }
         match action {
             Action::Use { item, sneaking, .. } => {
                 let tick = self.tick_count;
@@ -1568,6 +1609,23 @@ impl Server {
                 ..
             } => self.menu_click(&viewer, screen, slot, right),
         }
+    }
+
+    /// Whether a viewer may control the replay: the node of `/vanillite replay`, else its
+    /// default operator level.
+    fn may_control(&self, uuid: u128) -> bool {
+        use vanillite_game::commands::VanilliteOp;
+        let Some((_, _, node, level)) = VanilliteOp::SUBCOMMANDS
+            .into_iter()
+            .find(|(o, ..)| *o == VanilliteOp::Replay)
+        else {
+            return false;
+        };
+        let op = self.global.access.op_level(uuid);
+        self.global
+            .plugins
+            .permission_answer(uuid, node, op.is_some())
+            .unwrap_or(op.unwrap_or(0) >= level)
     }
 
     /// `/vanillite replay <args>` for a viewer.
@@ -1734,7 +1792,7 @@ impl Server {
                 1,
                 text("Jump to the divergence", NamedColor::Red),
                 vec![
-                    gray(format!("The parity replay diverges at tick {d}")),
+                    gray(format!("A check found a divergence at tick {d}")),
                     gray(format!(
                         "Click: pause at {}, 5 s before it",
                         clock(before_divergence(d))
@@ -1798,6 +1856,13 @@ impl Server {
         };
         info_lore.push(gray("Click: details in the chat"));
         let info = item(INFO, 1, text("Info", NamedColor::White), info_lore, false);
+        if !self.replay.viewers.get(&uuid).is_some_and(|u| u.control) {
+            // Watching only.
+            let mut out = vec![ItemStack::EMPTY; 9];
+            out[6] = follow;
+            out[8] = info;
+            return out;
+        }
         vec![
             toggle,
             item(
@@ -1886,7 +1951,7 @@ impl Server {
                 "minecraft:red_concrete",
                 text(
                     format!(
-                        "Parity replay: diverges at tick {d}{}",
+                        "Check: diverges at tick {d}{}",
                         v.as_deref().map(|v| format!(" ({v})")).unwrap_or_default()
                     ),
                     NamedColor::Red,
@@ -1894,12 +1959,9 @@ impl Server {
             ),
             (Some(v), None) => (
                 "minecraft:lime_concrete",
-                text(format!("Parity replay: {v}"), NamedColor::Green),
+                text(format!("Check: {v}"), NamedColor::Green),
             ),
-            (None, None) => (
-                "minecraft:light_gray_concrete",
-                gray("Parity replay: not yet"),
-            ),
+            (None, None) => ("minecraft:light_gray_concrete", Component::text("")),
         };
         let mut lore = vec![
             gray(format!("Server: {}", info.source)),
@@ -1917,8 +1979,10 @@ impl Server {
                 },
             ]),
             gray(format!("Packets: {}", info.packets)),
-            verdict,
         ];
+        if info.verdict.is_some() || info.divergence.is_some() {
+            lore.push(verdict);
+        }
         if info.marked {
             lore.push(text("Marked for review", NamedColor::LightPurple));
         }
@@ -2017,7 +2081,7 @@ impl Server {
                 format!("Only divergent: {}", if divergent { "on" } else { "off" }),
                 NamedColor::Yellow,
             ),
-            vec![gray("Only recordings the parity replay found divergent")],
+            vec![gray("Only recordings a check found divergent (info.json)")],
             divergent,
         );
         items[PAGE_SLOT] = button(
@@ -2323,7 +2387,7 @@ impl Server {
             ));
         }
         for c in commands {
-            self.run_console_command(&c);
+            self.run_quiet_command(&c);
         }
         for (uuid, viewer, name) in gone {
             if let Some(u) = self.replay.viewers.get_mut(&uuid) {
