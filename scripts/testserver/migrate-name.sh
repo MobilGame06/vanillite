@@ -19,27 +19,32 @@ state=/var/lib/$new-name-migration
 shopt -s nullglob
 
 newname() { local p=$1; printf '%s' "${p//$old/$new}"; }
+# What the provision scripts do not manage stays as it is (the reverse SSH tunnel of a benchmark
+# machine that is reached through it).
+foreign() { [[ $1 == *"$old"-tunnel* ]]; }
 
 case ${1:-} in
 before)
     pending=false
     for p in /etc/systemd/system/*$old* /usr/local/bin/$old* /opt/$old* /var/lib/$old* \
         /srv/$old* /etc/$old*; do
-        [ -L "$p" ] || pending=true
+        [ -L "$p" ] || foreign "$p" || pending=true
     done
     $pending || exit 0
     echo "migrating this host from the name $old to $new (#480)"
     install -d -m 700 "$state"
     # What ran or was enabled, under the new names (for `after`).
     systemctl list-units --all --plain --no-legend "*$old*" 2> /dev/null \
-        | awk '$3 == "active" { print $1 }' | while read -r unit; do newname "$unit"; echo; done \
-        >> "$state/active"
+        | awk '$3 == "active" { print $1 }' | while read -r unit; do
+            foreign "$unit" || { newname "$unit"; echo; }
+        done >> "$state/active"
     for link in /etc/systemd/system/*.wants/*$old*; do
+        foreign "$link" && continue
         echo "$(basename "$(dirname "$link")" .wants) $(newname "$(basename "$link")")"
     done >> "$state/enabled"
     # Stop everything of the old name: instances save their worlds on a clean stop.
     mapfile -t units < <(systemctl list-units --all --plain --no-legend "*$old*" 2> /dev/null \
-        | awk '{ print $1 }')
+        | awk '{ print $1 }' | grep -v -- "$old-tunnel")
     [ "${#units[@]}" -gt 0 ] && systemctl stop "${units[@]}" 2> /dev/null
     for user in $old $old-work $old-build; do
         id "$user" > /dev/null 2>&1 || continue
@@ -59,7 +64,7 @@ before)
     for p in /etc/systemd/journald.conf.d/*$old* /etc/ssh/sshd_config.d/*$old*; do
         mv "$p" "$(newname "$p")"
     done
-    rm -f /etc/logrotate.d/*$old* /etc/sudoers.d/*$old* /run/$old*
+    rm -f /etc/logrotate.d/*$old* /etc/sudoers.d/*$old*
     rm -rf /run/$old*
     # The deployed binaries (/opt/soulshale/<port>/vanillite, the proxy and benchmark binaries).
     for bin in /opt/$new*/$old /opt/$new*/*/$old /opt/$new*/$old-proxy /opt/$new*/*/$old-proxy \
@@ -78,15 +83,20 @@ before)
         [ -e "$to" ] || mv "$d" "$to"
         [ -d "$to" ] && sed -i "s/$old/$new/g; s/${old^}/${new^}/g; s/${old^^}/${new^^}/g" "$to"/*.conf
     done
-    rm -f /etc/systemd/system/*.wants/*$old*
-    rm -rf /etc/systemd/system/*$old*
-    rm -f /usr/local/bin/$old*
-    # Text that names the old paths: environment files, SSH keys and configurations.
-    for f in /etc/$new*/*.env /etc/$new*.role /root/.ssh/authorized_keys /root/.ssh/config \
+    for f in /etc/systemd/system/*.wants/*$old* /etc/systemd/system/*$old* /usr/local/bin/$old*; do
+        foreign "$f" || rm -rf "$f"
+    done
+    # Key files of the users (the deploy key of the Bukkit layer), then the text that names the
+    # old paths: environment files, SSH keys and configurations.
+    for f in /opt/$new*/.ssh/*$old*; do
+        [ -e "$(newname "$f")" ] || mv "$f" "$(newname "$f")"
+    done
+    for f in /etc/$new*/*.env /etc/$new*.role /root/.ssh/authorized_keys \
         /opt/$new*/.ssh/config /opt/$new*/.ssh/*.pub; do
         [ -f "$f" ] && sed -i "s/$old/$new/g; s/${old^^}/${new^^}/g" "$f"
     done
     systemctl daemon-reload
+    systemctl reset-failed
     ;;
 after)
     [ -d "$state" ] || exit 0
