@@ -381,15 +381,23 @@ fn world_clock(global: &Global, world: u32) -> Option<usize> {
         .default_clock(crate::world::WorldId(u16::try_from(world).ok()?))
 }
 
-/// The total ticks of a world's default clock.
+/// The total ticks of a world's default clock; 0 for a world whose dimension type has none
+/// (`Level.getDefaultClockTime`: the Nether, the End).
 pub(super) fn world_time(global: &Global, world: u32) -> Option<i64> {
-    let clock = world_clock(global, world)?;
     global
-        .level
-        .clocks()
-        .clocks
-        .get(clock)
-        .map(|c| c.total_ticks)
+        .dimensions
+        .name(crate::world::WorldId(u16::try_from(world).ok()?))?;
+    let Some(clock) = world_clock(global, world) else {
+        return Some(0);
+    };
+    Some(
+        global
+            .level
+            .clocks()
+            .clocks
+            .get(clock)
+            .map_or(0, |c| c.total_ticks),
+    )
 }
 
 /// `/time set` on a world's default clock.

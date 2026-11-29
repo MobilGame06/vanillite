@@ -416,7 +416,7 @@ pub(crate) unsafe extern "C" fn chunk_state(
 }
 
 /// Whether chunk coordinates are inside the world's coordinate limits.
-fn valid_chunk(x: i32, z: i32) -> bool {
+pub(crate) fn valid_chunk(x: i32, z: i32) -> bool {
     x.unsigned_abs() < 1_875_000 && z.unsigned_abs() < 1_875_000
 }
 

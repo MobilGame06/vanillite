@@ -216,6 +216,8 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     player_data_load,
     player_data_save,
     registry_entry,
+    chunk_capture,
+    chunk_capture_nbt,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs
@@ -3007,6 +3009,68 @@ unsafe extern "C" fn registry_tag(
         match server!(inner).registry_tag(registry, tag) {
             Some(entries) => write_sink(sink, entries.join("\n").as_bytes()),
             None => status::NOT_FOUND,
+        }
+    })
+}
+
+/// Captures of `chunk_capture` by handle (and the last handle given out), until
+/// `chunk_capture_nbt` completes them.
+type Captures = (
+    u64,
+    std::collections::HashMap<u64, Box<dyn crate::ChunkCaptured>>,
+);
+static CAPTURES: std::sync::Mutex<Option<Captures>> = std::sync::Mutex::new(None);
+/// Captures a plugin may hold at once: a plugin that never completes its captures cannot grow
+/// the host's memory without bound.
+const MAX_CAPTURES: usize = 1 << 16;
+
+/// `chunk_capture` (ABI 1.25): a chunk captured on its world's owner for another thread.
+unsafe extern "C" fn chunk_capture(
+    raw: *mut abi::Context,
+    world: u32,
+    x: i32,
+    z: i32,
+    out: *mut u64,
+) -> Status {
+    if !valid_chunk(x, z) {
+        return status::INVALID_ARGUMENT;
+    }
+    on_world(raw, world, |w| match w.chunk_capture(x, z) {
+        Ok(capture) => {
+            let mut captures = CAPTURES.lock().unwrap_or_else(PoisonError::into_inner);
+            let (next, map) = captures.get_or_insert_with(Default::default);
+            if map.len() >= MAX_CAPTURES {
+                return status::ERROR;
+            }
+            *next = next.wrapping_add(1).max(1);
+            let handle = *next;
+            map.insert(handle, capture);
+            drop(captures);
+            write(out, handle)
+        }
+        Err(s) => s,
+    })
+}
+
+/// `chunk_capture_nbt` (ABI 1.25): completes a capture into chunk NBT (any thread but an owner).
+unsafe extern "C" fn chunk_capture_nbt(
+    id: abi::PluginId,
+    handle: u64,
+    sink: *const abi::ByteSink,
+) -> Status {
+    with(id, |_, _| {
+        let capture = CAPTURES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+            .and_then(|(_, map)| map.remove(&handle));
+        let Some(capture) = capture else {
+            return status::NOT_FOUND;
+        };
+        match capture.nbt() {
+            Ok(Some(bytes)) => write_sink(sink, &bytes),
+            Ok(None) => status::NOT_FOUND,
+            Err(s) => s,
         }
     })
 }

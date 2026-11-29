@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 24;
+pub const ABI_MINOR: u16 = 25;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -3252,6 +3252,19 @@ abi! {
             /// [`status::NOT_FOUND`] for an unknown registry or entry. From any thread. Since
             /// ABI 1.24.
             pub registry_entry: unsafe extern "C" fn(PluginId, Str, Str, *const ByteSink) -> Status,
+            /// Captures a chunk for [`HostApi::chunk_capture_nbt`] (map renderers, Mojang's
+            /// `ChunkMap.read`): a full chunk in memory as it is now (a shared copy, cheap
+            /// here), any other its saved record, read when the capture is completed. The
+            /// capture's handle to `out`; [`HostApi::chunk_capture_nbt`] frees it.
+            /// [`status::INVALID_ARGUMENT`] outside the world's coordinate limits. On the
+            /// world's owner. Since ABI 1.25.
+            pub chunk_capture: unsafe extern "C" fn(*mut Context, u32, i32, i32, *mut u64) -> Status,
+            /// Completes a capture of [`HostApi::chunk_capture`]: the chunk as Vanilla's chunk
+            /// NBT, as a region file holds it (a named root with an empty name, uncompressed),
+            /// to the sink; [`status::NOT_FOUND`] for a chunk that was never saved or an
+            /// unknown handle. Frees the handle, also on failure. From any thread but a world's
+            /// owner: it may wait for storage. Since ABI 1.25.
+            pub chunk_capture_nbt: unsafe extern "C" fn(PluginId, u64, *const ByteSink) -> Status,
         }
     }
 }

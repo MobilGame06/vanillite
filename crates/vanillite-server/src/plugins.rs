@@ -1632,6 +1632,14 @@ impl WorldAccess for PluginWorld<'_> {
         world16_api::chunk_state(self, x, z)
     }
 
+    fn chunk_capture(
+        &self,
+        x: i32,
+        z: i32,
+    ) -> Result<Box<dyn vanillite_plugin_host::ChunkCaptured>, i32> {
+        world16_api::chunk_capture(self, x, z)
+    }
+
     fn force_load(&mut self, x: i32, z: i32, on: bool) -> Result<(), i32> {
         world16_api::force_load(self, x, z, on)
     }

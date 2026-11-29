@@ -120,6 +120,54 @@ pub(super) fn chunk_state(w: &PluginWorld<'_>, x: i32, z: i32) -> Result<u32> {
     })
 }
 
+/// A chunk captured for a plugin's reader on another thread (`chunk_capture`).
+pub(super) fn chunk_capture(
+    w: &PluginWorld<'_>,
+    x: i32,
+    z: i32,
+) -> Result<Box<dyn vanillite_plugin_host::ChunkCaptured>> {
+    let chunks = &w.0.level().chunks;
+    Ok(Box::new(Captured {
+        capture: chunks.capture_for_reader(ChunkPos::new(x, z)),
+        info: chunks.info().clone(),
+    }))
+}
+
+/// A captured chunk and its world's names and ids (for Vanilla's chunk NBT).
+struct Captured {
+    capture: vanillite_world::chunks::ChunkCapture,
+    info: vanillite_chunk::slots::WorldInfo,
+}
+
+impl vanillite_plugin_host::ChunkCaptured for Captured {
+    fn nbt(self: Box<Self>) -> Result<Option<Vec<u8>>> {
+        use vanillite_world::chunks::ChunkCapture;
+        let chunk = match self.capture {
+            ChunkCapture::Live(live) => live.into_chunk(),
+            ChunkCapture::Stored {
+                store,
+                codec,
+                dimension,
+                pos,
+            } => match vanillite_storage::blocking::load(&*store, &*codec, dimension, &[pos]).pop()
+            {
+                Some(Ok(Some(chunk))) => std::sync::Arc::new(chunk),
+                Some(Ok(None)) | None => return Ok(None),
+                Some(Err(e)) => {
+                    log::warn!("A plugin's chunk read of {}, {} failed: {e}", pos.x, pos.z);
+                    return Err(status::ERROR);
+                }
+            },
+        };
+        let root = vanillite_storage::Codec::new(&self.info)
+            .write(&chunk)
+            .map_err(|_| status::ERROR)?;
+        let mut out = Vec::new();
+        vanillite_nbt::write::write_named("", &root, &mut out).map_err(|_| status::ERROR)?;
+        Ok(Some(out))
+    }
+}
+
 /// `ServerLevel.setChunkForced` as `/forceload add` and `remove` of one chunk (saved with the
 /// world's chunk tickets).
 pub(super) fn force_load(w: &mut PluginWorld<'_>, x: i32, z: i32, on: bool) -> Result<()> {

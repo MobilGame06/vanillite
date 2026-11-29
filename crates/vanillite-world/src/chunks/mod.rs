@@ -469,6 +469,29 @@ impl CheckpointChunk {
     }
 }
 
+/// A chunk captured for a reader on another thread ([`Chunks::capture_for_reader`]).
+pub enum ChunkCapture {
+    /// A full chunk in memory as it is now; [`CheckpointChunk::into_chunk`] completes it.
+    Live(CheckpointChunk),
+    /// A chunk that is not full in memory: its record, read from the store where the capture
+    /// is completed.
+    Stored {
+        store: Arc<dyn ChunkStore>,
+        codec: Arc<dyn ChunkCodec>,
+        dimension: DimensionId,
+        pos: ChunkPos,
+    },
+}
+
+impl fmt::Debug for ChunkCapture {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ChunkCapture::Live(live) => f.debug_tuple("Live").field(&live.chunk.pos).finish(),
+            ChunkCapture::Stored { pos, .. } => f.debug_tuple("Stored").field(pos).finish(),
+        }
+    }
+}
+
 /// A chunk captured for saving and the records to write.
 #[derive(Clone)]
 struct Snapshot {
@@ -3335,6 +3358,21 @@ impl Chunks {
             inhabited_time: chunk.inhabited_time.saturating_add(holder.inhabited),
             last_update: self.game_time,
         })
+    }
+
+    /// A chunk for a reader on another thread (plugins' map renderers): a full chunk is shared
+    /// as [`Chunks::checkpoint`] shares it; any other is read from the store later (its last
+    /// save).
+    pub fn capture_for_reader(&self, pos: ChunkPos) -> ChunkCapture {
+        match self.checkpoint(pos) {
+            Some(live) => ChunkCapture::Live(live),
+            None => ChunkCapture::Stored {
+                store: Arc::clone(&self.slots.store),
+                codec: Arc::clone(&self.slots.codec),
+                dimension: self.settings.save.dimension,
+                pos,
+            },
+        }
     }
 
     /// Starts a save round (autosave, `/save-all`): every chunk changed so far is captured by
