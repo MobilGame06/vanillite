@@ -183,7 +183,7 @@ pub fn listener_eye_height(level: &Level, id: EntityId) -> Option<f64> {
 }
 
 /// `isDiggingOrEmerging`.
-fn is_digging_or_emerging(ents: &Entities, id: EntityId) -> bool {
+pub(crate) fn is_digging_or_emerging(ents: &Entities, id: EntityId) -> bool {
     ents.store
         .get(id)
         .is_some_and(|e| matches!(e.pose(), Pose::Digging | Pose::Emerging))

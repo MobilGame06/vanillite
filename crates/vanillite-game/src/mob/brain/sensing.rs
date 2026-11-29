@@ -121,24 +121,29 @@ pub fn test(
     !line_of_sight || has_line_of_sight(t, target)
 }
 
-/// `Sensor.isEntityTargetable`: non combat, follow range, invisibility ignored for the attack
-/// target.
+/// The range of `Sensor`'s targeting conditions (see [`crate::mob::MobContext::sensor_range`]).
+fn sensor_range(t: &Tick<'_, '_>) -> f64 {
+    t.cx.sensor_range.unwrap_or(16.0)
+}
+
+/// `Sensor.isEntityTargetable`: non combat, the sensors' range, invisibility ignored for the
+/// attack target.
 pub fn is_targetable(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
-    let range = t.mob_ref().attrs.follow_range;
+    let range = sensor_range(t);
     let is_target = brain_ref(t).is_entity(MemoryType::AttackTarget, target);
     test(t, target, false, range, !is_target, true)
 }
 
 /// `Sensor.isEntityAttackable`.
 pub fn is_attackable(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
-    let range = t.mob_ref().attrs.follow_range;
+    let range = sensor_range(t);
     let is_target = brain_ref(t).is_entity(MemoryType::AttackTarget, target);
     test(t, target, true, range, !is_target, true)
 }
 
 /// `Sensor.isEntityAttackableIgnoringLineOfSight`.
 pub fn is_attackable_ignoring_los(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
-    let range = t.mob_ref().attrs.follow_range;
+    let range = sensor_range(t);
     let is_target = brain_ref(t).is_entity(MemoryType::AttackTarget, target);
     test(t, target, true, range, !is_target, false)
 }

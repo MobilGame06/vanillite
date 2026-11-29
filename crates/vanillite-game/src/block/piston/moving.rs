@@ -598,7 +598,7 @@ fn entity_collisions(level: &Level, id: EntityId, aabb: Aabb, movement: Vec3) ->
             return;
         }
         let solid = if vehicle {
-            crate::vehicle::blocks_boat(ents, o)
+            crate::vehicle::blocks_boat(&level.chunks, ents, o)
         } else {
             ents.store
                 .get(o)

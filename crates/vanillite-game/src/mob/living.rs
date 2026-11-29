@@ -2818,6 +2818,10 @@ fn push_entities(t: &mut Tick<'_, '_>) {
         crate::decoration::stand::push_minecarts(t.ents, id);
         return;
     }
+    // `Bat.pushEntities` does nothing.
+    if t.mob_ref().kind == super::Kind::Bat {
+        return;
+    }
     let mut ids = std::mem::take(&mut t.cx.ids);
     ids.clear();
     t.ents.store.for_each_in(&aabb, false, |other| {
@@ -2825,13 +2829,13 @@ fn push_entities(t: &mut Tick<'_, '_>) {
             ids.push(other);
         }
     });
+    let level = t.level;
+    let chunks = &level.chunks;
     ids.retain(|&o| {
-        t.ents.mob(o).is_some_and(|m| {
-            m.is_alive()
-                && crate::decoration::stand::pushable(m)
-                // `AbstractHorse.isPushable`: not while carrying someone.
-                && !(m.kind.is_abstract_horse() && !t.ents.riding.passengers_of(o).is_empty())
-        }) || t.ents.minecart(o).is_some()
+        t.ents
+            .mob(o)
+            .is_some_and(|m| crate::entities::mob_pushable(chunks, t.ents, o, m))
+            || t.ents.minecart(o).is_some()
             || t.ents.boat(o).is_some()
             || t.ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
@@ -2867,8 +2871,11 @@ fn push_entities(t: &mut Tick<'_, '_>) {
         t.cx.ids = ids;
         return;
     }
-    let pushable_self =
-        t.mob_ref().is_alive() && !on_climbable(t) && t.ents.riding.passengers_of(id).is_empty();
+    // `!isVehicle() && isPushable()`: climbing counts for the kinds without an override.
+    let kind = t.mob_ref().kind;
+    let pushable_self = t.ents.riding.passengers_of(id).is_empty()
+        && crate::entities::mob_pushable(&level.chunks, t.ents, id, t.mob_ref())
+        && (kind == super::Kind::Parrot || kind.is_abstract_horse() || !on_climbable(t));
     let root = super::root_vehicle(t.ents, id);
     // `max-entity-collisions`: only the first ones push.
     let limit =
@@ -3005,7 +3012,7 @@ pub fn player_ai_step_end(
     }
     // `Entity.push` does nothing for a spectator (`noPhysics`).
     if !spectator {
-        player_push_entities(ents, player);
+        player_push_entities(&level.chunks, ents, player);
     }
     let touches = !spectator && ents.player(player).is_some_and(|p| p.survival.health > 0.0);
     if touches {
@@ -3027,7 +3034,11 @@ pub fn player_ai_step_end(
 
 /// `LivingEntity.pushEntities` of a player ([`player_ai_step_end`]): it pushes and is pushed
 /// by the mobs, minecarts and players in its box.
-pub fn player_push_entities(ents: &mut super::Entities, player: EntityId) {
+pub fn player_push_entities(
+    chunks: &vanillite_world::chunks::Chunks,
+    ents: &mut super::Entities,
+    player: EntityId,
+) {
     let Some(aabb) = ents.store.get(player).map(|e| e.aabb()) else {
         return;
     };
@@ -3043,12 +3054,9 @@ pub fn player_push_entities(ents: &mut super::Entities, player: EntityId) {
         if super::root_vehicle(ents, o) == root {
             return false;
         }
-        ents.mob(o).is_some_and(|m| {
-            m.is_alive()
-                && crate::decoration::stand::pushable(m)
-                // `AbstractHorse.isPushable`: not while carrying someone.
-                && !(m.kind.is_abstract_horse() && !ents.riding.passengers_of(o).is_empty())
-        }) || ents.minecart(o).is_some()
+        ents.mob(o)
+            .is_some_and(|m| crate::entities::mob_pushable(chunks, ents, o, m))
+            || ents.minecart(o).is_some()
             || ents.player(o).is_some_and(|p| {
                 !p.survival.is_dead_or_dying()
                     && p.game_mode != vanillite_config::GameMode::Spectator

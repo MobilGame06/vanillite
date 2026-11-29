@@ -1048,6 +1048,49 @@ pub fn in_ticking_range(level: &crate::level::Level, id: EntityId) -> bool {
     })
 }
 
+/// `ServerLevel.isPositionEntityTicking`: the entities of the chunk at `pos` tick
+/// (`canPositionTick`) and it is in simulation distance (`inEntityTickingRange`).
+pub fn is_position_entity_ticking(
+    chunks: &vanillite_world::chunks::Chunks,
+    store: &EntityStore,
+    pos: Vec3,
+) -> bool {
+    let (x, z) = (
+        vanillite_base::math::floor(pos.x) >> 4,
+        vanillite_base::math::floor(pos.z) >> 4,
+    );
+    store.is_chunk_ticking(x, z)
+        && chunks.in_entity_ticking_range(vanillite_base::ChunkPos::new(x, z))
+}
+
+/// `isPushable` of an entity in the mob store (`LivingEntity.isPushable` and the kinds'
+/// overrides): a living entity outside entity-ticking chunks is not pushed and pushes nobody
+/// in the others' `pushEntities`. Climbing is the caller's (only the ticking mob checks it).
+pub fn mob_pushable(
+    chunks: &vanillite_world::chunks::Chunks,
+    ents: &Entities,
+    id: EntityId,
+    m: &MobData,
+) -> bool {
+    use crate::mob::Kind;
+    match m.kind {
+        Kind::ArmorStand | Kind::Bat => false,
+        Kind::Parrot => true,
+        // `AbstractHorse.isPushable`: not while carrying someone.
+        k if k.is_abstract_horse() => ents.riding.passengers_of(id).is_empty(),
+        k => {
+            m.is_alive()
+                && ents
+                    .store
+                    .get(id)
+                    .is_some_and(|e| is_position_entity_ticking(chunks, &ents.store, e.pos()))
+                && (k != Kind::Creaking || crate::mob::fam::mount::creaking::can_move(m))
+                && (k != Kind::Warden
+                    || !crate::mob::boss::warden::is_digging_or_emerging(ents, id))
+        }
+    }
+}
+
 /// Whether entities of `kind` keep their data in the mob store.
 #[inline]
 pub fn is_mob_kind(kind: EntityTypeId) -> bool {

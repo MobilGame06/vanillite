@@ -558,6 +558,8 @@ struct NewMob {
     mob: MobData,
     pos: Vec3,
     y_rot: f32,
+    /// Head and body yaw ([`natural_look`]).
+    look: (f32, f32),
     extra: Vec<ExtraMob>,
     /// The block position, with the charge of the mob's spawn cost.
     block: BlockPos,
@@ -649,11 +651,11 @@ impl Round for WorldRound<'_> {
     }
 
     fn spawned(&mut self, nearby: &NearbyPlayers, chunk: ChunkPos, c: Category, new: NewMob) {
-        add_mob_with(
+        add_mob_looking(
             self.level,
             new.mob,
             new.pos,
-            new.y_rot,
+            (new.y_rot, new.look),
             new.extra,
             SpawnReason::Natural,
         );
@@ -1083,11 +1085,11 @@ pub fn tick_tiled(
                 }
                 _ => true,
             });
-            add_mob_with(
+            add_mob_looking(
                 level,
                 new.mob,
                 new.pos,
-                new.y_rot,
+                (new.y_rot, new.look),
                 new.extra,
                 SpawnReason::Natural,
             );
@@ -1414,12 +1416,17 @@ fn spawn_category_for_chunk<R: Round>(
             });
             // `AbstractCubeMob.onSyncedDataUpdated(ID_SIZE)`: a cube whose spawn size changed
             // turns (and its body) to its head yaw, the constructor's.
-            let y_rot = if matches!(kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube)
-                && super::fam::undead::cubes::size(&mob) != 1
-            {
+            let resized = matches!(kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube)
+                && super::fam::undead::cubes::size(&mob) != 1;
+            let y_rot = if resized {
                 super::constructor_y_rot(seed)
             } else {
                 y_rot
+            };
+            let look = if resized {
+                (y_rot, y_rot)
+            } else {
+                natural_look(seed)
             };
             group_index += 1;
             cluster += 1;
@@ -1435,6 +1442,7 @@ fn spawn_category_for_chunk<R: Round>(
                     mob,
                     pos: pos_v,
                     y_rot,
+                    look,
                     extra,
                     block: pos,
                     charge: cost.map_or(0.0, |c| c.0),
@@ -1554,6 +1562,24 @@ pub fn add_mob_with(
     add_mob_with_code(level, mob, pos, y_rot, extra, reason.abi())
 }
 
+/// The head and body yaw of a mob the natural spawner places (`snapTo` turns only the body's
+/// yaw): the head keeps the constructor's yaw, the body none.
+fn natural_look(seed: i64) -> (f32, f32) {
+    (super::constructor_y_rot(seed), 0.0)
+}
+
+/// [`add_mob_with`] for a mob whose head and body yaw (`look`) are not its yaw.
+fn add_mob_looking(
+    level: &mut Level,
+    mob: MobData,
+    pos: Vec3,
+    (y_rot, look): (f32, (f32, f32)),
+    extra: Vec<ExtraMob>,
+    reason: SpawnReason,
+) -> EntityId {
+    add_mob_with_look(level, mob, pos, y_rot, look, extra, reason.abi())
+}
+
 /// [`add_mob_with`] with the plugins' `vanillite_abi::spawn_reason` (riders: `JOCKEY`).
 fn add_mob_with_code(
     level: &mut Level,
@@ -1563,7 +1589,19 @@ fn add_mob_with_code(
     extra: Vec<ExtraMob>,
     reason: u32,
 ) -> EntityId {
-    let id = add_mob_raw(level, mob, pos, y_rot);
+    add_mob_with_look(level, mob, pos, y_rot, (y_rot, y_rot), extra, reason)
+}
+
+fn add_mob_with_look(
+    level: &mut Level,
+    mob: MobData,
+    pos: Vec3,
+    y_rot: f32,
+    (head, body): (f32, f32),
+    extra: Vec<ExtraMob>,
+    reason: u32,
+) -> EntityId {
+    let id = add_mob_raw_looking(level, mob, pos, y_rot, head, body);
     level.entities.spawned(id, reason, 0);
     if extra.is_empty() || !level.entities.store.contains(id) {
         return id;
@@ -1619,13 +1657,24 @@ pub fn add_mob(
     id
 }
 
-fn add_mob_raw(level: &mut Level, mut mob: MobData, pos: Vec3, y_rot: f32) -> EntityId {
+fn add_mob_raw(level: &mut Level, mob: MobData, pos: Vec3, y_rot: f32) -> EntityId {
+    add_mob_raw_looking(level, mob, pos, y_rot, y_rot, y_rot)
+}
+
+fn add_mob_raw_looking(
+    level: &mut Level,
+    mut mob: MobData,
+    pos: Vec3,
+    y_rot: f32,
+    head: f32,
+    body: f32,
+) -> EntityId {
     let uuid = crate::mob::new_uuid();
-    mob.y_body_rot = y_rot;
+    mob.y_body_rot = body;
     let rot = Rotation {
         y_rot,
         x_rot: 0.0,
-        y_head_rot: y_rot,
+        y_head_rot: head,
     };
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     super::spawn(&mut level.entities, &network_ids, uuid, pos, rot, mob)
@@ -2371,7 +2420,8 @@ pub fn spawn_for_chunk_generation(
                         let kind = Kind::of(entry.type_id);
                         let y_rot = random.next_float() * 360.0;
                         if let Some(kind) = kind {
-                            let mut mob = MobData::new(kind, crate::mob::new_entity_seed());
+                            let seed = crate::mob::new_entity_seed();
+                            let mut mob = MobData::new(kind, seed);
                             if mob_check_spawn_rules(level, env, &mob, block)
                                 && check_spawn_obstruction(level, env, &mob, at)
                             {
@@ -2390,11 +2440,11 @@ pub fn spawn_for_chunk_generation(
                                     &mut random,
                                 );
                                 group_index += 1;
-                                add_mob_with(
+                                add_mob_looking(
                                     level,
                                     mob,
                                     at,
-                                    y_rot,
+                                    (y_rot, natural_look(seed)),
                                     extra,
                                     SpawnReason::ChunkGeneration,
                                 );

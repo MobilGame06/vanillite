@@ -502,10 +502,8 @@ impl ServerWorld {
         for (k, v) in rules {
             world.server.command(&format!("gamerule {k} {v}"));
         }
-        // The recorder's time of day and difficulty (`ScenarioRecorder.timeAndDifficulty`).
-        if let Some(time) = spec.time {
-            world.server.command(&format!("time set {time}"));
-        }
+        // The recorder's difficulty (`ScenarioRecorder.timeAndDifficulty`); the time of day
+        // is set after the warm-up, whose ticks would advance the clock.
         world
             .server
             .command(&format!("difficulty {}", spec.difficulty));
@@ -577,6 +575,15 @@ impl ServerWorld {
         // The scenario starts at game time 0 like the recorder's.
         world.server.set_game_time(0);
         world.seed_levels(false);
+        if let Some(time) = spec.time {
+            world.server.command(&format!("time set {time}"));
+            // The entities that come next see the new day at once (`level.getDayTime`), not
+            // the one of the last warm-up tick's environment.
+            let worlds: Vec<WorldId> = world.server.global().dimensions.worlds().collect();
+            for id in worlds {
+                world.server.world(id).level_mut().entities.day_time = time.rem_euclid(24_000);
+            }
+        }
         Ok(world)
     }
 
