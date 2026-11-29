@@ -133,7 +133,11 @@ nothing while no plugin uses it: no extra work per tick or packet and no memory.
   on the world's owner, cancellable: the player is set back) or `on_players_moved` (once per
   tick). `GameEvent::flags` of a move holds what the client claims: `move_flag::ON_GROUND` and
   `move_flag::HORIZONTAL_COLLISION`. Combat checks belong in `on_player_attack_entity`.
-  Packet listeners run on network threads as packets arrive, which suits timing checks.
+  Packet listeners run on network threads as packets arrive, which suits timing checks. In a
+  `serialized` plugin they still take the plugin's lock, so per-packet work waits for (and
+  holds up) its event handlers; `PacketFilter::concurrent()` runs a thread-safe listener
+  without the lock, at the same time as the plugin's other calls (one connection's packets of
+  one direction stay in order).
 - **Collision queries** (`Ctx`, on the world's owner, also inside events fired from a
   player's packets): `collision_boxes(world, area, border)` lists the block collision boxes
   (and the world border's) in a box of at most 64 blocks per side; `box_check` tells whether a

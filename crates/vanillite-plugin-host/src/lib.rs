@@ -1516,7 +1516,17 @@ impl Plugin {
         if !self.enabled.load(Ordering::Acquire) {
             return status::DISABLED;
         }
-        self.enter(what, None, f)
+        self.enter(what, None, true, f)
+    }
+
+    /// [`Plugin::call`] without the lock of a serialized plugin (a listener it registered with
+    /// [`abi::packet_listen::CONCURRENT`]). Holding no lock, the call adds no edge to the wait
+    /// graph of the deadlock check; calls back into the plugin from it lock as usual.
+    pub(crate) fn call_unlocked(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
+        if !self.enabled.load(Ordering::Acquire) {
+            return status::DISABLED;
+        }
+        self.enter(what, None, false, f)
     }
 
     /// [`Plugin::call`] of an event handler of `kind`; it may nest into a call of the plugin
@@ -1525,21 +1535,28 @@ impl Plugin {
         if !self.enabled.load(Ordering::Acquire) {
             return status::DISABLED;
         }
-        self.enter("an event handler", Some((kind, nested)), f)
+        self.enter("an event handler", Some((kind, nested)), true, f)
     }
 
     /// [`Plugin::call`] also for a disabled plugin (cleanup: `disable`, dropping user data).
     pub(crate) fn call_always(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
-        self.enter(what, None, f)
+        self.enter(what, None, true, f)
     }
 
-    fn enter(&self, what: &str, event: Option<(u32, bool)>, f: impl FnOnce() -> Status) -> Status {
+    fn enter(
+        &self,
+        what: &str,
+        event: Option<(u32, bool)>,
+        locked: bool,
+        f: impl FnOnce() -> Status,
+    ) -> Status {
         let nested = event.is_some_and(|(_, n)| n);
         let _entered = match crash::enter(self.tag, nested) {
             Ok(entered) => entered,
             Err(refused) => return self.refuse(refused, what, event),
         };
-        let _lock = match self.serialized.as_ref().map(SerialLock::lock) {
+        let serial = self.serialized.as_ref().filter(|_| locked);
+        let _lock = match serial.map(SerialLock::lock) {
             Some(None) => return self.refuse(crash::Refused::Deadlock, what, event),
             lock => lock,
         };

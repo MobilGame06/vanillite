@@ -410,7 +410,9 @@ impl Packets {
         else {
             return Err(status::INVALID_ARGUMENT);
         };
-        let known = abi::packet_listen::BROADCAST | abi::packet_listen::IGNORE_CANCELLED;
+        let known = abi::packet_listen::BROADCAST
+            | abi::packet_listen::IGNORE_CANCELLED
+            | abi::packet_listen::CONCURRENT;
         if spec.flags & !known != 0 {
             return Err(status::UNSUPPORTED);
         }
@@ -727,11 +729,16 @@ impl Inner {
             REPLACEMENT.with(|slot| slot.borrow_mut().take());
             out_state.plugin.set(listener.plugin);
             let mut ctx = CallCtx::new(None, &plugin);
-            plugin.call("a packet listener", || {
+            let run = || {
                 // SAFETY: the plugin's listener and user data live as long as the listener,
                 // which this dispatch holds; the event and context are valid for the call.
                 unsafe { (listener.run)(listener.user.0, ctx.as_raw(), &mut event) }
-            });
+            };
+            if listener.flags & abi::packet_listen::CONCURRENT != 0 {
+                plugin.call_unlocked("a packet listener", run);
+            } else {
+                plugin.call("a packet listener", run);
+            }
             let replacement = REPLACEMENT.with(|slot| slot.borrow_mut().take());
             // Monitors observe the outcome; they cannot change it.
             if listener.priority < abi::priority::MONITOR {

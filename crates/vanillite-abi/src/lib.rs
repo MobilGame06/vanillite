@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 28;
+pub const ABI_MINOR: u16 = 29;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -1515,6 +1515,15 @@ abi! {
             BROADCAST = 1,
             /// The listener is skipped while the packet is cancelled.
             IGNORE_CANCELLED = 2,
+            /// For a `serialized` plugin: the listener runs without the plugin's lock, on the
+            /// network threads, at the same time as the plugin's other calls and as itself for
+            /// other connections. The packets of one connection and direction still come one at
+            /// a time and in order; a connection's clientbound and serverbound packets may come
+            /// at the same time on two threads. The listener and what it touches must be
+            /// thread-safe; host calls back into the plugin from it take the lock as usual. No
+            /// effect for a `concurrent` plugin. Since ABI 1.29 (older hosts refuse the flag
+            /// with [`status::UNSUPPORTED`](crate::status::UNSUPPORTED)).
+            CONCURRENT = 4,
         }
         /// Flags of a packet event ([`PacketEvent::flags`]). Since ABI 1.7.
         pub mod packet_event: u32 {
