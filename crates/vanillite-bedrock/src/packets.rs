@@ -189,6 +189,7 @@ pub mod action {
     pub const ABORT_BREAK: i32 = 1;
     pub const STOP_SLEEPING: i32 = 6;
     pub const RESPAWN: i32 = 7;
+    pub const DIMENSION_CHANGE_DONE: i32 = 14;
     pub const CRACK_BREAK: i32 = 18;
     pub const PREDICT_DESTROY_BLOCK: i32 = 26;
     pub const CONTINUE_DESTROY_BLOCK: i32 = 27;
@@ -1838,6 +1839,17 @@ pub fn read_player_action(body: &[u8]) -> Result<(i32, [i32; 3], i32)> {
     let _result = read_block_pos(&mut r)?;
     let face = r.vari32()?;
     Ok((action, pos, face))
+}
+
+/// `player_action` from the server: only the dimension change ack uses it.
+pub fn player_action(runtime: u64, action: i32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(16);
+    io::write_varu64(&mut out, runtime);
+    io::write_vari32(&mut out, action);
+    io::write_block_pos(&mut out, [0; 3]);
+    io::write_block_pos(&mut out, [0; 3]);
+    io::write_vari32(&mut out, 0);
+    out
 }
 
 /// `set_actor_link` (kind 0 remove, 1 rider, 2 passenger).

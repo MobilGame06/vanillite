@@ -46,6 +46,8 @@ type session struct {
 	closed   bool
 	gameMode int32
 	dead     bool
+	// moved counts the server's corrections of the own position (move_player).
+	moved int
 	// formCommand and formExpect: the plugin form step (-form-command, -form-expect).
 	formCommand, formExpect string
 }
@@ -100,6 +102,7 @@ func (s *session) observe(pk packet.Packet) {
 	case *packet.MovePlayer:
 		if pk.EntityRuntimeID == s.data.EntityRuntimeID {
 			s.pos = pk.Position
+			s.moved++
 		}
 	case *packet.ItemRegistry:
 		for _, it := range pk.Items {
@@ -135,6 +138,28 @@ func (s *session) observe(pk packet.Packet) {
 			ActionType:      protocol.PlayerActionDimensionChangeDone,
 		})
 	}
+}
+
+// changedTo waits for the change into dim and the server's ack of it, which the client waits
+// for before it leaves the loading screen (since 1.19.50).
+func (s *session) changedTo(what string, dim int32) bool {
+	if !s.wait(what, 10*time.Second, is(func(c *packet.ChangeDimension) bool { return c.Dimension == dim })) {
+		return false
+	}
+	return s.wait(what+": dimension change ack", 2*time.Second, is(func(a *packet.PlayerAction) bool {
+		return a.ActionType == protocol.PlayerActionDimensionChangeDone
+	}))
+}
+
+// settled plays for d after an arrival and fails when the server keeps correcting the position.
+func (s *session) settled(what string, d time.Duration) bool {
+	before := s.moved
+	s.idle(d)
+	if n := s.moved - before; n > 1 {
+		s.p.add("%s: %d position corrections while standing still", what, n)
+		return false
+	}
+	return true
 }
 
 // input sends one player_auth_input tick (walking back and forth while walking is on).
@@ -718,13 +743,33 @@ func (s *session) run(idle time.Duration) {
 		}},
 		{"nether", func() bool {
 			s.command("gamemode creative")
-			return s.commandThen("execute in minecraft:the_nether run tp @s 0 130 0", is(func(c *packet.ChangeDimension) bool { return c.Dimension == 1 }))
+			s.command("execute in minecraft:the_nether run tp @s 0 130 0")
+			return s.changedTo("tp to the nether", 1)
 		}},
 		{"overworld", func() bool {
 			s.idle(2 * time.Second)
 			p := s.data.PlayerPosition
-			return s.commandThen(fmt.Sprintf("execute in minecraft:overworld run tp @s %d %d %d", int(p[0]), int(p[1]), int(p[2])),
-				is(func(c *packet.ChangeDimension) bool { return c.Dimension == 0 }))
+			s.command(fmt.Sprintf("execute in minecraft:overworld run tp @s %d %d %d", int(p[0]), int(p[1]), int(p[2])))
+			return s.changedTo("tp to the overworld", 0)
+		}},
+		{"portal", func() bool {
+			// A nether portal next to the player, walked into, and the way back through the
+			// portal the server builds or finds in the nether.
+			s.idle(2 * time.Second)
+			f := s.feet()
+			x, y, z := f[0]+3, f[1], f[2]+3
+			s.command(fmt.Sprintf("fill %d %d %d %d %d %d obsidian", x-1, y-1, z, x+2, y+3, z))
+			s.command(fmt.Sprintf("fill %d %d %d %d %d %d nether_portal[axis=x]", x, y, z, x+1, y+2, z))
+			s.idle(time.Second)
+			s.command(fmt.Sprintf("tp @s %d %d %d.5", x+1, y, z))
+			if !s.changedTo("portal to the nether", 1) || !s.settled("nether arrival", 2*time.Second) {
+				return false
+			}
+			in := s.pos
+			s.command("tp @s ~ ~5 ~")
+			s.idle(1500 * time.Millisecond)
+			s.command(fmt.Sprintf("tp @s %.3f %.3f %.3f", in[0], in[1]-1.62, in[2]))
+			return s.changedTo("portal to the overworld", 0) && s.settled("overworld arrival", 3*time.Second)
 		}},
 		{"death", func() bool {
 			s.idle(2 * time.Second)
