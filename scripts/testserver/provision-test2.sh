@@ -20,6 +20,11 @@
 #   (`vanillite-nightly status`, `cargo xtask testserver --host vanillite-test2 nightly`).
 #   Its session replay step copies the new recordings of vanillite-test (ssh host
 #   vanillite-recordings of vanillite-work, read-only key; provision vanillite-test after this).
+# - Continuous session replay (#392): vanillite-replay-worker.timer (every 20 minutes, not
+#   between 00:15 and 03:15 Europe/Berlin) replays the new recordings of vanillite-test
+#   (marked first, then by activity) with scripts/testserver/replay-worker.sh under the lock,
+#   at low CPU and IO priority; `vanillite-replays` (`cargo xtask testserver replays`) lists
+#   the verdicts, the divergences to ticket and the cost. The nightly replays what is left.
 # - Vanilla 26.3 reference server /opt/vanilla (vanilla.service, port 30900, RCON 25578) and
 #   Paper 26.3 /opt/paper (paper.service, port 30000, RCON 25575) for comparisons and plugin
 #   spikes: offline mode, started only on demand (`systemctl start paper`, stop afterwards).
@@ -315,6 +320,163 @@ Persistent=false
 WantedBy=timers.target
 EOF
 
+echo "== continuous session replay (vanillite-replay-worker.timer, vanillite-replays, #392)"
+write_if_changed /usr/local/bin/vanillite-replay-worker 755 <<'EOF'
+#!/usr/bin/env bash
+# Usage: vanillite-replay-worker [run]
+# (vanillite-replay-worker.timer, every 20 minutes): outside the nightly window (00:15-03:15
+# Europe/Berlin) takes the lock without waiting (held: next time), puts the newest dev commit
+# whose CI passed into /opt/vanillite-work/src (or the branch in /etc/vanillite-replay-worker.ref
+# while that commit has no replay worker yet) and runs its scripts/testserver/replay-worker.sh
+# at low CPU and IO priority: new recordings start for 25 minutes, a started one may finish
+# up to the nightly window (two hours at most).
+# Installed by scripts/testserver/provision-test2.sh.
+set -uo pipefail
+api=https://api.github.com/repos/hthoene/vanillite
+repo=https://github.com/hthoene/vanillite.git
+work=/opt/vanillite-work
+hhmm=$(TZ=Europe/Berlin date +%H%M)
+if [ "$hhmm" -ge 0015 ] && [ "$hhmm" -lt 0315 ]; then
+    echo "nightly window, next time"
+    exit 0
+fi
+exec 9>> /run/vanillite-lock
+flock -n 9 || { echo "lock held by $(cat /run/vanillite-lock.owner 2> /dev/null), next time"; exit 0; }
+echo "vanillite-replay-worker since $(date -u '+%Y-%m-%d %H:%M UTC')" > /run/vanillite-lock.owner
+now=$(date +%s)
+end=$(TZ=Europe/Berlin date -d 'tomorrow 00:15' +%s)
+[ "$(TZ=Europe/Berlin date +%H)" -ge 12 ] || end=$(TZ=Europe/Berlin date -d 'today 00:15' +%s)
+[ "$end" -gt "$now" ] && [ $((end - now)) -le 7200 ] || end=$((now + 7200))
+
+sha=$(curl -fsS -H 'Accept: application/vnd.github+json' \
+    "$api/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" \
+    | jq -r '.workflow_runs[0].head_sha // empty')
+[ -n "$sha" ] || { echo "no green dev commit found (GitHub API unavailable?)" >&2; exit 1; }
+git_work() {
+    runuser -u vanillite-work -- git --git-dir="$work/repo.git" --work-tree="$work/src" "$@"
+}
+[ -d "$work/repo.git" ] || runuser -u vanillite-work -- git clone --quiet --bare "$repo" "$work/repo.git"
+git_work fetch --quiet origin "+refs/heads/dev:refs/heads/dev" || { echo "cannot fetch dev" >&2; exit 1; }
+if ! git_work cat-file -e "$sha:scripts/testserver/replay-worker.sh" 2> /dev/null \
+    && [ -s /etc/vanillite-replay-worker.ref ]; then
+    ref=$(cat /etc/vanillite-replay-worker.ref)
+    git_work fetch --quiet origin "+refs/heads/$ref:refs/heads/$ref" \
+        && sha=$(git_work rev-parse "refs/heads/$ref")
+fi
+git_work reset --quiet --hard "$sha"
+git_work clean -qffdx -e /target
+echo "replaying with ${sha:0:12}"
+cd "$work/src" || exit 1
+exec runuser -u vanillite-work -- env HOME="$work" PATH="$work/.cargo/bin:/usr/bin:/bin" \
+    JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 CARGO_INCREMENTAL=0 \
+    nice -n 19 ionice -c 3 bash scripts/testserver/replay-worker.sh "$work/recordings" 25 "$end"
+EOF
+write_if_changed /usr/local/bin/vanillite-replays 755 <<'EOF'
+#!/usr/bin/env python3
+"""The results of the continuous session replay (#392).
+
+Usage: vanillite-replays [list [<count>] | divergences | cost | status]
+  list         the newest replayed recordings (default 30) with their verdicts
+  divergences  every recording with a divergence or a Vanillite failure: first divergence,
+               the diverging segments and resyncs, the kept copy and its shrunk repros
+  cost         replay time per minute of playtime, and whether the worker keeps up
+  status       the timer, the lock and the newest runs
+Installed by scripts/testserver/provision-test2.sh."""
+import glob, json, os, subprocess, sys, time
+
+STATE = "/opt/vanillite-work/recordings/state"
+args = sys.argv[1:] or ["list"]
+
+
+def results():
+    out = []
+    for p in glob.glob(os.path.join(STATE, "results", "*.json")):
+        try:
+            out.append(json.load(open(p)))
+        except (OSError, ValueError):
+            pass
+    return sorted(out, key=lambda r: r.get("replayed") or "")
+
+
+def clock(ticks):
+    s = (ticks or 0) // 20
+    return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}"
+
+
+if args[0] == "list":
+    count = int(args[1]) if len(args) > 1 else 30
+    print("| session | playtime | segments | resyncs | s/min | verdict |\n|---|---|---|---|---|---|")
+    for r in results()[-count:]:
+        verdict = (r.get("verdict") or "")[:120]
+        mark = " (marked)" if r.get("marked") else ""
+        print(f"| {r['session']}{mark} | {clock(r.get('playtime_ticks'))} | {r.get('segments', '')} "
+              f"| {r.get('resyncs', '')} | {r.get('seconds_per_minute', '')} | {verdict} |")
+elif args[0] == "divergences":
+    for r in results():
+        if not r.get("divergences"):
+            continue
+        print(f"== {r['session']}: {r.get('verdict')}")
+        print(f"   playtime {clock(r.get('playtime_ticks'))}, kept in {r.get('kept')}")
+        for l in r.get("results", []):
+            if l.get("result") in ("diverges", "vanillite-error"):
+                print(f"   segment {l['segment']} (from tick {l['start']}): {l['text']}")
+        found = glob.glob(os.path.join(r.get("kept") or "/nonexistent", "replay", "found", "*.json"))
+        for f in sorted(found):
+            print(f"   repro {f}")
+elif args[0] == "cost":
+    rs = [r for r in results() if r.get("replayed_ticks")]
+    play = sum(r["replayed_ticks"] for r in rs) / 1200
+    secs = sum(r.get("replay_seconds") or 0 for r in rs)
+    if not rs or play == 0:
+        print("nothing replayed yet")
+        sys.exit(0)
+    per_min = secs / play
+    print(f"{len(rs)} recordings, {play:.0f} minutes of playtime replayed in {secs / 60:.0f} minutes:"
+          f" {per_min:.1f} s per minute of playtime (Vanilla and Vanillite, resyncs and shrinking)")
+    # The recorded playtime per day: of the replayed recordings of the last 7 days.
+    week = [r for r in rs if r["session"].split("/")[-1] >= time.strftime("%Y-%m-%d", time.gmtime(time.time() - 7 * 86400))]
+    days = 7 if week else 1
+    daily = sum(r["playtime_ticks"] for r in week) / 1200 / days
+    needed = daily * per_min / 3600
+    print(f"recorded (replayed of the last 7 days): {daily:.0f} minutes of playtime per day,"
+          f" which takes {needed:.1f} h of replay per day; the worker has about 21 h a day")
+    print("keeps up" if needed < 21 else "does NOT keep up")
+elif args[0] == "status":
+    subprocess.run(["systemctl", "--no-pager", "list-timers", "vanillite-replay-worker.timer"])
+    subprocess.run(["systemctl", "--no-pager", "--lines=0", "status", "vanillite-replay-worker.service"])
+    subprocess.run(["vanillite-lock", "status"])
+    for p in sorted(glob.glob(os.path.join(STATE, "runs", "*.md")))[-3:]:
+        print(f"== {os.path.basename(p)}")
+        print(open(p).read().strip())
+else:
+    print(__doc__)
+    sys.exit(2)
+EOF
+write_if_changed /etc/systemd/system/vanillite-replay-worker.service <<'EOF'
+[Unit]
+Description=Continuous session replay of the recordings of vanillite-test (#392)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/vanillite-replay-worker run
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryMax=5G
+MemorySwapMax=0
+TimeoutStartSec=2h15min
+EOF
+write_if_changed /etc/systemd/system/vanillite-replay-worker.timer <<'EOF'
+[Unit]
+Description=Continuous session replay on vanillite-test2 every 20 minutes (not in the nightly window)
+[Timer]
+OnCalendar=*:05/20
+Persistent=false
+[Install]
+WantedBy=timers.target
+EOF
+
 echo "== rcon (paper-rcon [--port <port>] <command>, password in /root/.paper-rcon)"
 if [ ! -s /root/.paper-rcon ]; then
     (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '/+=' > /root/.paper-rcon)
@@ -561,6 +723,7 @@ fi
 
 systemctl daemon-reload
 systemctl enable --now vanillite-nightly.timer > /dev/null
+systemctl enable --now vanillite-replay-worker.timer > /dev/null
 echo "== done"
 systemctl --no-pager list-timers vanillite-nightly.timer | head -n 2
 df -h / | tail -n 1

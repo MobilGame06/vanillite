@@ -415,6 +415,34 @@ struct Submitted {
     poi: AtomicU64,
 }
 
+/// A full chunk taken by [`Chunks::checkpoint`]: the shared chunk and what a save writes into
+/// it.
+#[derive(Debug)]
+pub struct CheckpointChunk {
+    chunk: Arc<ProtoChunk>,
+    block_ticks: Vec<vanillite_chunk::slots::SavedTick>,
+    fluid_ticks: Vec<vanillite_chunk::slots::SavedTick>,
+    inhabited_time: i64,
+    last_update: i64,
+}
+
+impl CheckpointChunk {
+    /// The chunk as a save writes it (packed blocks, scheduled ticks relative to the
+    /// checkpoint); copies the shared chunk, so call it off the world thread.
+    pub fn into_chunk(self) -> Arc<ProtoChunk> {
+        let mut shared = self.chunk;
+        let chunk = Arc::make_mut(&mut shared);
+        if chunk.chunk.is_dense() {
+            chunk.chunk.pack_blocks();
+        }
+        chunk.block_ticks = self.block_ticks;
+        chunk.fluid_ticks = self.fluid_ticks;
+        chunk.inhabited_time = self.inhabited_time;
+        chunk.last_update = self.last_update;
+        shared
+    }
+}
+
 /// A chunk captured for saving and the records to write.
 #[derive(Clone)]
 struct Snapshot {
@@ -2882,6 +2910,28 @@ impl Chunks {
             blocks,
             entities,
             poi,
+        })
+    }
+
+    /// A consistent copy of a full chunk as it is now, for a checkpoint of a session recording
+    /// (#392): shares the chunk (no copy on this thread) and leaves its save state alone;
+    /// [`CheckpointChunk::into_chunk`] completes it on another thread. `None` if the chunk is
+    /// not full or a job works on it.
+    pub fn checkpoint(&self, pos: ChunkPos) -> Option<CheckpointChunk> {
+        let holder = self.holders.get(&pos)?;
+        if holder.busy {
+            return None;
+        }
+        let chunk = holder
+            .chunk
+            .as_ref()
+            .filter(|c| c.status == ChunkStatus::Full)?;
+        Some(CheckpointChunk {
+            chunk: Arc::clone(chunk),
+            block_ticks: self.block_ticks.pack(pos, self.game_time),
+            fluid_ticks: self.fluid_ticks.pack(pos, self.game_time),
+            inhabited_time: chunk.inhabited_time.saturating_add(holder.inhabited),
+            last_update: self.game_time,
         })
     }
 

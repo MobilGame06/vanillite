@@ -28,7 +28,17 @@
 //!     ran (without the slash), only of the game commands in [`COMMANDS`] (no chat text, no
 //!     administration), with the names of online players replaced by their anonymous ids
 //!     (`none` for players that are not recorded);
-//!   - `{"tick":9,"leave":"p0"}` (left the server or the overworld).
+//!   - `{"tick":9,"leave":"p0"}` (left the server or the overworld);
+//! - `checkpoints/<tick>/` (`debug.session-checkpoint-minutes`, #392): every few minutes the
+//!   state before that tick's packets, from which the replay starts a segment of its own:
+//!   `world/` (`region/`, `entities/`, `poi/` in Anvil) with the full chunks within the view
+//!   distance of the recorded players, their block entities, entities and POI, and
+//!   `state.json` (`tick`, `day_time`, `game_time`, `weather`, `difficulty`, `players`: per
+//!   recorded player its anonymous `name` and the fields of its join entry, and what it cost:
+//!   `chunks`, `bytes`, `capture_ms` on the world thread, `write_ms` in the background). The
+//!   world thread only takes shared references to the chunks; the background thread encodes
+//!   and writes them into `checkpoints/<tick>.tmp/` and renames that when done. Chunks outside
+//!   it come from the session's `world/` in the replay.
 //!
 //! Players get anonymous ids in join order (`p0`, `p1`, ..., a new one per join); names,
 //! addresses and UUIDs are not written. Left out: chat and other commands, signs, books, plugin
@@ -67,6 +77,10 @@ pub(crate) struct SessionRecording {
     session: Option<Session>,
     /// The conversion of the last own-format snapshot to Anvil.
     converting: Option<std::thread::JoinHandle<()>>,
+    /// Ticks between two checkpoints; 0 writes none.
+    checkpoint_ticks: u64,
+    /// The thread writing the last checkpoint.
+    checkpointing: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Drop for SessionRecording {
@@ -74,6 +88,9 @@ impl Drop for SessionRecording {
         // A snapshot taken just before the server stops is still converted.
         if let Some(converting) = self.converting.take() {
             let _ = converting.join();
+        }
+        if let Some(checkpointing) = self.checkpointing.take() {
+            let _ = checkpointing.join();
         }
     }
 }
@@ -243,12 +260,117 @@ fn counts(player: &PlayerData) -> bool {
 }
 
 impl SessionRecording {
-    /// Records sessions into `dir`, or nothing.
-    pub(crate) fn new(dir: Option<PathBuf>) -> SessionRecording {
+    /// Records sessions into `dir`, or nothing; a checkpoint every `checkpoint_minutes` (0:
+    /// none).
+    pub(crate) fn new(dir: Option<PathBuf>, checkpoint_minutes: u32) -> SessionRecording {
         SessionRecording {
             dir,
             session: None,
             converting: None,
+            checkpoint_ticks: u64::from(checkpoint_minutes) * 1200,
+            checkpointing: None,
+        }
+    }
+
+    /// Whether a checkpoint is due before this tick's packets: the recorded players, or `None`.
+    /// One whose predecessor is still being written is left out.
+    pub(crate) fn checkpoint_due(&mut self) -> Option<Vec<EntityId>> {
+        let session = self.session.as_ref()?;
+        if self.checkpoint_ticks == 0
+            || session.tick == 0
+            || !session.tick.is_multiple_of(self.checkpoint_ticks)
+            || session.players.is_empty()
+        {
+            return None;
+        }
+        if self
+            .checkpointing
+            .as_ref()
+            .is_some_and(|t| !t.is_finished())
+        {
+            log::warn!(
+                "Session checkpoint at tick {} left out: the last one is still being written",
+                session.tick
+            );
+            return None;
+        }
+        if let Some(done) = self.checkpointing.take() {
+            let _ = done.join();
+        }
+        Some(session.players.iter().map(|p| p.0).collect())
+    }
+
+    /// Writes a checkpoint of the running session from `chunks` (taken now on the world
+    /// thread, which took `capture` for it) in the background.
+    pub(crate) fn checkpoint(
+        &mut self,
+        info: &WorldInfo,
+        start: &SessionStart,
+        chunks: Vec<vanillite_world::chunks::CheckpointChunk>,
+        entities: &Entities,
+        capture: std::time::Duration,
+    ) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let _ = session.out.flush();
+        let tick = session.tick;
+        let mut players = String::new();
+        for (id, player) in entities.players.iter() {
+            let (Some(entity), Some(anonymous)) = (
+                entities.store.get(id),
+                session.players.iter().find(|p| p.0 == id).map(|p| &p.2),
+            ) else {
+                continue;
+            };
+            let _ = write!(
+                players,
+                "{}{{\"name\":\"{anonymous}\",{}}}",
+                if players.is_empty() { "" } else { "," },
+                player_fields(entity.pos(), entity.rot(), player)
+            );
+        }
+        let head = format!(
+            "{{\"tick\":{tick},\"day_time\":{},\"game_time\":{},\"weather\":\"{}\",\
+             \"difficulty\":\"{}\",\"players\":[{players}]",
+            start.day_time, start.game_time, start.weather, start.difficulty
+        );
+        let root = session.dir.join("checkpoints");
+        let codec = vanillite_storage::AnvilCodec::new(info, Compression::Deflate);
+        let thread = std::thread::Builder::new()
+            .name("session-checkpoint".to_owned())
+            .spawn(move || {
+                let started = std::time::Instant::now();
+                let tmp = root.join(format!("{tick}.tmp"));
+                match write_checkpoint(&codec, chunks, &tmp.join("world")) {
+                    Ok((count, bytes)) => {
+                        let write_ms = started.elapsed().as_secs_f64() * 1000.0;
+                        let capture_ms = capture.as_secs_f64() * 1000.0;
+                        let state = format!(
+                            "{head},\"chunks\":{count},\"bytes\":{bytes},\
+                             \"capture_ms\":{capture_ms:.2},\"write_ms\":{write_ms:.1}}}\n"
+                        );
+                        let done = std::fs::write(tmp.join("state.json"), state)
+                            .and_then(|()| std::fs::rename(&tmp, root.join(tick.to_string())));
+                        match done {
+                            Ok(()) => log::info!(
+                                "Session checkpoint at tick {tick}: {count} chunks, {} KiB, \
+                                 {capture_ms:.2} ms on the world thread, {write_ms:.0} ms in \
+                                 the background",
+                                bytes / 1024
+                            ),
+                            Err(e) => log::warn!("Session checkpoint at tick {tick}: {e}"),
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("Session checkpoint at tick {tick} not written: {e}");
+                        let _ = std::fs::remove_dir_all(&tmp);
+                    }
+                }
+            });
+        match thread {
+            Ok(t) => self.checkpointing = Some(t),
+            Err(e) => log::warn!("Session checkpoint at tick {tick}: {e}"),
         }
     }
 
@@ -301,31 +423,10 @@ impl SessionRecording {
             };
             let anonymous = format!("p{}", session.joins);
             session.joins += 1;
-            let (pos, rot) = (entity.pos(), entity.rot());
-            let mut inventory = String::new();
-            for slot in 0..=vanillite_game::inventory::OFFHAND {
-                let stack = player.inventory.get(slot);
-                if !stack.is_empty() {
-                    let item = vanillite_data::item::ItemId(stack.item).name();
-                    let _ = write!(
-                        inventory,
-                        "{}[{slot},\"{item}\",{}]",
-                        if inventory.is_empty() { "" } else { "," },
-                        stack.count
-                    );
-                }
-            }
             let line = format!(
-                "{{\"tick\":{},\"join\":\"{anonymous}\",\"pos\":[{},{},{}],\"rot\":[{},{}],\
-                 \"game_mode\":\"{}\",\"food\":{},\"inventory\":[{inventory}]}}",
+                "{{\"tick\":{},\"join\":\"{anonymous}\",{}}}",
                 session.tick,
-                json_f64(pos.x),
-                json_f64(pos.y),
-                json_f64(pos.z),
-                json_f64(f64::from(rot.y_rot)),
-                json_f64(f64::from(rot.x_rot)),
-                player.game_mode.name(),
-                player.survival.food.food_level,
+                player_fields(entity.pos(), entity.rot(), player)
             );
             session.write(&line);
             session.players.push((id, entity.network_id().0, anonymous));
@@ -687,6 +788,100 @@ impl Session {
         }
         uuid_reference(uuid)
     }
+}
+
+/// The state of a player as a join entry and a checkpoint keep it: `"pos"`, `"rot"`,
+/// `"game_mode"`, `"food"` and `"inventory"`.
+fn player_fields(
+    pos: vanillite_base::Vec3,
+    rot: vanillite_world::entity::Rotation,
+    player: &PlayerData,
+) -> String {
+    let mut inventory = String::new();
+    for slot in 0..=vanillite_game::inventory::OFFHAND {
+        let stack = player.inventory.get(slot);
+        if !stack.is_empty() {
+            let item = vanillite_data::item::ItemId(stack.item).name();
+            let _ = write!(
+                inventory,
+                "{}[{slot},\"{item}\",{}]",
+                if inventory.is_empty() { "" } else { "," },
+                stack.count
+            );
+        }
+    }
+    format!(
+        "\"pos\":[{},{},{}],\"rot\":[{},{}],\"game_mode\":\"{}\",\"food\":{},\
+         \"inventory\":[{inventory}]",
+        json_f64(pos.x),
+        json_f64(pos.y),
+        json_f64(pos.z),
+        json_f64(f64::from(rot.y_rot)),
+        json_f64(f64::from(rot.x_rot)),
+        player.game_mode.name(),
+        player.survival.food.food_level,
+    )
+}
+
+/// Encodes the checkpoint's chunks as Anvil into `world` (`region/`, `entities/`, `poi/`);
+/// the number of chunks and the bytes written.
+fn write_checkpoint(
+    codec: &vanillite_storage::AnvilCodec,
+    chunks: Vec<vanillite_world::chunks::CheckpointChunk>,
+    world: &Path,
+) -> std::io::Result<(usize, u64)> {
+    use std::collections::btree_map::{BTreeMap, Entry};
+    use vanillite_chunk::store::ChunkCodec as _;
+    use vanillite_storage::region::RegionFile;
+    let folders = ["region", "entities", "poi"];
+    for folder in folders {
+        std::fs::create_dir_all(world.join(folder))?;
+    }
+    let mut files: BTreeMap<(usize, i32, i32), RegionFile> = BTreeMap::new();
+    let (mut count, mut bytes) = (0, 0u64);
+    for chunk in chunks {
+        // Dropped as soon as it is encoded: the world thread copies a chunk it changes only
+        // while this holds it.
+        let chunk = chunk.into_chunk();
+        let records = [
+            Some(codec.encode(&chunk)?),
+            (!chunk.entities.is_empty())
+                .then(|| codec.encode_entities(&chunk))
+                .transpose()?,
+            chunk
+                .poi
+                .is_some()
+                .then(|| codec.encode_poi(&chunk))
+                .transpose()?,
+        ];
+        let pos = chunk.pos;
+        drop(chunk);
+        for (stream, record) in records.into_iter().enumerate() {
+            let Some((_, record)) = record else {
+                continue;
+            };
+            let key = (stream, pos.x >> 5, pos.z >> 5);
+            let file = match files.entry(key) {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => {
+                    let path = world
+                        .join(folders[stream])
+                        .join(format!("r.{}.{}.mca", key.1, key.2));
+                    let file = RegionFile::open(&path, true)?.ok_or_else(|| {
+                        std::io::Error::other(format!("cannot create {}", path.display()))
+                    })?;
+                    e.insert(file)
+                }
+            };
+            file.write_record(pos, &record)?;
+            bytes += record.len() as u64;
+        }
+        count += 1;
+    }
+    for file in files.values_mut() {
+        file.sync()?;
+    }
+    Ok((count, bytes))
 }
 
 fn uuid_reference(uuid: u128) -> String {

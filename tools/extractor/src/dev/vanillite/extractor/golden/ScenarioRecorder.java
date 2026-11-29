@@ -375,6 +375,9 @@ public final class ScenarioRecorder {
     // depend on when the worker threads finish its chunks.
     ParityServer server = ParityServer.start(dir, seed, layers, biome, true, datapack, normalEnd);
     ScenarioEntities entities = null;
+    // The checkpoint (#392), written once the server has stopped and saved its world.
+    Path checkpointTo = null;
+    JsonObject checkpointState = null;
     try {
       rules(server, scenario);
       if (dimensions) {
@@ -530,6 +533,10 @@ public final class ScenarioRecorder {
           scenario.has("client_combat") && scenario.get("client_combat").getAsBoolean();
       trace.frame(level, 0, true);
       int ticks = scenario.get("ticks").getAsInt();
+      // `"checkpoint": {"tick": t, "dir": d}` (the resync of a session replay, #392): Vanilla's
+      // state after tick t goes to d.
+      JsonObject checkpoint =
+          scenario.has("checkpoint") ? scenario.getAsJsonObject("checkpoint") : null;
       Map<ServerLevel, Area> playerAreas = new java.util.IdentityHashMap<>();
       JsonArray actions = scenario.has("actions") ? scenario.getAsJsonArray("actions") : null;
       if (stream != null && warmUp) {
@@ -629,6 +636,10 @@ public final class ScenarioRecorder {
         // server runs after the levels.
         entities.tickPlayers();
         trace.frame(level, tick, false);
+        if (checkpoint != null && checkpoint.get("tick").getAsInt() == tick) {
+          checkpointTo = Path.of(checkpoint.get("dir").getAsString());
+          checkpointState = checkpointState(level, entities, tick);
+        }
       }
       return trace.finish();
     } finally {
@@ -636,8 +647,42 @@ public final class ScenarioRecorder {
         entities.release();
       }
       server.shutdown();
+      if (checkpointTo != null) {
+        writeCheckpoint(dir, checkpointTo, checkpointState);
+      }
       deleteTree(dir);
     }
+  }
+
+  /**
+   * Vanilla's state after scenario tick {@code tick} as a session recording's checkpoint holds it
+   * besides its world (#392): {@code scenario_tick}, {@code day_time}, {@code weather}, {@code
+   * players}.
+   */
+  private static JsonObject checkpointState(ServerLevel level, ScenarioEntities entities, int tick) {
+    JsonObject state = new JsonObject();
+    state.addProperty("scenario_tick", tick);
+    state.addProperty("day_time", level.getOverworldClockTime());
+    state.addProperty(
+        "weather", level.isThundering() ? "thunder" : level.isRaining() ? "rain" : "clear");
+    state.add("players", entities.clientStates());
+    return state;
+  }
+
+  /**
+   * Writes a checkpoint into {@code to} from the stopped server's world in {@code dir}: {@code
+   * world/} with the overworld's region, entity and POI files (Anvil, every chunk the replay
+   * loaded; saved when the server stopped, which ran no further tick) and {@code state.json}.
+   */
+  private static void writeCheckpoint(Path dir, Path to, JsonObject state) throws IOException {
+    Path overworld = dir.resolve("world").resolve("dimensions/minecraft/overworld");
+    if (Files.exists(to)) {
+      deleteTree(to);
+    }
+    for (String folder : new String[] {"region", "poi", "entities"}) {
+      copyTree(overworld.resolve(folder), to.resolve("world").resolve(folder));
+    }
+    Files.writeString(to.resolve("state.json"), state + "\n");
   }
 
   /** The default game rules and the scenario's on top. */

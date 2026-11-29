@@ -30,6 +30,16 @@
 //! recording becomes a scenario on its world snapshot ([`vanillite_test::session`]), written
 //! to `<out>/sessions/<name>.json`, then compared and shrunk like a random one. `--ticks`
 //! replays only the first ticks of a long session.
+//!
+//! `--segments` (#392) replays a recording with checkpoints as segments, one from each
+//! checkpoint to the next, all in one batch ([`vanillite_test::session::segment`]); ticks in
+//! the results count from the session's start. `--resyncs N` (default 0): after a segment's
+//! first divergence at tick t, Vanilla records it again up to t and saves its state there, and
+//! the rest of the segment replays from that state in both (up to N times per segment); what
+//! diverges after a resync says so. One JSON line per replayed scenario goes to
+//! `<out>/sessions.jsonl` (`session`, `scenario`, `segment`, `start`, `end`, `resyncs`,
+//! `result`: equal, diverges, vanilla-error or vanillite-error, `divergence_tick`,
+//! `signature`, `text`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -61,6 +71,10 @@ struct Args {
     replay: Vec<PathBuf>,
     sessions: Vec<PathBuf>,
     ticks: Option<u32>,
+    /// Sessions in segments from their checkpoints (`--segments`, #392).
+    segments: bool,
+    /// Resyncs per segment after a divergence (`--resyncs`, #392).
+    resyncs: u32,
     /// Weights from the coverage of Vanilla's code (`--coverage <coverage.json>`, #257).
     bias: Option<fuzz::Bias>,
     /// Fluid scenarios on these sites (`--fluids`, #372).
@@ -84,14 +98,21 @@ fn args() -> Result<Args, String> {
         replay: Vec::new(),
         sessions: Vec::new(),
         ticks: None,
+        segments: false,
+        resyncs: 0,
         bias: None,
         fluids: None,
         profiles: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
+        if k == "--segments" {
+            a.segments = true;
+            continue;
+        }
         let mut v = || it.next().ok_or_else(|| format!("{k} needs a value"));
         match k.as_str() {
+            "--resyncs" => a.resyncs = v()?.parse().map_err(|e| format!("--resyncs: {e}"))?,
             "--java" => a.java = v()?,
             "--agent" => a.agent = v()?,
             "--classpath" => a.classpath = v()?,
@@ -448,6 +469,150 @@ fn compare(profiles: &[String], expected: &Trace, name: &str, text: &str) -> Out
     Outcome::Same
 }
 
+/// What a session scenario replays (#392).
+#[derive(Clone, Debug)]
+struct Segment {
+    dir: PathBuf,
+    /// 0 from the session's start, `n` from its `n`th checkpoint.
+    index: usize,
+    start: vanillite_test::session::Start,
+    /// The recording tick it ends before (the next checkpoint).
+    end: Option<u64>,
+    /// The player it replays alone.
+    only: Option<String>,
+    /// How many resyncs it starts after.
+    resyncs: u32,
+}
+
+/// The scenarios of a segment: the whole one and, when its players go too far apart, one per
+/// player alone.
+fn session_variants(args: &Args, name: &str, segment: &Segment) -> Vec<(String, Value, Segment)> {
+    use vanillite_test::session;
+    let scenario = |only: Option<&str>| {
+        session::scenario_from(&segment.dir, &segment.start, segment.end, args.ticks, only)
+    };
+    let json = match scenario(segment.only.as_deref()) {
+        Ok(j) => j,
+        Err(e) => {
+            eprintln!("parity-fuzz: {name}: {e}");
+            return Vec::new();
+        }
+    };
+    let mut variants = Vec::new();
+    if session::is_cut(&json) && segment.only.is_none() {
+        // Players far apart: each one alone in a region of its own as well.
+        for p in session::players(&segment.dir) {
+            match scenario(Some(&p)) {
+                Ok(j) => variants.push((
+                    format!("{name}_{p}"),
+                    j,
+                    Segment {
+                        only: Some(p.clone()),
+                        ..segment.clone()
+                    },
+                )),
+                Err(e) => eprintln!("parity-fuzz: {e}"),
+            }
+        }
+    }
+    if json["ticks"].as_u64().unwrap_or(0) > 1 || variants.is_empty() {
+        variants.insert(0, (name.to_owned(), json, segment.clone()));
+    }
+    let sessions = args.out.join("sessions");
+    let _ = std::fs::create_dir_all(&sessions);
+    for (name, json, _) in &variants {
+        println!(
+            "{name}: {} players, {} actions, {} ticks, region {} blocks",
+            json["entities"].as_array().map_or(0, Vec::len),
+            json["actions"].as_array().map_or(0, Vec::len),
+            json["ticks"],
+            session::region_volume(json)
+        );
+        if session::is_cut(json) {
+            println!("{name}: {}", json["description"].as_str().unwrap_or(""));
+        }
+        let text = serde_json::to_string_pretty(json).unwrap_or_default() + "\n";
+        let _ = std::fs::write(sessions.join(format!("{name}.json")), text);
+    }
+    variants
+}
+
+/// Resyncs diverged segments (#392): Vanilla records each again up to its first divergent
+/// tick and saves its state there; the rest of the segment from that state is the new
+/// scenario.
+fn resyncs(
+    args: &Args,
+    recorders: &Recorders,
+    work: &Path,
+    diverged: Vec<(String, Value, Segment, u32)>,
+    segments: &mut BTreeMap<String, Segment>,
+) -> Vec<(String, Value, u64)> {
+    if diverged.is_empty() {
+        return Vec::new();
+    }
+    let _ = std::fs::create_dir_all(work);
+    let mut names = Vec::new();
+    for (name, json, _, tick) in &diverged {
+        let mut json = json.clone();
+        let dir = args.out.join("worlds").join(format!("{name}_vanilla"));
+        let _ = std::fs::remove_dir_all(&dir);
+        json["ticks"] = (*tick).into();
+        json["checkpoint"] = serde_json::json!({"tick": tick, "dir": dir.display().to_string()});
+        let checkpoint = format!("{name}_checkpoint");
+        let text = serde_json::to_string_pretty(&json).unwrap_or_default() + "\n";
+        let _ = std::fs::write(work.join(format!("{checkpoint}.json")), text);
+        names.push(checkpoint);
+    }
+    let recorded = record_vanilla(args, recorders, work, &names);
+    let mut out = Vec::new();
+    for ((name, _, segment, tick), recorded) in diverged.into_iter().zip(recorded) {
+        let dir = args.out.join("worlds").join(format!("{name}_vanilla"));
+        let start = match recorded.and_then(|_| {
+            vanillite_test::session::Start::checkpoint(segment.start.tick + u64::from(tick), &dir)
+        }) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("parity-fuzz: no resync of {name}: {e}");
+                continue;
+            }
+        };
+        if segment.end.is_some_and(|e| start.tick >= e) {
+            continue;
+        }
+        let base = name.split("_resync").next().unwrap_or(&name).to_owned();
+        let next = Segment {
+            start,
+            resyncs: segment.resyncs + 1,
+            ..segment
+        };
+        let new_name = format!("{base}_resync{}", next.resyncs);
+        let json = match vanillite_test::session::scenario_from(
+            &next.dir,
+            &next.start,
+            next.end,
+            args.ticks,
+            next.only.as_deref(),
+        ) {
+            Ok(j) => j,
+            Err(e) => {
+                eprintln!("parity-fuzz: no resync of {name}: {e}");
+                continue;
+            }
+        };
+        println!(
+            "{new_name}: resync {} from Vanilla's state at tick {}",
+            next.resyncs, next.start.tick
+        );
+        let sessions = args.out.join("sessions");
+        let _ = std::fs::create_dir_all(&sessions);
+        let text = serde_json::to_string_pretty(&json).unwrap_or_default() + "\n";
+        let _ = std::fs::write(sessions.join(format!("{new_name}.json")), text);
+        segments.insert(new_name.clone(), next);
+        out.push((new_name, json, 0));
+    }
+    out
+}
+
 /// Size of a scenario for shrinking: actions, setup steps, entities, ticks.
 fn size(s: &Value) -> usize {
     let n = |k: &str| s[k].as_array().map_or(0, Vec::len);
@@ -541,38 +706,24 @@ fn main() -> std::process::ExitCode {
     let mut marked: BTreeMap<String, String> = BTreeMap::new();
     // The generated scenarios that equal Vanilla in every profile.
     let mut equal: Vec<String> = Vec::new();
+    // The session scenarios by name (#392) and the resynced ones still to run.
+    let mut segments: BTreeMap<String, Segment> = BTreeMap::new();
+    let mut pending: Vec<(String, Value, u64)> = Vec::new();
+    let mut results = String::new();
     loop {
         let mut batch = Vec::new();
         if !args.replay.is_empty() || !args.sessions.is_empty() {
-            if ran > 0 {
+            if !pending.is_empty() {
+                batch = std::mem::take(&mut pending);
+            } else if ran > 0 {
                 break;
             }
-            for dir in &args.sessions {
+            for dir in args.sessions.iter().filter(|_| ran == 0) {
                 let stem = dir
                     .file_name()
                     .and_then(|s| s.to_str())
                     .unwrap_or("session");
-                let json = match vanillite_test::session::scenario(dir, args.ticks, None) {
-                    Ok(j) => j,
-                    Err(e) => {
-                        eprintln!("parity-fuzz: {e}");
-                        sessions.push((dir.display().to_string(), format!("not replayed: {e}")));
-                        continue;
-                    }
-                };
-                let mut variants = Vec::new();
-                if vanillite_test::session::is_cut(&json) {
-                    // Players far apart: each one alone in a region of its own as well.
-                    for p in vanillite_test::session::players(dir) {
-                        match vanillite_test::session::scenario(dir, args.ticks, Some(&p)) {
-                            Ok(j) => variants.push((format!("session_{}_{p}", slug(stem)), j)),
-                            Err(e) => eprintln!("parity-fuzz: {e}"),
-                        }
-                    }
-                }
-                if json["ticks"].as_u64().unwrap_or(0) > 1 || variants.is_empty() {
-                    variants.insert(0, (format!("session_{}", slug(stem)), json));
-                }
+                let base = format!("session_{}", slug(stem));
                 let marks = vanillite_test::session::marks(dir)
                     .into_iter()
                     .map(|(t, note)| {
@@ -586,29 +737,54 @@ fn main() -> std::process::ExitCode {
                     })
                     .collect::<Vec<_>>()
                     .join("; ");
-                for (name, json) in variants {
-                    if !marks.is_empty() {
-                        marked.insert(name.clone(), marks.clone());
+                // The segments: from the start and from each checkpoint to the next.
+                let checkpoints = if args.segments {
+                    vanillite_test::session::checkpoints(dir)
+                } else {
+                    Vec::new()
+                };
+                let mut bounds = vec![0];
+                bounds.extend(&checkpoints);
+                for (index, &from) in bounds.iter().enumerate() {
+                    let start = if from == 0 {
+                        vanillite_test::session::Start::session(dir)
+                    } else {
+                        let world = args.out.join("worlds").join(format!("{base}_s{index}"));
+                        match vanillite_test::session::segment(dir, from, &world) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                eprintln!("parity-fuzz: {e}");
+                                sessions.push((
+                                    format!("{base}_s{index}"),
+                                    format!("not replayed: {e}"),
+                                ));
+                                continue;
+                            }
+                        }
+                    };
+                    let segment = Segment {
+                        dir: dir.clone(),
+                        index,
+                        start,
+                        end: bounds.get(index + 1).copied(),
+                        only: None,
+                        resyncs: 0,
+                    };
+                    let name = if index == 0 {
+                        base.clone()
+                    } else {
+                        format!("{base}_s{index}")
+                    };
+                    for (name, json, segment) in session_variants(&args, &name, &segment) {
+                        if !marks.is_empty() {
+                            marked.insert(name.clone(), marks.clone());
+                        }
+                        segments.insert(name.clone(), segment);
+                        batch.push((name, json, 0));
                     }
-                    let volume = vanillite_test::session::region_volume(&json);
-                    println!(
-                        "{name}: {} players, {} actions, {} ticks, region {} blocks",
-                        json["entities"].as_array().map_or(0, Vec::len),
-                        json["actions"].as_array().map_or(0, Vec::len),
-                        json["ticks"],
-                        volume
-                    );
-                    if vanillite_test::session::is_cut(&json) {
-                        println!("{name}: {}", json["description"].as_str().unwrap_or(""));
-                    }
-                    let sessions = args.out.join("sessions");
-                    let _ = std::fs::create_dir_all(&sessions);
-                    let text = serde_json::to_string_pretty(&json).unwrap_or_default() + "\n";
-                    let _ = std::fs::write(sessions.join(format!("{name}.json")), text);
-                    batch.push((name, json, 0));
                 }
             }
-            for p in &args.replay {
+            for p in args.replay.iter().filter(|_| ran == 0) {
                 let Ok(text) = std::fs::read_to_string(p) else {
                     eprintln!("parity-fuzz: cannot read {}", p.display());
                     continue;
@@ -651,23 +827,64 @@ fn main() -> std::process::ExitCode {
             batch.iter().map(|b| (b.0.clone(), b.1.clone())).collect();
         let outcomes = evaluate(&args, &recorders, &work, &inputs);
         ran += batch.len() as u64;
+        // Segments that diverged and resync: name, scenario, segment, first divergent tick.
+        let mut resync = Vec::new();
         for ((name, json, seed), outcome) in batch.into_iter().zip(outcomes) {
-            if name.starts_with("session_") {
-                let result = match &outcome {
+            if let Some(segment) = segments.get(&name) {
+                // Ticks from the session's start.
+                let offset = segment.start.tick;
+                let mut result = match &outcome {
                     Outcome::Same => "replays equal".to_owned(),
                     Outcome::VanillaError(e) => {
                         format!("Vanilla rejects it: {}", e.lines().next().unwrap_or(""))
                     }
-                    Outcome::Diverges(t, sig, _) => format!("diverges at tick {t}: {sig}"),
+                    Outcome::Diverges(t, sig, _) => {
+                        format!("diverges at tick {}: {sig}", offset + u64::from(*t))
+                    }
                     Outcome::VanilliteError(e) => {
                         format!("Vanillite fails: {}", e.lines().next().unwrap_or(""))
                     }
                 };
-                let result = match marked.get(&name) {
-                    Some(marks) => format!("{result} ({marks})"),
-                    None => result,
+                if segment.resyncs > 0 {
+                    result = format!(
+                        "after resync {} at tick {offset}: {result}",
+                        segment.resyncs
+                    );
+                }
+                if let Some(marks) = marked.get(&name) {
+                    result = format!("{result} ({marks})");
+                }
+                let (kind, tick, signature) = match &outcome {
+                    Outcome::Same => ("equal", None, None),
+                    Outcome::VanillaError(_) => ("vanilla-error", None, None),
+                    Outcome::Diverges(t, sig, _) => {
+                        ("diverges", Some(offset + u64::from(*t)), Some(sig.clone()))
+                    }
+                    Outcome::VanilliteError(_) => ("vanillite-error", None, outcome.signature()),
                 };
+                results.push_str(
+                    &serde_json::json!({
+                        "session": segment.dir.display().to_string(),
+                        "scenario": name,
+                        "segment": segment.index,
+                        "start": segment.start.tick,
+                        "end": segment.end,
+                        "resyncs": segment.resyncs,
+                        "result": kind,
+                        "divergence_tick": tick,
+                        "signature": signature,
+                        "text": result,
+                    })
+                    .to_string(),
+                );
+                results.push('\n');
                 sessions.push((name.clone(), result));
+                if let Outcome::Diverges(t, ..) = &outcome
+                    && segment.resyncs < args.resyncs
+                    && *t > 0
+                {
+                    resync.push((name.clone(), json.clone(), segment.clone(), *t));
+                }
             }
             match &outcome {
                 Outcome::Same => {
@@ -708,7 +925,9 @@ fn main() -> std::process::ExitCode {
             );
             found.insert(sig, (name, small, small_outcome, seed));
         }
+        pending.extend(resyncs(&args, &recorders, &work, resync, &mut segments));
     }
+    let _ = std::fs::write(args.out.join("sessions.jsonl"), &results);
     // The shrunk scenarios and the summary.
     let mut summary = format!(
         "# Parity fuzz{}\n\n{ran} scenarios (seeds from {}, profiles {}), {same} equal, {invalid} \

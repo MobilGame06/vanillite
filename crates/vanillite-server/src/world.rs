@@ -756,6 +756,8 @@ impl ServerWorld {
         let started = Instant::now();
         if self.players.recording.wants_start(&self.level.entities) {
             self.start_session_recording(ctx.global);
+        } else if let Some(players) = self.players.recording.checkpoint_due() {
+            self.checkpoint_session_recording(ctx.global, &players);
         }
         self.players.handle_packets(
             &mut self.level,
@@ -1503,6 +1505,46 @@ impl ServerWorld {
     /// it is written, then the recording copies it.
     fn start_session_recording(&mut self, global: &Global) {
         self.save(true, false);
+        let start = self.session_start(global);
+        self.players
+            .recording
+            .start(self.level.chunks.info(), &start);
+    }
+
+    /// A checkpoint of the running session recording (#392): the chunks within the view
+    /// distance of the recorded `players`, taken now and written in the background.
+    fn checkpoint_session_recording(&mut self, global: &Global, players: &[EntityId]) {
+        let started = Instant::now();
+        let radius = self.players.view_distance();
+        let mut chunks = Vec::new();
+        for &id in players {
+            let Some(entity) = self.level.entities.store.get(id) else {
+                continue;
+            };
+            let pos = entity.pos();
+            let (cx, cz) = ((pos.x.floor() as i32) >> 4, (pos.z.floor() as i32) >> 4);
+            for x in cx - radius..=cx + radius {
+                for z in cz - radius..=cz + radius {
+                    chunks.push(ChunkPos::new(x, z));
+                }
+            }
+        }
+        chunks.sort_unstable_by_key(|c| (c.x, c.z));
+        chunks.dedup();
+        let chunks = self.level.checkpoint(&chunks);
+        let start = self.session_start(global);
+        let capture = started.elapsed();
+        self.players.recording.checkpoint(
+            self.level.chunks.info(),
+            &start,
+            chunks,
+            &self.level.entities,
+            capture,
+        );
+    }
+
+    /// The state of the world a session recording keeps besides its chunks.
+    fn session_start(&self, global: &Global) -> crate::session_recording::SessionStart {
         let day_time = global
             .level
             .clocks()
@@ -1511,7 +1553,7 @@ impl ServerWorld {
             .find(|c| c.id == "minecraft:overworld")
             .map_or(0, |c| c.total_ticks);
         let weather = &self.survival.weather;
-        let start = crate::session_recording::SessionStart {
+        crate::session_recording::SessionStart {
             seed: self.level.chunks.info().seed,
             day_time,
             game_time: self.level.game_time(),
@@ -1528,10 +1570,7 @@ impl ServerWorld {
                 vanillite_game::survival::rules::Difficulty::Normal => "normal",
                 vanillite_game::survival::rules::Difficulty::Hard => "hard",
             },
-        };
-        self.players
-            .recording
-            .start(self.level.chunks.info(), &start);
+        }
     }
 
     /// Saves the world like Vanilla (`saveEverything`): the players always, the chunks and the

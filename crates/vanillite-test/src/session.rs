@@ -10,8 +10,15 @@
 //! [`TAIL`] ticks after the last packet, or after `max_ticks`. A session whose players go so
 //! far that the region would exceed [`LARGE_REGION`] blocks is cut before that tick (a replay
 //! that observes more is too slow and too big for the recorder).
+//!
+//! Segments (#392): a recording with checkpoints (`checkpoints/<tick>/`, written by the server
+//! every few minutes) splits into segments, each from one checkpoint to the next, that replay
+//! independently ([`Start`], [`segment`]): the segment's world is the session's snapshot with
+//! the checkpoint's chunks over it, its players start in their checkpointed state. A resync
+//! after a divergence starts the rest of a segment the same way from Vanilla's state at the
+//! divergent tick (`"checkpoint"` of the Vanilla recorder).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -72,18 +79,170 @@ pub fn marks(dir: &Path) -> Vec<(u64, String)> {
         .collect()
 }
 
+/// Where a replay of a recording starts.
+#[derive(Clone, Debug)]
+pub struct Start {
+    /// The recording tick whose packets come first (0: the session's start).
+    pub tick: u64,
+    /// The world snapshot it starts on (Anvil `region/`, `entities/`, `poi/`).
+    pub world: PathBuf,
+    /// The checkpoint's `state.json` (players, time, weather); `None` at the session's start.
+    pub state: Option<Value>,
+}
+
+impl Start {
+    /// The start of the session in `dir`.
+    pub fn session(dir: &Path) -> Start {
+        Start {
+            tick: 0,
+            world: dir.join("world"),
+            state: None,
+        }
+    }
+
+    /// The start from the checkpoint folder `checkpoint` (`world/`, `state.json`) at recording
+    /// tick `tick`.
+    pub fn checkpoint(tick: u64, checkpoint: &Path) -> Result<Start, String> {
+        let path = checkpoint.join("state.json");
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let state = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(Start {
+            tick,
+            world: checkpoint.join("world"),
+            state: Some(state),
+        })
+    }
+}
+
+/// The recording ticks of the complete checkpoints of the recording in `dir`, in order.
+pub fn checkpoints(dir: &Path) -> Vec<u64> {
+    let mut out: Vec<u64> = std::fs::read_dir(dir.join("checkpoints"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.path().join("state.json").is_file())
+        .filter_map(|e| e.file_name().to_str()?.parse().ok())
+        .collect();
+    out.sort_unstable();
+    out
+}
+
+/// The recording ticks of a recording: from `meta.json`, else the last entry's.
+pub fn ticks(dir: &Path) -> u64 {
+    let meta: Value = std::fs::read_to_string(dir.join("meta.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    if let Some(t) = meta["ticks"].as_u64() {
+        return t;
+    }
+    let text = std::fs::read_to_string(dir.join("packets.jsonl")).unwrap_or_default();
+    text.lines()
+        .rev()
+        .find_map(|l| serde_json::from_str::<Value>(l).ok()?["tick"].as_u64())
+        .map_or(0, |t| t + 1)
+}
+
+/// The start of the segment from the checkpoint at recording tick `tick` of the recording in
+/// `dir`: its world (the session's snapshot with the checkpoint's chunks over it) is written to
+/// `world`.
+pub fn segment(dir: &Path, tick: u64, world: &Path) -> Result<Start, String> {
+    let checkpoint = dir.join("checkpoints").join(tick.to_string());
+    let mut start = Start::checkpoint(tick, &checkpoint)?;
+    merge_world(&dir.join("world"), &start.world, world)?;
+    start.world = world.to_path_buf();
+    Ok(start)
+}
+
+/// Writes the Anvil world `base` with the chunks of `over` over it to `to` (on the same file
+/// system, the unchanged files of `base` as hard links).
+fn merge_world(base: &Path, over: &Path, to: &Path) -> Result<(), String> {
+    use vanillite_storage::region::RegionFile;
+    let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    let _ = std::fs::remove_dir_all(to);
+    for folder in ["region", "entities", "poi"] {
+        let target = to.join(folder);
+        std::fs::create_dir_all(&target).map_err(|e| err(&target, e))?;
+        // Linked, as both sides only read a snapshot (a session's world is large); the files
+        // the checkpoint changes are copies.
+        for entry in std::fs::read_dir(base.join(folder))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if entry.file_type().is_ok_and(|t| t.is_file()) {
+                let dest = target.join(entry.file_name());
+                let changed = over.join(folder).join(entry.file_name()).is_file();
+                if changed || std::fs::hard_link(entry.path(), &dest).is_err() {
+                    std::fs::copy(entry.path(), &dest).map_err(|e| err(&dest, e))?;
+                }
+            }
+        }
+        for entry in std::fs::read_dir(over.join(folder))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some((rx, rz)) = name
+                .strip_prefix("r.")
+                .and_then(|n| n.strip_suffix(".mca"))
+                .and_then(|n| n.split_once('.'))
+                .and_then(|(x, z)| Some((x.parse::<i32>().ok()?, z.parse::<i32>().ok()?)))
+            else {
+                continue;
+            };
+            let source = RegionFile::open(&entry.path(), false)
+                .map_err(|e| err(&entry.path(), e))?
+                .ok_or_else(|| format!("{}: no region file", entry.path().display()))?;
+            let dest = target.join(&name);
+            let mut file = RegionFile::open(&dest, true)
+                .map_err(|e| err(&dest, e))?
+                .ok_or_else(|| format!("{}: cannot create", dest.display()))?;
+            for i in 0..32 * 32 {
+                let pos = vanillite_base::ChunkPos::new(rx * 32 + i % 32, rz * 32 + i / 32);
+                if let Some(record) = source.read_record(pos).map_err(|e| err(&entry.path(), e))? {
+                    file.write_record(pos, &record).map_err(|e| err(&dest, e))?;
+                }
+            }
+            file.sync().map_err(|e| err(&dest, e))?;
+        }
+    }
+    Ok(())
+}
+
 /// The scenario of the recording in `dir`, at most `max_ticks` long (but at least to [`TAIL`]
 /// ticks after its last mark); with `only`, of that
 /// player alone (players far apart need regions of their own; what targets another player
 /// targets `none`).
 pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Result<Value, String> {
+    scenario_from(dir, &Start::session(dir), None, max_ticks, only)
+}
+
+/// The scenario of the recording in `dir` from `start` up to the recording tick `end`
+/// (exclusive; it then runs to that tick even without packets), else like [`scenario`].
+/// Scenario tick `t` plays the packets of recording tick `start.tick + t - 1`.
+pub fn scenario_from(
+    dir: &Path,
+    start: &Start,
+    end: Option<u64>,
+    max_ticks: Option<u32>,
+    only: Option<&str>,
+) -> Result<Value, String> {
     let left_out = |player: &str| only.is_some_and(|o| o != player);
     let read = |name: &str| {
         std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{}: {e}", dir.display()))
     };
     let meta: Value = serde_json::from_str(&read("meta.json")?)
         .map_err(|e| format!("{}/meta.json: {e}", dir.display()))?;
-    let last_mark = marks(dir).iter().map(|m| m.0).max();
+    let state = start.state.as_ref().unwrap_or(&Value::Null);
+    let last_mark = marks(dir)
+        .iter()
+        .map(|m| m.0)
+        .filter(|&t| t >= start.tick && end.is_none_or(|e| t < e))
+        .map(|t| t - start.tick)
+        .max();
     let max_ticks = max_ticks.map(|m| {
         last_mark.map_or(m, |t| {
             m.max(
@@ -93,8 +252,8 @@ pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Resul
             )
         })
     });
-    let world = dir.join("world");
-    let world = std::fs::canonicalize(&world).map_err(|e| format!("{}: {e}", world.display()))?;
+    let world = std::fs::canonicalize(&start.world)
+        .map_err(|e| format!("{}: {e}", start.world.display()))?;
     let mut entities = Vec::new();
     let mut actions = Vec::new();
     let mut last = 0u32;
@@ -118,16 +277,41 @@ pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Resul
     };
     // The tick before which the session is cut.
     let mut cut = None;
+    // The players of a checkpoint are there from the start.
+    for player in state["players"].as_array().into_iter().flatten() {
+        let Some(name) = player["name"].as_str() else {
+            continue;
+        };
+        if left_out(name) {
+            continue;
+        }
+        let pos = vec3(&player["pos"]).ok_or_else(|| format!("bad checkpoint player {player}"))?;
+        include(pos);
+        entities.push(json!({
+            "name": name,
+            "type": "minecraft:player",
+            "client": true,
+            "pos": player["pos"],
+            "rot": player["rot"],
+            "game_mode": player["game_mode"],
+            "food": player["food"],
+            "inventory": player["inventory"],
+        }));
+    }
     for (n, line) in read("packets.jsonl")?.lines().enumerate() {
         let Ok(entry) = serde_json::from_str::<Value>(line) else {
             // The last line of a session that is still running may be incomplete.
             continue;
         };
         let bad = || format!("packets.jsonl line {}: {line}", n + 1);
-        let tick = entry["tick"]
-            .as_u64()
-            .and_then(|t| u32::try_from(t + 1).ok())
-            .ok_or_else(bad)?;
+        let recorded = entry["tick"].as_u64().ok_or_else(bad)?;
+        if recorded < start.tick {
+            continue;
+        }
+        if end.is_some_and(|e| recorded >= e) {
+            break;
+        }
+        let tick = u32::try_from(recorded - start.tick + 1).map_err(|_| bad())?;
         if max_ticks.is_some_and(|m| tick > m) {
             break;
         }
@@ -197,10 +381,12 @@ pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Resul
     if entities.is_empty() {
         return Err(format!("{}: no player joined", dir.display()));
     }
-    let mut ticks = last
-        .saturating_add(TAIL)
-        .min(max_ticks.unwrap_or(u32::MAX))
-        .max(1);
+    let mut ticks = match end {
+        Some(e) => u32::try_from(e.saturating_sub(start.tick)).unwrap_or(u32::MAX),
+        None => last.saturating_add(TAIL),
+    }
+    .min(max_ticks.unwrap_or(u32::MAX))
+    .max(1);
     if let Some(cut) = cut {
         actions.retain(|a| a["tick"].as_u64().is_some_and(|t| t < u64::from(cut)));
         ticks = ticks.min(cut.saturating_sub(1)).max(1);
@@ -221,10 +407,18 @@ pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Resul
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("session");
-    let name = match only {
+    let mut name = match only {
         Some(p) => format!("{file_name}, player {p} alone"),
         None => file_name.to_owned(),
     };
+    if start.tick > 0 {
+        let what = if state["scenario_tick"].is_u64() {
+            "Vanilla's state (resync)"
+        } else {
+            "its checkpoint"
+        };
+        name = format!("{name} from recording tick {} on {what}", start.tick);
+    }
     let description = match cut {
         Some(t) => format!(
             "Session replay of the recording {name} (#152), cut before tick {t}: the players \
@@ -239,9 +433,19 @@ pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Resul
             "snapshot": world.to_string_lossy(),
         },
         // The day count matters for the moon phase only (8 days).
-        "time": meta["day_time"].as_i64().unwrap_or(0).rem_euclid(24_000 * 8),
-        "weather": meta["weather"].as_str().unwrap_or("clear"),
-        "difficulty": meta["difficulty"].as_str().unwrap_or("normal"),
+        "time": state["day_time"]
+            .as_i64()
+            .or_else(|| meta["day_time"].as_i64())
+            .unwrap_or(0)
+            .rem_euclid(24_000 * 8),
+        "weather": state["weather"]
+            .as_str()
+            .or_else(|| meta["weather"].as_str())
+            .unwrap_or("clear"),
+        "difficulty": state["difficulty"]
+            .as_str()
+            .or_else(|| meta["difficulty"].as_str())
+            .unwrap_or("normal"),
         "region": region,
         "ticks": ticks,
         "client_tick_end": false,

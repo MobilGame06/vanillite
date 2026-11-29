@@ -245,6 +245,44 @@ final class ScenarioEntities {
     }
   }
 
+  /**
+   * The state of the client players as a session checkpoint keeps it (#392): per player its
+   * {@code name}, {@code pos}, {@code rot}, {@code game_mode}, {@code food} and {@code inventory}
+   * (slot, item, count), the fields of its spec.
+   */
+  JsonArray clientStates() {
+    JsonArray out = new JsonArray();
+    for (ServerPlayer p : clients) {
+      JsonObject state = new JsonObject();
+      state.addProperty("name", names.get(p));
+      JsonArray pos = new JsonArray();
+      pos.add(p.getX());
+      pos.add(p.getY());
+      pos.add(p.getZ());
+      state.add("pos", pos);
+      JsonArray rot = new JsonArray();
+      rot.add(p.getYRot());
+      rot.add(p.getXRot());
+      state.add("rot", rot);
+      state.addProperty("game_mode", p.gameMode().getName());
+      state.addProperty("food", p.getFoodData().getFoodLevel());
+      JsonArray inventory = new JsonArray();
+      for (int slot = 0; slot < p.getInventory().getContainerSize(); slot++) {
+        net.minecraft.world.item.ItemStack stack = p.getInventory().getItem(slot);
+        if (!stack.isEmpty()) {
+          JsonArray entry = new JsonArray();
+          entry.add(slot);
+          entry.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+          entry.add(stack.getCount());
+          inventory.add(entry);
+        }
+      }
+      state.add("inventory", inventory);
+      out.add(state);
+    }
+    return out;
+  }
+
   /** Client players that accepted their join teleport and reported the world loaded. */
   private final java.util.Set<ServerPlayer> joined =
       java.util.Collections.newSetFromMap(new IdentityHashMap<>());
