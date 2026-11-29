@@ -51,7 +51,8 @@ struct Sweep {
 }
 
 /// `cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N]
-/// [--kinds a,b] [--keep]`.
+/// [--kinds a,b] [--area <min chunk x>,<min chunk z>,<size>]... [--keep]`; `--area` replaces
+/// the origin and far areas.
 pub fn sweep(root: &Path, args: &[&str]) -> Result<()> {
     run_sweep(
         root,
@@ -92,6 +93,7 @@ fn run_sweep(root: &Path, args: &[&str], sweep: &Sweep) -> Result<()> {
     let mut kinds: Vec<String> = KINDS.iter().map(|k| (*k).to_owned()).collect();
     let mut explicit: Vec<i64> = Vec::new();
     let mut keep = false;
+    let mut areas: Vec<(i32, i32, i32)> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = |name: &str| it.next().copied().ok_or(format!("{name} needs a value"));
@@ -125,6 +127,20 @@ fn run_sweep(root: &Path, args: &[&str], sweep: &Sweep) -> Result<()> {
                 }
             }
             "--keep" => keep = true,
+            "--area" => {
+                let text = value("--area")?;
+                let parts: Vec<i32> = text
+                    .split(',')
+                    .map(str::parse)
+                    .collect::<std::result::Result<_, _>>()
+                    .map_err(|e| format!("--area {text}: {e}"))?;
+                let &[x, z, n] = parts.as_slice() else {
+                    return Err(format!(
+                        "--area {text}: expected <min chunk x>,<min chunk z>,<size>"
+                    ));
+                };
+                areas.push((x, z, n));
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -149,6 +165,12 @@ fn run_sweep(root: &Path, args: &[&str], sweep: &Sweep) -> Result<()> {
         let far = |state: &mut u64| (mix(state) % 40_001) as i32 - 20_000;
         let (fx, fz) = (far(&mut state), far(&mut state));
         for kind in &kinds {
+            if !areas.is_empty() {
+                for (x, z, n) in &areas {
+                    jobs.push(format!("{kind}:{seed}:{x}:{z}:{n}"));
+                }
+                continue;
+            }
             jobs.push(format!("{kind}:{seed}:{}:{}:{size}", -size / 2, -size / 2));
             jobs.push(format!("{kind}:{seed}:{fx}:{fz}:{}", (size / 2).max(1)));
         }

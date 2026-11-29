@@ -1171,6 +1171,9 @@ impl Chunks {
             // closer to a player (level 25 to 24) needs no check.
             if new < old && required_status(new) != required_status(old) {
                 self.enqueue(pos);
+            } else if new > old && required_status(new) != required_status(old) {
+                // Chunks waiting to decorate after it may not have to any more.
+                self.wake(pos);
             }
         } else if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
             if holder.queued {
@@ -1195,6 +1198,7 @@ impl Chunks {
             {
                 self.slots.store.cancel(token);
             }
+            self.wake(pos);
         }
     }
 
@@ -2119,6 +2123,14 @@ impl Chunks {
         if let Some(other) = blocked {
             return Check::Blocked(other);
         }
+        if next == ChunkStatus::Features
+            && let Some(other) = self.decorates_before(pos)
+        {
+            // It may wait on this chunk after a level change swapped their order: it checks
+            // again with the current order.
+            self.enqueue(other);
+            return Check::Blocked(other);
+        }
         let write = next.write_radius() as i32;
         for dz in -write..=write {
             for dx in -write..=write {
@@ -2130,6 +2142,54 @@ impl Chunks {
         }
         self.run_step(pos, next, radius, write);
         Check::Progress
+    }
+
+    /// The place of a chunk in Vanilla's order of features steps (#388): Vanilla decorates
+    /// through the generation task of every chunk that must become full (`ChunkGenerationTask`,
+    /// tasks by ticket level, then position), which runs the features of its 3×3 area x first,
+    /// then z (`scheduleLayer`) once its terrain is done; a chunk is decorated by the first task
+    /// that reaches it. Features write into the neighbours, so the order changes the result
+    /// (trees, leaf litter). A chunk no full chunk needs decorates on its own.
+    fn decoration_order(&self, pos: ChunkPos) -> (u8, ChunkPos, u8) {
+        let mut order = (self.holders.get(&pos).map_or(u8::MAX, |h| h.level), pos, 4);
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                let task = ChunkPos::new(pos.x - dx, pos.z - dz);
+                if let Some(holder) = self.holders.get(&task)
+                    && holder.level <= FULL_LEVEL
+                {
+                    order = order.min((holder.level, task, ((dx + 1) * 3 + dz + 1) as u8));
+                }
+            }
+        }
+        order
+    }
+
+    /// A chunk within 2 (the features of both write into the same chunks) that must still be
+    /// decorated before `pos` in Vanilla's order ([`Chunks::decoration_order`]).
+    fn decorates_before(&self, pos: ChunkPos) -> Option<ChunkPos> {
+        let mut order = None;
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                let other = ChunkPos::new(pos.x + dx, pos.z + dz);
+                if other == pos {
+                    continue;
+                }
+                let Some(holder) = self.holders.get(&other) else {
+                    continue;
+                };
+                if holder.status().is_some_and(|s| s >= ChunkStatus::Features)
+                    || required_status(holder.level).is_none_or(|s| s < ChunkStatus::Features)
+                {
+                    continue;
+                }
+                let own = *order.get_or_insert_with(|| self.decoration_order(pos));
+                if self.decoration_order(other) < own {
+                    return Some(other);
+                }
+            }
+        }
+        None
     }
 
     /// Gives a chunk with a ticket that is being generated its generation ticket: it keeps the
