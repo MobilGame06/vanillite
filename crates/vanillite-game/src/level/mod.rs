@@ -506,6 +506,9 @@ pub struct Level {
     updater: NeighborUpdater,
     /// Live block entities.
     pub block_entities: BlockEntities,
+    /// Players `pushEntitiesUp` moved while their data was out of the level (during packet
+    /// handling) and how far up; [`crate::block::contact::push_up_deferred`] teleports them.
+    pub pushed_up_players: Vec<(vanillite_world::entity::EntityId, f64)>,
     /// The world border (`getWorldBorder`).
     pub border: border::WorldBorder,
     /// Force-loaded chunks (`getForceLoadedChunks`).
@@ -685,6 +688,7 @@ impl Level {
             climate: None,
             tree_features: None,
             block_entities: BlockEntities::default(),
+            pushed_up_players: Vec::new(),
             border: border::WorldBorder::default(),
             forced: forced::ForcedChunks::default(),
             generation: None,
@@ -1858,7 +1862,7 @@ impl BlockLevel for Level {
     }
 
     fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        block::piston::collision_boxes_at(&self.block_entities, pos, out);
+        block::piston::collision_boxes_at(&self.block_entities, pos, || self.block(pos), out);
     }
 
     fn min_y(&self) -> i32 {

@@ -739,6 +739,7 @@ impl ServerBuilder {
         crate::commands::load_game_systems(&global, &opened_packs);
         phases.lap("game systems");
         crate::commands::install_map_explorer(&global);
+        crate::commands::install_local_time();
         phases.lap("map explorer");
         let watch = Arc::new(WatchState::new(
             config.server.watchdog.early_warning_after.get(),

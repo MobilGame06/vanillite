@@ -344,7 +344,7 @@ pub fn use_item_on(
             }
             play_sound(level, pos, "block.shelf.place_item");
         }
-        return Some(Interaction::Success);
+        return Some(Interaction::SuccessServer);
     }
     // `swapHotbar`.
     let chain = connected(level, pos);
@@ -377,5 +377,5 @@ pub fn use_item_on(
         return Some(Interaction::Consume);
     }
     play_sound(level, pos, "block.shelf.multi_swap");
-    Some(Interaction::Success)
+    Some(Interaction::SuccessServer)
 }

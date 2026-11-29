@@ -183,6 +183,9 @@ pub enum Interaction {
     Pass,
     /// `SUCCESS`: the block reacted; the player swings their arm.
     Success,
+    /// `SUCCESS_SERVER`: like `Success`, but the client does not predict the swing, so the
+    /// player sees its own swing too (`SwingSource.SERVER_ONLY`).
+    SuccessServer,
     /// `CONSUME`: the block reacted without an arm swing.
     Consume,
     /// `FAIL`.
@@ -489,9 +492,12 @@ pub fn block_tags() -> &'static shared::BlockTags {
     &tags().blocks
 }
 
-/// The `minecraft:sound_event` id of `name` (without namespace, e.g. `block.lever.click`);
-/// 0 for unknown names.
+/// The `minecraft:sound_event` id of `name` (without namespace, e.g. `block.lever.click`, or
+/// with `minecraft:`); 0 for unknown names.
 pub fn sound_id(name: &str) -> u16 {
+    if name.starts_with("minecraft:") {
+        return vanillite_data::registry::SOUND_EVENT.id(name).unwrap_or(0);
+    }
     let mut full = [0u8; 96];
     let prefix = b"minecraft:";
     let len = prefix.len() + name.len();

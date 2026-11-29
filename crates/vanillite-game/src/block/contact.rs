@@ -347,18 +347,39 @@ pub fn push_entities_up_from(level: &mut Level, gap: Aabb) {
             -1.0
         };
         if e.as_ref().kind() == vanillite_data::entity::ids::PLAYER {
-            // `ServerPlayer.teleportRelative`: `connection.teleport(..., Relative.ALL)`.
-            crate::player::movement::teleport_within_world(
-                &mut level.entities,
-                id,
-                vanillite_base::Vec3::new(0.0, 1.0 + offset, 0.0),
-                0.0,
-                0.0,
-                0x1ff,
-            );
+            // `ServerPlayer.teleportRelative`: `connection.teleport(..., Relative.ALL)`; later
+            // when the player's data is out of the level (its packets are being handled).
+            if level.entities.player(id).is_some() {
+                teleport_up(level, id, 1.0 + offset);
+            } else if level.pushed_up_players.len() < 256 {
+                level.pushed_up_players.push((id, 1.0 + offset));
+            }
             continue;
         }
         let p = e.as_ref().pos();
         e.set_pos(vanillite_base::Vec3::new(p.x, p.y + 1.0 + offset, p.z));
+    }
+}
+
+/// `ServerPlayer.teleportRelative(0, dy, 0)`.
+fn teleport_up(level: &mut Level, id: vanillite_world::entity::EntityId, dy: f64) {
+    crate::player::movement::teleport_within_world(
+        &mut level.entities,
+        id,
+        vanillite_base::Vec3::new(0.0, dy, 0.0),
+        0.0,
+        0.0,
+        0x1ff,
+    );
+}
+
+/// The players [`push_entities_up_from`] moved while their data was out of the level, once it
+/// is back.
+pub fn push_up_deferred(level: &mut Level) {
+    if level.pushed_up_players.is_empty() {
+        return;
+    }
+    for (id, dy) in std::mem::take(&mut level.pushed_up_players) {
+        teleport_up(level, id, dy);
     }
 }

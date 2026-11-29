@@ -28,8 +28,10 @@ pub(super) enum Used {
     Pass,
     /// `FAIL`.
     Fail,
-    /// `SUCCESS` (or `SUCCESS_SERVER`, `CONSUME`): the use happened.
+    /// `SUCCESS` (or `CONSUME`): the use happened.
     Success,
+    /// `SUCCESS_SERVER`: the use happened; the player sees its own swing.
+    SuccessServer,
 }
 
 /// A click on a block (`UseOnContext`).
@@ -153,7 +155,7 @@ pub(super) fn use_on(
             set_held(ctx, click.hand, stack.clone());
         }
     }
-    if result == Used::Success {
+    if matches!(result, Used::Success | Used::SuccessServer) {
         used_stat(ctx, stack.item);
     }
     Some(result)
@@ -436,7 +438,10 @@ fn bone_meal(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     };
     let pos = click.pos;
     let relative = pos.relative(click.face);
+    let mut result = Used::Success;
     let grown = if crate::block::bonemeal::fertilize(level, pos, &mut stack, ctx.actor.uuid) {
+        // `growCrop` on the server: `SUCCESS_SERVER`.
+        result = Used::SuccessServer;
         Some(pos)
     } else if crate::block::is_face_sturdy(level.block(pos), click.face)
         && crate::block::bonemeal::grow_water_plant_from(
@@ -463,7 +468,7 @@ fn bone_meal(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     }
     level.level_event(None, 1505, at_pos, 15);
     set_held(ctx, click.hand, stack);
-    Used::Success
+    result
 }
 
 /// `HoneycombItem.useOn`: waxes a copper block.

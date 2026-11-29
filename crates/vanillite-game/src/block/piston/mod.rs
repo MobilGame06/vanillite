@@ -28,7 +28,8 @@ use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS, UPDATE_LIMIT, update};
 pub use moving::{
-    MovingPiston, collision_boxes, collision_boxes_at, final_tick, moving_piston_tick,
+    MovingPiston, collision_boxes, collision_boxes_at, final_tick, move_entity_by_shulker_box,
+    moving_piston_tick,
 };
 use resolver::{Resolver, Structure, offset};
 

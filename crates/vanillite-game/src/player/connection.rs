@@ -197,6 +197,9 @@ pub enum ChatRequest {
     /// `LecternBlockEntity.resolveBook`: the written book put on the lectern at the position is
     /// resolved for the player.
     ResolveLecternBook(BlockPos),
+    /// `LecternBlockEntity.loadAdditional`: the written book of a lectern placed with a
+    /// `Book` in its block entity data is resolved for the lectern (no player).
+    ResolvePlacedLecternBook(BlockPos),
     /// An operator screen packet; the server checks the permissions.
     Admin(AdminRequest),
 }
@@ -833,6 +836,22 @@ impl Connection {
                     {
                         self.chat.requests.push(ChatRequest::ResolveLecternBook(at));
                     }
+                    if name == "minecraft:lectern"
+                        && let Some(level) = play.level.level_mut()
+                    {
+                        let placed = at.relative(crate::player::play::direction_wrapped(p.face));
+                        for pos in [at, placed] {
+                            if let Some(crate::level::BlockEntity::Lectern(l)) =
+                                level.block_entity(pos)
+                                && crate::book::needs_resolving(&l.book)
+                            {
+                                self.chat
+                                    .requests
+                                    .push(ChatRequest::ResolvePlacedLecternBook(pos));
+                                break;
+                            }
+                        }
+                    }
                     if let Some(fence) = self.play.bind_fence.take()
                         && self.entity_actions.len() < 16
                     {
@@ -899,7 +918,8 @@ impl Connection {
                     );
                 if swing {
                     // `handlePunch`: the main hand's `attack_animation`.
-                    play.swings.push((Hand::MainHand, true));
+                    play.swings
+                        .push((Hand::MainHand, crate::player::play::Swing::Attack));
                 }
                 if self.entity_actions.len() < 16 {
                     self.entity_actions.push(EntityAction::Punch);

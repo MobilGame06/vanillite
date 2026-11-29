@@ -1,0 +1,20 @@
+{
+  "description": "EnderEyeItem.useOn pushes the entities on the portal frame up onto the eye (Block.pushEntitiesUp, ServerPlayer.teleportRelative), players too: the player who fills the frame under its own feet and another player on a second frame it fills both end up on the eye (B2-66).",
+  "tier": "fast",
+  "level_rng": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -55, 15]],
+  "ticks": 10,
+  "setup": [
+    {"op": "set", "pos": [6, -60, 7], "block": "minecraft:end_portal_frame[facing=north,eye=false]"},
+    {"op": "set", "pos": [8, -60, 7], "block": "minecraft:end_portal_frame[facing=north,eye=false]"}
+  ],
+  "entities": [
+    {"name": "r", "type": "minecraft:player", "pos": [6.5, -59.1875, 7.5]},
+    {"name": "s", "type": "minecraft:player", "pos": [8.5, -59.1875, 7.5]}
+  ],
+  "actions": [
+    {"tick": 3, "op": "use", "entity": "r", "pos": [6, -60, 7], "face": "up", "item": "minecraft:ender_eye"},
+    {"tick": 5, "op": "use", "entity": "r", "pos": [8, -60, 7], "face": "up", "item": "minecraft:ender_eye"}
+  ]
+}

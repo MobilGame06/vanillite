@@ -386,14 +386,17 @@ fn release_occupant(
         return None;
     }
     bee::set_hive_pos(&mut mob, Some(pos));
-    // `setBeeReleaseData`: the time inside counts towards growing up and the love time.
+    // `setBeeReleaseData`: the time inside counts towards growing up (not for an age locked
+    // bee, `updateBeeAge`) and the love time.
     let ticks = occupant.ticks_in_hive;
-    if mob.age < 0 {
-        mob.age = (mob.age + ticks).min(0);
-    } else if mob.age > 0 {
-        mob.age = (mob.age - ticks).max(0);
+    if !mob.age_locked {
+        if mob.age < 0 {
+            mob.age = (mob.age + ticks).min(0);
+        } else if mob.age > 0 {
+            mob.age = (mob.age - ticks).max(0);
+        }
+        mob.baby = mob.age < 0;
     }
-    mob.baby = mob.age < 0;
     mob.in_love = (mob.in_love - ticks).max(0);
     if let Some(f) = flower
         && !bee::has_saved_flower_pos(&mob)
@@ -801,7 +804,14 @@ pub fn creative_drop(level: &mut Level, pos: BlockPos, state: BlockState) {
         return;
     }
     let mut stack = ItemStack::new(item, 1);
-    stack.set_component(components::BEES, encode_bees(&h.stored));
+    let bees = encode_bees(&h.stored);
+    // `applyComponents(collectComponents())`: the kept components, then the bees.
+    if let Some(kept) = level.block_entities.kept_components(pos) {
+        for (id, v) in crate::item_nbt::patch_from_nbt(kept).added {
+            stack.set_component(id, v);
+        }
+    }
+    stack.set_component(components::BEES, bees);
     let mut block_state = Vec::new();
     vanillite_protocol::codec::write_len(&mut block_state, 1);
     vanillite_protocol::codec::write_str(&mut block_state, "honey_level");

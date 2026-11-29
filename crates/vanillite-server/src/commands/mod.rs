@@ -297,6 +297,32 @@ pub(crate) fn install_map_explorer(global: &Global) {
     }));
 }
 
+/// The local time zone's offset from UTC at the Unix time `secs` (`localtime_r`), for the
+/// command block output stamps.
+#[cfg(unix)]
+#[allow(
+    clippy::useless_conversion, // `c_long` is `i32` on 32-bit targets
+    clippy::as_conversions,
+    clippy::cast_possible_truncation
+)]
+fn local_offset(secs: i64) -> i64 {
+    let time = secs as libc::time_t;
+    let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
+    // SAFETY: `localtime_r` only reads `time` and writes the broken-down time into `tm`.
+    let filled = unsafe { !libc::localtime_r(&raw const time, tm.as_mut_ptr()).is_null() };
+    if !filled {
+        return 0;
+    }
+    // SAFETY: `localtime_r` filled `tm` (and it was zeroed before).
+    i64::from(unsafe { tm.assume_init() }.tm_gmtoff)
+}
+
+/// Installs the local time zone of the command block output stamps.
+pub(crate) fn install_local_time() {
+    #[cfg(unix)]
+    vanillite_game::block::technical::command_block::install_local_offset(local_offset);
+}
+
 /// Where a written book to resolve is.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum BookAt {
@@ -304,6 +330,9 @@ pub(crate) enum BookAt {
     Hand(vanillite_protocol::packets::play::serverbound::Hand),
     /// On the lectern at the position (`LecternBlockEntity.resolveBook`).
     Lectern(vanillite_base::BlockPos),
+    /// On the lectern at the position, loaded from its block entity data: resolved by the
+    /// lectern itself (`Lectern` at its centre, game master permissions, no entity).
+    PlacedLectern(vanillite_base::BlockPos),
 }
 
 /// `WrittenBookContent.resolveForItem` with the player's command source.
@@ -315,8 +344,30 @@ pub(crate) fn resolve_book(
     at: BookAt,
 ) {
     use vanillite_protocol::packets::play::serverbound::Hand;
-    let Some(source) = player_source(&level.entities, global, id, world) else {
-        return;
+    let source = match at {
+        BookAt::PlacedLectern(pos) => {
+            let Some(arc) = global.arc() else {
+                return;
+            };
+            let name = vanillite_protocol::text::Component::text("Lectern");
+            CommandSource::new(
+                arc,
+                SourceKind::CommandBlock(Arc::new(source::BlockOutput::new(false, name))),
+                2,
+                world,
+                vanillite_base::Vec3::new(
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y) + 0.5,
+                    f64::from(pos.z) + 0.5,
+                ),
+                (0.0, 0.0),
+                None,
+            )
+        }
+        _ => match player_source(&level.entities, global, id, world) {
+            Some(source) => source,
+            None => return,
+        },
     };
     let slot = |level: &vanillite_game::level::Level, hand: Hand| match hand {
         Hand::MainHand => level
@@ -333,7 +384,7 @@ pub(crate) fn resolve_book(
                 None => return,
             }
         }
-        BookAt::Lectern(pos) => match level.block_entity(pos) {
+        BookAt::Lectern(pos) | BookAt::PlacedLectern(pos) => match level.block_entity(pos) {
             Some(vanillite_game::level::BlockEntity::Lectern(l)) => l.book.clone(),
             _ => return,
         },
@@ -355,7 +406,7 @@ pub(crate) fn resolve_book(
                     p.inventory.set(i, stack);
                 }
             }
-            BookAt::Lectern(pos) => {
+            BookAt::Lectern(pos) | BookAt::PlacedLectern(pos) => {
                 if let Some(vanillite_game::level::BlockEntity::Lectern(l)) =
                     level.block_entity_mut(pos)
                 {

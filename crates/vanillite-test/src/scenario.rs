@@ -58,6 +58,8 @@
 //!   values (`attr`, from `update_attributes`).
 //! - `client_combat`: with `client_view`, the view also holds the combat packets the players
 //!   got: motion, hurt animation, damage events, animations, teleports and rotations.
+//! - `client_effects`: with `client_view`, the view also holds the sounds and hand swings
+//!   the players got.
 //! - `client_view`: with `dimensions`, frames also hold what the players' clients received
 //!   (`"events"` instead of `true`: also their level and entity events)
 //!   during the tick, normalized (`view`, see [`crate::client_view`]): entities added and
@@ -307,6 +309,9 @@ pub struct WorldSpec {
     /// Whether the client view holds the combat packets (`"client_combat": true`; the
     /// recorder then records them).
     pub client_combat: bool,
+    /// Whether the client view holds the sounds and hand swings (`"client_effects": true`;
+    /// the recorder then records them).
+    pub client_effects: bool,
     /// Whether the client view also holds level and entity events (`"client_view": "events"`).
     pub view_events: bool,
     /// Whether the End generates like a new Vanilla world (`"end": "normal"`).
@@ -802,6 +807,10 @@ impl Scenario {
             .get("client_combat")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let client_effects = v
+            .get("client_effects")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let features: Vec<String> = v
             .get("features")
             .and_then(Value::as_array)
@@ -912,6 +921,7 @@ impl Scenario {
                 client_view,
                 client_attributes,
                 client_combat,
+                client_effects,
                 view_events,
                 normal_end,
                 features,

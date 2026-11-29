@@ -384,7 +384,7 @@ fn light_use_without_item(
     }
     let next = (state.int("level").unwrap_or(0) + 1) % 16;
     level.set_block(pos, state.set_int("level", next), update::CLIENTS);
-    Interaction::Success
+    Interaction::SuccessServer
 }
 
 /// `CopperGolemStatueBlock.useItemOn`: anything but an axe turns the statue's pose. On an

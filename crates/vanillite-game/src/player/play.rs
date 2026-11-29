@@ -382,9 +382,8 @@ pub struct PlayContext<'a> {
     pub spawn_protected: &'a dyn Fn(BlockPos) -> bool,
     /// Stacks the player drops this tick.
     pub drops: &'a mut Vec<Drop>,
-    /// Hand swings with whether they use the main hand's `attack_animation` (a punch; else
-    /// `SwingAnimation.DEFAULT`).
-    pub swings: &'a mut Vec<(Hand, bool)>,
+    /// Hand swings and how they show.
+    pub swings: &'a mut Vec<(Hand, Swing)>,
     /// Plugin hooks (block breaking and placing).
     pub hooks: &'a dyn crate::hooks::GameHooks,
     /// The player's statistics (`None` in tests).
@@ -609,6 +608,18 @@ impl BlockReader for LevelReader<'_> {
     }
 }
 
+/// How a hand swing shows (`LivingEntity.swing`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Swing {
+    /// A use (`SwingAnimation.DEFAULT`) the client predicted: the others see it.
+    Use,
+    /// A use whose result swings on the server only (`SUCCESS_SERVER`): the player sees it
+    /// too (`sendToTrackingPlayersAndSelf`).
+    UseServer,
+    /// A punch with the main hand's `attack_animation`.
+    Attack,
+}
+
 /// `ServerPlayerGameMode`: the digging state of a player.
 #[derive(Clone, Debug, Default)]
 pub struct Digging {
@@ -644,6 +655,8 @@ pub struct Digging {
     pub start_using: Option<Hand>,
     /// The use on a block was an item interaction (`ItemStack.useOn` succeeded).
     item_used: bool,
+    /// The use on a block succeeded with `SUCCESS_SERVER`: the player sees its own swing.
+    swing_server: bool,
     /// The item of the stack in the hand when the use on a block started.
     use_before: u16,
 }
@@ -1332,6 +1345,7 @@ impl Digging {
                 };
                 self.use_before = before.item;
                 self.item_used = false;
+                self.swing_server = false;
                 let swings = self.use_item_on_block(ctx, p.hand, pos, face, hit, p.inside, sink);
                 if self.item_used {
                     after_item_use(ctx, p.hand, &before, sink);
@@ -1350,8 +1364,13 @@ impl Digging {
                 if swings {
                     // Vanilla 26.3 swings twice for a successful use (two branches of
                     // `handleUseItemOn` both call `swingAndResetAttackStrength`).
-                    ctx.swings.push((p.hand, false));
-                    ctx.swings.push((p.hand, false));
+                    let swing = if self.swing_server {
+                        Swing::UseServer
+                    } else {
+                        Swing::Use
+                    };
+                    ctx.swings.push((p.hand, swing));
+                    ctx.swings.push((p.hand, swing));
                 }
             }
             block_update(sink, ctx.level, pos);
@@ -1428,7 +1447,8 @@ impl Digging {
                 if let Some(result) = result {
                     ctx.trigger(Event::ItemUsedOnBlock(pos, before));
                     any_block_use(ctx, hand, pos, self.use_before);
-                    return result == crate::block::Interaction::Success;
+                    self.swing_server = result == crate::block::Interaction::SuccessServer;
+                    return self.swing_server || result == crate::block::Interaction::Success;
                 }
             } else if hand == Hand::MainHand
                 && ctx.actor.leads_mobs
@@ -1502,6 +1522,7 @@ impl Digging {
                     self.open_requested(ctx, sink);
                     if let Some(
                         result @ (crate::block::Interaction::Success
+                        | crate::block::Interaction::SuccessServer
                         | crate::block::Interaction::Consume),
                     ) = result
                     {
@@ -1511,7 +1532,8 @@ impl Digging {
                             Event::DefaultBlockUse(pos)
                         });
                         any_block_use(ctx, hand, pos, self.use_before);
-                        return result == crate::block::Interaction::Success;
+                        self.swing_server = result == crate::block::Interaction::SuccessServer;
+                        return self.swing_server || result == crate::block::Interaction::Success;
                     }
                 } else if has_use_action(state) {
                     // Blocks whose use is not implemented yet consume the click.
@@ -1555,6 +1577,8 @@ impl Digging {
             }
             ctx.trigger(Event::ItemUsedOnBlock(pos, stack));
             any_block_use(ctx, hand, pos, self.use_before);
+            // `VaultBlock.useItemOn`: `SUCCESS_SERVER`.
+            self.swing_server = true;
             return true;
         }
         if stack.is_empty() {
@@ -1689,7 +1713,11 @@ impl Digging {
         }
         let click = item_use::Click { hand, pos, face };
         if let Some(result) = item_use::use_on(ctx, click, sink) {
-            if result == item_use::Used::Success {
+            if matches!(
+                result,
+                item_use::Used::Success | item_use::Used::SuccessServer
+            ) {
+                self.swing_server = result == item_use::Used::SuccessServer;
                 self.item_used = true;
                 ctx.trigger(Event::ItemUsedOnBlock(pos, stack));
                 any_block_use(ctx, hand, pos, self.use_before);
@@ -2065,6 +2093,13 @@ impl Digging {
         {
             state = with;
         }
+        // `TestBlock.getStateForPlacement`: the mode of the item's block state.
+        if state.block() == vanillite_data::block::ids::TEST_BLOCK
+            && let Some(placed) = apply_block_state_component(stack, state)
+            && let Some(with) = placed.value("mode").and_then(|m| state.with("mode", m))
+        {
+            state = with;
+        }
         if let Some(level) = ctx.level.level_mut() {
             state = crate::block::creaking_heart::placement_state(level, state);
             // `canSurvive` with the light the placement rules take as met: crops and pitcher
@@ -2090,12 +2125,11 @@ impl Digging {
         if !ctx.level.set_block(target, state, update::ALL_IMMEDIATE) {
             return false;
         }
-        // `PLACED_BLOCK` only while the placed block is still there (`placedState.is(block)`:
-        // not for concrete powder that hardened or TNT that primed at once).
-        if ctx.level.block(target).block() == state.block() {
-            ctx.trigger(Event::PlacedBlock(target, stack.clone()));
-        }
-        if ctx.level.block(target).block() == state.block() {
+        // `placedState.is(block)`: the block components, `setPlacedBy` and `PLACED_BLOCK` only
+        // while the placed block is still there (not for concrete powder that hardened or TNT
+        // that primed at once).
+        let still_there = ctx.level.block(target).block() == state.block();
+        if still_there {
             if let Some(updated) = apply_block_state_component(stack, state) {
                 ctx.level.set_block(target, updated, update::CLIENTS);
                 state = updated;
@@ -2197,6 +2231,9 @@ impl Digging {
         }
         if placed.block() == state.block() {
             ctx.level.placed_by(target, placed);
+        }
+        if still_there {
+            ctx.trigger(Event::PlacedBlock(target, stack.clone()));
         }
         let sound = placed.block().sound();
         // `SolidBucketItem`: its own place sound, the empty bucket stays in the hand.
@@ -2308,7 +2345,11 @@ impl Digging {
             level.block_entity(pos),
             Some(crate::level::BlockEntity::TrialSpawner(_))
         ) {
-            crate::block::trial_spawner::set_entity_id(level, pos, entity);
+            let extra = match &extra {
+                Some(vanillite_nbt::Tag::Compound(data)) => data.clone(),
+                _ => vanillite_nbt::Compound::new(),
+            };
+            crate::block::trial_spawner::set_entity_id(level, pos, entity, &extra);
         }
         level.block_entity_changed(pos);
         level.game_event_at(player, crate::level::game_event::events().block_change, pos);
@@ -2356,7 +2397,7 @@ impl Digging {
             None => false,
             Some(item_use::UseAir::Done(result)) => {
                 if result == item_use::Used::Success {
-                    ctx.swings.push((hand, false));
+                    ctx.swings.push((hand, Swing::Use));
                 }
                 true
             }
@@ -2378,7 +2419,7 @@ impl Digging {
                     place::update_placement_context(&place_ctx, &LevelReader(&*ctx.level))
                     && self.place_block(ctx, hand, &stack, &place_ctx)
                 {
-                    ctx.swings.push((hand, false));
+                    ctx.swings.push((hand, Swing::Use));
                 }
                 true
             }
