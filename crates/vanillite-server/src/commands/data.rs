@@ -14,12 +14,17 @@ use vanillite_world::entity::EntityId;
 use super::source::CommandSource;
 use super::{Env, nbt_ops, select};
 use crate::global::Global;
+use crate::world::WorldId;
 
 /// Where data lives.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum DataTarget {
-    /// An entity of the command's world.
-    Entity { uuid: u128, id: EntityId },
+    /// An entity of the command's world or of another world at hand.
+    Entity {
+        uuid: u128,
+        id: EntityId,
+        world: WorldId,
+    },
     /// A block entity.
     Block(BlockPos),
     /// Command storage.
@@ -54,10 +59,23 @@ pub(crate) fn target(
     match args.get(name) {
         Some(ArgValue::Entity(selector)) => {
             let t = select::single(env, source, selector)?;
-            let id = t
-                .entity
-                .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
-            Ok(DataTarget::Entity { uuid: t.uuid, id })
+            // An entity of another world (a player found by name or UUID) is read there when
+            // that world is at hand, like Vanilla's single thread sees every level.
+            let (id, world) = match t.entity {
+                Some(id) => (Some(id), env.world),
+                None => (
+                    env.level_ref(t.world)
+                        .and_then(|l| select::find_uuid(&l.entities, t.uuid)),
+                    t.world,
+                ),
+            };
+            let id =
+                id.ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
+            Ok(DataTarget::Entity {
+                uuid: t.uuid,
+                id,
+                world,
+            })
         }
         Some(ArgValue::Coordinates(c)) => {
             // `BlockPosArgument.getLoadedBlockPos`, then the block entity.
@@ -106,7 +124,9 @@ pub(crate) fn read(target: &DataTarget, env: &Env<'_>) -> Result<Compound, Comma
             .get(id)
             .cloned()
             .unwrap_or_default()),
-        DataTarget::Entity { id, .. } => entity_nbt(&env.level.entities, *id)
+        DataTarget::Entity { id, world, .. } => env
+            .level_ref(*world)
+            .and_then(|l| entity_nbt(&l.entities, *id))
             .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![])),
         DataTarget::Block(pos) => env
             .level
@@ -172,8 +192,11 @@ pub(crate) fn write(
             env.global.systems.storage().set(id.clone(), data);
             Ok(())
         }
-        DataTarget::Entity { uuid, id } => {
-            apply_entity_nbt(&mut env.level.entities, *id, &data)?;
+        DataTarget::Entity { uuid, id, world } => {
+            let level = env
+                .level_of(*world)
+                .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
+            apply_entity_nbt(&mut level.entities, *id, &data)?;
             join_team(env.global, *uuid, &data);
             Ok(())
         }

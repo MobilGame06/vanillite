@@ -139,6 +139,26 @@ impl<'a> LentWorlds<'a> {
     }
 }
 
+impl LentWorlds<'_> {
+    /// The overworld and the levels of the other worlds by world index (`None` at the
+    /// overworld's), once the threads lent them ([`GlobalWorlds::lend`]); `None` in sequential
+    /// mode or without an overworld.
+    pub(super) fn overworld_and_others(
+        &mut self,
+    ) -> Option<(&mut ServerWorld, crate::commands::OtherLevels<'_>)> {
+        let mut worlds = self.lent.iter_mut().map(|slot| {
+            // SAFETY: each lent world is a different world whose thread waits while it is lent
+            // (see `LentWorld`); the references live no longer than this borrow of `self`.
+            slot.as_mut().map(|lent| unsafe { &mut *lent.world })
+        });
+        let overworld = worlds.next().flatten()?;
+        let others = std::iter::once(None)
+            .chain(worlds.map(|w| w.map(ServerWorld::level_mut)))
+            .collect();
+        Some((overworld, others))
+    }
+}
+
 impl GlobalWorlds for LentWorlds<'_> {
     fn lend(&mut self) {
         if !self.lent_all {

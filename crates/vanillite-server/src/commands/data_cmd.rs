@@ -54,8 +54,10 @@ impl Accessor {
         }
         let target = data::target(args, name, source, env)?;
         let (kind, name) = match &target {
-            DataTarget::Entity { id, .. } => {
-                let display = select::local(&env.level.entities, env.world, *id)
+            DataTarget::Entity { id, world, .. } => {
+                let display = env
+                    .level_ref(*world)
+                    .and_then(|l| select::local(&l.entities, *world, *id))
                     .map(|t| t.display(env.global))
                     .unwrap_or_else(Component::empty);
                 ("entity", vec![Arg::from(display)])
@@ -90,7 +92,9 @@ impl Accessor {
     /// name).
     fn modified(&self, env: &Env<'_>) -> Component {
         let name = match &self.target {
-            DataTarget::Entity { id, .. } => select::local(&env.level.entities, env.world, *id)
+            DataTarget::Entity { id, world, .. } => env
+                .level_ref(*world)
+                .and_then(|l| select::local(&l.entities, *world, *id))
                 .map(|t| vec![Arg::from(t.display(env.global))])
                 .unwrap_or_else(|| self.name.clone()),
             _ => self.name.clone(),
