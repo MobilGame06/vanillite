@@ -770,7 +770,12 @@ impl WorldSurvival {
             dimension,
             id,
             events,
-            player::kill,
+            // `/kill`: `hurtServer(genericKill, Float.MAX_VALUE)`.
+            vanillite_game::survival::damage::DamageSource::of(
+                global.level.damage_types.generic_kill,
+            ),
+            f32::MAX,
+            (None, None),
         )
     }
 
@@ -798,14 +803,7 @@ impl WorldSurvival {
             (None, None)
         };
         Self::on_player(
-            entities,
-            chunks,
-            random,
-            global,
-            dimension,
-            id,
-            events,
-            |entity, data, env| player::hurt_by(entity, data, env, source, amount, attackers),
+            entities, chunks, random, global, dimension, id, events, source, amount, attackers,
         )
     }
 
@@ -894,8 +892,9 @@ impl WorldSurvival {
         r
     }
 
-    /// Runs `f` on a player with a survival environment outside the tick (commands) and
-    /// delivers its effects at once; its game events go to `events` for the caller to post.
+    /// Hurts a player with a survival environment outside the tick (commands) and delivers
+    /// its effects at once; its game events go to `events` for the caller to post. The
+    /// plugins' damage and death events see the world's entities.
     #[allow(clippy::too_many_arguments)]
     fn on_player(
         entities: &mut Entities,
@@ -905,11 +904,9 @@ impl WorldSurvival {
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
-        f: impl FnOnce(
-            &mut vanillite_world::entity::EntityMut<'_>,
-            &mut vanillite_game::player::PlayerData,
-            &mut Env<'_>,
-        ) -> bool,
+        source: vanillite_game::survival::damage::DamageSource,
+        amount: f32,
+        attackers: (Option<u128>, Option<u128>),
     ) -> bool {
         struct NoBlocks;
         impl BlockAccess for NoBlocks {
@@ -952,15 +949,28 @@ impl WorldSurvival {
             out: &mut out,
             inside_ahead: &[],
         };
-        let Entities { store, players, .. } = entities;
-        let Some(mut entity) = store.get_mut(id) else {
+        let Some(uuid) = entities.store.get(id).map(|e| e.uuid()) else {
             return false;
         };
-        let row = entity.as_ref().kind_row();
-        let Some(data) = players.get_mut(row) else {
-            return false;
+        let mut hurt = player::PlayerHurt::new(uuid, source, amount, attackers, Default::default());
+        let done = loop {
+            let Entities { store, players, .. } = &mut *entities;
+            let Some(mut entity) = store.get_mut(id) else {
+                return false;
+            };
+            let row = entity.as_ref().kind_row();
+            let Some(data) = players.get_mut(row) else {
+                return false;
+            };
+            if let Some(done) = hurt.step(&mut entity, data, &mut env, None) {
+                break done;
+            }
+            hurt.ask(
+                env.hooks,
+                env.types,
+                vanillite_game::hooks::HookWorld::entities(entities),
+            );
         };
-        let done = f(&mut entity, data, &mut env);
         deliver_simple(&out, entities, &global.network_ids, random, global);
         collect_game_events(&out, events);
         done

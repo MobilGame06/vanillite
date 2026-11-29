@@ -146,27 +146,33 @@ pub fn hurt(
         (None, None)
     };
     let names = source_names(ents, env, &source);
-    let Entities { store, players, .. } = ents;
-    let Some(mut entity) = store.get_mut(target) else {
+    let Some(uuid) = ents.store.get(target).map(|e| e.uuid()) else {
         return false;
     };
-    let row = entity.as_ref().kind_row();
-    let Some(data) = players.get_mut(row) else {
-        return false;
+    // The plugins' damage, resurrect and death events between the steps see the whole world,
+    // the entities released.
+    let mut steps = player::PlayerHurt::new(uuid, source, amount, attackers, names);
+    let mut was_alive = None;
+    let (hurt, died, blocked_by_item) = loop {
+        let Entities { store, players, .. } = &mut *ents;
+        let Some(mut entity) = store.get_mut(target) else {
+            return false;
+        };
+        let row = entity.as_ref().kind_row();
+        let Some(data) = players.get_mut(row) else {
+            return false;
+        };
+        let alive = *was_alive.get_or_insert(!data.survival.is_dead_or_dying());
+        if let Some(hurt) = steps.step(&mut entity, data, env, armor.as_deref()) {
+            let died = alive && data.survival.is_dead_or_dying();
+            break (hurt, died, data.survival.blocked_by_item.take());
+        }
+        steps.ask(
+            env.hooks,
+            env.types,
+            crate::hooks::HookWorld::split(level, ents),
+        );
     };
-    let was_alive = !data.survival.is_dead_or_dying();
-    let hurt = player::hurt_with(
-        &mut entity,
-        data,
-        env,
-        source,
-        amount,
-        armor.as_deref(),
-        attackers,
-        names,
-    );
-    let died = was_alive && data.survival.is_dead_or_dying();
-    let blocked_by_item = data.survival.blocked_by_item.take();
     // The killer's type while it is still there (`ENTITY_KILLED_BY`).
     if died {
         let mut credit = None;
@@ -1143,6 +1149,7 @@ fn die(
             .and_then(|c| ents.store.get(c))
             .map(|c| c.uuid());
         env.hooks.entity_death(
+            crate::hooks::HookWorld::split(level, ents),
             e.uuid(),
             e.kind().name(),
             &env.types.get(source.kind).id,

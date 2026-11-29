@@ -1712,24 +1712,26 @@ impl GameHooks for WorldHooks {
 
     fn player_death(
         &self,
+        world: HookWorld<'_>,
         player: u128,
         damage_type: &str,
         killer: Option<u128>,
         death: &mut vanillite_game::hooks::Death,
     ) {
         self.hooks()
-            .player_death(player, damage_type, killer, death);
+            .player_death(world, player, damage_type, killer, death);
     }
 
     fn entity_death(
         &self,
+        world: HookWorld<'_>,
         entity: u128,
         entity_type: &str,
         damage_type: &str,
         killer: Option<u128>,
     ) {
         self.hooks()
-            .entity_death(entity, entity_type, damage_type, killer);
+            .entity_death(world, entity, entity_type, damage_type, killer);
     }
 
     fn player_interact(
@@ -1914,6 +1916,7 @@ impl GameHooks for Hooks<'_> {
 
     fn player_death(
         &self,
+        world: HookWorld<'_>,
         player: u128,
         damage_type: &str,
         killer: Option<u128>,
@@ -1928,6 +1931,7 @@ impl GameHooks for Hooks<'_> {
             .map(Component::to_json_string)
             .unwrap_or_default();
         let Some(outcome) = self.host.player_death(
+            Some(&mut LevelView::new(world, self.world)),
             self.world,
             player,
             damage_type,
@@ -1945,13 +1949,23 @@ impl GameHooks for Hooks<'_> {
 
     fn entity_death(
         &self,
+        world: HookWorld<'_>,
         entity: u128,
         entity_type: &str,
         damage_type: &str,
         killer: Option<u128>,
     ) {
-        self.host
-            .entity_death(self.world, entity, entity_type, damage_type, killer);
+        if !self.host.wants(vanillite_abi::event::ENTITY_DEATH) {
+            return;
+        }
+        self.host.entity_death(
+            Some(&mut LevelView::new(world, self.world)),
+            self.world,
+            entity,
+            entity_type,
+            damage_type,
+            killer,
+        );
     }
 
     fn player_interact(
