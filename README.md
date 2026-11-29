@@ -24,7 +24,7 @@ plugins over a stable C ABI. Vanillite always targets the newest Minecraft relea
 **26.3**; older clients can join through the built-in version translation, Bedrock players
 through the built-in Bedrock frontend.
 
-> **Beta.** Vanillite `0.1.0-beta.5` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
+> **Beta.** Vanillite `0.1.0-beta.6` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
 > report problems in the [issues](https://github.com/hthoene/vanillite/issues).
 
 ## Highlights
@@ -36,35 +36,34 @@ through the built-in Bedrock frontend.
   on a shared worker pool, chunks are encoded once and sent to every viewer. Runs on a single
   core and respects container CPU and memory limits.
 - **Profiles instead of forks.** One switch between `paper` (the default), the Vanilla profile
-  `vanilla`, `technical`, `spigot` and `performance`; every deviation from Vanilla is a single,
-  documented rule.
+  `vanilla`, `technical`, `spigot`, `performance` and `crowd`; every deviation from Vanilla is a
+  single, documented rule.
 - **Own world format.** New worlds are stored in a compact, crash-safe format; existing Anvil
   worlds keep working, and both convert into each other at any time.
 - **Native plugins.** Plugins are shared libraries written against a stable C ABI, with a safe
-  Rust SDK. They can replace whole systems such as the world generator.
-- **More clients.** Java clients from 1.20 to 26.2 through the multi-version layer, Bedrock
-  Edition through the built-in frontend, and a Velocity-compatible proxy.
+  Rust SDK. They can replace whole systems such as the world generator; an anti-cheat API and
+  plugin NPCs are part of it.
+- **Paper and Spigot plugins.** Put the jars into `plugins/`: the optional Bukkit layer is set
+  up on its own (FastAsyncWorldEdit, Citizens, GrimAC and many more), at no cost without it.
+- **More clients.** Java 26.3 and, through the multi-version layer, every Java client from 1.20
+  to 26.2; Bedrock Edition (1.26.40 to 1.26.66) through the built-in frontend; and a
+  Velocity-compatible proxy.
 
 ### Measured
 
-From the nightly benchmark suite on 4 cores of a Ryzen 9 5950X with headless bots, run of
-2026-11-27 (Paper and Vanilla rows and the last two lines from the run of 2026-11-25). Every
-number, the method and the history are in [`benchmarks/README.md`](benchmarks/README.md).
+From the nightly benchmark suite on 4 CPUs of an AMD EPYC-Milan with headless bots, run of
+2026-11-27. Every number, the method and the history are in
+[`benchmarks/README.md`](benchmarks/README.md).
 
 | Scenario | Vanillite | Paper 26.3 | Vanilla 26.3 |
 |---|---:|---:|---:|
-| Idle memory after start (RSS) | **282 MiB** | 1385 MiB | 1003 MiB |
-| 500 cows in a pen, mean tick time | **6.69 ms** | 10.4 ms | 11.3 ms |
-| 2 000 dropped items, mean tick time | **5.96 ms** | 8.27 ms | 12.44 ms |
-| Flowing water and lava, mean tick time | **4.06 ms** | 5.05 ms | 5.28 ms |
-| 1 024 hoppers, mean tick time | **4.5 ms** | 5.33 ms | 4.78 ms |
-| World pre-generation, chunks per second | **248** | 60.96 | – |
-| Proxy CPU at 500 players (vanillite-proxy vs Velocity) | **78 %** | 257 % | – |
+| Idle memory after start (RSS) | **81 MiB** | 1389 MiB | 1017 MiB |
+| Warm start until the first status ping | **1.16 s** | 12.83 s | 12.71 s |
+| Redstone clocks, dust lines and pistons, mean tick time | **11.54 ms** | 23.62 ms | 27.07 ms |
 
-Pre-generation compares Vanillite's chunk pipeline benchmark with the Chunky plugin in a
-running Paper server. Not every scenario is ahead yet: the redstone and TNT scenarios currently take longer per
-tick than Paper, and the world save scenario regressed in the latest run. The benchmark page
-lists them all.
+The other scenarios on this hardware have Vanillite numbers only so far (for example 416 chunks
+per second of world pre-generation and 500 players close together with a 95th-percentile tick
+time under 50 ms); not every scenario is ahead yet. The benchmark page lists them all.
 
 ## Quick start
 
@@ -78,20 +77,23 @@ New servers use the `paper` profile: they behave like a default Paper server. Fo
 exact Vanilla behaviour set `profile = "vanilla"` in `vanillite.toml` (or
 `VANILLITE_PROFILE=vanilla`); see [Configuration](#configuration).
 
-### Release archive
+### Download
 
-Download the archive for your system from the
-[releases](https://github.com/hthoene/vanillite/releases) (Linux x86_64 and aarch64, Windows
-x86_64, macOS aarch64 and x86_64), unpack it into its own folder and start it there:
+The [releases](https://github.com/hthoene/vanillite/releases) have the server for Linux x86_64
+and aarch64, Windows x86_64 and macOS aarch64 and x86_64, each as a single program and as an
+archive:
 
-```sh
-./vanillite            # Windows: vanillite.exe
-```
+- **Windows:** `vanillite-<version>-mc<minecraft>-windows-x86_64.exe`, code-signed (publisher:
+  Open Source Developer Hannes Thöne). Put it into its own folder and double-click it.
+- **Linux and macOS:** `vanillite-<version>-mc<minecraft>-<os>-<arch>`, the bare binary. Put it
+  into its own folder and start it there.
+- **Archives** (`.tar.gz`, Windows `.zip`): the same program plus, on Linux, `vanillite-gnu`
+  (the build that loads plugins) and on Linux x86_64 `vanillite-x86-64-v3` (the faster build for
+  CPUs with AVX2); the server starts the right one itself. Unpack into its own folder and start
+  `./vanillite` (Windows: `vanillite.exe`).
 
-You can also download only the program, without unpacking:
-`vanillite-<version>-mc<minecraft>-<os>-<arch>` (Windows:
-`vanillite-<version>-mc<minecraft>-windows-x86_64.exe`). Put it into its own folder and start it
-there. On Linux and macOS make it executable once after a browser download:
+`SHA256SUMS` lists the checksums of every file. On Linux and macOS make the bare binary
+executable once after a browser download:
 
 ```sh
 chmod +x vanillite-*
@@ -101,8 +103,8 @@ xattr -d com.apple.quarantine vanillite-*   # macOS only: the binary is not sign
 (On macOS, opening it once with right-click > Open works too.) It carries the licence files: the
 first start writes `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES` and `README.txt` next to it,
 `vanillite --license` prints the licence and notices and `vanillite --license --third-party` the
-licences of the third-party software in it. On Linux, Paper and Spigot plugins need the archive: it holds
-`vanillite-gnu`, the build that loads them, and `vanillite-x86-64-v3` (AVX2).
+licences of the third-party software in it. On Linux, native and Paper/Spigot plugins need the
+archive's `vanillite-gnu`.
 
 `vanillite --help` lists the commands (`run`, `health`, `convert`, `export`, `upgrade-world`,
 `version`, `license`); `--dir <folder>` picks another server folder. Stop the server with `stop` or
@@ -142,7 +144,7 @@ volumes:
 | `latest` | the newest release: the newest beta until the first stable release, then the newest stable |
 | `beta` | the newest beta, also across Minecraft versions |
 | `mc26.3-beta` | the newest beta for Minecraft 26.3 |
-| `0.1.0-beta.5-mc26.3` | exactly this release |
+| `0.1.0-beta.6-mc26.3` | exactly this release |
 
 The health check (`vanillite health`) sends a status ping. A bind-mounted `/data` must be
 writable by UID 10001. Console commands go through `docker attach` (start the container with
@@ -271,17 +273,18 @@ vanillite_plugin::export_plugin!(Hello);
 ```
 
 The complete example is [`examples/hello-plugin`](examples/hello-plugin); the guide is
-[docs/plugins.md](docs/plugins.md). Java plugins for Bukkit, Spigot or Paper do not run on
-Vanillite.
+[docs/plugins.md](docs/plugins.md). Paper and Spigot plugins run through the optional Bukkit
+layer, see [Paper and Spigot plugins](#paper-and-spigot-plugins).
 
 ## Bedrock, older clients and the proxy
 
 - **Bedrock Edition** (`bedrock.enabled = true`): a RakNet listener (UDP, port 19132 by
   default) with Xbox Live login translates Bedrock clients into Java connections inside the
-  server. Bedrock players get a name prefix (`.` by default) and a UUID derived from their
-  XUID.
+  server, for Bedrock 1.26.40 to 1.26.66 over RakNet and NetherNet. Bedrock players get a
+  name prefix (`.` by default) and a UUID derived from their XUID.
 - **Older Java clients** (`multiversion.versions`): 1.20 to 26.2 by default, translated to
-  26.3 and back; clients of the server's own version pay nothing.
+  26.3 and back; every version from 1.20.1 to 26.2 is tested with the real Minecraft client.
+  Clients of the server's own version pay nothing.
 - **vanillite-proxy**: a Velocity-compatible proxy (modern, BungeeCord or no forwarding, server
   switches without reconnect, fallback when a server goes down, the BungeeCord plugin channel,
   `/server`, `/glist`, `/send`, `/alert`, `/proxy reload`, a console) in front of Vanillite,
@@ -293,8 +296,8 @@ Vanillite.
 
 Vanillite is a beta for Minecraft 26.3. Known limitations:
 
-- Bedrock players cannot yet use containers other than their inventory (chests, crafting
-  tables, furnaces), craft or interact with entities, and do not see Java particles.
+- Bedrock support is early: tested with a strict test client and only starting to be tried with
+  real Bedrock apps; some Java features are still missing for Bedrock players.
 - Some benchmark scenarios are still slower than Paper (see [Measured](#measured)).
 - Worlds of Minecraft versions before 26.1 should be opened once with the Vanilla 26.3 server
   first, which upgrades their data.
@@ -306,7 +309,7 @@ The Rust toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml); ru
 it on the first build.
 
 ```sh
-git clone https://github.com/hthoene/vanillite.git && cd Vanillite
+git clone https://github.com/hthoene/vanillite.git && cd vanillite
 cargo build --release -p vanillite          # target/release/vanillite
 cargo xtask dev                              # build and run a dev server in ./run
 ```
