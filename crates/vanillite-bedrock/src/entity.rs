@@ -105,7 +105,19 @@ pub struct Data {
     pub stand_flags: Option<u8>,
     /// `DATA_NO_GRAVITY` (index 5).
     pub no_gravity: Option<bool>,
+    /// `DATA_POSE` (index 6), the `Pose` id.
+    pub pose: Option<u8>,
+    /// `DATA_LIVING_ENTITY_FLAGS` (index 8 of living entities: using an item, off hand,
+    /// spin attack).
+    pub living_flags: Option<u8>,
+    /// `SLEEPING_POS_ID` (index 14 of living entities): the bed of a sleeping entity.
+    pub sleeping_pos: Option<Option<[i32; 3]>>,
+    /// `DATA_PLAYER_ABSORPTION_ID` (index 17 of players).
+    pub absorption: Option<f32>,
 }
+
+/// `Pose.SLEEPING`.
+pub const POSE_SLEEPING: u8 = 2;
 
 /// Serializer ids (`EntityDataSerializers` registration order of 26.3) read here.
 mod serializer {
@@ -178,6 +190,7 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
     let is_text = kind == "minecraft:text_display";
     let is_interaction = kind == "minecraft:interaction";
     let is_stand = kind == "minecraft:armor_stand";
+    let is_player = kind == "minecraft:player";
     let mut d = Data::default();
     let mut r = Reader::new(raw);
     for _ in 0..64 {
@@ -193,6 +206,7 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
         let ok = match serializer {
             serializer::BYTE => r.u8().map(|v| match index {
                 0 => d.flags = Some(v),
+                8 => d.living_flags = Some(v),
                 18 if is_sheep => d.wool = Some(v),
                 15 if is_stand => d.stand_flags = Some(v),
                 _ => {}
@@ -209,6 +223,7 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
             serializer::FLOAT => r.f32().map(|v| match index {
                 8 if is_interaction => d.width = Some(v),
                 9 if is_interaction => d.height = Some(v),
+                17 if is_player => d.absorption = Some(v),
                 _ => {}
             }),
             serializer::STRING => r.string(32_767).map(|_| ()),
@@ -247,8 +262,18 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
             serializer::ROTATIONS => r.take(12).map(|_| ()),
             serializer::BLOCK_POS => r.i64().map(|_| ()),
             serializer::OPTIONAL_BLOCK_POS => match r.u8() {
-                Ok(0) => Ok(()),
-                Ok(_) => r.i64().map(|_| ()),
+                Ok(0) => {
+                    if index == 14 {
+                        d.sleeping_pos = Some(None);
+                    }
+                    Ok(())
+                }
+                Ok(_) => r.i64().map(|v| {
+                    if index == 14 {
+                        let p = vanillite_protocol::types::BlockPos::unpack(v);
+                        d.sleeping_pos = Some(Some([p.x, p.y, p.z]));
+                    }
+                }),
                 Err(e) => Err(e),
             },
             serializer::OPTIONAL_LIVING_ENTITY_REFERENCE => match r.u8() {
@@ -283,11 +308,15 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
             },
             serializer::VECTOR3 => r.take(12).map(|_| ()),
             serializer::QUATERNION => r.take(16).map(|_| ()),
+            serializer::POSE => r.varint().map(|v| {
+                if index == 6 {
+                    d.pose = u8::try_from(v).ok();
+                }
+            }),
             serializer::DIRECTION
             | serializer::BLOCK_STATE
             | serializer::OPTIONAL_BLOCK_STATE
             | serializer::OPTIONAL_UNSIGNED_INT
-            | serializer::POSE
             | serializer::FIRST_VARIANT..=serializer::LAST_VARIANT
             | serializer::FIRST_STATE..=serializer::LAST_STATE
             | serializer::HUMANOID_ARM

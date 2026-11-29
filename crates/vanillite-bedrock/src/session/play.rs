@@ -183,6 +183,7 @@ impl Session {
                     }
                     2 if frame.is_some() => self.attack(frame.unwrap_or(0)),
                     0 if (0..6).contains(&face) => {
+                        self.interacted = true;
                         self.note_use(super::container::Used::Block(pos));
                         let sequence = self.next_sequence();
                         self.java_send(&psb::UseItemOn {
@@ -198,6 +199,7 @@ impl Session {
                         });
                     }
                     0 | 1 => {
+                        self.interacted = true;
                         let sequence = self.next_sequence();
                         self.java_send(&psb::UseItem {
                             hand: Hand::MainHand,
@@ -230,6 +232,7 @@ impl Session {
                     return;
                 };
                 if action == 0 {
+                    self.interacted = true;
                     self.note_use(super::container::Used::Entity(java));
                     // Use on the entity: mount, trade, feed, leash, ...
                     let sneaking = self.world.as_ref().is_some_and(|w| w.sneaking);
@@ -243,9 +246,12 @@ impl Session {
                     self.attack(java);
                 }
             }
-            Transaction::Release { .. } => {
+            // Action 1 (consume) only says the client finished eating or drinking: the Java
+            // server finishes on its own, and a release would cancel it.
+            Transaction::Release { action: 0 } => {
                 self.dig(DigAction::ReleaseUseItem, [0; 3], 0);
             }
+            Transaction::Release { .. } => {}
             Transaction::Other => {}
         }
     }
@@ -319,7 +325,74 @@ impl Session {
         if act == action::RESPAWN {
             self.request_respawn();
         }
+        if act == action::STOP_SLEEPING
+            && let Some(w) = &self.world
+        {
+            // The "Leave bed" button.
+            let entity_id = w.java_id;
+            self.java_send(&psb::PlayerCommand {
+                entity_id,
+                action: psb::PlayerAction::StopSleeping,
+                data: 0,
+            });
+        }
         Ok(())
+    }
+
+    /// The arm swing of the tick: a Java `punch` for attack and mining swings (and swings at
+    /// nothing); the Java server shows the swings of uses and drops itself.
+    pub(super) fn flush_swing(&mut self, missed: bool) {
+        let swing = std::mem::take(&mut self.swing_pending) || missed;
+        if swing && !std::mem::take(&mut self.interacted) {
+            self.java_send(&psb::Punch);
+        }
+        self.interacted = false;
+    }
+
+    /// Whether the own player holds a shield in `hand`.
+    fn own_shield(&self, hand: Hand) -> bool {
+        let slot = match hand {
+            Hand::MainHand => 36 + usize::from(self.inv.selected),
+            Hand::OffHand => 45,
+        };
+        self.inv
+            .slots
+            .get(slot)
+            .is_some_and(|s| s.stack.item == vanillite_data::item::ids::SHIELD.0)
+    }
+
+    /// Bedrock raises a shield while sneaking: the Java use of the shield, released when the
+    /// player stops sneaking.
+    pub(super) fn shield_on_sneak(&mut self, sneaking: bool) {
+        let Some(w) = &self.world else {
+            return;
+        };
+        if sneaking {
+            if w.blocking.is_some() || w.game_mode == GameMode::Spectator {
+                return;
+            }
+            let Some(hand) = [Hand::MainHand, Hand::OffHand]
+                .into_iter()
+                .find(|&h| self.own_shield(h))
+            else {
+                return;
+            };
+            let (yaw, pitch) = (w.yaw, w.pitch);
+            if let Some(w) = &mut self.world {
+                w.blocking = Some(hand);
+            }
+            let sequence = self.next_sequence();
+            self.java_send(&psb::UseItem {
+                hand,
+                sequence,
+                y_rot: yaw,
+                x_rot: pitch,
+            });
+        } else if let Some(w) = &mut self.world
+            && w.blocking.take().is_some()
+        {
+            self.dig(DigAction::ReleaseUseItem, [0; 3], 0);
+        }
     }
 
     /// `respawn` from the client (state 2: ready, after the death screen).
@@ -627,6 +700,11 @@ impl Session {
                 let block = bedrock_block(self.version.palette.blocks(), e.data);
                 m = m.int(meta::VARIANT, i32::try_from(block).unwrap_or(0));
             }
+            // The owner draws the fishing line.
+            "minecraft:fishing_bobber" => {
+                let owner = i64::try_from(self.actor(e.data)).unwrap_or(-1);
+                m = m.long(meta::OWNER, owner);
+            }
             "minecraft:tnt" => {
                 m = bp::Metadata::default()
                     .long(
@@ -702,14 +780,12 @@ impl Session {
         let Some(e) = self
             .world
             .as_ref()
-            .and_then(|w| w.entities.get(&d.entity_id))
-            .cloned()
-            .or_else(|| {
-                own.then_some(Entity {
-                    kind: Kind::Player,
-                    ..Entity::default()
-                })
+            .and_then(|w| {
+                w.entities
+                    .get(&d.entity_id)
+                    .or_else(|| own.then_some(&w.me))
             })
+            .cloned()
         else {
             return;
         };
@@ -822,22 +898,71 @@ impl Session {
         if let Some(w) = data.wool {
             next.wool = w;
         }
+        if let Some(p) = data.pose {
+            next.pose = p;
+        }
+        if let Some(b) = data.sleeping_pos {
+            next.bed = b;
+        }
+        let player = e.kind == Kind::Player;
+        if player && let Some(u) = data.living_flags {
+            next.using = u;
+        }
+        let bed_changed = next.bed != e.bed;
         let changed = next.flags != e.flags
             || next.name != e.name
             || next.baby != e.baby
-            || next.wool != e.wool;
-        if let Some(w) = &mut self.world
-            && let Some(ent) = w.entities.get_mut(&d.entity_id)
-        {
-            *ent = next.clone();
+            || next.wool != e.wool
+            || next.pose != e.pose
+            || next.using != e.using
+            || bed_changed;
+        if let Some(w) = &mut self.world {
+            if let Some(ent) = w.entities.get_mut(&d.entity_id) {
+                *ent = next.clone();
+            } else if own {
+                w.me = next.clone();
+            }
         }
         if !changed && data.fuse.is_none() && data.effect_color.is_none() && data.villager.is_none()
         {
             return;
         }
-        let player = e.kind == Kind::Player;
-        let fl = actor_flags(&next, player, tnt);
-        let mut m = bp::Metadata::default().long(meta::FLAGS, fl);
+        let mut fl = actor_flags(&next, player, tnt);
+        let mut fl2 = 0i64;
+        if next.pose == entity::POSE_SLEEPING {
+            fl2 |= 1i64.wrapping_shl(meta::FLAG2_SLEEPING);
+        }
+        if next.using & 1 != 0 {
+            let hand = if next.using & 2 != 0 {
+                Hand::OffHand
+            } else {
+                Hand::MainHand
+            };
+            if self.holds_shield(d.entity_id, own, hand) {
+                fl2 |= 1i64.wrapping_shl(meta::FLAG2_BLOCKING);
+            } else {
+                fl |= 1i64.wrapping_shl(meta::FLAG_USING_ITEM);
+            }
+        }
+        let mut m = bp::Metadata::default()
+            .long(meta::FLAGS, fl)
+            .long(meta::FLAGS_TWO, fl2);
+        if bed_changed {
+            // The bed position is what makes Bedrock show a sleeping entity (and the own
+            // player's sleep screen with its "Leave bed" button).
+            m = m.block_pos(meta::BED_POSITION, next.bed.unwrap_or_default());
+            if player {
+                let sleep = if next.bed.is_some() {
+                    meta::PLAYER_FLAG_SLEEP
+                } else {
+                    0
+                };
+                m = m.byte(meta::PLAYER_FLAGS, sleep);
+            }
+        }
+        if own && let Some(a) = data.absorption {
+            self.own_attribute("minecraft:absorption", a.clamp(0.0, 1024.0), 0.0);
+        }
         if own {
             // The own player: only the flags Bedrock shows to itself.
             self.send(id::SET_ACTOR_DATA, &bp::set_actor_data(runtime, &m));
@@ -866,6 +991,34 @@ impl Session {
             m = m.int(meta::FUSE, fuse);
         }
         self.send(id::SET_ACTOR_DATA, &bp::set_actor_data(runtime, &m));
+    }
+
+    /// One attribute of the own player (maximum 1024).
+    pub(super) fn own_attribute(&mut self, name: &'static str, value: f32, default: f32) {
+        let own = self.own_runtime();
+        let attribute = bp::Attribute {
+            name,
+            min: 0.0,
+            max: 1024f32.max(value),
+            value,
+            default,
+        };
+        self.send(
+            id::UPDATE_ATTRIBUTES,
+            &bp::update_attributes(own, &[attribute]),
+        );
+    }
+
+    /// Whether a player (`own`: the own one) holds a shield in `hand`.
+    fn holds_shield(&self, java: i32, own: bool, hand: Hand) -> bool {
+        if own {
+            return self.own_shield(hand);
+        }
+        let i = usize::from(hand == Hand::OffHand);
+        self.equipment
+            .get(&java)
+            .and_then(|e| e.get(i))
+            .is_some_and(|s| s.item == vanillite_data::item::ids::SHIELD.0)
     }
 
     /// The Bedrock flags of a known entity.
@@ -1048,14 +1201,117 @@ impl Session {
     }
 
     pub(super) fn java_entity_event(&mut self, e: &pcb::EntityEvent) {
-        // 3: a living entity died.
-        if e.event == 3 {
-            let runtime = self.actor(e.entity_id);
+        let runtime = self.actor(e.entity_id);
+        let own = self
+            .world
+            .as_ref()
+            .is_some_and(|w| w.java_id == e.entity_id);
+        let java_name = self
+            .world
+            .as_ref()
+            .and_then(|w| w.entities.get(&e.entity_id))
+            .map_or("", |x| java_type_name(x.java_type));
+        // `EntityEvent` ids of 26.3.
+        let event = match e.event {
+            3 => actor_event::DEATH,
+            6 => actor_event::TAME_FAILED,
+            7 => actor_event::TAME_SUCCEEDED,
+            8 => actor_event::SHAKE_WETNESS,
+            10 if java_name == "minecraft:sheep" => actor_event::EAT_GRASS,
+            // Villager mating and animals in love.
+            12 | 18 => actor_event::LOVE_PARTICLES,
+            13 => actor_event::VILLAGER_ANGRY,
+            14 => actor_event::VILLAGER_HAPPY,
+            15 => actor_event::WITCH_HAT_MAGIC,
+            17 => actor_event::FIREWORK_EXPLODE,
+            29 | 30 => {
+                // Shield block and shield break: the Java client plays the sound.
+                let sound = if e.event == 29 {
+                    "item.shield.block"
+                } else {
+                    "random.break"
+                };
+                self.entity_sound(e.entity_id, sound);
+                return;
+            }
+            35 => {
+                self.totem(e.entity_id, runtime, own);
+                return;
+            }
+            // Equipment breaks (main hand ... feet, body): the Java client plays the sound.
+            47..=52 | 65 => {
+                self.entity_sound(e.entity_id, "random.break");
+                return;
+            }
+            _ => return,
+        };
+        self.send(id::ACTOR_EVENT, &bp::actor_event(runtime, event, 0));
+    }
+
+    /// A sound at an entity (or the own player).
+    fn entity_sound(&mut self, java: i32, sound: &str) {
+        let Some(w) = &self.world else {
+            return;
+        };
+        let pos = if w.java_id == java {
+            w.pos
+        } else if let Some(e) = w.entities.get(&java) {
+            e.pos
+        } else {
+            return;
+        };
+        self.send(
+            id::PLAY_SOUND,
+            &bp::play_sound(sound, f3(pos), 1.0, 1.0, self.version),
+        );
+    }
+
+    /// A totem of undying saves an entity. Bedrock animates it only with the totem in the
+    /// own player's hand, which Java already took: it is shown in the off hand for the event.
+    fn totem(&mut self, java: i32, runtime: u64, own: bool) {
+        self.entity_sound(java, "random.totem");
+        if own {
+            let totem = super::inventory::Slot {
+                stack: ItemStack::new(vanillite_data::item::ids::TOTEM_OF_UNDYING.0, 1),
+                net: 0,
+            };
+            let item = self.instance(&totem);
             self.send(
-                id::ACTOR_EVENT,
-                &bp::actor_event(runtime, actor_event::DEATH, 0),
+                id::INVENTORY_CONTENT,
+                &bp::inventory_content(bp::window::OFFHAND, 1, &item),
             );
         }
+        self.send(
+            id::ACTOR_EVENT,
+            &bp::actor_event(runtime, actor_event::TALISMAN_ACTIVATE, 0),
+        );
+        if own {
+            let offhand = self
+                .inv
+                .slots
+                .get(45)
+                .map(|s| self.instance(s))
+                .unwrap_or_default();
+            self.send(
+                id::INVENTORY_CONTENT,
+                &bp::inventory_content(bp::window::OFFHAND, 1, &offhand),
+            );
+        }
+    }
+
+    /// Java `animate`: waking up and critical hits.
+    fn java_animate(&mut self, r: &mut JReader<'_>) {
+        let (Ok(entity), Ok(action)) = (r.varint(), r.u8()) else {
+            return;
+        };
+        let action = match action {
+            0 => bp::animate::WAKE_UP,
+            1 => bp::animate::CRITICAL_HIT,
+            2 => bp::animate::MAGIC_CRITICAL_HIT,
+            _ => return,
+        };
+        let runtime = self.actor(entity);
+        self.send(id::ANIMATE, &bp::animate(action, runtime, self.version));
     }
 
     // ---- Java -> Bedrock: the own player ------------------------------------------------
@@ -1068,7 +1324,11 @@ impl Session {
             bp::Attribute {
                 name: "minecraft:health",
                 min: 0.0,
-                max: 20f32.max(health.ceil()),
+                max: self
+                    .world
+                    .as_ref()
+                    .map_or(20.0, |w| w.max_health)
+                    .max(health.ceil()),
                 value: health.ceil(),
                 default: 20.0,
             },
@@ -1365,6 +1625,7 @@ impl Session {
                 self.send(id::SET_TITLE, &bp::set_title(i32::from(reset), "", [0; 3]));
             }
             ids::BOSS_EVENT => self.java_boss(&mut r),
+            ids::ANIMATE => self.java_animate(&mut r),
             ids::SET_PASSENGERS => {
                 if let Ok(p) = pcb::SetPassengers::decode(&mut r) {
                     self.java_passengers(p.vehicle, p.passengers.0);
