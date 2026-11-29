@@ -760,6 +760,43 @@ pub fn export_world(
     Ok(stats)
 }
 
+/// Converts a copy of one dimension's own-format files in `dir` (`region/`, `entities/`,
+/// `poi/`, e.g. a session recording's snapshot) to Anvil in place: every file is converted and
+/// verified like in [`convert_world`], then its own-format copy is removed. `upgrades` are the
+/// id tables of the world the files were copied from.
+pub fn copy_to_anvil(
+    info: &WorldInfo,
+    dir: &Path,
+    upgrades: &std::sync::Arc<Upgrades>,
+    settings: &ConvertSettings,
+) -> io::Result<ConvertStats> {
+    let mut jobs = Vec::new();
+    for (stream, folder) in STREAMS {
+        for (source, region) in region_files(&dir.join(folder), WorldFormat::Vanillite) {
+            jobs.push(Job {
+                dimension: 0,
+                stream,
+                region,
+                target: source.with_extension(WorldFormat::Anvil.extension()),
+                source,
+            });
+        }
+    }
+    let stats = run_jobs(
+        &jobs,
+        std::slice::from_ref(info),
+        WorldFormat::Vanillite,
+        WorldFormat::Anvil,
+        settings,
+        upgrades,
+        None,
+    )?;
+    for job in &jobs {
+        fs::remove_file(&job.source)?;
+    }
+    Ok(stats)
+}
+
 /// Rewrites every chunk record of an own-format world in this data version (offline: the world
 /// must not be running). Each region file is written next to the old one, verified and then
 /// renamed over it (with `settings.backup` a copy of the old one is kept); records of not yet

@@ -8,7 +8,9 @@
 //! into a scenario on the copied world and compares Vanilla and Vanillite tick by tick.
 //!
 //! `<dir>/<start time>/`:
-//! - `world/`: `region/`, `entities/` and `poi/` of the overworld at the start (Anvil);
+//! - `world/`: `region/`, `entities/` and `poi/` of the overworld at the start (Anvil); of a
+//!   world in the own format they are copied into `world-own/` first and converted to Anvil
+//!   in the background (verified like `vl world-format`), then the folder is renamed to `world/`;
 //! - `meta.json`: `format`, `seed`, `day_time`, `game_time`, `weather`, `difficulty`;
 //! - `packets.jsonl`, one entry per line, `tick` counting from 0 at the snapshot:
 //!   - `{"tick":0,"join":"p0","pos":[x,y,z],"rot":[yaw,pitch],"game_mode":"survival",
@@ -33,10 +35,15 @@
 use std::fmt::Write as _;
 use std::io::{BufWriter, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use vanillite_chunk::slots::WorldInfo;
 use vanillite_game::entities::Entities;
 use vanillite_game::player::PlayerData;
 use vanillite_protocol::sets::ServerboundPlay;
+use vanillite_storage::Compression;
+use vanillite_storage::format::ConvertSettings;
+use vanillite_storage::upgrade::Upgrades;
 use vanillite_world::entity::EntityId;
 
 /// What a session snapshot records of the world besides its chunks.
@@ -54,6 +61,17 @@ pub(crate) struct SessionRecording {
     /// Folder of the sessions; `None` records nothing.
     dir: Option<PathBuf>,
     session: Option<Session>,
+    /// The conversion of the last own-format snapshot to Anvil.
+    converting: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for SessionRecording {
+    fn drop(&mut self) {
+        // A snapshot taken just before the server stops is still converted.
+        if let Some(converting) = self.converting.take() {
+            let _ = converting.join();
+        }
+    }
 }
 
 struct Session {
@@ -152,7 +170,11 @@ fn counts(player: &PlayerData) -> bool {
 impl SessionRecording {
     /// Records sessions into `dir`, or nothing.
     pub(crate) fn new(dir: Option<PathBuf>) -> SessionRecording {
-        SessionRecording { dir, session: None }
+        SessionRecording {
+            dir,
+            session: None,
+            converting: None,
+        }
     }
 
     /// Whether a session starts now: recording is on, none runs and a player is in the world.
@@ -162,15 +184,18 @@ impl SessionRecording {
             && entities.players.iter().any(|(_, p)| counts(p))
     }
 
-    /// Starts a session on the saved world in `world_dir` (the caller saved it with flush):
-    /// copies its chunk files and writes the metadata. A failure turns recording off.
-    pub(crate) fn start(&mut self, world_dir: &Path, start: &SessionStart) {
+    /// Starts a session on the saved world `info` (the caller saved it with flush): copies its
+    /// chunk files and writes the metadata. A failure turns recording off.
+    pub(crate) fn start(&mut self, info: &WorldInfo, start: &SessionStart) {
         let Some(root) = self.dir.clone() else {
             return;
         };
         let started = std::time::Instant::now();
-        match Session::create(&root, world_dir, start) {
-            Ok(session) => {
+        match Session::create(&root, info, start) {
+            Ok((session, converting)) => {
+                if converting.is_some() {
+                    self.converting = converting;
+                }
                 log::info!(
                     "Session recording started in {} (world copied in {:.1} s)",
                     session.dir.display(),
@@ -332,26 +357,38 @@ impl SessionRecording {
 }
 
 impl Session {
-    fn create(root: &Path, world_dir: &Path, start: &SessionStart) -> Result<Session, String> {
-        // A new world has no region files before its first chunks are saved.
-        let own_format = std::fs::read_dir(world_dir.join("region"))
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .any(|e| e.path().extension().is_some_and(|x| x == "vwr"));
-        if own_format {
-            return Err(
-                "the world is in the own format; session replays need Anvil \
-                        (`storage.world-format = \"anvil\"`)"
-                    .to_owned(),
-            );
-        }
+    /// The session and, for a world in the own format, the thread converting its snapshot.
+    fn create(
+        root: &Path,
+        info: &WorldInfo,
+        start: &SessionStart,
+    ) -> Result<(Session, Option<std::thread::JoinHandle<()>>), String> {
+        let world_dir = &info.dir;
         let dir = root.join(utc_name(std::time::SystemTime::now()));
-        let world = dir.join("world");
+        // The tick waits for the copy only; a world in the own format is converted afterwards.
+        let own_format = is_own_format(world_dir);
+        let world = dir.join(if own_format { "world-own" } else { "world" });
         for folder in ["region", "entities", "poi"] {
             copy_dir(&world_dir.join(folder), &world.join(folder))
                 .map_err(|e| format!("copying the world into {}: {e}", world.display()))?;
         }
+        let converting = if own_format {
+            let upgrades = match world_dir
+                .ancestors()
+                .find(|d| vanillite_storage::format::marker_path(d).is_file())
+            {
+                Some(level) => Upgrades::load(level).map_err(|e| e.to_string())?,
+                None => Upgrades::none(),
+            };
+            let (info, target) = (info.clone(), dir.join("world"));
+            let thread = std::thread::Builder::new()
+                .name("session-snapshot".to_owned())
+                .spawn(move || to_anvil(&info, &world, &target, &upgrades))
+                .map_err(|e| e.to_string())?;
+            Some(thread)
+        } else {
+            None
+        };
         let meta = format!(
             "{{\"format\":1,\"seed\":{},\"day_time\":{},\"game_time\":{},\"weather\":\"{}\",\
              \"difficulty\":\"{}\"}}\n",
@@ -359,13 +396,14 @@ impl Session {
         );
         std::fs::write(dir.join("meta.json"), meta).map_err(|e| e.to_string())?;
         let file = std::fs::File::create(dir.join("packets.jsonl")).map_err(|e| e.to_string())?;
-        Ok(Session {
+        let session = Session {
             dir,
             out: BufWriter::new(file),
             tick: 0,
             players: Vec::new(),
             joins: 0,
-        })
+        };
+        Ok((session, converting))
     }
 
     fn write(&mut self, line: &str) {
@@ -473,6 +511,50 @@ fn json_f64(v: f64) -> String {
         format!("{v:?}")
     } else {
         "0.0".to_owned()
+    }
+}
+
+/// Whether the chunk files in `world_dir` are in the own format (a new world has none before
+/// its first chunks are saved, and is copied as it is).
+fn is_own_format(world_dir: &Path) -> bool {
+    ["region", "entities", "poi"].iter().any(|folder| {
+        std::fs::read_dir(world_dir.join(folder))
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|e| e.path().extension().is_some_and(|x| x == "vwr"))
+    })
+}
+
+/// Converts the own-format snapshot in `own` to Anvil and renames it to `target`; on a failure
+/// the snapshot is removed (the recording cannot be replayed then).
+fn to_anvil(info: &WorldInfo, own: &Path, target: &Path, upgrades: &Arc<Upgrades>) {
+    let started = std::time::Instant::now();
+    let settings = ConvertSettings {
+        // Next to the running server: half of the cores at most.
+        threads: std::thread::available_parallelism().map_or(1, |n| n.get() / 2),
+        anvil_compression: Compression::Deflate,
+        level: 3,
+        backup: None,
+    };
+    match vanillite_storage::format::copy_to_anvil(info, own, upgrades, &settings)
+        .and_then(|stats| std::fs::rename(own, target).map(|()| stats))
+    {
+        Ok(stats) => log::info!(
+            "Session snapshot converted to Anvil: {} chunks and {} entity and POI records in \
+             {:.1} s",
+            stats.chunks,
+            stats.records,
+            started.elapsed().as_secs_f64()
+        ),
+        Err(e) => {
+            log::error!(
+                "Session snapshot {} could not be converted to Anvil, the session cannot be \
+                 replayed: {e}",
+                own.display()
+            );
+            let _ = std::fs::remove_dir_all(own);
+        }
     }
 }
 
