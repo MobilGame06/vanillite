@@ -9,6 +9,7 @@
 //! This first version loads what the configuration phase and world generation need: the dynamic
 //! registries (including all worldgen settings) and the tags of every registry.
 
+pub mod filter;
 mod loader;
 pub mod repository;
 pub mod vanilla;
@@ -16,7 +17,9 @@ pub mod vanilla;
 use std::fmt;
 use std::path::PathBuf;
 
-pub use loader::{DynamicRegistry, Entry, LoadedPacks, OpenedPack, Tags, load, load_opened};
+pub use loader::{
+    DynamicRegistry, Entry, LoadedPacks, OpenedPack, Tags, load, load_opened, load_tags_of,
+};
 
 /// Errors of fetching and loading data packs.
 #[derive(Debug)]

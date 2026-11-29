@@ -2161,6 +2161,7 @@ name = "vanillite-datapack"
 version = "0.1.0-beta.4"
 dependencies = [
  "log",
+ "regex",
  "serde_json",
  "sha1",
  "ureq",

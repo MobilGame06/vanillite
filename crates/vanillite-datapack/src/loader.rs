@@ -184,10 +184,14 @@ pub fn load_opened(packs: &[OpenedPack]) -> Result<LoadedPacks, Error> {
 /// The registry `name` from the files of `packs` (later packs override earlier ones).
 fn load_registry(packs: &[OpenedPack], name: &'static str) -> Result<DynamicRegistry, Error> {
     let mut files: BTreeMap<String, (PathBuf, bool)> = BTreeMap::new();
+    let dir = elements_dir(name);
     for pack in packs {
+        if let Some(filter) = pack_filter(pack) {
+            filter.retain(&mut files, &dir, ".json");
+        }
         let mut found = BTreeMap::new();
         for layer in &pack.layers {
-            list_entries(layer, &elements_dir(name), &mut found)?;
+            list_entries(layer, &dir, &mut found)?;
         }
         let known = pack.known_pack.is_some();
         files.extend(found.into_iter().map(|(id, path)| (id, (path, known))));
@@ -339,6 +343,49 @@ fn with_tags(
     Ok(loaded)
 }
 
+/// The `pack.mcmeta` filter of a pack (in its own directory, not in an overlay).
+fn pack_filter(pack: &OpenedPack) -> Option<crate::filter::PackFilter> {
+    crate::filter::PackFilter::of(pack.layers.first()?)
+}
+
+/// The tags of a registry whose entries are loaded elsewhere (the reloadable `loot_table`,
+/// `predicate` and `item_modifier`), from the pack directories `roots` in load order:
+/// tag id → entry ids. `exists` tells which entries exist; a tag with missing required
+/// references is left out, with a warning in the second list.
+pub fn load_tags_of(
+    roots: &[PathBuf],
+    registry: &str,
+    exists: impl Fn(&str) -> bool,
+) -> (BTreeMap<String, Vec<String>>, Vec<String>) {
+    let packs: Vec<OpenedPack> = roots
+        .iter()
+        .map(|r| OpenedPack {
+            layers: vec![r.clone()],
+            known_pack: None,
+        })
+        .collect();
+    let mut warnings = Vec::new();
+    let raw = match read_tags(&packs, registry, &mut warnings) {
+        Ok(raw) => raw,
+        Err(e) => {
+            warnings.push(format!("couldn't read the tags of {registry}: {e}"));
+            return (BTreeMap::new(), warnings);
+        }
+    };
+    let mut tags = BTreeMap::new();
+    for (tag, result) in resolve_tags(&raw, exists) {
+        match result {
+            Ok(entries) => {
+                tags.insert(tag, entries);
+            }
+            Err(missing) => warnings.push(format!(
+                "couldn't load tag {tag} of {registry}: missing references {missing:?}"
+            )),
+        }
+    }
+    (tags, warnings)
+}
+
 /// Vanilla's `Identifier` order: path first, then namespace.
 fn identifier_cmp(a: &str, b: &str) -> Ordering {
     let split = |s: &str| -> (String, String) {
@@ -424,6 +471,10 @@ fn read_tags(
     let dir = format!("tags/{}", elements_dir(registry));
     let mut tags: BTreeMap<String, Vec<TagValue>> = BTreeMap::new();
     for pack in packs {
+        // The tag files of lower packs the filter hides do not add their values.
+        if let Some(filter) = pack_filter(pack) {
+            filter.retain(&mut tags, &dir, ".json");
+        }
         let mut files = BTreeMap::new();
         for layer in &pack.layers {
             list_entries(layer, &dir, &mut files)?;

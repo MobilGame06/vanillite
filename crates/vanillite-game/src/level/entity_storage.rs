@@ -552,14 +552,11 @@ impl Level {
     fn save_with_passengers(&self, id: EntityId) -> Option<Compound> {
         let mut nbt = self.save_entity(id)?;
         // `Entity.tags`, as `/tag` left them.
-        let tags = self.entities.tags_of(id);
-        if tags.is_empty() {
-            nbt.remove("Tags");
-        } else {
-            nbt.insert(
-                "Tags",
-                Tag::List(List(tags.iter().map(|t| Tag::String(t.clone())).collect())),
-            );
+        match self.entities.tags_nbt(id) {
+            Some(tags) => nbt.insert("Tags", tags),
+            None => {
+                nbt.remove("Tags");
+            }
         }
         let passengers: Vec<Tag> = self
             .entities
@@ -653,14 +650,11 @@ impl Level {
     pub fn save_entity(&self, id: EntityId) -> Option<Compound> {
         let mut nbt = self.save_entity_kind(id)?;
         crate::mob::entity_nbt::save_base(&self.entities, id, &mut nbt);
-        let tags = self.entities.tags_of(id);
-        if tags.is_empty() {
-            nbt.remove("Tags");
-        } else {
-            nbt.insert(
-                "Tags",
-                List(tags.iter().map(|t| Tag::String(t.clone())).collect()),
-            );
+        match self.entities.tags_nbt(id) {
+            Some(tags) => nbt.insert("Tags", tags),
+            None => {
+                nbt.remove("Tags");
+            }
         }
         match self.entities.persistent_data(id) {
             Some(data) => nbt.insert(PERSISTENT_DATA, data.clone()),

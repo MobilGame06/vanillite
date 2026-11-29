@@ -1448,6 +1448,25 @@ impl BlockPredicate {
             && self.state.as_ref().is_none_or(|s| s.matches(state))
     }
 
+    /// `matchesState` and `matchesBlockEntity` of a state with its block entity's full data
+    /// and collected components (`MatchBlock`; `None`: no block entity).
+    pub fn matches_block(
+        &self,
+        state: BlockState,
+        nbt: Option<&vanillite_nbt::Compound>,
+        components: Option<&crate::loot::ComponentList>,
+        world: &dyn World,
+    ) -> bool {
+        self.matches_state_only(state, world)
+            && self.nbt.as_ref().is_none_or(|expected| {
+                nbt.is_some_and(|actual| crate::item_nbt::compare_compounds(expected, actual))
+            })
+            && self
+                .components
+                .as_ref()
+                .is_none_or(|p| components.is_some_and(|c| p.test(&component_carrier(c), world)))
+    }
+
     /// `matches(level, pos)`: the block must be loaded.
     pub fn matches(&self, world: &dyn World, pos: BlockPos) -> bool {
         world.block(pos).is_some_and(|state| {

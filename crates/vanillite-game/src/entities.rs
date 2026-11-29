@@ -669,6 +669,21 @@ impl Entities {
         self.tags.get(&id).map_or(&[], Vec::as_slice)
     }
 
+    /// The `Tags` list of an entity's data (`List.copyOf(tags)` of Vanilla's `HashSet`):
+    /// `None` without tags.
+    pub fn tags_nbt(&self, id: EntityId) -> Option<vanillite_nbt::Tag> {
+        let tags = self.tags_of(id);
+        if tags.is_empty() {
+            return None;
+        }
+        Some(vanillite_nbt::Tag::List(vanillite_nbt::List(
+            java_hash_set_order(tags)
+                .into_iter()
+                .map(|t| vanillite_nbt::Tag::String(t.clone()))
+                .collect(),
+        )))
+    }
+
     /// Replaces the tags of an entity.
     pub fn set_tags(&mut self, id: EntityId, tags: Vec<String>) {
         if tags.is_empty() {
@@ -1142,6 +1157,26 @@ impl Entities {
         let row = entity.kind_row();
         self.items.get_mut(row)
     }
+}
+
+/// The iteration order of a Java `HashSet<String>` filled in the order of `items`: by the
+/// bucket of the spread `String.hashCode` in a table of the capacity the size needs (16,
+/// doubled past three quarters), then in insertion order.
+pub fn java_hash_set_order(items: &[String]) -> Vec<&String> {
+    let mut capacity: usize = 16;
+    while items.len() > capacity / 4 * 3 {
+        capacity *= 2;
+    }
+    let bucket = |s: &str| {
+        let h = s
+            .encode_utf16()
+            .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(i32::from(c)));
+        let h = u32::from_ne_bytes(h.to_ne_bytes());
+        usize::try_from(h ^ (h >> 16)).unwrap_or(0) & (capacity - 1)
+    };
+    let mut out: Vec<&String> = items.iter().collect();
+    out.sort_by_key(|s| bucket(s));
+    out
 }
 
 #[cfg(test)]

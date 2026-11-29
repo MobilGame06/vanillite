@@ -557,12 +557,8 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
     if let Some(mut full) = full {
         full.remove("id");
         save_base(entities, id, &mut full);
-        let tags = entities.tags_of(id);
-        if !tags.is_empty() {
-            full.insert(
-                "Tags",
-                Tag::List(List(tags.iter().map(|t| Tag::String(t.clone())).collect())),
-            );
+        if let Some(tags) = entities.tags_nbt(id) {
+            full.insert("Tags", tags);
         }
         return Some(full);
     }
@@ -585,12 +581,8 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
     out.insert("PortalCooldown", Tag::Int(0));
     out.insert("UUID", uuid_tag(e.uuid()));
     save_base(entities, id, &mut out);
-    let tags = entities.tags_of(id);
-    if !tags.is_empty() {
-        out.insert(
-            "Tags",
-            Tag::List(List(tags.iter().map(|t| Tag::String(t.clone())).collect())),
-        );
+    if let Some(tags) = entities.tags_nbt(id) {
+        out.insert("Tags", tags);
     }
     if e.kind() == ids::PLAYER
         && let Some(p) = entities.player(id)

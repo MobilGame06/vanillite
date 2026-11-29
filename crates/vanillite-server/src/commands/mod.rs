@@ -23,7 +23,7 @@ pub(crate) mod gametest;
 pub(crate) mod items;
 mod locate;
 pub(crate) mod loot_cmd;
-mod nbt_ops;
+pub(crate) mod nbt_ops;
 mod operator;
 mod pack_cmd;
 mod particle;
@@ -32,6 +32,7 @@ pub(crate) mod plugins_cmd;
 mod schedule;
 mod scores;
 mod select;
+mod slot_source;
 mod sound;
 mod source;
 mod survival;
@@ -686,6 +687,7 @@ pub fn run_command_on_level(
 pub fn install_command_runner(global: &Global, level: &mut vanillite_game::level::Level) {
     if let Some(arc) = global.arc() {
         level.set_command_runner(Arc::new(BlockCommands::new(&arc, WorldId(0))));
+        level.set_loot_access(Arc::new(crate::progress::ServerLootAccess::new(&arc)));
     }
 }
 

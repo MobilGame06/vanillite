@@ -269,23 +269,30 @@ fn with_context(
             &refs,
         )
     };
-    let ctx = LootContext {
-        origin: Some(origin),
-        this_entity: player,
-        luck,
-        item_in_tag: &item_in_tag,
-        enchanting: Some(&data.enchanting),
-        holder_set: &holder_set,
-        biome: Some(&biome_matches),
-        exploration_map: Some(&explore),
-        ..LootContext::empty()
-    };
-    if seed != 0 {
-        let mut rng = LegacyRandom::new(seed);
-        f(&data, &ctx, &mut rng);
-    } else if let Some(key) = data.loot.random_sequence(table) {
-        level.with_random_sequence(key, |r| f(&data, &ctx, r));
-    } else {
-        f(&data, &ctx, level.random());
+    let mut random = level.lend_random();
+    {
+        let level = &*level;
+        let world = crate::loot::LevelLootWorld::of(level, &level.entities, player);
+        let ctx = LootContext {
+            origin: Some(origin),
+            this_entity: player,
+            luck,
+            item_in_tag: &item_in_tag,
+            enchanting: Some(&data.enchanting),
+            holder_set: &holder_set,
+            biome: Some(&biome_matches),
+            exploration_map: Some(&explore),
+            world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
+            ..LootContext::empty()
+        };
+        if seed != 0 {
+            let mut rng = LegacyRandom::new(seed);
+            f(&data, &ctx, &mut rng);
+        } else if let Some(key) = data.loot.random_sequence(table) {
+            level.with_random_sequence(key, |r| f(&data, &ctx, r));
+        } else {
+            f(&data, &ctx, &mut random);
+        }
     }
+    level.restore_random(random);
 }

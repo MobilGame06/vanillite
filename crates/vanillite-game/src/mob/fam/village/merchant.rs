@@ -180,6 +180,7 @@ fn add_offers_from_set(
         types,
         tags: &*data,
         attacker_enchantment_level: &no_level,
+        ids: crate::loot::LootEntities::default(),
     };
     let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);

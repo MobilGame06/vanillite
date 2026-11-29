@@ -1168,8 +1168,8 @@ pub(crate) fn slot_set(
     })
 }
 
-/// The slot range of a slot source argument: its name and indices. Slot sources from the
-/// registry or inline need the loot context and are not supported.
+/// The slot range of a slot source argument: its name and indices (a slot source from the
+/// registry or inline goes through [`slots_arg`]).
 fn slot_range(args: &Args, name: &str) -> Result<(String, Vec<i32>), CommandError> {
     match args.game(name) {
         Some(GameValue::SlotSource(SlotSourceArg::Range(range, slots))) => {
@@ -1180,6 +1180,295 @@ fn slot_range(args: &Args, name: &str) -> Result<(String, Vec<i32>), CommandErro
     }
 }
 
+/// A slot source argument: a literal slot range, or a slot source of the registry (with its
+/// id) or inline.
+enum SlotsArg {
+    Range,
+    Source(Option<String>, super::slot_source::Src),
+}
+
+fn slots_arg(args: &Args, name: &str, env: &Env<'_>) -> Result<SlotsArg, CommandError> {
+    match args.game(name) {
+        Some(GameValue::SlotSource(SlotSourceArg::Range(..))) => Ok(SlotsArg::Range),
+        Some(GameValue::SlotSource(SlotSourceArg::Source(value))) => {
+            let (id, json) = match value {
+                vanillite_command::game_values::InlineOrId::Id(id) => {
+                    (Some(id.clone()), serde_json::Value::String(id.clone()))
+                }
+                vanillite_command::game_values::InlineOrId::Inline(tag) => {
+                    (None, crate::world_setup::nbt_to_json(tag))
+                }
+            };
+            let data = env.global.game();
+            let src = super::slot_source::parse(&json, &data.loot)
+                .map_err(|e| CommandError::new("command.exception", vec![ErrArg::Str(e)]))?;
+            Ok(SlotsArg::Source(id, src))
+        }
+        _ => Err(missing(name)),
+    }
+}
+
+/// `ERROR_*_INAPPLICABLE_SLOT` of a slot source: with its name, else the unnamed one.
+fn no_such_slot(target: bool, name: Option<&str>) -> CommandError {
+    match (target, name) {
+        (true, Some(n)) => error(
+            "commands.item.target.no_such_slot",
+            vec![ErrArg::Str(n.to_owned())],
+        ),
+        (true, None) => error("commands.item.target.no_such_slot.unnamed", vec![]),
+        (false, Some(n)) => error(
+            "commands.item.source.no_such_slot",
+            vec![ErrArg::Str(n.to_owned())],
+        ),
+        (false, None) => error("commands.item.source.no_such_slot.unnamed", vec![]),
+    }
+}
+
+/// The slot providers of an item accessor `name`: its block container or its entities.
+fn accessor_holders(
+    args: &Args,
+    name: &str,
+    source: &CommandSource,
+    env: &Env<'_>,
+    target: bool,
+) -> Result<Vec<(super::slot_source::Holder, Option<Target>)>, CommandError> {
+    use super::slot_source::Holder;
+    if is_block(args, name) {
+        let (_, c) = block_container(args, name, source, env, target)?;
+        return Ok(vec![(Holder::Block(c), None)]);
+    }
+    Ok(item_entities(args, name, source, env)?
+        .into_iter()
+        .filter_map(|t| Some((Holder::Entity(t.entity?), Some(t))))
+        .collect())
+}
+
+/// `getSlots(...).itemCopies()` of a slot source over providers.
+fn source_copies(
+    holders: &[super::slot_source::Holder],
+    src: &super::slot_source::Src,
+    source: &CommandSource,
+    env: &Env<'_>,
+) -> Vec<ItemStack> {
+    let this = super::loot_cmd::own_local(source, env);
+    holders
+        .iter()
+        .flat_map(|&h| {
+            let ctx = super::slot_source::Ctx::new(h, this);
+            super::slot_source::copies(env, &ctx, src)
+        })
+        .collect()
+}
+
+impl super::slot_source::Supply for Provider {
+    fn has_next(&self) -> bool {
+        Provider::has_next(self)
+    }
+
+    fn next(&mut self) -> ItemStack {
+        Provider::next(self)
+    }
+
+    fn find_next_non_empty(&mut self) -> bool {
+        if self.op == ItemOp::Fill {
+            if !self.items.iter().any(|s| !s.is_empty()) {
+                return false;
+            }
+            while self
+                .items
+                .get(self.index.checked_rem(self.items.len()).unwrap_or(0))
+                .is_some_and(ItemStack::is_empty)
+            {
+                self.index = self.index.saturating_add(1);
+            }
+            return true;
+        }
+        while self.items.get(self.index).is_some_and(ItemStack::is_empty) {
+            self.index = self.index.saturating_add(1);
+        }
+        self.index < self.items.len()
+    }
+}
+
+/// `/item` with a target slot source from the registry or inline (`ItemCommands.setItems`,
+/// `modifyItems` over `SlotCollection`s): one selector counts the selected slots of all
+/// targets.
+fn item_with_source(
+    op: ItemOp,
+    name: Option<&str>,
+    src: &super::slot_source::Src,
+    args: &Args,
+    source: &CommandSource,
+    env: &mut Env<'_>,
+) -> Result<i32, CommandError> {
+    use super::slot_source::{Ctx, Holder, Selector};
+    let block_target = is_block(args, "target");
+    let this = super::loot_cmd::own_local(source, env);
+    if op == ItemOp::Modify {
+        let modifier = super::loot_cmd::resource_or_inline(args, "modifier")?;
+        let holders = accessor_holders(args, "target", source, env, true)?;
+        let sel = Selector::tracking(true);
+        let mut tracker = Tracker::<Component>::default();
+        let mut block_changed = 0;
+        for (h, target) in holders {
+            let mut ctx = Ctx::new(h, this);
+            let count = super::slot_source::modify_with(env, &mut ctx, src, &sel, &mut |env, s| {
+                super::loot_cmd::apply_modifier(env, source, &modifier, s)
+            });
+            ctx.finish(env);
+            let count = i32::try_from(count?).unwrap_or(i32::MAX);
+            match target {
+                Some(t) => tracker.track(&t.display(env.global), count),
+                None => block_changed = count,
+            }
+        }
+        if sel.selected() == 0 {
+            return Err(no_such_slot(true, name));
+        }
+        if block_target {
+            return block_feedback(op, None, block_changed, args, source, env);
+        }
+        return tracker.feedback(
+            source,
+            env,
+            true,
+            false,
+            Some(error("commands.item.target.failed", vec![])),
+            |one, n, total| match one {
+                Some(entity) => Component::translatable_args(
+                    "commands.item.entity.modify.success.single",
+                    vec![Arg::Int(total), Arg::from(entity.clone())],
+                ),
+                None => Component::translatable_args(
+                    "commands.item.entity.modify.success.multiple",
+                    vec![Arg::Int(n)],
+                ),
+            },
+        );
+    }
+    if block_target {
+        block_container(args, "target", source, env, true)?;
+    }
+    let (items, known) = source_items(args, source, env)?;
+    let mut provider = Provider {
+        items,
+        index: 0,
+        op,
+    };
+    let holders = accessor_holders(args, "target", source, env, true)?;
+    let sel = Selector::tracking(false);
+    let mut tracker = Tracker::<Component>::default();
+    let mut block_changed = 0;
+    for (h, target) in holders {
+        provider.index = 0;
+        let mut ctx = Ctx::new(h, this);
+        let count = super::slot_source::replace(env, &mut ctx, src, &mut provider, &sel);
+        ctx.finish(env);
+        let count = i32::try_from(count).unwrap_or(i32::MAX);
+        match (h, target) {
+            (Holder::Entity(_), Some(t)) => tracker.track(&t.display(env.global), count),
+            _ => block_changed = count,
+        }
+    }
+    if sel.selected() == 0 {
+        return Err(no_such_slot(true, name));
+    }
+    if block_target {
+        return block_feedback(op, known, block_changed, args, source, env);
+    }
+    replace_feedback(&tracker, known, source, env)
+}
+
+/// The stacks `/item replace|fill|override` puts: the `item` argument or the copies of the
+/// source slots (through the modifier, if any).
+fn source_items(
+    args: &Args,
+    source: &CommandSource,
+    env: &mut Env<'_>,
+) -> Result<(Vec<ItemStack>, Option<Component>), CommandError> {
+    if args.has("item") {
+        let input = ItemInput::of(args, "item", env)?;
+        let stack = input.create(args.int("count").copied().unwrap_or(1))?;
+        let display = input.display(&stack);
+        return Ok((vec![stack], Some(display)));
+    }
+    let items = match slots_arg(args, "sourceSlots", env)? {
+        SlotsArg::Range => {
+            let (source_name, source_slots) = slot_range(args, "sourceSlots")?;
+            let items = source_stacks(args, "source", &source_slots, source, env)?;
+            if items.is_empty() {
+                return Err(error(
+                    "commands.item.source.no_such_slot",
+                    vec![ErrArg::Str(source_name)],
+                ));
+            }
+            items
+        }
+        SlotsArg::Source(name, src) => {
+            let holders: Vec<_> = accessor_holders(args, "source", source, env, false)?
+                .into_iter()
+                .map(|(h, _)| h)
+                .collect();
+            let items = source_copies(&holders, &src, source, env);
+            if items.is_empty() {
+                return Err(no_such_slot(false, name.as_deref()));
+            }
+            items
+        }
+    };
+    let items = if args.has("modifier") {
+        let modifier = super::loot_cmd::resource_or_inline(args, "modifier")?;
+        items
+            .iter()
+            .map(|i| super::loot_cmd::apply_modifier(env, source, &modifier, i))
+            .collect::<Result<Vec<_>, _>>()?
+    } else {
+        items
+    };
+    Ok((items, None))
+}
+
+/// The feedback of `/item` on a block (`BlockItemAccessor`'s messages; no change fails).
+fn block_feedback(
+    op: ItemOp,
+    known: Option<Component>,
+    changed: i32,
+    args: &Args,
+    source: &CommandSource,
+    env: &Env<'_>,
+) -> Result<i32, CommandError> {
+    let (pos, _) = block_container(args, "target", source, env, true)?;
+    if changed == 0 {
+        return Err(match known {
+            Some(item) => error(
+                "commands.item.target.failed.known_item",
+                vec![ErrArg::Component(Box::new(item))],
+            ),
+            None => error("commands.item.target.failed", vec![]),
+        });
+    }
+    let xyz = || [Arg::Int(pos.x), Arg::Int(pos.y), Arg::Int(pos.z)];
+    let message = match (op, known) {
+        (ItemOp::Modify, _) => Component::translatable_args(
+            "commands.item.block.modify.success",
+            std::iter::once(Arg::Int(changed)).chain(xyz()).collect(),
+        ),
+        (_, Some(item)) => Component::translatable_args(
+            "commands.item.block.replace.success.known_item",
+            std::iter::once(Arg::Int(changed))
+                .chain(xyz())
+                .chain(std::iter::once(Arg::from(item)))
+                .collect(),
+        ),
+        (_, None) => Component::translatable_args(
+            "commands.item.block.replace.success",
+            std::iter::once(Arg::Int(changed)).chain(xyz()).collect(),
+        ),
+    };
+    source.send_success(env.global, message, true);
+    Ok(changed)
+}
+
 /// The stacks of the selected slots of an item accessor (`getSlots(...).itemCopies()`):
 /// entities `source` or the container at block `source`, slots `slots`.
 pub(crate) fn selected_stacks(
@@ -1188,6 +1477,33 @@ pub(crate) fn selected_stacks(
     source: &CommandSource,
     env: &Env<'_>,
 ) -> Result<Vec<ItemStack>, CommandError> {
+    if let SlotsArg::Source(_, src) = slots_arg(args, "slots", env)? {
+        use super::slot_source::Holder;
+        let holders: Vec<Holder> = if block {
+            let c = args
+                .coordinates("source")
+                .ok_or_else(|| missing("source"))?;
+            let p = super::exec::resolve_position(source, c);
+            let pos = vanillite_base::BlockPos::containing(p.x, p.y, p.z);
+            if !env.level.is_loaded(pos) {
+                return Err(error("argument.pos.unloaded", vec![]));
+            }
+            if ContainerRef::at(env.level, pos).is_none() {
+                return Err(error(
+                    "commands.item.source.not_a_container",
+                    vec![ErrArg::Int(pos.x), ErrArg::Int(pos.y), ErrArg::Int(pos.z)],
+                ));
+            }
+            vec![Holder::Block(ContainerRef::Block(pos))]
+        } else {
+            let selector = args.selector("source").ok_or_else(|| missing("source"))?;
+            select::optional(env, source, selector)?
+                .iter()
+                .filter_map(|t| t.entity.map(Holder::Entity))
+                .collect()
+        };
+        return Ok(source_copies(&holders, &src, source, env));
+    }
     let (_, slots) = slot_range(args, "slots")?;
     if block {
         let c = args
@@ -1424,6 +1740,9 @@ pub(crate) fn item(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
+    if let SlotsArg::Source(name, src) = slots_arg(args, "slots", env)? {
+        return item_with_source(op, name.as_deref(), &src, args, source, env);
+    }
     let block_target = is_block(args, "target");
     if op == ItemOp::Modify && block_target {
         return item_block(op, None, None, args, source, env);
@@ -1437,31 +1756,7 @@ pub(crate) fn item(
         // The target must be a container before the source is read.
         block_container(args, "target", source, env, true)?;
     }
-    let (items, known) = if args.has("item") {
-        let input = ItemInput::of(args, "item", env)?;
-        let stack = input.create(args.int("count").copied().unwrap_or(1))?;
-        let display = input.display(&stack);
-        (vec![stack], Some(display))
-    } else {
-        let (source_name, source_slots) = slot_range(args, "sourceSlots")?;
-        let items = source_stacks(args, "source", &source_slots, source, env)?;
-        if items.is_empty() {
-            return Err(error(
-                "commands.item.source.no_such_slot",
-                vec![ErrArg::Str(source_name)],
-            ));
-        }
-        let items = if args.has("modifier") {
-            let modifier = super::loot_cmd::resource_or_inline(args, "modifier")?;
-            items
-                .iter()
-                .map(|i| super::loot_cmd::apply_modifier(env, source, &modifier, i))
-                .collect::<Result<Vec<_>, _>>()?
-        } else {
-            items
-        };
-        (items, None)
-    };
+    let (items, known) = source_items(args, source, env)?;
     let mut provider = Provider {
         items,
         index: 0,
@@ -1505,6 +1800,16 @@ pub(crate) fn item(
             vec![ErrArg::Str(slots_name)],
         ));
     }
+    replace_feedback(&tracker, known, source, env)
+}
+
+/// The feedback of `/item replace|fill|override` on entities.
+fn replace_feedback(
+    tracker: &Tracker<Component>,
+    known: Option<Component>,
+    source: &CommandSource,
+    env: &Env<'_>,
+) -> Result<i32, CommandError> {
     match known {
         Some(item) => tracker.feedback(
             source,

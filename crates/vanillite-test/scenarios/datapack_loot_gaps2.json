@@ -1,0 +1,253 @@
+{
+  "description": "Data pack loot gaps after #409 (#416): game loot (block and mob drops) with full predicates (location_check, time_check, discrete environment attributes, match_block with block entity components and nbt, attacker, direct_attacker and attacking_player through the full engine, entity_scores of the attacker), copy_name, copy_components and copy_custom_data from entities and storage, tags of predicates, item modifiers and loot tables, match_tool with exact components, slot sources (registry, inline, limit_slots, filtered, contents, inline groups) in /item and execute if items, and a pack.mcmeta filter hiding the gravel loot table.",
+  "tier": "fast",
+  "dimensions": true,
+  "block_entities": true,
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      15,
+      -58,
+      15
+    ]
+  ],
+  "ticks": 9,
+  "datapack": "loot_gaps2",
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        1.5,
+        -60.0,
+        2.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 0 -60 0 minecraft:chest"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace block 0 -60 0 container.0 with minecraft:paper"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 0 -60 2 minecraft:chest"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 0 -60 4 minecraft:chest"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 2 -60 0 minecraft:barrel"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 6 -60 6 minecraft:sand"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -60 6 minecraft:barrel{CustomName:\"Box\",Items:[{Slot:0b,id:\"minecraft:stone\",count:1}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 10 -60 6 minecraft:gravel"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 10 -60 8 minecraft:clay"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 6 -60 10 {NoAI:1b,Tags:[\"lg2a\"],CustomName:\"Wilbur\"}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 8 -60 12 {NoAI:1b,Tags:[\"lg2b\",\"x\"],CustomName:\"Porky\"}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "scoreboard objectives add lg2 dummy"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "scoreboard players set @a lg2 7"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "tag @a add lg2p"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity @a weapon.mainhand with minecraft:diamond"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data modify storage lg2:s a set value {x:1,y:\"z\"}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 lg2:first_two with minecraft:stone"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item modify block 2 -60 0 lg2:stones lg2:name_a"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.5 with minecraft:shulker_box[container=[{slot:0,item:{id:\"minecraft:dirt\"}}]]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 {type:\"minecraft:contents\",component:\"minecraft:container\",slot_source:{type:\"minecraft:slot_range\",slots:\"container.5\"}} with minecraft:diamond"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 [{type:\"minecraft:slot_range\",slots:\"container.10\"},{type:\"minecraft:slot_range\",slots:\"container.11\"}] with minecraft:apple 3"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.12 from block 2 -60 0 lg2:first_two"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace entity @a {type:\"minecraft:limit_slots\",limit:1,slot_source:{type:\"minecraft:slot_range\",slots:\"hotbar.*\"}} with minecraft:carrot"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 2 -60 0 container.20 from entity @a hotbar.0"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p ss1 int 1 run execute if items block 2 -60 0 lg2:first_two minecraft:stone"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p ss2 int 1 run execute if items block 2 -60 0 lg2:stones *"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p ss3 int 1 run execute if items block 2 -60 0 {type:\"minecraft:contents\",component:\"minecraft:container\",slot_source:{type:\"minecraft:slot_range\",slots:\"container.*\"}} minecraft:diamond"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p p1 int 1 run execute if predicate lg2:all_yes"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p p2 int 1 run execute if predicate lg2:all_mixed"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p p3 int 1 run execute if predicate lg2:any_mixed"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p p4 int 1 positioned 3 -60 3 run execute if predicate lg2:zombify"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p p5 int 1 positioned 3 -60 3 run execute if predicate lg2:anchor"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result storage t:p p6 int 1 positioned 3 -60 3 run execute if predicate lg2:activity"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "loot replace block 0 -60 4 container.0 loot lg2:tagged"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace block 0 -60 4 container.3 with minecraft:stick"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item modify block 0 -60 4 container.3 lg2:seq"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute positioned 10 -60 8 run loot replace block 0 -60 4 container.5 mine 10 -60 8 minecraft:diamond_shovel[custom_name=\"T\"]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute positioned 10 -60 8 run loot replace block 0 -60 4 container.8 mine 10 -60 8 minecraft:diamond_shovel"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute as @a run loot replace block 0 -60 2 container.0 kill @e[tag=lg2b,limit=1]"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "setblock 6 -60 6 minecraft:air destroy"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "setblock 8 -60 6 minecraft:air destroy"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "setblock 10 -60 6 minecraft:air destroy"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "damage @e[tag=lg2a,limit=1] 100 minecraft:player_attack by @a[limit=1]"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "data modify block 0 -60 0 Items[0].components.\"minecraft:custom_data\" set from storage t:p"
+    }
+  ]
+}

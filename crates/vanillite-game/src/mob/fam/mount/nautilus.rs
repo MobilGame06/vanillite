@@ -33,7 +33,7 @@ pub struct Nautilus {
     pub variant: i32,
 }
 
-fn nautilus(m: &MobData) -> Nautilus {
+pub(crate) fn nautilus(m: &MobData) -> Nautilus {
     match super::state(m) {
         State::Nautilus(n) => n.clone(),
         _ => Nautilus::default(),

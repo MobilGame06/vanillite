@@ -133,6 +133,9 @@ pub(crate) fn with_context<R>(
         storage: Some(&storage),
         target_entity: params.target_entity,
         environment: Some(&environment),
+        attacker: params.entity.and_then(|e| e.ids.attacker),
+        direct_attacker: params.entity.and_then(|e| e.ids.direct_attacker),
+        attacking_player: params.entity.and_then(|e| e.ids.attacking_player),
         ..LootContext::empty()
     };
     let mut random = level.lend_random();
@@ -191,7 +194,7 @@ pub(crate) fn apply_modifier(
 
 /// `EntityHasScoreCondition`: the score of the entity (a player by name, any other entity
 /// by UUID) in `objective`.
-fn score_of(
+pub(crate) fn score_of(
     global: &crate::global::Global,
     entities: &vanillite_game::entities::Entities,
     id: EntityId,
@@ -252,6 +255,7 @@ pub(crate) fn test_predicate(
             types: &global.level.damage_types,
             tags: data,
             attacker_enchantment_level: &no_level,
+            ids: vanillite_game::loot::LootEntities::default(),
         });
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
@@ -334,7 +338,7 @@ fn tool(
 }
 
 /// The source's own entity when it is in this world.
-fn own_local(source: &CommandSource, env: &Env<'_>) -> Option<EntityId> {
+pub(crate) fn own_local(source: &CommandSource, env: &Env<'_>) -> Option<EntityId> {
     source
         .entity
         .as_ref()
@@ -429,6 +433,11 @@ fn drops(
                     )
                 })
             };
+            let block_entity_nbt = || {
+                entity.as_ref().map(|e| {
+                    vanillite_game::level::block_entity::save_full(e, kept.as_ref(), state, pos)
+                })
+            };
             let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
             let tool_level = |name: &str| data.enchantment_level(&tool, name);
             let ctx = BlockLootContext {
@@ -440,14 +449,31 @@ fn drops(
                 this_present: this.is_some(),
                 entity: None,
                 block_entity: Some(&components),
+                this_entity: this,
+                origin: Some(center(pos)),
+                block_entity_nbt: Some(&block_entity_nbt),
+                world: None,
             };
             let mut out = Vec::new();
-            match data.loot.block_random_sequence(state) {
-                Some(key) => env
-                    .level
-                    .with_random_sequence(key, |r| data.loot.block_drops(&ctx, r, &mut out)),
-                None => data.loot.block_drops(&ctx, env.level.random(), &mut out),
+            let global = env.global;
+            let level = &mut *env.level;
+            let mut random = level.lend_random();
+            {
+                let level = &*level;
+                crate::progress::with_loot_world(level, &level.entities, global, this, |world| {
+                    let ctx = BlockLootContext {
+                        world: Some(world),
+                        ..ctx
+                    };
+                    match data.loot.block_random_sequence(state) {
+                        Some(key) => level.with_random_sequence(key, |r| {
+                            data.loot.block_drops(&ctx, r, &mut out)
+                        }),
+                        None => data.loot.block_drops(&ctx, &mut random, &mut out),
+                    }
+                });
             }
+            level.restore_random(random);
             Ok((out, Some(table)))
         }
         LootSource::Kill => {
@@ -493,6 +519,11 @@ fn drops(
                 types,
                 tags: &*data,
                 attacker_enchantment_level: &no_level,
+                ids: vanillite_game::loot::LootEntities {
+                    attacker: this,
+                    direct_attacker: this,
+                    attacking_player: this.filter(|&k| ents.player(k).is_some()),
+                },
             };
             let sequence = data.loot.random_sequence(&table).map(str::to_owned);
             let params = Params {

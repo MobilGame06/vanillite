@@ -351,6 +351,7 @@ impl WorldFactory {
         let block_commands = crate::commands::BlockCommands::new(global, id);
         let lent_levels = block_commands.lent();
         level.set_command_runner(Arc::new(block_commands));
+        level.set_loot_access(Arc::new(crate::progress::ServerLootAccess::new(global)));
         if !global.plugins.plugins().is_empty() {
             level.set_hooks(Arc::new(crate::plugins::WorldHooks::new(global, id)));
         }

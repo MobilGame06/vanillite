@@ -603,6 +603,8 @@ pub struct Level {
     /// The server's dispatcher for command blocks and command block minecarts.
     pub(crate) command_runner:
         Option<Arc<dyn crate::block::technical::command_block::CommandRunner>>,
+    /// The server's access to the full predicates of data pack loot conditions.
+    loot_access: Option<Arc<dyn crate::loot::LootAccess>>,
     /// POI changes of block changes made while the entities (with the POI manager) were out
     /// of the level; applied by [`Level::flush_poi_changes`].
     poi_changes: Vec<(
@@ -643,6 +645,16 @@ impl Level {
             Some(h) if h.wants(kind) => Some(Arc::clone(h)),
             _ => None,
         }
+    }
+
+    /// Installs the server's access to the full predicates of data pack loot conditions.
+    pub fn set_loot_access(&mut self, access: Arc<dyn crate::loot::LootAccess>) {
+        self.loot_access = Some(access);
+    }
+
+    /// The server's loot access ([`crate::loot::LevelLootWorld`]).
+    pub fn loot_access(&self) -> Option<&dyn crate::loot::LootAccess> {
+        self.loot_access.as_deref()
     }
 
     /// The installed plugin hooks, if any (for code that passes hooks on).
@@ -717,6 +729,7 @@ impl Level {
             seed,
             spawner_env: crate::block::spawner::SpawnerEnv::default(),
             command_runner: None,
+            loot_access: None,
             hooks: None,
             poi_changes: Vec::new(),
         };

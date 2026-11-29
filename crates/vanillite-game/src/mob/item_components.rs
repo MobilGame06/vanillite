@@ -225,3 +225,62 @@ fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
         _ => {}
     }
 }
+
+/// `Entity.get(type)`: the wire value of a component an entity carries (`CopyComponentsFunction`
+/// and `copy_name` from an entity): `custom_name` and `custom_data` of any entity, the
+/// implicit components of the mob classes (`components`, read back from the fields their
+/// setters write).
+pub fn entity_component(ents: &Entities, id: EntityId, cid: u16) -> Option<Box<[u8]>> {
+    if cid == vanillite_protocol::components::ids::CUSTOM_NAME {
+        return ents
+            .mob(id)
+            .and_then(|m| m.custom_name.as_deref())
+            .or_else(|| crate::decoration::custom_name(ents, id))
+            .or_else(|| ents.boat(id).and_then(|b| b.custom_name.as_deref()))
+            .or_else(|| ents.minecart(id).and_then(|m| m.custom_name.as_deref()))
+            .map(Box::from);
+    }
+    if vanillite_protocol::components_nbt::type_by_name("minecraft:custom_data") == Some(cid) {
+        let data = ents.custom_data(id)?;
+        return crate::item_nbt::component_from_nbt(cid, &Tag::Compound(data.clone()));
+    }
+    let m = ents.mob(id)?;
+    let name = vanillite_data::registry::DATA_COMPONENT_TYPE.name(cid)?;
+    if !components(m.kind).contains(&name) {
+        return None;
+    }
+    get(m, name)
+}
+
+/// The getter of a component of [`components`] (the inverse of [`set`]) as its wire value.
+fn get(m: &MobData, name: &str) -> Option<Box<[u8]>> {
+    use super::fam::{brainy, classic, companion, illager, mount, undead, village, wildlife};
+    let short = name.strip_prefix("minecraft:").unwrap_or(name);
+    let value = match short {
+        "pig/variant" | "cow/variant" | "chicken/variant" | "cat/variant" | "wolf/variant"
+        | "llama/variant" | "parrot/variant" | "rabbit/variant" | "fox/variant" => m.variant,
+        "pig/sound_variant" | "cow/sound_variant" | "chicken/sound_variant" => {
+            i32::from(m.sound_variant)
+        }
+        "cat/sound_variant" | "wolf/sound_variant" => i32::from(companion::st(m).sound_variant),
+        "cat/collar" | "wolf/collar" => i32::from(companion::st(m).collar),
+        "frog/variant" | "axolotl/variant" => brainy::state(m).variant,
+        "zombie_nautilus/variant" => mount::nautilus::nautilus(m).variant,
+        "horse/variant" => m.variant & 0xFF,
+        "mooshroom/variant" | "salmon/size" => wildlife::st(m).variant,
+        "tropical_fish/pattern" => wildlife::st(m).variant & 0xFFFF,
+        "tropical_fish/base_color" => wildlife::st(m).variant >> 16 & 0xFF,
+        "tropical_fish/pattern_color" => wildlife::st(m).variant >> 24 & 0xFF,
+        "sheep/color" => i32::from(classic::sheep(m).color),
+        "shulker/color" => i32::from(illager::st(m).color),
+        "villager/variant" => i32::from(if m.kind == Kind::ZombieVillager {
+            undead::zombies::zs(m)?.villager_type
+        } else {
+            village::villager::vs(m).villager_type
+        }),
+        _ => return None,
+    };
+    let mut out = Vec::with_capacity(5);
+    vanillite_protocol::codec::write_varint(&mut out, value);
+    Some(out.into_boxed_slice())
+}

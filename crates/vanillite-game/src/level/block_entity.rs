@@ -850,6 +850,21 @@ fn load(state: BlockState, nbt: &Compound) -> Option<BlockEntity> {
 }
 
 /// `BlockEntity.saveWithFullMetadata`: the stored data of a live block entity.
+/// `saveWithFullMetadata` of a block entity at `pos` with its kept components (a block
+/// entity taken out of the level, e.g. for the loot of the broken block).
+pub fn save_full(
+    entity: &BlockEntity,
+    kept: Option<&Compound>,
+    state: BlockState,
+    pos: BlockPos,
+) -> Compound {
+    let mut nbt = save(entity, state, pos);
+    if let Some(kept) = kept {
+        nbt.insert("components", Tag::Compound(kept.clone()));
+    }
+    nbt
+}
+
 fn save(entity: &BlockEntity, state: BlockState, pos: BlockPos) -> Compound {
     let kind = if let BlockEntity::MovingPiston(_) = entity {
         "minecraft:piston"

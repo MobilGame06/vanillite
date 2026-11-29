@@ -122,6 +122,378 @@ pub fn float_attribute(name: &str) -> Option<u16> {
         .and_then(|i| u16::try_from(i).ok())
 }
 
+/// The kind of a discrete attribute (`AttributeType`s that are not interpolated).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DiscreteKind {
+    Bool,
+    TriState,
+    Activity,
+    MoonPhase,
+    BedRule,
+}
+
+/// A discrete attribute of `EnvironmentAttributes` (types `boolean`, `tri_state`, `activity`,
+/// `moon_phase` and `bed_rule`): read for `environment_attribute_check`.
+#[derive(Debug)]
+pub struct DiscreteAttribute {
+    /// Registry id, e.g. `minecraft:gameplay/piglins_zombify`.
+    pub name: &'static str,
+    kind: DiscreteKind,
+    /// The default value as JSON.
+    default: &'static str,
+    /// `isPositional`.
+    pub positional: bool,
+}
+
+const fn discrete(
+    name: &'static str,
+    kind: DiscreteKind,
+    default: &'static str,
+    positional: bool,
+) -> DiscreteAttribute {
+    DiscreteAttribute {
+        name,
+        kind,
+        default,
+        positional,
+    }
+}
+
+/// `BedRule.CAN_SLEEP_WHEN_DARK`.
+const CAN_SLEEP_WHEN_DARK: &str = r#"{"can_sleep":"when_dark","can_set_spawn":"always","error_message":{"translate":"block.minecraft.bed.no_sleep"}}"#;
+/// `BedRule.DESTROY_ON_LEAVE`.
+const DESTROY_ON_LEAVE: &str = r#"{"can_sleep":"when_dark","can_set_spawn":"never","destroy_on_leave":true,"error_message":{"translate":"block.minecraft.bed.no_sleep"}}"#;
+
+/// The discrete attributes in registry order.
+pub static DISCRETE_ATTRIBUTES: [DiscreteAttribute; 19] = {
+    use DiscreteKind::{Activity, BedRule, Bool, MoonPhase, TriState};
+    [
+        discrete(
+            "minecraft:visual/moon_phase",
+            MoonPhase,
+            "\"full_moon\"",
+            true,
+        ),
+        discrete("minecraft:audio/firefly_bush_sounds", Bool, "false", true),
+        discrete("minecraft:gameplay/can_start_raid", Bool, "true", true),
+        discrete("minecraft:gameplay/water_evaporates", Bool, "false", true),
+        discrete(
+            "minecraft:gameplay/bed_rule",
+            BedRule,
+            CAN_SLEEP_WHEN_DARK,
+            true,
+        ),
+        discrete(
+            "minecraft:gameplay/straw_bed_rule",
+            BedRule,
+            DESTROY_ON_LEAVE,
+            true,
+        ),
+        discrete(
+            "minecraft:gameplay/respawn_anchor_works",
+            Bool,
+            "false",
+            true,
+        ),
+        discrete(
+            "minecraft:gameplay/nether_portal_spawns_piglin",
+            Bool,
+            "false",
+            true,
+        ),
+        discrete("minecraft:gameplay/fast_lava", Bool, "false", false),
+        discrete(
+            "minecraft:gameplay/increased_fire_burnout",
+            Bool,
+            "false",
+            true,
+        ),
+        discrete(
+            "minecraft:gameplay/eyeblossom_open",
+            TriState,
+            "\"default\"",
+            true,
+        ),
+        discrete("minecraft:gameplay/piglins_zombify", Bool, "true", true),
+        discrete("minecraft:gameplay/snow_golem_melts", Bool, "false", true),
+        discrete("minecraft:gameplay/creaking_active", Bool, "false", true),
+        discrete("minecraft:gameplay/bees_stay_in_hive", Bool, "false", true),
+        discrete("minecraft:gameplay/monsters_burn", Bool, "false", true),
+        discrete(
+            "minecraft:gameplay/can_pillager_patrol_spawn",
+            Bool,
+            "true",
+            true,
+        ),
+        discrete(
+            "minecraft:gameplay/villager_activity",
+            Activity,
+            "\"minecraft:idle\"",
+            true,
+        ),
+        discrete(
+            "minecraft:gameplay/baby_villager_activity",
+            Activity,
+            "\"minecraft:idle\"",
+            true,
+        ),
+    ]
+};
+
+/// The index of a discrete attribute (a name without namespace is `minecraft:`).
+pub fn discrete_attribute(name: &str) -> Option<u16> {
+    let full;
+    let name = if name.contains(':') {
+        name
+    } else {
+        full = format!("minecraft:{name}");
+        &full
+    };
+    DISCRETE_ATTRIBUTES
+        .iter()
+        .position(|a| a.name == name)
+        .and_then(|i| u16::try_from(i).ok())
+}
+
+/// A value of a discrete attribute, normalised so that equal values compare equal
+/// (`value.equals(actual)`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Discrete {
+    Bool(bool),
+    /// An enum value or registry id (activities qualified).
+    Name(Box<str>),
+    /// A `BedRule` with its optional fields filled in.
+    Record(Value),
+}
+
+impl Discrete {
+    /// The value codec of the attribute `index`.
+    pub fn parse(index: u16, v: &Value) -> Option<Discrete> {
+        let def = DISCRETE_ATTRIBUTES.get(usize::from(index))?;
+        Self::parse_kind(def.kind, v)
+    }
+
+    fn parse_kind(kind: DiscreteKind, v: &Value) -> Option<Discrete> {
+        Some(match kind {
+            DiscreteKind::Bool => Discrete::Bool(v.as_bool()?),
+            // `Codec.either(BOOL, enum)`.
+            DiscreteKind::TriState => match v {
+                Value::Bool(b) => Discrete::Name(if *b { "true" } else { "false" }.into()),
+                Value::String(s) if matches!(s.as_str(), "true" | "false" | "default") => {
+                    Discrete::Name(s.as_str().into())
+                }
+                _ => return None,
+            },
+            DiscreteKind::Activity => {
+                let s = v.as_str()?;
+                Discrete::Name(if s.contains(':') {
+                    s.into()
+                } else {
+                    format!("minecraft:{s}").into()
+                })
+            }
+            DiscreteKind::MoonPhase => {
+                const PHASES: [&str; 8] = [
+                    "full_moon",
+                    "waning_gibbous",
+                    "third_quarter",
+                    "waning_crescent",
+                    "new_moon",
+                    "waxing_crescent",
+                    "first_quarter",
+                    "waxing_gibbous",
+                ];
+                let s = v.as_str()?;
+                PHASES.contains(&s).then(|| Discrete::Name(s.into()))?
+            }
+            DiscreteKind::BedRule => {
+                let o = v.as_object()?;
+                let rule = |k: &str| {
+                    o.get(k)
+                        .and_then(Value::as_str)
+                        .filter(|r| matches!(*r, "always" | "when_dark" | "never"))
+                        .map(|r| Value::String(r.to_owned()))
+                };
+                let flag = |k: &str| match o.get(k) {
+                    None => Some(false),
+                    Some(v) => v.as_bool(),
+                };
+                let mut rule_record = serde_json::Map::new();
+                rule_record.insert("can_sleep".into(), rule("can_sleep")?);
+                rule_record.insert("can_set_spawn".into(), rule("can_set_spawn")?);
+                rule_record.insert(
+                    "destroy_on_use".into(),
+                    Value::Bool(flag("destroy_on_use")?),
+                );
+                rule_record.insert(
+                    "destroy_on_leave".into(),
+                    Value::Bool(flag("destroy_on_leave")?),
+                );
+                if let Some(m) = o.get("error_message") {
+                    // Components compare by value: one JSON form for each.
+                    let c = vanillite_protocol::text::Component::from_json(m);
+                    rule_record.insert("error_message".into(), c.to_json());
+                }
+                Discrete::Record(Value::Object(rule_record))
+            }
+        })
+    }
+
+    /// The default value of the attribute `index`.
+    pub fn default_of(index: u16) -> Discrete {
+        DISCRETE_ATTRIBUTES
+            .get(usize::from(index))
+            .and_then(|d| {
+                let v: Value = serde_json::from_str(d.default).ok()?;
+                Self::parse_kind(d.kind, &v)
+            })
+            .unwrap_or(Discrete::Bool(false))
+    }
+}
+
+/// The operation of a discrete modifier: `override`, or a `BooleanModifier`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BoolOp {
+    Override,
+    And,
+    Nand,
+    Or,
+    Nor,
+    Xor,
+    Xnor,
+}
+
+/// An attribute map entry or track of a discrete attribute: the operation and its argument.
+#[derive(Clone, Debug, PartialEq)]
+struct DiscreteModifier {
+    op: BoolOp,
+    argument: Discrete,
+}
+
+impl DiscreteModifier {
+    /// `Entry.CODEC`: a plain value (override) or `{modifier, argument}`.
+    fn parse(kind: DiscreteKind, v: &Value) -> Option<DiscreteModifier> {
+        if let Some(value) = Discrete::parse_kind(kind, v) {
+            return Some(DiscreteModifier {
+                op: BoolOp::Override,
+                argument: value,
+            });
+        }
+        let o = v.as_object()?;
+        let op = bool_op(kind, o.get("modifier"))?;
+        Some(DiscreteModifier {
+            op,
+            argument: Discrete::parse_kind(kind, o.get("argument")?)?,
+        })
+    }
+
+    fn apply(&self, subject: &Discrete) -> Discrete {
+        let (Discrete::Bool(s), Discrete::Bool(a)) = (subject, &self.argument) else {
+            return self.argument.clone();
+        };
+        let (s, a) = (*s, *a);
+        Discrete::Bool(match self.op {
+            BoolOp::Override => a,
+            BoolOp::And => a && s,
+            BoolOp::Nand => !a || !s,
+            BoolOp::Or => a || s,
+            BoolOp::Nor => !a && !s,
+            BoolOp::Xor => a ^ s,
+            BoolOp::Xnor => a == s,
+        })
+    }
+}
+
+/// The modifier of a discrete attribute's entry (booleans have `BOOLEAN_LIBRARY`).
+fn bool_op(kind: DiscreteKind, name: Option<&Value>) -> Option<BoolOp> {
+    let Some(name) = name else {
+        return Some(BoolOp::Override);
+    };
+    let op = match name.as_str()? {
+        "override" => BoolOp::Override,
+        "and" => BoolOp::And,
+        "nand" => BoolOp::Nand,
+        "or" => BoolOp::Or,
+        "nor" => BoolOp::Nor,
+        "xor" => BoolOp::Xor,
+        "xnor" => BoolOp::Xnor,
+        _ => return None,
+    };
+    (op == BoolOp::Override || kind == DiscreteKind::Bool).then_some(op)
+}
+
+/// The discrete attributes of an attribute map.
+fn discrete_map(v: Option<&Value>) -> Box<[(u16, DiscreteModifier)]> {
+    let Some(map) = v.and_then(Value::as_object) else {
+        return Box::default();
+    };
+    let mut out: Vec<(u16, DiscreteModifier)> = map
+        .iter()
+        .filter_map(|(k, v)| {
+            let index = discrete_attribute(k)?;
+            let kind = DISCRETE_ATTRIBUTES.get(usize::from(index))?.kind;
+            Some((index, DiscreteModifier::parse(kind, v)?))
+        })
+        .collect();
+    out.sort_by_key(|(a, _)| *a);
+    out.dedup_by_key(|(a, _)| *a);
+    out.into()
+}
+
+/// A timeline's track of a discrete attribute: keyframes without interpolation
+/// (`LerpFunction.ofStep(1)`: the earlier keyframe's value until the next one is reached).
+#[derive(Clone, Debug)]
+struct DiscreteTrack {
+    op: BoolOp,
+    keyframes: Box<[(i32, Discrete)]>,
+    period: Option<i32>,
+    clock: usize,
+}
+
+impl DiscreteTrack {
+    fn parse(kind: DiscreteKind, v: &Value, period: Option<i32>, clock: usize) -> Option<Self> {
+        let o = v.as_object()?;
+        let op = bool_op(kind, o.get("modifier"))?;
+        let keyframes = o
+            .get("keyframes")?
+            .as_array()?
+            .iter()
+            .map(|k| {
+                let ticks = i32::try_from(k.get("ticks")?.as_i64()?).ok()?;
+                Some((ticks, Discrete::parse_kind(kind, k.get("value")?)?))
+            })
+            .collect::<Option<Box<[_]>>>()?;
+        if keyframes.is_empty() {
+            return None;
+        }
+        Some(DiscreteTrack {
+            op,
+            keyframes,
+            period,
+            clock,
+        })
+    }
+
+    /// `KeyframeTrackSampler.sample` with a step: the last keyframe reached; before the first
+    /// one the last (periodic) or the first.
+    fn sample(&self, ticks: i64) -> &Discrete {
+        let t = match self.period {
+            Some(p) => ticks.rem_euclid(i64::from(p)),
+            None => ticks,
+        };
+        let reached = self
+            .keyframes
+            .iter()
+            .rev()
+            .find(|(at, _)| i64::from(*at) <= t);
+        match (reached, self.period) {
+            (Some((_, v)), _) => v,
+            (None, Some(_)) => &self.keyframes[self.keyframes.len() - 1].1,
+            (None, None) => &self.keyframes[0].1,
+        }
+    }
+}
+
 /// The operation of a float modifier (`AttributeModifier.FLOAT_LIBRARY` and `override`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Op {
@@ -584,6 +956,7 @@ impl Track {
 #[derive(Clone, Debug, Default)]
 struct DimensionLayers {
     constants: Box<[(u16, Modifier)]>,
+    discrete: Box<[(u16, DiscreteModifier)]>,
     /// Indices into [`EnvironmentAttributes::timelines`], in the dimension type's order.
     timelines: Box<[usize]>,
 }
@@ -592,6 +965,7 @@ struct DimensionLayers {
 #[derive(Clone, Debug, Default)]
 struct TimelineTracks {
     tracks: Box<[(u16, Track)]>,
+    discrete: Box<[(u16, DiscreteTrack)]>,
 }
 
 /// The weather layers (`WeatherAttributes.RAIN`, `THUNDER`) of the float attributes.
@@ -635,6 +1009,7 @@ pub struct Sample<'a> {
 pub struct EnvironmentAttributes {
     dimension_types: HashMap<String, DimensionLayers>,
     biomes: HashMap<String, Box<[(u16, Modifier)]>>,
+    discrete_biomes: HashMap<String, Box<[(u16, DiscreteModifier)]>>,
     timelines: Vec<TimelineTracks>,
 }
 
@@ -662,9 +1037,22 @@ impl EnvironmentAttributes {
                 .filter_map(|(k, v)| Some((float_attribute(k)?, Track::parse(v, period, clock)?)))
                 .collect();
             tracks.sort_by_key(|(a, _)| *a);
+            let mut discrete: Vec<(u16, DiscreteTrack)> = json
+                .get("tracks")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .filter_map(|(k, v)| {
+                    let index = discrete_attribute(k)?;
+                    let kind = DISCRETE_ATTRIBUTES.get(usize::from(index))?.kind;
+                    Some((index, DiscreteTrack::parse(kind, v, period, clock)?))
+                })
+                .collect();
+            discrete.sort_by_key(|(a, _)| *a);
             ids.insert(id.to_owned(), compiled.len());
             compiled.push(TimelineTracks {
                 tracks: tracks.into(),
+                discrete: discrete.into(),
             });
         }
         let dimension_types = dimension_types
@@ -683,21 +1071,79 @@ impl EnvironmentAttributes {
                 }
                 let layers = DimensionLayers {
                     constants: attribute_map(json.get("attributes")),
+                    discrete: discrete_map(json.get("attributes")),
                     timelines: timelines.into(),
                 };
                 (id.to_owned(), layers)
             })
             .collect();
+        let mut discrete_biomes = HashMap::new();
         let biomes = biomes
             .into_iter()
-            .map(|(id, json)| (id.to_owned(), attribute_map(json.get("attributes"))))
+            .map(|(id, json)| {
+                let discrete = discrete_map(json.get("attributes"));
+                if !discrete.is_empty() {
+                    discrete_biomes.insert(id.to_owned(), discrete);
+                }
+                (id.to_owned(), attribute_map(json.get("attributes")))
+            })
             .filter(|(_, map)| !map.is_empty())
             .collect();
         EnvironmentAttributes {
             dimension_types,
             biomes,
+            discrete_biomes,
             timelines: compiled,
         }
+    }
+
+    /// `EnvironmentAttributeSystem.getValue` (with a biome) or `getDimensionValue` (without)
+    /// of the discrete attribute `attribute`: the dimension type's value, the biome's, the
+    /// timelines' and the weather's (`bees_stay_in_hive` once it fully rains).
+    pub fn discrete_value(&self, attribute: u16, at: &Sample<'_>) -> Discrete {
+        let mut value = Discrete::default_of(attribute);
+        let find = |map: &[(u16, DiscreteModifier)]| {
+            map.binary_search_by_key(&attribute, |(a, _)| *a)
+                .ok()
+                .map(|i| map[i].1.clone())
+        };
+        let dimension = self.dimension_types.get(at.dimension_type);
+        if let Some(m) = dimension.and_then(|d| find(&d.discrete)) {
+            value = m.apply(&value);
+        }
+        if let Some(m) = at
+            .biome
+            .and_then(|b| self.discrete_biomes.get(b))
+            .and_then(|map| find(map))
+        {
+            value = m.apply(&value);
+        }
+        for &t in dimension.map_or(&[][..], |d| &d.timelines) {
+            let Some(tracks) = self.timelines.get(t) else {
+                continue;
+            };
+            if let Ok(i) = tracks
+                .discrete
+                .binary_search_by_key(&attribute, |(a, _)| *a)
+            {
+                let track = &tracks.discrete[i].1;
+                let m = DiscreteModifier {
+                    op: track.op,
+                    argument: track.sample((at.clock_ticks)(track.clock)).clone(),
+                };
+                value = m.apply(&value);
+            }
+        }
+        if let Some((rain_level, thunder)) = at.weather
+            && DISCRETE_ATTRIBUTES
+                .get(usize::from(attribute))
+                .map(|a| a.name)
+                == Some("minecraft:gameplay/bees_stay_in_hive")
+            && (rain_level - thunder >= 1.0 || thunder >= 1.0)
+        {
+            value = Discrete::Bool(true);
+        }
+        value
     }
 
     /// `EnvironmentAttributeSystem.getValue` (with a biome) or `getDimensionValue` (without)

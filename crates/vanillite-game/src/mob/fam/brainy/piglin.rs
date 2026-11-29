@@ -1395,7 +1395,10 @@ fn barter_items(t: &mut Tick<'_, '_>) -> Vec<ItemStack> {
         types: t.env.types,
         tags: &*data,
         attacker_enchantment_level: &none_level,
+        ids: crate::loot::LootEntities::default(),
     };
+    let origin = t.ents.store.get(t.id).map(|e| e.pos());
+    let world = crate::loot::LevelLootWorld::of(t.level, &*t.ents, Some(t.id));
     let none = |_: &str| 0;
     let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let empty = ItemStack::default();
@@ -1408,6 +1411,10 @@ fn barter_items(t: &mut Tick<'_, '_>) -> Vec<ItemStack> {
         this_present: true,
         entity: Some(&entity),
         block_entity: None,
+        this_entity: Some(t.id),
+        origin,
+        block_entity_nbt: None,
+        world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
     };
     let mut out = Vec::new();
     // The table's random sequence, else the level random.
