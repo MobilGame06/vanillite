@@ -1000,7 +1000,7 @@ pub fn tick_tiled(
     chunks.clear();
     chunks.extend(spawner.nearby.chunks());
     let chunks = chunks;
-    if !run.applies(level, &chunks) {
+    if !run.applies(&chunks) {
         spawner.chunks = chunks;
         spawner.tiles.clear();
         tick_world(level, table, spawner, input, phases);

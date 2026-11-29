@@ -29,11 +29,9 @@
 //! its reply is applied in, so the result stays independent of timing; no data moves between
 //! tiles.
 //!
-//! A phase falls back to the serial Vanilla order for a tick when the work lies in one tile,
-//! when it is too small to be worth the fork, or when a synchronous chunk load's `unknown`
-//! ticket exists (reads would touch the chunk cache, see [`Chunks::reads_are_pure`]).
-//!
-//! [`Chunks::reads_are_pure`]: vanillite_world::chunks::Chunks::reads_are_pure
+//! A phase falls back to the serial Vanilla order for a tick when the work lies in one tile or
+//! when it is too small to be worth the fork. A synchronous chunk load's `unknown` ticket does
+//! not stop it: the reads keep it alive from any thread and in any order (#427).
 
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
@@ -224,17 +222,15 @@ impl<'a> TileRun<'a> {
         }
     }
 
-    /// Whether a phase over `chunks` runs tiled this tick: the work spans several tiles, is
-    /// large enough and reads of the level are pure.
-    pub(crate) fn applies(&self, level: &Level, chunks: &[ChunkPos]) -> bool {
+    /// Whether a phase over `chunks` runs tiled this tick: the work spans several tiles and is
+    /// large enough.
+    pub(crate) fn applies(&self, chunks: &[ChunkPos]) -> bool {
         let Some(&first) = chunks.first() else {
             return false;
         };
         let size = self.size.max(1);
         let tile = TilePos::of(first, size);
-        chunks.len() >= self.min_chunks
-            && level.chunks.reads_are_pure()
-            && chunks.iter().any(|&c| TilePos::of(c, size) != tile)
+        chunks.len() >= self.min_chunks && chunks.iter().any(|&c| TilePos::of(c, size) != tile)
     }
 
     /// Every tile with its chunks, in tile order. The chunks of a tile are in the order of
@@ -451,7 +447,7 @@ impl Level {
         let speed = self.settings.random_tick_speed;
         scratch.clear();
         self.chunks.random_ticking_candidates(scratch);
-        if !run.applies(self, scratch) {
+        if !run.applies(scratch) {
             self.tick_chunks(scratch, phases);
             return;
         }
@@ -691,8 +687,8 @@ mod tests {
         assert_ne!(inline, untouched);
     }
 
-    /// Below the chunk threshold, in one tile, or while a synchronous load's ticket exists the
-    /// phase runs in Vanilla's serial order with the level's own random.
+    /// Below the chunk threshold or in one tile the phase runs in Vanilla's serial order with
+    /// the level's own random; a synchronous load's ticket changes nothing.
     #[test]
     fn small_or_impure_rounds_fall_back_to_the_serial_order() {
         let serial = {
@@ -710,7 +706,7 @@ mod tests {
             if load {
                 // An `unknown` ticket of a synchronous load at the border of the loaded area.
                 level.load_chunk(ChunkPos::new(40, 40));
-                assert!(!level.chunks.reads_are_pure());
+                assert!(level.chunks.is_full(ChunkPos::new(40, 40)));
             }
             let mut scratch = Vec::new();
             for _ in 0..200 {
@@ -726,13 +722,12 @@ mod tests {
         let small = TileRun::new(2, 1_000_000, fork);
         assert_eq!(with(small, false), serial);
         // One tile holds everything.
-        let level = flat_level();
         let one_tile = [ChunkPos::new(0, 0), ChunkPos::new(1, 1)];
-        assert!(!run(fork).applies(&level, &one_tile));
-        assert!(run(fork).applies(&level, &[ChunkPos::new(0, 0), ChunkPos::new(2, 1)]));
+        assert!(!run(fork).applies(&one_tile));
+        assert!(run(fork).applies(&[ChunkPos::new(0, 0), ChunkPos::new(2, 1)]));
         // The tiled round draws from other streams.
         assert!(with(run(fork), false) != serial);
-        // A synchronous load at the border of the loaded chunks: serial again.
-        assert!(with(run(fork), true).0 == serial.0);
+        // A synchronous load at the border of the loaded chunks: still tiled, same result.
+        assert!(with(run(fork), true) == with(run(fork), false));
     }
 }

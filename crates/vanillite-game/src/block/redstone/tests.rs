@@ -222,6 +222,25 @@ fn alternate_current_bench() {
     assert_eq!(vanilla, alternate);
 }
 
+/// With `UNKNOWN=1` the benchmarks below run with a synchronous load's `unknown` ticket that
+/// lives on like a spawn chunk's while mobs read it (#427): loaded outside the view distance,
+/// then purged and its chunk read once per round. Returns the chunk's position.
+fn unknown_ticket(level: &mut Level) -> Option<BlockPos> {
+    std::env::var_os("UNKNOWN")?;
+    let pos = BlockPos::new(8 * 16, -60, 0);
+    level.load_chunk(pos.chunk());
+    assert!(level.chunks.is_full(pos.chunk()));
+    Some(pos)
+}
+
+/// The once-per-tick part of [`unknown_ticket`]: the purge, then a read of the chunk.
+fn keep_unknown_ticket(level: &mut Level, ticket: Option<BlockPos>) {
+    if let Some(pos) = ticket {
+        level.chunks.purge_stale_tickets();
+        let _ = level.block(pos);
+    }
+}
+
 /// Measures the dust part of the `redstone` server benchmark: 93 lines of 15 dust, each
 /// switched on and off at one end. Prints the time and update steps per switch of all lines.
 /// `cargo test -p vanillite-game --release -- --ignored wire_lines_bench --nocapture`.
@@ -247,7 +266,7 @@ fn wire_lines_bench() {
             );
         }
     }
-    assert!(level.chunks.reads_are_pure());
+    let ticket = unknown_ticket(&mut level);
     let rounds = std::env::var("ROUNDS")
         .ok()
         .and_then(|r| r.parse().ok())
@@ -259,6 +278,7 @@ fn wire_lines_bench() {
             (ids::REDSTONE_BLOCK.default_state(), 15),
             (BlockState::AIR, 0),
         ] {
+            keep_unknown_ticket(&mut level, ticket);
             for start in &starts {
                 place(&mut level, *start, source);
             }
@@ -318,7 +338,7 @@ fn redstone_clocks_bench() {
     for _ in 0..20 {
         tick(&mut level);
     }
-    assert!(level.chunks.reads_are_pure());
+    let ticket = unknown_ticket(&mut level);
     let ticks = std::env::var("TICKS")
         .ok()
         .and_then(|r| r.parse().ok())
@@ -330,6 +350,7 @@ fn redstone_clocks_bench() {
     for _ in 0..ticks {
         let tick_start = std::time::Instant::now();
         tick(&mut level);
+        keep_unknown_ticket(&mut level, ticket);
         worst = worst.max(tick_start.elapsed());
         lit += i32::from(power(&level, units[0].offset(2, 0, 0)) > 0);
     }

@@ -9,7 +9,7 @@ parity, so pick it by the Vanilla call it models.
 
 | Path | API | Vanilla | Side effect | Threads |
 |---|---|---|---|---|
-| Tick view | `Level::block`, `Level::fluid`, `Chunks::block`, `impl Blocks for Level` | `Level.getBlockState` (`getChunk(x, z, FULL, true)`) | Goes through the chunk cache and keeps the `unknown` ticket of a synchronously loaded chunk alive | World thread; tile jobs of the tile region mode share it read-only while no `unknown` ticket exists (`region-threading.md`) |
+| Tick view | `Level::block`, `Level::fluid`, `Chunks::block`, `impl Blocks for Level` | `Level.getBlockState` (`getChunk(x, z, FULL, true)`) | Keeps the `unknown` ticket of a synchronously loaded chunk alive (order-independent, see below) | World thread; tile jobs of the tile region mode share it read-only (`region-threading.md`) |
 | Read view | `Level::view()` → `LevelView`, `Chunks::view()` → `ChunkView` | `getChunkForCollisions`, `getChunkNow`, `PathNavigationRegion` | None | `Copy + Send + Sync`, shareable while the world thread does not write |
 
 - Collision (`mob::physics::{collide, collide_for, block_boxes, no_collision}`,
@@ -19,10 +19,17 @@ parity, so pick it by the Vanilla call it models.
 - New code that only reads blocks and runs, or may later run, outside the world thread
   (tracking, path finding, AI proposals, spawn scans) takes a `LevelView` or `&dyn Blocks`,
   never `&Level`.
-- Known difference: Vanilla's collision reads put the chunk into the chunk cache, so a
-  following `getBlockState` of that chunk does not reset its `unknown` ticket. The view does
-  not model the cache. This only matters for chunks held by nothing but a synchronous load's
-  ticket.
+- `unknown` tickets: Vanilla resets one on a `getBlockState` that misses its chunk cache
+  (`ServerChunkCache.lastChunkPos`), which is cleared at the end of every chunk source tick
+  (modelled as right after the purge) and after every ticket level change. So the first read of the chunk after a purge always resets it and later reads change
+  nothing: a ticket lives on exactly when its chunk was read since the last purge. Vanillite
+  keeps that as one atomic flag per ticket (`Chunks::unknown`), so reads may run in any order
+  and on any thread. Once every ticket was read in a tick, reads have no side effect at all
+  (`Chunks::reads_are_pure`) and memos and palette shortcuts may skip them (#427).
+- Known difference: Vanilla's collision reads and `getChunkNow` put the chunk into the chunk
+  cache, so a following `getBlockState` of that chunk does not reset its `unknown` ticket.
+  The cache is not modelled. This only matters for chunks held by nothing but a synchronous
+  load's ticket.
 
 ## Rule 1: an entity's world changes are applied after its tick
 

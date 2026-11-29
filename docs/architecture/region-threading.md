@@ -39,9 +39,9 @@ ticks in Vanilla's serial order with the code path it always had.
   state: one thread or sixteen give the same world (tests
   `tiled_random_ticks_do_not_depend_on_threads`, `tiled_spawns_do_not_depend_on_threads`).
 - **Serial fallback.** A phase runs in Vanilla's exact serial order, with the level's own
-  random, in a tick where its chunks lie in one tile, are fewer than 512 (one player's
-  simulation distance 10 is 441 chunks) or a synchronous chunk load's `unknown` ticket exists
-  (see below). A single player or one crowd therefore plays exactly as without the rule.
+  random, in a tick where its chunks lie in one tile or are fewer than 512 (one player's
+  simulation distance 10 is 441 chunks). A single player or one crowd therefore plays exactly
+  as without the rule.
 
 ## What runs per tile
 
@@ -130,18 +130,19 @@ spawn logic compiles to the same work for the world round. Checked by instructio
 (callgrind, `release` profile) of the same seeded runs on the commit before the mode and with
 it: eight parity scenarios through the server tick 20 177.6 M to 20 173.7 M instructions
 (-0.02 %), 60 serial spawn rounds with one player 23.31 M to 23.07 M (-1.0 %). Two things
-keep it that way: the tracked chunk read (`Chunks::note_read`, only while a synchronous
-load's `unknown` ticket exists) stays out of line so block reads do not pay for it, and the
+keep it that way: the tracked chunk read (`Chunks::mark_read`, only while a synchronous
+load's `unknown` ticket was not read yet this tick) stays out of line so block reads do not pay for it, and the
 world round draws from the level's random in place (`Round::with_level_random` swaps it out
 only around `finalizeSpawn`).
 
 ## Sharing the level between threads
 
-`Level` is `Sync` (checked at compile time). Reads through `&Level` are pure except for
-Vanilla's chunk cache of the tick view, which only exists while a synchronous chunk load's
-`unknown` ticket does (`Chunks::reads_are_pure`, see `world-access.md`). A tiled phase runs
-only while reads are pure, so the tick view (`Level::block`) can be used by code that runs per
-tile; a tick with such a ticket uses the serial order.
+`Level` is `Sync` (checked at compile time). Reads through `&Level` are pure except that the
+tick view keeps a synchronous chunk load's `unknown` ticket alive (`world-access.md`). That
+effect is a per-ticket "read since the last purge" flag set atomically, so it is the same
+from any thread and in any order: code that runs per tile can use the tick view
+(`Level::block`) with or without such tickets. Only code that skips reads it knows the
+answer of (memos, palette checks) asks `Chunks::reads_are_pure` first.
 
 ## Adding a tiled phase
 
