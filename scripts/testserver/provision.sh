@@ -61,6 +61,10 @@
 # services. Nothing runs there outside a benchmark. vanillite-bench-auto (timer, #232) runs the
 # benchmark series of the newest green dev by itself at night (22:00-06:59 Europe/Berlin, #312)
 # whenever the bench is free (see below).
+# The same role also provisions the benchmark mini-PC vanillite-minipc (#437, an LXC container
+# without a public address, reached by a reverse SSH tunnel): in a container the firewall is
+# left to the host. VANILLITE_BENCH_AUTO=off (set by xtask per host) installs vanillite-bench-auto
+# but keeps its timer off: the nightly series runs on one benchmark machine only.
 set -euo pipefail
 role=${VANILLITE_TESTSERVER_ROLE:-test}
 case $role in
@@ -123,12 +127,17 @@ X11Forwarding no
 EOF
     sshd -t
     systemctl reload ssh
+fi
+# A container (the mini-PC) has no address of its own on the internet: its host owns the firewall.
+if [ "$role" = bench ] && ! systemd-detect-virt -c -q; then
     ufw default deny incoming > /dev/null
     ufw default allow outgoing > /dev/null
     ufw allow 22/tcp > /dev/null
     ufw allow 30000:30999/tcp > /dev/null
     ufw allow 30000:30999/udp > /dev/null
     ufw --force enable > /dev/null
+fi
+if [ "$role" = bench ]; then
     write_if_changed /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -866,8 +875,9 @@ write_if_changed /usr/local/bin/vanillite-bench 755 <<'EOF'
 #   reset <target>                 stop it, delete its world (fresh world with the shared seed) and
 #                                  drop its hardware limits
 #   limit <target> <profile>       fixed hardware limits for its next start, the same for every
-#                                  server: 4c8g (4 CPUs, 8 GiB) or 1c1g (1 CPU, 1 GiB) pins the
-#                                  first CPUs of this machine (AllowedCPUs) with a CPUQuota of
+#                                  server: 4c8g (4 CPUs, 8 GiB) or 1c1g (1 CPU, 1 GiB) pins
+#                                  CPUs of this machine (AllowedCPUs; with SMT one thread per
+#                                  physical core, siblings idle) with a CPUQuota of
 #                                  100 % per CPU, MemoryMax and no swap; prints them as JSON.
 #                                  `limit <target> <cpu %> <MiB>` sets only quota and memory.
 #                                  `reset` drops them
@@ -892,7 +902,7 @@ write_if_changed /usr/local/bin/vanillite-bench 755 <<'EOF'
 #   chunky on|off                  add or remove the Chunky plugin of paper-loadtest
 #   install <name>                 binary from stdin into /opt/vanillite/bench/bin/<name>
 #   bots <loadbot args...>         runs bin/loadbot against 127.0.0.1 (stdin/stdout passed through)
-#                                  on the CPUs the 4c8g profile leaves free (all CPUs when none
+#                                  on the physical cores the 4c8g profile leaves free (all CPUs when none
 #                                  are), so the bots never take CPU time from the server
 #   lock <owner>                   waits for the benchmark lock (/run/vanillite-bench.lock), prints
 #                                  "busy <owner>" while another run holds it, then "locked", and
@@ -1035,8 +1045,41 @@ print(json.dumps({"sent": sent, "failed": len(errors), "errors": errors[:5]}))
              | {sent: $sent, failed: ($e | length), errors: ($e[:5] | map(.[:200]))}'
 }
 
-# Named hardware profile $1: sets cpus (the first CPUs of this machine's cpuset, in the host's
-# numbering), quota, mib and profile_json. The numbers stay the same when the machine changes.
+# The CPU layout of this machine (#437): `cpu_layout server <n>` prints the CPUs of a server
+# with n CPUs, `cpu_layout bots` those of the load bots. With SMT (sibling threads of one
+# physical core in the cpuset) a server gets one thread of each of the first n physical cores and
+# the siblings stay idle, the bots get every thread of the cores after the first four (the 4c8g
+# profile; all CPUs when there are none); so server and bots never share a physical core.
+# Without SMT (one CPU per core, vanillite-bench): the first n CPUs, the bots those after the
+# first four.
+cpu_layout() {
+    python3 -c '
+import sys
+cpus = []
+for part in open("/sys/fs/cgroup/cpuset.cpus.effective").read().strip().split(","):
+    a, _, b = part.partition("-")
+    cpus += range(int(a), int(b or a) + 1)
+cores = {}
+for c in cpus:
+    try:
+        key = open(f"/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list").read().strip()
+    except OSError:
+        key = str(c)
+    cores.setdefault(key, []).append(c)
+cores = list(cores.values())
+if sys.argv[1] == "bots":
+    print(",".join(str(c) for core in cores[4:] for c in core) or ",".join(map(str, cpus)))
+else:
+    n = int(sys.argv[2])
+    if len(cpus) < n:
+        sys.exit(f"the profile needs {n} CPUs, this machine has {len(cpus)}")
+    pick = [core[0] for core in cores[:n]] if len(cores) >= n else cpus[:n]
+    print(",".join(map(str, pick)))
+' "$@"
+}
+
+# Named hardware profile $1: sets cpus (n CPUs of this machine's cpuset in the host's numbering,
+# see cpu_layout), quota, mib and profile_json. The numbers stay the same when the machine changes.
 hw_profile() {
     local n
     case $1 in
@@ -1044,32 +1087,14 @@ hw_profile() {
         1c1g) n=1 mib=1024 ;;
         *) echo "unknown hardware profile $1 (4c8g, 1c1g)" >&2; exit 2 ;;
     esac
-    cpus=$(python3 -c '
-import sys
-cpus = []
-for part in open("/sys/fs/cgroup/cpuset.cpus.effective").read().strip().split(","):
-    a, _, b = part.partition("-")
-    cpus += range(int(a), int(b or a) + 1)
-n = int(sys.argv[1])
-if len(cpus) < n:
-    sys.exit(f"the profile needs {n} CPUs, this machine has {len(cpus)}")
-print(",".join(map(str, cpus[:n])))
-' "$n")
+    cpus=$(cpu_layout server "$n")
     quota=$((n * 100))
     profile_json=$(jq -n -c --arg p "$1" --arg cpus "$cpus" --argjson n "$n" --argjson mib "$mib" \
         '{profile: $p, cpus: $n, cpu_list: $cpus, cpu_quota_percent: ($n * 100), memory_max_mib: $mib, swap: false}')
 }
 
-# The CPUs of the load bots: those after the first four (the 4c8g profile), else all.
-bot_cpus() {
-    python3 -c '
-cpus = []
-for part in open("/sys/fs/cgroup/cpuset.cpus.effective").read().strip().split(","):
-    a, _, b = part.partition("-")
-    cpus += range(int(a), int(b or a) + 1)
-print(",".join(map(str, cpus[4:] or cpus)))
-'
-}
+# The CPUs of the load bots (cpu_layout bots).
+bot_cpus() { cpu_layout bots; }
 
 case $cmd in
     props)
@@ -1552,7 +1577,8 @@ max_age=$((24 * 3600))
 keep_raw=30
 keep_days=365
 suite_days=30
-target_max_kib=$((40 * 1024 * 1024))
+# 40 GiB, at most 40 % of the disk (the mini-PC has 49 GB).
+target_max_kib=$(df -k --output=size / | tail -n 1 | awk '{ m = 40 * 1024 * 1024; s = int($1 * 0.4); print (s < m ? s : m) }')
 loadtest_steps=1000,2000,5000
 # Weak hardware (#222): these scenarios again under the 1c1g profile, kept apart from the rest.
 weak_limits=1c1g
@@ -1834,7 +1860,13 @@ OnCalendar=
 OnCalendar=*-*-* 22..23,00..06:00/10:00 Europe/Berlin
 EOF
     systemctl daemon-reload
-    systemctl enable --quiet --now vanillite-bench-auto.timer
+    if [ "${VANILLITE_BENCH_AUTO:-on}" = off ]; then
+        # Stops only the timer: a series already running finishes its current tick.
+        systemctl disable --quiet --now vanillite-bench-auto.timer
+        echo "vanillite-bench-auto.timer off (the nightly series runs on another benchmark machine)"
+    else
+        systemctl enable --quiet --now vanillite-bench-auto.timer
+    fi
     echo "== done (role bench)"
     exit 0
 fi
