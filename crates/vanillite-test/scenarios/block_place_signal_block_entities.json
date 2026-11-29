@@ -1,0 +1,20 @@
+{
+  "description": "Blocks placed next to block entity signal sources read their real output (getStateForPlacement hasNeighborSignal): a redstone lamp and an oak door next to an open trapped chest and a lamp next to a playing jukebox are placed lit or open.",
+  "tier": "fast",
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 8,
+  "setup": [
+    {"op": "set", "pos": [6, -60, 8], "block": "minecraft:trapped_chest[facing=east]"},
+    {"op": "set", "pos": [8, -60, 11], "block": "minecraft:jukebox"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [8.5, -60, 8.5], "rot": [0, 0], "seed": 1}
+  ],
+  "actions": [
+    {"tick": 1, "op": "use", "entity": "steve", "pos": [6, -60, 8], "item": "minecraft:air"},
+    {"tick": 1, "op": "use", "entity": "steve", "pos": [8, -60, 11], "item": "minecraft:music_disc_cat"},
+    {"tick": 3, "op": "use", "entity": "steve", "pos": [7, -61, 8], "item": "minecraft:redstone_lamp"},
+    {"tick": 3, "op": "use", "entity": "steve", "pos": [9, -61, 11], "item": "minecraft:redstone_lamp"},
+    {"tick": 4, "op": "use", "entity": "steve", "pos": [6, -61, 9], "item": "minecraft:oak_door"}
+  ]
+}

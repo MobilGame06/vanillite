@@ -1,0 +1,22 @@
+{
+  "description": "Opening a dispenser, a dropper and a hopper posts no container_open game event (their block entities keep the empty startOpen): the sculk sensor next to them stays inactive, while the barrel opened later activates it.",
+  "tier": "fast",
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 30,
+  "setup": [
+    {"op": "set", "pos": [6, -60, 8], "block": "minecraft:dispenser[facing=up]"},
+    {"op": "set", "pos": [6, -60, 9], "block": "minecraft:dropper[facing=up]"},
+    {"op": "set", "pos": [6, -60, 10], "block": "minecraft:hopper"},
+    {"op": "set", "pos": [6, -60, 6], "block": "minecraft:barrel[facing=up]"},
+    {"op": "set", "pos": [4, -60, 8], "block": "minecraft:sculk_sensor"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [8.5, -60, 8.5], "rot": [0, 0], "seed": 1}
+  ],
+  "actions": [
+    {"tick": 1, "op": "use", "entity": "steve", "pos": [6, -60, 8], "item": "minecraft:air"},
+    {"tick": 3, "op": "use", "entity": "steve", "pos": [6, -60, 9], "item": "minecraft:air"},
+    {"tick": 5, "op": "use", "entity": "steve", "pos": [6, -60, 10], "item": "minecraft:air"},
+    {"tick": 20, "op": "use", "entity": "steve", "pos": [6, -60, 6], "item": "minecraft:air"}
+  ]
+}

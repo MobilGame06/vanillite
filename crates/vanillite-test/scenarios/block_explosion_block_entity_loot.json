@@ -1,0 +1,96 @@
+{
+  "description": "Banners with patterns and decorated pots with sherds blown up by TNT that a redstone block primes (Block.onExplosionHit with the block entity in the loot params): the dropped banners keep their patterns and the pots their sherds (copy_components from the block entity).",
+  "tier": "fast",
+  "level_rng": true,
+  "feedback": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 96,
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 6 -60 8 minecraft:white_banner{patterns:[{pattern:\"minecraft:stripe_top\",color:\"red\"}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 10 -60 8 minecraft:white_banner{patterns:[{pattern:\"minecraft:stripe_top\",color:\"red\"}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -60 6 minecraft:white_banner{patterns:[{pattern:\"minecraft:stripe_top\",color:\"red\"}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -60 10 minecraft:white_banner{patterns:[{pattern:\"minecraft:stripe_top\",color:\"red\"}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 7 -60 7 minecraft:decorated_pot{sherds:[\"minecraft:brick\",\"minecraft:arms_up_pottery_sherd\",\"minecraft:brick\",\"minecraft:brick\"]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 9 -60 9 minecraft:decorated_pot{sherds:[\"minecraft:brick\",\"minecraft:arms_up_pottery_sherd\",\"minecraft:brick\",\"minecraft:brick\"]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 7 -60 9 minecraft:decorated_pot{sherds:[\"minecraft:brick\",\"minecraft:arms_up_pottery_sherd\",\"minecraft:brick\",\"minecraft:brick\"]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 9 -60 7 minecraft:decorated_pot{sherds:[\"minecraft:brick\",\"minecraft:arms_up_pottery_sherd\",\"minecraft:brick\",\"minecraft:brick\"]}"
+    },
+    {
+      "tick": 2,
+      "op": "place",
+      "pos": [
+        8,
+        -60,
+        8
+      ],
+      "block": "minecraft:tnt"
+    },
+    {
+      "tick": 3,
+      "op": "place",
+      "pos": [
+        8,
+        -59,
+        8
+      ],
+      "block": "minecraft:redstone_block"
+    },
+    {
+      "tick": 95,
+      "op": "command",
+      "command": "execute if entity @e[type=item,nbt={Item:{id:\"minecraft:white_banner\"}}]"
+    },
+    {
+      "tick": 95,
+      "op": "command",
+      "command": "execute if items entity @e[type=item] contents *[minecraft:banner_patterns]"
+    },
+    {
+      "tick": 95,
+      "op": "command",
+      "command": "execute if items entity @e[type=item] contents *[minecraft:pot_decorations]"
+    }
+  ]
+}

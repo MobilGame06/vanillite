@@ -41,6 +41,26 @@ pub struct Container {
     pub openers: i32,
     /// `lock` (`LockCode`).
     pub lock: Option<vanillite_nbt::Tag>,
+    /// The lid of a shulker box (`ShulkerBoxBlockEntity`); `None` for every other container.
+    pub lid: Option<ShulkerLid>,
+}
+
+/// `ShulkerBoxBlockEntity.AnimationStatus`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LidStatus {
+    #[default]
+    Closed,
+    Opening,
+    Opened,
+    Closing,
+}
+
+/// The lid animation of a shulker box: its status and `progress` / `progressOld`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ShulkerLid {
+    pub status: LidStatus,
+    pub progress: f32,
+    pub progress_old: f32,
 }
 
 impl Container {
@@ -53,6 +73,7 @@ impl Container {
             loot_seed: 0,
             openers: 0,
             lock: None,
+            lid: None,
         }
     }
 }
@@ -165,6 +186,11 @@ pub fn new_block_entity(block: BlockId) -> Option<BlockEntity> {
         | Kind::Loom
         | Kind::CartographyTable
         | Kind::Beacon => return None,
+        Kind::ShulkerBox => {
+            let mut container = Container::new(size_of(Kind::ShulkerBox));
+            container.lid = Some(ShulkerLid::default());
+            BlockEntity::Container(Box::new(container))
+        }
         kind => BlockEntity::Container(Box::new(Container::new(size_of(kind)))),
     })
 }
@@ -235,8 +261,120 @@ fn trapped_chest_direct_signal(
 
 /// `triggerEvent(1, count)` of chests, ender chests and shulker boxes: the lid animation goes
 /// to the clients.
-fn trigger_event(level: &mut Level, _: BlockState, pos: BlockPos, a: i32, _: i32) -> bool {
-    a == 1 && level.block_entity(pos).is_some()
+fn trigger_event(level: &mut Level, _: BlockState, pos: BlockPos, a: i32, b: i32) -> bool {
+    let Some(entity) = level.block_entity_mut(pos) else {
+        return false;
+    };
+    // `ShulkerBoxBlockEntity.triggerEvent`: the viewer count starts the lid moving.
+    if a == 1
+        && let BlockEntity::Container(c) = entity
+        && let Some(lid) = c.lid.as_mut()
+    {
+        match b {
+            0 => lid.status = LidStatus::Closing,
+            1 => lid.status = LidStatus::Opening,
+            _ => {}
+        }
+    }
+    a == 1
+}
+
+/// Whether the container at `pos` (or the other half of its double chest) still has a loot
+/// table to roll: what [`unpack_for_signal`] would unpack.
+pub fn has_pending_loot(level: &Level, pos: BlockPos) -> bool {
+    if super::chest_loot::has_loot(level, pos) {
+        return true;
+    }
+    let state = level.block(pos);
+    if !matches!(
+        kind_of(state.block()),
+        Some(Kind::Chest | Kind::TrappedChest)
+    ) {
+        return false;
+    }
+    let side = match state.value("type") {
+        Some("left") => vanillite_worldgen::behaviour::clockwise,
+        Some("right") => vanillite_worldgen::behaviour::counter_clockwise,
+        _ => return false,
+    };
+    let facing = state.direction("facing").unwrap_or(Direction::North);
+    super::chest_loot::has_loot(level, pos.relative(side(facing)))
+}
+
+/// `getRedstoneSignalFromContainer` reads every slot through `getItem`, which rolls the loot
+/// table of a `RandomizableContainer` first: the container a comparator reads at `pos` (both
+/// halves of a double chest; nothing for a blocked chest, whose container is `null`) is
+/// unpacked before its analog output, which only reads the level.
+pub fn unpack_for_signal(level: &mut Level, pos: BlockPos) {
+    if !has_pending_loot(level, pos) {
+        return;
+    }
+    let state = level.block(pos);
+    if !matches!(
+        kind_of(state.block()),
+        Some(Kind::Chest | Kind::TrappedChest)
+    ) {
+        super::chest_loot::unpack(level, pos, None);
+        return;
+    }
+    match menu_provider(level, state, pos).map(|r| r.storage) {
+        Some(Storage::Double(a, b)) => {
+            super::chest_loot::unpack(level, a, None);
+            super::chest_loot::unpack(level, b, None);
+        }
+        Some(_) => super::chest_loot::unpack(level, pos, None),
+        None => {}
+    }
+}
+
+/// `ShulkerBoxBlockEntity.tick` → `updateAnimation`: the lid moves a tenth per tick; when it
+/// starts and stops moving the box updates its neighbours (`doNeighborUpdates`), which is what
+/// observers and other neighbours see of a box being opened or closed.
+pub(crate) fn shulker_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
+    let Some(BlockEntity::Container(c)) = level.block_entity_mut(pos) else {
+        return;
+    };
+    let Some(lid) = c.lid.as_mut() else {
+        return;
+    };
+    lid.progress_old = lid.progress;
+    let mut updates = 0;
+    match lid.status {
+        LidStatus::Closed => lid.progress = 0.0,
+        LidStatus::Opening => {
+            lid.progress += 0.1;
+            if lid.progress_old == 0.0 {
+                updates += 1;
+            }
+            if lid.progress >= 1.0 {
+                lid.status = LidStatus::Opened;
+                lid.progress = 1.0;
+                updates += 1;
+            }
+        }
+        LidStatus::Opened => lid.progress = 1.0,
+        LidStatus::Closing => {
+            lid.progress -= 0.1;
+            if lid.progress_old == 1.0 {
+                updates += 1;
+            }
+            if lid.progress <= 0.0 {
+                lid.status = LidStatus::Closed;
+                lid.progress = 0.0;
+                updates += 1;
+            }
+        }
+    }
+    for _ in 0..updates {
+        // `doNeighborUpdates`.
+        level.update_neighbour_shapes(
+            state,
+            pos,
+            crate::level::update::ALL,
+            crate::level::UPDATE_LIMIT,
+        );
+        level.update_neighbors_at(pos, state.block());
+    }
 }
 
 /// `useWithoutItem` of every container block: the menu opens (`player.openMenu`).
@@ -346,7 +484,9 @@ pub fn menu_provider(level: &Level, state: BlockState, pos: BlockPos) -> Option<
             let Some(BlockEntity::Container(c)) = level.block_entity(pos) else {
                 return None;
             };
-            if c.openers == 0 && shulker_lid_blocked(level, state, pos) {
+            // `ShulkerBoxBlock.canOpen`: only a closed lid can be blocked.
+            let closed = c.lid.is_none_or(|lid| lid.status == LidStatus::Closed);
+            if closed && shulker_lid_blocked(level, state, pos) {
                 return None;
             }
             Some(request(
@@ -869,9 +1009,16 @@ impl ContainerRef {
 
     /// `removeItem(slot, 1)` of a plain container block entity (`BaseContainerBlockEntity
     /// .removeItem`: chests, barrels, hoppers, dispensers, furnaces, brewing stands,
-    /// crafters): one item leaves and the block entity holding the slot `setChanged`s at once,
-    /// so comparators see the smaller count. `false` (nothing happened) for other containers.
+    /// crafters; a composter's output): one item leaves and the block entity holding the slot
+    /// `setChanged`s at once, so comparators see the smaller count. `false` (nothing happened)
+    /// for other containers.
     pub fn remove_one_notifying(self, level: &mut Level, slot: usize) -> bool {
+        if let ContainerRef::Composter(..) = self {
+            // `SimpleContainer.removeItem` → `OutputContainer.setChanged`: the composter is
+            // empty at once, also when the item then finds no room (the bone meal is lost).
+            self.set_changed(level);
+            return true;
+        }
         let Some((p, i)) = self.locate(level, slot) else {
             return false;
         };
@@ -1083,6 +1230,9 @@ pub fn start_open(level: &mut Level, pos: BlockPos, spectator: bool, source: Opt
         return;
     }
     let state = level.block(pos);
+    if !counts_viewers(state) {
+        return;
+    }
     match level.block_entity_mut(pos) {
         Some(BlockEntity::Container(c)) => {
             let previous = c.openers;
@@ -1197,6 +1347,9 @@ pub fn stop_open(level: &mut Level, pos: BlockPos, spectator: bool, source: Opti
         return;
     }
     let state = level.block(pos);
+    if !counts_viewers(state) {
+        return;
+    }
     match level.block_entity_mut(pos) {
         Some(BlockEntity::Container(c)) if c.openers > 0 => {
             let previous = c.openers;
@@ -1212,6 +1365,16 @@ pub fn stop_open(level: &mut Level, pos: BlockPos, spectator: bool, source: Opti
         }
         _ => {}
     }
+}
+
+/// Whether the block entity overrides `startOpen`/`stopOpen` (chests, copper chests, barrels,
+/// shulker boxes, ender chests). Dispensers, droppers and hoppers keep the empty default: no
+/// viewer count, no `container_open`/`container_close` game events.
+fn counts_viewers(state: BlockState) -> bool {
+    matches!(
+        kind_of(state.block()),
+        Some(Kind::Chest | Kind::TrappedChest | Kind::Barrel | Kind::ShulkerBox | Kind::EnderChest)
+    )
 }
 
 /// The delay of `ContainerOpenersCounter.scheduleRecheck`.
@@ -1314,9 +1477,6 @@ fn openers_changed(
                 };
                 let pitch = level.random().next_float() * 0.1 + 0.9;
                 level.play_block_sound(None, pos, sound_id(sound), BLOCKS, 0.5, pitch);
-            }
-            if closed {
-                level.update_neighbors_at(pos, state.block());
             }
         }
         _ => {}

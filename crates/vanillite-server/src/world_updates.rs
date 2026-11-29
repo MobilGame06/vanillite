@@ -95,12 +95,11 @@ impl WorldUpdates {
             self.per_chunk.clear();
         }
         // `sendBlockUpdated` of block entities: their data to the players tracking the chunk.
-        let mut sent: Vec<vanillite_base::BlockPos> = Vec::new();
+        let mut sent = std::collections::HashSet::new();
         for pos in output.block_entity_updates.drain(..) {
-            if sent.contains(&pos) {
+            if !sent.insert(pos) {
                 continue;
             }
-            sent.push(pos);
             let Some(entity) = level.block_entity(pos) else {
                 continue;
             };
@@ -214,6 +213,18 @@ impl WorldUpdates {
                 section_blocks_update(section, positions.positions(), |pos| level.block(pos).0)
             };
             self.per_chunk.entry(chunk).or_default().push(packet);
+            // `ChunkHolder.broadcastBlockEntityIfNeeded`: a changed block whose block entity
+            // has client data sends it along (a suspicious block's item while it is brushed).
+            for &pos in positions.positions() {
+                let state = level.block(pos);
+                if state.block().info().block_entity != u16::MAX
+                    && level.block_entity(pos).is_some_and(|e| {
+                        vanillite_game::level::block_entity::update_tag(e, state).is_some()
+                    })
+                {
+                    output.block_entity_updates.push(pos);
+                }
+            }
         }
     }
 }

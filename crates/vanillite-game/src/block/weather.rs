@@ -356,9 +356,15 @@ pub(super) fn redstone_ore_use_item_on(
     stack: &mut crate::item::ItemStack,
 ) -> super::ItemInteraction {
     redstone_ore_interact(level, state, pos);
+    // `new BlockPlaceContext(player, hand, stack, hit).canPlace()`: the context-aware
+    // `canBeReplaced` (a slab joining a slab, snow layers, ...).
+    let item = crate::item::item_id(stack);
     let places = !stack.is_empty()
-        && crate::item::item_id(stack).block().is_some()
-        && super::can_be_replaced(level.block(pos.relative(ctx.face)));
+        && item.block().is_some()
+        && super::place::PlaceContext::new(
+            pos, ctx.face, ctx.hit, false, ctx.yaw, 0.0, false, item, level,
+        )
+        .can_place(level);
     if places {
         super::ItemInteraction::Pass
     } else {

@@ -1,0 +1,112 @@
+{
+  "description": "A player places the second tripwire hook of a line (TripWireHookBlock.setPlacedBy -> calculateState): both hooks and the string become attached with the attach sound and the block_attach game event, which a sculk sensor next to the line hears.",
+  "tier": "fast",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 30,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        8
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        8
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -60,
+        8
+      ],
+      "block": "minecraft:tripwire_hook[facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        8
+      ],
+      "block": "minecraft:tripwire[east=true,west=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        8
+      ],
+      "block": "minecraft:tripwire[east=true,west=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -60,
+        8
+      ],
+      "block": "minecraft:tripwire[east=true,west=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        3
+      ],
+      "block": "minecraft:sculk_sensor"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60,
+        11.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 1
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        10,
+        -60,
+        8
+      ],
+      "face": "west",
+      "item": "minecraft:tripwire_hook"
+    }
+  ]
+}

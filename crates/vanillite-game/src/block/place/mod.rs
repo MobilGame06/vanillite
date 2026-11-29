@@ -53,6 +53,11 @@ pub trait BlockReader {
     /// Lowest block y and the exclusive top of the build height.
     fn min_y(&self) -> i32;
     fn max_y(&self) -> i32;
+    /// `SignalGetter.hasNeighborSignal(pos)` from the real level, block entity outputs included.
+    /// `None` for readers without one: the block-state approximation of `signal.rs` is used.
+    fn level_neighbor_signal(&self, _pos: BlockPos) -> Option<bool> {
+        None
+    }
 }
 
 /// `BlockPlaceContext`: a block item used on a block.
@@ -758,9 +763,9 @@ pub fn placed_extra(
     out: &mut Vec<(BlockPos, BlockState)>,
 ) {
     match group(state.kind()) {
-        Group::Default => {}
+        // `TripWireHookBlock.setPlacedBy` needs the level: [`crate::block::tripwire`].
+        Group::Default | Group::Attached => {}
         Group::Building => building::placed_extra(state, pos, ctx, level, out),
-        Group::Attached => attached::placed_extra(state, pos, ctx, level, out),
         Group::Plants => plants::placed_extra(state, pos, ctx, level, out),
         Group::Functional => functional::placed_extra(state, pos, ctx, level, out),
     }

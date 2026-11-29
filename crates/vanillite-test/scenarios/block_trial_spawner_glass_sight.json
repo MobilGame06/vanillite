@@ -1,0 +1,19 @@
+{
+  "description": "A trial spawner sees a player through glass and a copper grate (PlayerDetector.inLineOfSight clips with ClipContext.Block.VISUAL): it activates and spawns its zombies, also at spawn positions behind the glass.",
+  "level_rng": true,
+  "time": 17000,
+  "difficulty": "normal",
+  "rules": {"spawn_mobs": "true", "spawn_monsters": "true"},
+  "region": [[0, -61, 0], [15, -55, 15]],
+  "ticks": 60,
+  "setup": [
+    {"op": "fill", "from": [3, -60, 6], "to": [11, -56, 6], "block": "minecraft:glass"},
+    {"op": "fill", "from": [3, -60, 5], "to": [11, -56, 5], "block": "minecraft:waxed_copper_grate"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [7.5, -60.0, 3.5]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 7 -60 8 minecraft:trial_spawner{normal_config:\"minecraft:trial_chamber/melee/zombie/normal\",ominous_config:\"minecraft:trial_chamber/melee/zombie/ominous\"}"}
+  ]
+}

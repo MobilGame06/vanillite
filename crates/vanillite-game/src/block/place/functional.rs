@@ -1,9 +1,9 @@
 //! Redstone components, workstations, containers with a facing, technical and fluid-like
 //! blocks.
 //!
-//! Neighbour redstone signals (`SignalGetter.hasNeighborSignal`, used by lamps, crafters and the
-//! repeater lock) are evaluated from block states only: the outputs that Vanilla reads from block
-//! entities (comparator, trapped chest, jukebox, test block) are approximated, see `signal::own_signal`.
+//! Neighbour redstone signals (`SignalGetter.hasNeighborSignal`, used by lamps and crafters) come
+//! from the level when the reader has one (`BlockReader::level_neighbor_signal`); the repeater
+//! lock only needs diode states.
 
 use vanillite_base::{BlockPos, Direction};
 use vanillite_data::block::{BlockId, BlockKind, BlockState, flags, ids};

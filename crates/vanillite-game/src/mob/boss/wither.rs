@@ -1237,7 +1237,9 @@ fn destroy_blocks(t: &mut Tick<'_, '_>) {
                     let fluid_block = !state.fluid_state().is_empty()
                         && (state.is(block_ids::WATER) || state.is(block_ids::LAVA));
                     destroyed |= !fluid_block;
-                    t.cx.actions.push(WorldAction::DestroyBlock(pos, true));
+                    // `level.destroyBlock(pos, true, this)`.
+                    t.cx.actions
+                        .push(WorldAction::DestroyBlockBy(pos, true, t.id));
                 }
             }
         }

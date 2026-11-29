@@ -1,0 +1,16 @@
+{
+  "description": "A hurt wither breaks the blocks around it 20 ticks later (WitherBoss.customServerAiStep -> level.destroyBlock(pos, true, this)): the bee nest it breaks lets its bees out first (BeehiveBlock.getDrops with the wither as THIS_ENTITY) instead of deleting them.",
+  "tier": "fast",
+  "level_rng": true,
+  "time": 6000,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -50, 15]],
+  "ticks": 26,
+  "entities": [
+    {"name": "wither", "type": "minecraft:wither", "pos": [6.5, -60.0, 8.5], "seed": 81, "finalize": false}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 7 -59 8 minecraft:bee_nest[facing=east]{bees:[{entity_data:{id:\"minecraft:bee\"},min_ticks_in_hive:600,ticks_in_hive:0},{entity_data:{id:\"minecraft:bee\"},min_ticks_in_hive:600,ticks_in_hive:0}]}"},
+    {"tick": 2, "op": "hurt", "entity": "wither", "amount": 1}
+  ]
+}

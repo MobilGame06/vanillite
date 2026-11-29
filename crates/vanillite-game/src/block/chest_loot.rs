@@ -104,13 +104,20 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
     generated_loot(level, player, &table);
     let origin = super::furnace::center(pos);
     let luck = player_luck(level, player);
+    let before = items.clone();
     fill(level, &table, seed, origin, luck, player, &mut items);
+    let changed = items != before;
     if let Some((_, _, slots)) = level.block_entity_mut(pos).and_then(loot_parts) {
         for (slot, stack) in slots.iter_mut().zip(items) {
             *slot = stack;
         }
     }
     level.block_entities.touch(pos.chunk());
+    // `LootTable.fill` sets the stacks with `setItem`, which `setChanged`s: comparators next to
+    // the container learn of the new contents.
+    if changed {
+        super::container::set_changed(level, pos);
+    }
 }
 
 /// `ContainerEntity.unpackChestVehicleLootTable(player)`: fills the chest minecart, hopper

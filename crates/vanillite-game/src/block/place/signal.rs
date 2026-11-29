@@ -1,6 +1,7 @@
 //! Redstone signals read from block states (`SignalGetter`): `hasNeighborSignal`,
-//! `getSignal`, `getDirectSignal`. Outputs that Vanilla keeps in block entities are approximated:
-//! a powered comparator gives 15; trapped chests, jukeboxes and test blocks give 0.
+//! `getSignal`, `getDirectSignal`, for readers without a level (`BlockReader::level_neighbor_signal`
+//! is `None`). Outputs that Vanilla keeps in block entities are approximated there: a powered
+//! comparator gives 15; trapped chests, jukeboxes and test blocks give 0.
 
 use vanillite_base::{BlockPos, Direction};
 use vanillite_data::block::{BlockKind, BlockState};
@@ -150,6 +151,9 @@ fn level_signal(level: &dyn BlockReader, pos: BlockPos, direction: Direction) ->
 
 /// `SignalGetter.hasNeighborSignal(pos)`.
 pub(super) fn has_neighbor_signal(level: &dyn BlockReader, pos: BlockPos) -> bool {
+    if let Some(signal) = level.level_neighbor_signal(pos) {
+        return signal;
+    }
     Direction::ALL
         .iter()
         .any(|d| level_signal(level, pos.relative(*d), *d) > 0)

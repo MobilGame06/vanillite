@@ -1,0 +1,20 @@
+{
+  "description": "A player uses a stone slab on the top of redstone ore under a bottom slab (RedStoneOreBlock.useItemOn with BlockPlaceContext.canPlace): the ore lights up and the slab joins the one above into a double slab; a stone block against ore under stone only lights the ore.",
+  "tier": "fast",
+  "player_state": true,
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 5,
+  "setup": [
+    {"op": "set", "pos": [6, -60, 8], "block": "minecraft:redstone_ore"},
+    {"op": "set", "pos": [6, -59, 8], "block": "minecraft:stone_slab[type=bottom]"},
+    {"op": "set", "pos": [10, -60, 8], "block": "minecraft:deepslate_redstone_ore"},
+    {"op": "set", "pos": [10, -59, 8], "block": "minecraft:stone"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [8.5, -60, 8.5], "rot": [0, 0], "seed": 1}
+  ],
+  "actions": [
+    {"tick": 1, "op": "use", "entity": "steve", "pos": [6, -60, 8], "item": "minecraft:stone_slab"},
+    {"tick": 2, "op": "use", "entity": "steve", "pos": [10, -60, 8], "item": "minecraft:stone"}
+  ]
+}
