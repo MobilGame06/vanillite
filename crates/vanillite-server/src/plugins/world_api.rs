@@ -9,9 +9,6 @@ use std::ops::RangeInclusive;
 
 use vanillite_abi::{effect_flag, game_mode, player_prop, status};
 use vanillite_base::{BlockPos, Vec3};
-use vanillite_command::argument::ParseCtx;
-use vanillite_command::reader::StringReader;
-use vanillite_command::{ArgValue, ArgumentType, GameValue, Limits};
 use vanillite_config::GameMode;
 use vanillite_data::entity::EntityTypeId;
 use vanillite_game::advancements::Grant;
@@ -681,29 +678,19 @@ pub(super) fn give_item(w: &mut PluginWorld<'_>, player: u128, item: &Compound) 
 }
 
 /// The slot of an entity named as `/item` names it (`SlotArgument`: one slot only).
-fn entity_slot(w: &PluginWorld<'_>, id: EntityId, name: &str) -> Result<EntitySlot> {
-    let source = server_source(w, Vec3::new(0.0, 0.0, 0.0))?;
-    let limits = Limits::default();
-    let mut reader = StringReader::new(name);
-    let parsed = ArgumentType::ItemSlot.parse(
-        &mut reader,
-        ParseCtx {
-            source: &source,
-            limits: &limits,
-        },
-    );
-    match parsed {
-        Ok(ArgValue::Game(GameValue::Slot(index))) if !reader.can_read() => {
-            items::entity_slot(w.0.entities(), id, index).ok_or(status::INVALID_ARGUMENT)
-        }
+fn entity_slot(entities: &Entities, id: EntityId, name: &str) -> Result<EntitySlot> {
+    match vanillite_command::slot_range(name).as_deref() {
+        Some(&[index]) => items::entity_slot(entities, id, index).ok_or(status::INVALID_ARGUMENT),
         _ => Err(status::INVALID_ARGUMENT),
     }
 }
 
-pub(super) fn item(w: &PluginWorld<'_>, entity: u128, slot: &str) -> Result<Compound> {
-    let id = any_entity(w.0.entities(), entity)?;
-    let slot = entity_slot(w, id, slot)?;
-    let stack = items::slot_get(w.0.entities(), id, slot);
+/// The item in a slot of an entity (its NBT form; empty for an empty slot).
+pub(super) fn item(w: &impl ReadWorld, entity: u128, slot: &str) -> Result<Compound> {
+    let entities = w.entities()?;
+    let id = any_entity(entities, entity)?;
+    let slot = entity_slot(entities, id, slot)?;
+    let stack = items::slot_get(entities, id, slot);
     Ok(if stack.is_empty() {
         Compound::new()
     } else {
@@ -720,7 +707,7 @@ pub(super) fn set_item(
     item: &Compound,
 ) -> Result<()> {
     let id = any_entity(w.0.entities(), entity)?;
-    let slot = entity_slot(w, id, slot)?;
+    let slot = entity_slot(w.0.entities(), id, slot)?;
     let stack = if item.is_empty() {
         ItemStack::EMPTY
     } else {

@@ -639,6 +639,9 @@ pub struct Env<'a> {
     pub hooks: &'a dyn crate::hooks::GameHooks,
     /// What plugins may read during these hooks.
     pub hook_world: crate::hooks::HookWorld<'a>,
+    /// The world lent to the players' ticks ([`with_player`]): the plugins' damage and death
+    /// events of the ticking player borrow it back. `None`: they see [`Self::hook_world`].
+    pub lend: Option<&'a mut PlayerLend<'a>>,
     /// `Player.getDisplayName` by name and UUID: the name in its team's format.
     pub display_name: &'a dyn Fn(&str, u128) -> Component,
     /// `Entity.getTeam` by score holder (a player's name, another entity's UUID string): its
@@ -647,6 +650,157 @@ pub struct Env<'a> {
     /// The players' walks through the blocks of this tick (`applyEffectsFromBlocks`) worked
     /// out ahead, by player row ([`blocks::inside_blocks_ahead`]); empty: none.
     pub inside_ahead: &'a [blocks::InsideAhead],
+}
+
+/// What holds a player's place while its tick has its entity store and data out
+/// ([`PlayerLend`]); kept from tick to tick.
+#[derive(Debug)]
+pub struct LendSpares {
+    player: Box<PlayerData>,
+    store: Box<vanillite_world::entity::EntityStore>,
+}
+
+impl LendSpares {
+    /// Empty places.
+    pub fn new() -> LendSpares {
+        LendSpares {
+            player: Box::new(PlayerData::placeholder()),
+            store: Box::default(),
+        }
+    }
+}
+
+impl Default for LendSpares {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A world whose players tick one at a time with their entity and data borrowed
+/// ([`with_player`]). While a plugin listens to the damage, resurrect, death or drops events,
+/// the ticking player's entity store and data are out of the entities during its tick and go
+/// back in while such an event fires, so the plugins see the whole world (the victim's
+/// vehicle, passengers and position, the killer). Without such a plugin nothing moves.
+#[derive(Debug)]
+pub struct PlayerLend<'a> {
+    level: &'a crate::level::Level,
+    entities: &'a mut crate::entities::Entities,
+    /// The places of the store and data that are out; `None` when nothing is lent.
+    spares: &'a mut Option<LendSpares>,
+    /// The kind row of the player whose store and data are out.
+    out: Option<u32>,
+}
+
+impl<'a> PlayerLend<'a> {
+    /// The world of `level` with its entities lent out to `entities`. `spares` are kept
+    /// from tick to tick while `hooks` listen to the player's damage events (made here when
+    /// missing), else dropped.
+    pub fn new(
+        level: &'a crate::level::Level,
+        entities: &'a mut crate::entities::Entities,
+        hooks: &dyn crate::hooks::GameHooks,
+        spares: &'a mut Option<LendSpares>,
+    ) -> Self {
+        use vanillite_abi::event;
+        let lending = [
+            event::ENTITY_DAMAGE,
+            event::ENTITY_RESURRECT,
+            event::PLAYER_DEATH,
+            event::ENTITY_DROPS,
+        ]
+        .into_iter()
+        .any(|kind| hooks.wants(kind));
+        if !lending {
+            *spares = None;
+        } else if spares.is_none() {
+            *spares = Some(LendSpares::new());
+        }
+        PlayerLend {
+            level,
+            entities,
+            spares,
+            out: None,
+        }
+    }
+
+    /// The entities, between the players' ticks.
+    pub fn entities(&mut self) -> &mut crate::entities::Entities {
+        self.entities
+    }
+}
+
+/// Runs `f` on the player `id` of the world lent to `env` ([`Env::lend`]; `None` without one
+/// or when the player is gone). While plugins listen, the player's entity store and data are
+/// out during `f` ([`PlayerLend`]).
+pub fn with_player<R>(
+    env: &mut Env<'_>,
+    id: EntityId,
+    f: impl FnOnce(&mut EntityMut<'_>, &mut PlayerData, &mut Env<'_>) -> R,
+) -> Option<R> {
+    let lend = env.lend.take()?;
+    let row = lend.entities.store.get(id).map(|e| e.kind_row());
+    let spares = match row {
+        Some(row) if lend.entities.players.get(row).is_some() => lend.spares.take(),
+        _ => None,
+    };
+    let (Some(row), Some(mut spares)) = (row, spares) else {
+        let crate::entities::Entities { store, players, .. } = &mut *lend.entities;
+        let r = store.get_mut(id).and_then(|mut entity| {
+            let data = players.get_mut(entity.as_ref().kind_row())?;
+            Some(f(&mut entity, data, env))
+        });
+        env.lend = Some(lend);
+        return r;
+    };
+    // The store and the data go out; their spares hold the places.
+    std::mem::swap(&mut lend.entities.store, &mut *spares.store);
+    if let Some(slot) = lend.entities.players.get_mut(row) {
+        std::mem::swap(slot, &mut *spares.player);
+    }
+    lend.out = Some(row);
+    env.lend = Some(lend);
+    let r = spares
+        .store
+        .get_mut(id)
+        .map(|mut entity| f(&mut entity, &mut spares.player, env));
+    let lend = env.lend.take().expect("the lend is given back");
+    lend.out = None;
+    if let Some(slot) = lend.entities.players.get_mut(row) {
+        std::mem::swap(slot, &mut *spares.player);
+    }
+    std::mem::swap(&mut lend.entities.store, &mut *spares.store);
+    *lend.spares = Some(spares);
+    env.lend = Some(lend);
+    r
+}
+
+/// Runs `f` with the whole world while the ticking player's store and data are back in it
+/// ([`with_player`]); `None` for `f` when nothing is lent.
+fn lend_world<R>(
+    env: &mut Env<'_>,
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    f: impl FnOnce(Option<crate::hooks::HookWorld<'_>>) -> R,
+) -> R {
+    let Some(lend) = env.lend.as_deref_mut() else {
+        return f(None);
+    };
+    let Some(row) = lend.out else {
+        return f(None);
+    };
+    entity.swap_store(&mut lend.entities.store);
+    if let Some(slot) = lend.entities.players.get_mut(row) {
+        std::mem::swap(slot, player);
+    }
+    let r = f(Some(crate::hooks::HookWorld::split(
+        lend.level,
+        lend.entities,
+    )));
+    if let Some(slot) = lend.entities.players.get_mut(row) {
+        std::mem::swap(slot, player);
+    }
+    entity.swap_store(&mut lend.entities.store);
+    r
 }
 
 impl std::fmt::Debug for Env<'_> {
@@ -1227,7 +1381,10 @@ pub fn hurt_with(
         if let Some(taken) = hurt.step(entity, player, env, armor_effectiveness) {
             return taken;
         }
-        hurt.ask(env.hooks, env.types, env.hook_world);
+        let (hooks, types, world) = (env.hooks, env.types, env.hook_world);
+        lend_world(env, entity, player, |lent| {
+            hurt.ask(hooks, types, lent.unwrap_or(world));
+        });
     }
 }
 
@@ -1265,6 +1422,11 @@ enum HurtStage {
     Death {
         tail: HurtTail,
         death: Box<DeathStart>,
+    },
+    /// Dead, with the drops the plugins may change (`ENTITY_DROPS`).
+    Drops {
+        tail: HurtTail,
+        drops: Box<DeathDrops>,
     },
     Done,
 }
@@ -1379,7 +1541,14 @@ impl PlayerHurt {
                     }
                 }
                 HurtStage::Death { tail, death } => {
-                    die_end(entity, player, env, source, *death);
+                    if let Some(drops) = die_drops(entity, player, env, source, *death) {
+                        self.stage = HurtStage::Drops { tail, drops };
+                        return None;
+                    }
+                    return Some(hurt_tail(entity, player, env, source, tail));
+                }
+                HurtStage::Drops { tail, drops } => {
+                    die_end(entity, player, env, source, *drops);
                     return Some(hurt_tail(entity, player, env, source, tail));
                 }
                 HurtStage::Done => return Some(false),
@@ -1418,6 +1587,12 @@ impl PlayerHurt {
             }
             HurtStage::Death { death, .. } => {
                 hooks.player_death(world, uuid, damage_type, attacker, &mut death.death);
+            }
+            HurtStage::Drops { drops, .. } => {
+                if let Some(ev) = &mut drops.event {
+                    ev.other = attacker.unwrap_or(0);
+                    hooks.event(world, ev);
+                }
             }
             HurtStage::Start(_) | HurtStage::Done => {}
         }
@@ -2219,18 +2394,33 @@ fn die_start(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<
     DeathStart { consumed, death }
 }
 
-/// `ServerPlayer.die` after the plugins' death event.
-fn die_end(
+/// `ServerPlayer.die` from the plugins' death event to their drops event (see
+/// [`PlayerHurt`]).
+#[derive(Debug)]
+struct DeathDrops {
+    /// A sculk catalyst took the experience.
+    consumed: bool,
+    /// The death message for the others.
+    broadcast: Option<Component>,
+    /// The stacks that drop, the experience and where they drop from (`None`: the
+    /// inventory is kept).
+    loot: Option<(Vec<crate::item::ItemStack>, i32, Vec3)>,
+    /// The plugins' drops event, when one listens.
+    event: Option<crate::hooks::Event>,
+}
+
+/// `ServerPlayer.die` after the plugins' death event: stops before their drops event
+/// (`Some`, see [`PlayerHurt`]), else goes on to the end.
+fn die_drops(
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,
     env: &mut Env<'_>,
     source: DamageSource,
     start: DeathStart,
-) {
+) -> Option<Box<DeathDrops>> {
     let DeathStart { consumed, death } = start;
     let network_id = entity.as_ref().network_id().0;
     let uuid = entity.as_ref().uuid();
-    let id = entity.as_ref().id();
     player.connection.sink.send(&PlayerCombatKill {
         player_id: network_id,
         message: death.message.clone().unwrap_or_else(Component::empty),
@@ -2240,6 +2430,12 @@ fn die_end(
         player.survival.keep_inventory_override = Some(death.keep_inventory);
     }
     super::shoulder::remove_entities(entity, player, env);
+    let mut rest = DeathDrops {
+        consumed,
+        broadcast,
+        loot: None,
+        event: None,
+    };
     // `dropAllDeathLoot` → `dropEquipment` and `dropExperience`.
     if !death.keep_inventory && player.game_mode != GameMode::Spectator {
         let pos = entity.as_ref().pos();
@@ -2251,11 +2447,12 @@ fn die_end(
             _ => 1.62,
         };
         let eye_y = pos.y + f64::from(eye);
-        let mut drops = take_drops(&mut player.inventory);
+        let drops = take_drops(&mut player.inventory);
         // `getBaseExperienceReward`.
-        let mut amount = player.survival.xp.level.saturating_mul(7).min(100);
+        let amount = player.survival.xp.level.saturating_mul(7).min(100);
+        let from = Vec3::new(pos.x, eye_y - f64::from(0.3_f32), pos.z);
         if env.hooks.wants(vanillite_abi::event::ENTITY_DROPS) {
-            let mut ev = crate::hooks::Event {
+            rest.event = Some(crate::hooks::Event {
                 entity: uuid,
                 entity_type: vanillite_data::entity::ids::PLAYER.name().to_owned(),
                 key: env.types.get(source.kind).id.clone(),
@@ -2263,19 +2460,41 @@ fn die_end(
                 value: i64::from(amount),
                 to: crate::hooks::Place::at(pos),
                 ..crate::hooks::Event::new(vanillite_abi::event::ENTITY_DROPS)
-            };
-            env.hooks.event(env.hook_world, &mut ev);
-            if let Some(new) = crate::hooks::drops_out(&ev) {
+            });
+            rest.loot = Some((drops, amount, from));
+            return Some(Box::new(rest));
+        }
+        rest.loot = Some((drops, amount, from));
+    }
+    die_end(entity, player, env, source, rest);
+    None
+}
+
+/// The end of `ServerPlayer.die`, after the plugins' drops event.
+fn die_end(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    source: DamageSource,
+    rest: DeathDrops,
+) {
+    let DeathDrops {
+        consumed,
+        broadcast,
+        loot,
+        event,
+    } = rest;
+    let network_id = entity.as_ref().network_id().0;
+    let id = entity.as_ref().id();
+    if let Some((mut drops, mut amount, from)) = loot {
+        if let Some(ev) = &event {
+            if let Some(new) = crate::hooks::drops_out(ev) {
                 drops = new;
             }
             amount = crate::hooks::experience_value(ev.value);
         }
-        throw_drops(
-            drops,
-            &mut player.survival.random,
-            Vec3::new(pos.x, eye_y - f64::from(0.3_f32), pos.z),
-            env,
-        );
+        let pos = entity.as_ref().pos();
+        throw_drops(drops, &mut player.survival.random, from, env);
         if amount > 0 && !consumed {
             env.out.push(Effect::Experience { pos, amount });
         }
