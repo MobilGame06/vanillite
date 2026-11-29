@@ -1842,6 +1842,36 @@
       "field_type": "text"
     },
     {
+      "name": "Security: Max Packet Rate",
+      "description": "Packets per second a client may send of each kind (movement, interaction, inventory, answers to the server's pings, the rest), averaged over `packet-rate-interval`; a client above it is kicked (`disconnect.exceeded_packet_rate`). Like Paper's packet limiter (Vanilla: no limit). Chat, commands and plugin messages have tighter limits of their own. Range: 20 to 65535. Empty: the profile's value (paper profile: 500). vanillite.toml: security.max-packet-rate.",
+      "env_variable": "VANILLITE_SECURITY__MAX_PACKET_RATE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:20,65535",
+      "field_type": "text"
+    },
+    {
+      "name": "Security: Packet Rate Interval",
+      "description": "Seconds `max-packet-rate` is averaged over, so that bursts pass (a lag spike that delivers many packets at once). Like Paper's packet limiter interval. Range: 1 to 60. Empty: the profile's value (paper profile: 7). vanillite.toml: security.packet-rate-interval.",
+      "env_variable": "VANILLITE_SECURITY__PACKET_RATE_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,60",
+      "field_type": "text"
+    },
+    {
+      "name": "Security: Max Inbound Packets",
+      "description": "Packets of one playing client that may wait for the world (Vanilla: no limit). A client whose packets fill it is kicked (`disconnect.exceeded_packet_rate`); the default holds about a minute of a playing client's packets, so lag spikes of the server never kick. Range: 256 to 1000000. Empty: the profile's value (paper profile: 4096). vanillite.toml: security.max-inbound-packets.",
+      "env_variable": "VANILLITE_SECURITY__MAX_INBOUND_PACKETS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:256,1000000",
+      "field_type": "text"
+    },
+    {
       "name": "Admin: RCON Bind",
       "description": "Address RCON listens on. Vanilla listens on `server-ip` (all interfaces when empty); Vanillite listens on the loopback interface unless this is changed. Empty = `server-ip` like Vanilla. Empty: the profile's value (paper profile: 127.0.0.1). vanillite.toml: admin.rcon-bind.",
       "env_variable": "VANILLITE_ADMIN__RCON_BIND",

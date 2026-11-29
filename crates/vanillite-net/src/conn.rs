@@ -441,6 +441,15 @@ impl Conn {
         Ok(())
     }
 
+    /// The player's name for the log, or the client's address before the login.
+    fn who(&self) -> String {
+        match (&self.joined, self.shared.config.log_ips) {
+            (Some((_, name)), _) => name.clone(),
+            (None, true) => self.addr.to_string(),
+            (None, false) => "A client".to_owned(),
+        }
+    }
+
     /// A packet listener cancelled a received packet: it still counts against the rate
     /// limits (SEC-16), so cancelling cannot be used to flood the server.
     fn cancelled(&mut self) -> Result<()> {
@@ -600,6 +609,11 @@ impl Conn {
         if self.rate.take(cost.0, cost.1) {
             Ok(())
         } else {
+            log::warn!(
+                "{} exceeded the packet rate limit of {:?} packets",
+                self.who(),
+                cost.0
+            );
             Err(kick(Component::translatable(
                 "disconnect.exceeded_packet_rate",
                 vec![],
@@ -1098,6 +1112,11 @@ impl Conn {
                     seq = seq.wrapping_add(1);
                     if !tx.try_send(Inbound { seq, packet }) {
                         // The world is not draining this connection fast enough (SEC-17).
+                        log::warn!(
+                            "{} sent more packets than the server handles: {} wait",
+                            self.who(),
+                            self.shared.config.max_inbound_packets
+                        );
                         return Err(kick(Component::translatable(
                             "disconnect.exceeded_packet_rate",
                             vec![],
