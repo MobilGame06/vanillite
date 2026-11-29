@@ -302,8 +302,14 @@ impl ServerWorld {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let io = |e: std::io::Error| e.to_string();
         std::fs::write(dir.join("eula.txt"), "eula=true\n").map_err(io)?;
-        // Scenarios run the `vanilla` profile, not the default.
-        std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").map_err(io)?;
+        // Scenarios run the `vanilla` profile, not the default, unless they name another (the
+        // fluid fuzzer's profile runs, #372); the harness steps the dimensions one after
+        // another in every profile.
+        let mut toml = format!("profile = \"{}\"\n", spec.profile);
+        if spec.profile != "vanilla" {
+            toml.push_str("\n[performance.tick]\nparallel-dimensions = false\n");
+        }
+        std::fs::write(dir.join("vanillite.toml"), toml).map_err(io)?;
         std::fs::write(
             dir.join("server.properties"),
             format!(
@@ -354,7 +360,15 @@ impl ServerWorld {
                 .map_err(|e| e.to_string())?;
         }
         let server = builder.start().map_err(|e| e.to_string())?;
-        crate::assert_vanilla_profile(server.config().profile);
+        if spec.profile == "vanilla" {
+            crate::assert_vanilla_profile(server.config().profile);
+        } else if server.config().profile.to_string() != spec.profile {
+            return Err(format!(
+                "the server runs profile \"{}\", the scenario names \"{}\"",
+                server.config().profile,
+                spec.profile
+            ));
+        }
         let selected = world_id(&server, &spec.dimension)?;
         let mut world = Self {
             server,

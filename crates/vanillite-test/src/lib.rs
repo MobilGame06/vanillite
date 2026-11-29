@@ -21,6 +21,7 @@
 //! differences are accepted with `cargo xtask golden bless <scenario>`.
 
 pub mod client_view;
+pub mod fluid_fuzz;
 pub mod fuzz;
 pub mod game_world;
 pub mod golden;

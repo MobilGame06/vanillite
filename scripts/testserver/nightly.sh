@@ -103,6 +103,19 @@ soak=$(($(minutes_left) / 2))
 step parity-soak $((soak + 10)) cargo xtask parity soak --minutes "$soak"
 [ -d target/parity-soak ] && cp -r target/parity-soak "$out/parity-soak"
 
+# Fluid fuzzer (#372): random water and lava in real (Vanilla-prepared, cached in
+# ~/.cache/vanillite/parity-fluids/) and synthetic terrain, all three profiles against Vanilla;
+# a new seed range every night. Two recorder JVMs and four Vanillite runs at a time (#347).
+fluids=$(($(minutes_left) / 3))
+[ "$fluids" -gt 30 ] && fluids=30
+if [ "$fluids" -ge 5 ]; then
+    step parity-fluids $((fluids + 15)) cargo xtask parity fluids --seed "$(($(date -u +%s) / 86400 * 1000))" --minutes "$fluids" --jobs 2
+    mkdir -p "$out/parity-fluids"
+    cp -r target/parity-fluids/summary.md target/parity-fluids/found "$out/parity-fluids/" 2> /dev/null
+else
+    echo "| parity-fluids | skipped (no time left) | 0 |" >> "$out/summary.md"
+fi
+
 # Random parity scenarios (#132): a new seed range every night, for the time that is left.
 seed=$(($(date -u +%s) / 86400 * 1000))
 fuzz=$(($(minutes_left) - 10))
@@ -130,6 +143,9 @@ if [ -f "$out/parity-coverage.md" ]; then
 fi
 if [ -f "$out/parity-soak/summary.md" ]; then
     { echo; echo "## parity soak"; cat "$out/parity-soak/summary.md"; } >> "$out/summary.md"
+fi
+if [ -f "$out/parity-fluids/summary.md" ]; then
+    { echo; echo "## parity fluids"; sed '1d' "$out/parity-fluids/summary.md"; } >> "$out/summary.md"
 fi
 if [ -f "$out/parity-fuzz/summary.md" ]; then
     { echo; echo "## parity fuzz (seeds from $seed)"; cat "$out/parity-fuzz/summary.md"; } >> "$out/summary.md"
