@@ -18,8 +18,10 @@ mod batch;
 mod v16;
 mod v18;
 mod v27;
+mod v28;
 use v16::*;
 use v18::*;
+use v27::*;
 
 use crate::{
     AccessOp, BlockBox, BossBarOp, GlobalWorlds, Inner, Location, Particles, Plugin, ScoreReply,
@@ -222,14 +224,18 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     chunk_capture_nbt,
     chunk_read: batch::chunk_read,
     chunk_write: batch::chunk_write,
-    collision_boxes: v27::collision_boxes,
-    box_check: v27::box_check,
-    collide_move: v27::collide_move,
-    player_state: v27::player_state,
-    client_info: v27::client_info,
-    transaction_subscribe: v27::transaction_subscribe,
-    transaction_unsubscribe: v27::transaction_unsubscribe,
-    transaction_send: v27::transaction_send,
+    npc_spawn,
+    npc_set_profile,
+    mob_move_to,
+    entity_attack,
+    collision_boxes: v28::collision_boxes,
+    box_check: v28::box_check,
+    collide_move: v28::collide_move,
+    player_state: v28::player_state,
+    client_info: v28::client_info,
+    transaction_subscribe: v28::transaction_subscribe,
+    transaction_unsubscribe: v28::transaction_unsubscribe,
+    transaction_send: v28::transaction_send,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs

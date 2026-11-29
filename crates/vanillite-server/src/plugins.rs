@@ -29,6 +29,7 @@ mod anticheat_api;
 mod batch_api;
 mod bukkit_setup;
 mod entity_api;
+mod npc_api;
 mod populators;
 mod server_api;
 mod world16_api;
@@ -1686,6 +1687,22 @@ impl WorldAccess for PluginWorld<'_> {
 
     fn navigate(&mut self, mob: u128, to: [f64; 3], speed: f64) -> Result<(), i32> {
         entity_api::navigate(self, mob, to, speed)
+    }
+
+    fn spawn_npc(&mut self, npc: &vanillite_plugin_host::NpcSpawn<'_>) -> Result<u128, i32> {
+        npc_api::spawn_npc(self, npc)
+    }
+
+    fn set_npc_profile(&mut self, npc: u128, name: &str, properties: &str) -> Result<(), i32> {
+        npc_api::set_profile(self, npc, name, properties)
+    }
+
+    fn move_to(&mut self, mob: u128, to: [f64; 3], speed: f64) -> Result<(), i32> {
+        npc_api::move_to(self, mob, to, speed)
+    }
+
+    fn attack(&mut self, mob: u128, target: u128) -> Result<bool, i32> {
+        npc_api::attack(self, mob, target)
     }
 
     fn add_goal(&mut self, mob: u128, goal: vanillite_plugin_host::PluginGoal) -> Result<u64, i32> {

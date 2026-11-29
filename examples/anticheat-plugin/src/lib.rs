@@ -1,4 +1,4 @@
-//! Example Vanillite anti-cheat plugin. It shows the anti-cheat interface of ABI 1.27: the
+//! Example Vanillite anti-cheat plugin. It shows the anti-cheat interface of ABI 1.28: the
 //! checks ask the server's own physics instead of rebuilding it.
 //!
 //! - **Movement** (`on_player_move`, per movement packet on the world's owner): `collide_move`

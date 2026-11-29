@@ -359,6 +359,27 @@ pub struct Location {
     pub pitch: f32,
 }
 
+/// An NPC a plugin spawns ([`WorldAccess::spawn_npc`], `npc_spawn`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NpcSpawn<'a> {
+    /// The entity type (`minecraft:player` for a player NPC).
+    pub kind: &'a str,
+    /// Where.
+    pub pos: [f64; 3],
+    /// Yaw in degrees.
+    pub yaw: f32,
+    /// Pitch in degrees.
+    pub pitch: f32,
+    /// Its UUID; `None` for a random one.
+    pub uuid: Option<u128>,
+    /// A player NPC's profile name.
+    pub name: &'a str,
+    /// A player NPC's profile properties (a JSON array), empty for none.
+    pub properties: &'a str,
+    /// [`vanillite_abi::npc_flag`] bits.
+    pub flags: u32,
+}
+
 /// An entity as a box query reports it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EntityInfo {
@@ -1054,6 +1075,31 @@ pub trait WorldAccess {
     /// Lets a mob walk to a position (speed modifier; 0 or less stops it).
     /// [`vanillite_abi::status::NOT_FOUND`] when no path is found.
     fn navigate(&mut self, _mob: u128, _to: [f64; 3], _speed: f64) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Spawns an NPC; returns its UUID.
+    fn spawn_npc(&mut self, _npc: &NpcSpawn<'_>) -> Result<u128, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Changes a player NPC's profile (name, properties as JSON).
+    fn set_npc_profile(
+        &mut self,
+        _npc: u128,
+        _name: &str,
+        _properties: &str,
+    ) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Lets a mob walk straight towards a position for one AI tick (speed modifier).
+    fn move_to(&mut self, _mob: u128, _to: [f64; 3], _speed: f64) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// A mob's melee attack on an entity; whether it hit.
+    fn attack(&mut self, _mob: u128, _target: u128) -> Result<bool, Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 

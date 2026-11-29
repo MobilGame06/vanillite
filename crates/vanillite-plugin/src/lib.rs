@@ -74,7 +74,7 @@ pub use generator::{
 pub use registrar::{Permission, PermissionDefault, Registrar};
 pub use server::{
     Aabb, Batch, BossBar, BoxCheck, ChunkSection, ChunkSnapshot, ClientInfo, Collided, Ctx,
-    Edition, Environment, Input, InputMode, Owner, PlayerDetails, PlayerState, RayHit, Server,
+    Edition, Environment, Input, InputMode, Npc, Owner, PlayerDetails, PlayerState, RayHit, Server,
     TaskId, Transaction, TransactionHandler, WorldBorder, WorldCreator, WorldDetails,
 };
 pub use types::{

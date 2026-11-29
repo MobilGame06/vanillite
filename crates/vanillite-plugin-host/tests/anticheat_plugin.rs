@@ -1,5 +1,5 @@
 //! Builds the anti-cheat example plugin (`examples/anticheat-plugin`) as a real `cdylib` and
-//! drives the anti-cheat interface of ABI 1.27 through the C ABI: transactions put around a
+//! drives the anti-cheat interface of ABI 1.28 through the C ABI: transactions put around a
 //! knockback for the pushed player only and answered through the packet tap (and never seen
 //! by anyone else), the timer check on movement packets as they arrive, a ground claim in the
 //! air caught with `collide_move`, and a hit beyond the reach caught with `player_state`.

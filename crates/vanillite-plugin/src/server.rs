@@ -17,10 +17,12 @@ mod v16;
 mod v18;
 mod v26;
 mod v27;
+mod v28;
 pub use v16::{RayHit, WorldBorder};
 pub use v18::{Environment, WorldCreator, WorldDetails};
 pub use v26::{Batch, ChunkSection, ChunkSnapshot};
-pub use v27::{
+pub use v27::Npc;
+pub use v28::{
     Aabb, BoxCheck, ClientInfo, Collided, Edition, Input, InputMode, PlayerDetails, PlayerState,
     Transaction, TransactionHandler,
 };

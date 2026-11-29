@@ -95,6 +95,9 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     let entity_ref = entities.store.get(id).ok_or(status::NOT_FOUND)?;
+    if let Some(r) = super::npc_api::get(entities, id, prop) {
+        return r;
+    }
     match prop {
         p::NETWORK_ID => return Ok(f64::from(entity_ref.network_id().0)),
         p::WIDTH => return Ok(f64::from(entity_ref.dims().width)),
@@ -172,6 +175,9 @@ pub(super) fn entity_set(
 ) -> Result<()> {
     use entity_prop as p;
     let id = any_entity(w.0.entities(), entity)?;
+    if let Some(r) = super::npc_api::set(w, id, prop, value) {
+        return r;
+    }
     if matches!(
         prop,
         p::MAX_HEALTH
@@ -671,6 +677,8 @@ pub(super) fn navigate(w: &mut PluginWorld<'_>, mob: u128, to: [f64; 3], speed: 
     let dimension = w.0.dimension().to_owned();
     let found =
         WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |level, ents, env, cx| {
+            // A plugin's `moveTo` finds its path at once: no per-tick node budget applies.
+            cx.path_budget = u64::MAX;
             let mut t = Tick {
                 level,
                 ents,

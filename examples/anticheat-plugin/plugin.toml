@@ -5,8 +5,8 @@ version = "0.1.0"
 authors = ["Hannes Thöne"]
 website = "https://vanillite.org"
 # Plugin API (ABI) version the plugin needs: the anti-cheat queries and transactions came
-# with 1.27.
-api = "1.27"
+# with 1.28.
+api = "1.28"
 # Base name of the library: libvanillite_example_anticheat.so, ...
 library = "vanillite_example_anticheat"
 # Packet listeners and transaction handlers run on network threads for many players at once.

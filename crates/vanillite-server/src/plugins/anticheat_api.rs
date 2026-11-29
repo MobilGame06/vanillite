@@ -1,4 +1,4 @@
-//! The anti-cheat queries of plugin ABI 1.27: block collision boxes, box checks and movement
+//! The anti-cheat queries of plugin ABI 1.28: block collision boxes, box checks and movement
 //! collision with the physics the server's own movement check uses
 //! ([`vanillite_game::mob::physics`]), and a player's movement state. Reads only: they work on
 //! a world's owner and inside hooks that lend the level.

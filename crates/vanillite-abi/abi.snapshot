@@ -1,4 +1,4 @@
-abi 1.27
+abi 1.28
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -422,6 +422,15 @@ const entity_prop::SPRINTING: u32 = 21
 const entity_prop::NETWORK_ID: u32 = 22
 const entity_prop::WIDTH: u32 = 23
 const entity_prop::HEIGHT: u32 = 24
+const entity_prop::YAW: u32 = 25
+const entity_prop::PITCH: u32 = 26
+const entity_prop::HEAD_YAW: u32 = 27
+const entity_prop::BODY_YAW: u32 = 28
+const entity_prop::POSE: u32 = 29
+const entity_prop::NPC_AI: u32 = 30
+const entity_prop::NAVIGATING: u32 = 31
+const entity_prop::JUMP: u32 = 32
+const entity_prop::NPC_LISTED: u32 = 33
 const attribute_op::ADD_VALUE: u32 = 0
 const attribute_op::ADD_MULTIPLIED_BASE: u32 = 1
 const attribute_op::ADD_MULTIPLIED_TOTAL: u32 = 2
@@ -474,6 +483,8 @@ const packet_event::BROADCAST: u32 = 1
 const packet_event::REPLACED: u32 = 2
 const packet_send::SKIP_LISTENERS: u32 = 1
 const packet_limits::MAX_BODY: u32 = 8388608
+const npc_flag::LISTED: u32 = 1
+const npc_flag::AI: u32 = 2
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const batch_flag::LOAD: u32 = 1
@@ -1004,6 +1015,16 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
+struct NpcSpec size=112 align=8
+  size: u32 @0
+  entity_type: Str @8
+  pos: Vec3 @24
+  yaw: f32 @48
+  pitch: f32 @52
+  uuid: Uuid @56
+  name: Str @72
+  properties: Str @88
+  flags: u32 @104
 struct MoveQuery size=88 align=8
   size: u32 @0
   flags: u32 @4
@@ -1044,7 +1065,7 @@ struct TransactionEvent size=40 align=8
   connection: u64 @8
   player: Uuid @16
   round_trip: u64 @32
-struct HostApi size=1600 align=8
+struct HostApi size=1632 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1239,11 +1260,15 @@ struct HostApi size=1600 align=8
   chunk_capture_nbt: unsafeextern"C"fn(PluginId,u64,*constByteSink)->Status @1512
   chunk_read: unsafeextern"C"fn(PluginId,*mutContext,u32,*mutChunkData)->Status @1520
   chunk_write: unsafeextern"C"fn(PluginId,*mutContext,u32,*mutChunkData)->Status @1528
-  collision_boxes: unsafeextern"C"fn(*mutContext,u32,Aabb,u32,*mutAabb,usize,*mutusize,)->Status @1536
-  box_check: unsafeextern"C"fn(*mutContext,u32,Aabb,u32,*mutu32)->Status @1544
-  collide_move: unsafeextern"C"fn(*mutContext,u32,*constMoveQuery,*mutMoveResult,)->Status @1552
-  player_state: unsafeextern"C"fn(*mutContext,u32,Uuid,*mutPlayerState)->Status @1560
-  client_info: unsafeextern"C"fn(PluginId,Uuid,*mutClientInfo,*mutStrBuf,*mutStrBuf,)->Status @1568
-  transaction_subscribe: unsafeextern"C"fn(PluginId,*constTransactionSpec,*mutu64)->Status @1576
-  transaction_unsubscribe: unsafeextern"C"fn(PluginId,u64)->Status @1584
-  transaction_send: unsafeextern"C"fn(PluginId,Uuid,*muti32)->Status @1592
+  npc_spawn: unsafeextern"C"fn(*mutContext,u32,*constNpcSpec,*mutUuid)->Status @1536
+  npc_set_profile: unsafeextern"C"fn(*mutContext,u32,Uuid,Str,Str)->Status @1544
+  mob_move_to: unsafeextern"C"fn(*mutContext,u32,Uuid,Vec3,f64)->Status @1552
+  entity_attack: unsafeextern"C"fn(*mutContext,u32,Uuid,Uuid,*mutu32)->Status @1560
+  collision_boxes: unsafeextern"C"fn(*mutContext,u32,Aabb,u32,*mutAabb,usize,*mutusize,)->Status @1568
+  box_check: unsafeextern"C"fn(*mutContext,u32,Aabb,u32,*mutu32)->Status @1576
+  collide_move: unsafeextern"C"fn(*mutContext,u32,*constMoveQuery,*mutMoveResult,)->Status @1584
+  player_state: unsafeextern"C"fn(*mutContext,u32,Uuid,*mutPlayerState)->Status @1592
+  client_info: unsafeextern"C"fn(PluginId,Uuid,*mutClientInfo,*mutStrBuf,*mutStrBuf,)->Status @1600
+  transaction_subscribe: unsafeextern"C"fn(PluginId,*constTransactionSpec,*mutu64)->Status @1608
+  transaction_unsubscribe: unsafeextern"C"fn(PluginId,u64)->Status @1616
+  transaction_send: unsafeextern"C"fn(PluginId,Uuid,*muti32)->Status @1624
