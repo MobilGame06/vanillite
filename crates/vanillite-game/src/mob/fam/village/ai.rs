@@ -1397,7 +1397,8 @@ fn follow_ok(t: &Tick<'_, '_>) -> bool {
     };
     m.is_alive()
         && !m.fluids.in_water()
-        && !(m.last_hurt_by_mob_time > 0 && m.tick_count - m.last_hurt_by_mob_time < 40)
+        // `wasHurtRecently`.
+        && m.hurt_time <= 0
         && bh::dist_sqr(t, player) <= 16.0
 }
 

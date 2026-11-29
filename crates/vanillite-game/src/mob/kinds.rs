@@ -1463,6 +1463,19 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
             let dims = mob_dimensions(t.mob_ref());
             t.core_mut().set_dims(dims);
             t.core_mut().mark_data_dirty();
+            // `AgeableMob.ageBoundaryReached`: grown up in a boat without room for it
+            // (`hasEnoughSpaceFor`: narrower than the boat), it gets off.
+            let id = t.id;
+            if !baby
+                && let Some(v) = t.ents.vehicle_of(id)
+                && t.ents.boat(v).is_some()
+                && t.ents
+                    .store
+                    .get(v)
+                    .is_some_and(|e| dims.width >= e.dims().width)
+            {
+                crate::riding::stop_riding(t.ents, t.env, id);
+            }
         }
     }
     if !kind.classic() {
@@ -2101,6 +2114,8 @@ pub fn enderman_take_block(t: &mut Tick<'_, '_>) {
 pub fn mob_malus(m: &MobData) -> &'static MalusTable {
     if fam::mount::creaking::heart_bound(m) {
         fam::mount::creaking::HEART_BOUND_MALUS
+    } else if m.follow_water_free {
+        fam::companion::following_owner_malus(m.kind)
     } else {
         m.kind.malus()
     }

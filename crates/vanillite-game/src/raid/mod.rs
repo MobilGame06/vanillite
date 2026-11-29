@@ -668,9 +668,11 @@ impl Raids {
                 })
                 .map(|(pid, _)| pid)
                 .collect();
-            let mut raid = std::mem::take(&mut raids.raids[i].1);
-            raid.tick_raid(level, id, &valid, cx, &mut raids.dirty);
-            raids.raids[i].1 = raid;
+            // Borrowed in place: a placeholder `Raid` would draw an entity seed.
+            let Raids {
+                raids: list, dirty, ..
+            } = &mut raids;
+            list[i].1.tick_raid(level, id, &valid, cx, dirty);
             i += 1;
         }
         if raids.tick % 200 == 0 {
@@ -1067,6 +1069,9 @@ impl Raid {
                 if s.patrol_leader {
                     self.remove_leader(s.wave);
                 }
+            } else if self.leaders.contains(&(wave, id)) {
+                // A removed or unloaded leader (`isPatrolLeader` of the gone raider).
+                self.remove_leader(wave);
             }
         }
     }
@@ -1090,7 +1095,9 @@ impl Raid {
             for _ in 0..n {
                 let mut mob = MobData::new(kind, crate::mob::new_entity_seed());
                 if !leader_set && can_be_leader(kind) {
+                    // `setPatrolLeader(true)` also sets `patrolling`.
                     illager::st_mut(&mut mob).patrol_leader = true;
+                    illager::st_mut(&mut mob).patrolling = true;
                     set_leader_banner(&mut mob);
                     leader_set = true;
                 }

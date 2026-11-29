@@ -1,0 +1,131 @@
+{
+  "description": "Drowned.isPushedByFluid (#421, gap D-16): a drowned that swims after a player in a flowing water trench is not pushed by the current (a non-swimming one would be).",
+  "tier": "fast",
+  "time": 18000,
+  "difficulty": "normal",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      16,
+      -56,
+      16
+    ]
+  ],
+  "ticks": 120,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -61,
+        6
+      ],
+      "to": [
+        16,
+        -58,
+        6
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -61,
+        10
+      ],
+      "to": [
+        16,
+        -58,
+        10
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -61,
+        6
+      ],
+      "to": [
+        0,
+        -58,
+        10
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        16,
+        -61,
+        6
+      ],
+      "to": [
+        16,
+        -58,
+        10
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -61,
+        7
+      ],
+      "to": [
+        15,
+        -59,
+        9
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -61,
+        7
+      ],
+      "to": [
+        1,
+        -59,
+        9
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        3.5,
+        -61.0,
+        8.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 50,
+      "op": "command",
+      "command": "summon minecraft:drowned 6.5 -61 8.5 {UUID:[I;1,2,3,5]}"
+    }
+  ]
+}

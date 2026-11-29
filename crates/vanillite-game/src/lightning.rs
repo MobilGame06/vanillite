@@ -610,7 +610,8 @@ pub fn thunder_hit(
     };
     m.fire_ticks += 1;
     if m.fire_ticks == 0 {
-        m.fire_ticks = 160;
+        // `igniteForSeconds(8)`: scaled by the burning time, clears the freezing.
+        crate::mob::attack::ignite_mob(m, 160);
     }
     let creeper = m.kind == Kind::Creeper;
     if let Some(mut e) = ents.store.get_mut(target) {

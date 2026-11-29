@@ -1,0 +1,136 @@
+{
+  "description": "Creeper.doHurtTarget does nothing (#421, gap D-26): a creeper walking up to a player swells and explodes, its melee attacks deal no damage before; Creeper.setTarget ignores goats (gap D-27): a creeper hurt by a goat does not take it as its target.",
+  "tier": "fast",
+  "time": 18000,
+  "difficulty": "normal",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false",
+    "mob_griefing": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      24,
+      -56,
+      24
+    ]
+  ],
+  "ticks": 160,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        24,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        24
+      ],
+      "to": [
+        24,
+        -58,
+        24
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        24
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        24,
+        -60,
+        0
+      ],
+      "to": [
+        24,
+        -58,
+        24
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "creeper",
+      "type": "minecraft:creeper",
+      "pos": [
+        4.5,
+        -60.0,
+        18.5
+      ],
+      "seed": 11,
+      "finalize": false
+    },
+    {
+      "name": "goat",
+      "type": "minecraft:goat",
+      "pos": [
+        20.5,
+        -60.0,
+        20.5
+      ],
+      "seed": 12,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:creeper 18.5 -60 20.5 {UUID:[I;1,2,3,4]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:goat,limit=1] {NoAI:1b}"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "damage 00000001-0000-0002-0000-000300000004 1 minecraft:mob_attack by @e[type=minecraft:goat,limit=1]"
+    }
+  ]
+}

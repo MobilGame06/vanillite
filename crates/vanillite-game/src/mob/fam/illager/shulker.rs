@@ -463,7 +463,9 @@ pub fn teleport_somewhere(
         {
             continue;
         }
-        ents.riding.remove(id);
+        if ents.riding.remove(id).is_some() {
+            crate::riding::passenger_removed(ents, id);
+        }
         if let Some(m) = ents.mob_mut(id) {
             let s = st_mut(m);
             s.attach_face = face;

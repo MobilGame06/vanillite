@@ -207,10 +207,11 @@ pub fn start_riding(
         }
         up = ents.vehicle_of(v);
     }
-    // `canRide`: the wither, the warden and the dragon never get on by themselves.
-    let cannot_ride = ents
-        .mob(passenger)
-        .is_some_and(|m| matches!(m.kind, Kind::Wither | Kind::Warden | Kind::EnderDragon));
+    // `canRide`: not during the boarding cooldown; the wither, the warden and the dragon never
+    // get on by themselves.
+    let cannot_ride = ents.mob(passenger).is_some_and(|m| {
+        m.boarding_cooldown > 0 || matches!(m.kind, Kind::Wither | Kind::Warden | Kind::EnderDragon)
+    });
     if !force && (cannot_ride || !can_add_passenger(ents, vehicle)) {
         return false;
     }
@@ -330,6 +331,7 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
     let Some(vehicle) = level.entities.riding.remove(passenger) else {
         return;
     };
+    passenger_removed(&mut level.entities, passenger);
     if let Some(mut e) = level.entities.store.get_mut(passenger) {
         e.set_flags(EntityFlags::PASSENGER, false);
     }
@@ -365,6 +367,14 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
         .push((at, 64.0, vanillite_protocol::SharedPacket::of(&packet)));
 }
 
+/// `removePassenger`: the passenger may not get on a vehicle by itself for 60 ticks (players
+/// reset it in `removeVehicle`; only mobs board by themselves).
+pub fn passenger_removed(ents: &mut Entities, passenger: EntityId) {
+    if let Some(m) = ents.mob_mut(passenger) {
+        m.boarding_cooldown = 60;
+    }
+}
+
 /// `stopRiding`: `passenger` gets off and is placed at the dismount location. Returns the
 /// old vehicle; `None` also when a plugin cancelled it (`VEHICLE_EXIT`: it stays, its
 /// client is corrected).
@@ -397,6 +407,7 @@ pub fn stop_riding(
 /// exit event cannot be cancelled.
 fn dismount(ents: &mut Entities, env: &mut Env<'_>, passenger: EntityId) -> Option<EntityId> {
     let vehicle = ents.riding.remove(passenger)?;
+    passenger_removed(ents, passenger);
     if ents
         .mob(vehicle)
         .is_some_and(|m| m.kind == Kind::HappyGhast)
@@ -583,11 +594,17 @@ fn dismount_location(
         return Some(fallback);
     }
     if ents.boat(vehicle).is_some() {
-        // `getCollisionHorizontalEscapeVector(width * sqrt2, passengerWidth, passengerYRot)`.
-        let width = f64::from(v.dims().width) * std::f64::consts::SQRT_2;
-        let d = (width + pw + 1.0e-5) / 2.0;
-        let a = p.rot().y_rot * std::f32::consts::PI / 180.0;
-        let (xd, zd) = (f64::from(-a.sin()), f64::from(a.cos()));
+        // `getCollisionHorizontalEscapeVector(getBbWidth() * Mth.SQRT_OF_TWO, passengerWidth,
+        // passengerYRot)`: the width product and the direction are floats (`Mth.sin`).
+        #[allow(clippy::cast_possible_truncation)]
+        let width = f64::from(v.dims().width * (std::f64::consts::SQRT_2 as f32));
+        let d = (width + pw + f64::from(1.0e-5f32)) / 2.0;
+        #[allow(clippy::cast_possible_truncation)]
+        let a = f64::from(p.rot().y_rot * (std::f64::consts::PI / 180.0) as f32);
+        let (xd, zd) = (
+            f64::from(-vanillite_base::math::sin(a)),
+            f64::from(vanillite_base::math::cos(a)),
+        );
         let d2 = xd.abs().max(zd.abs());
         let (tx, tz) = (vpos.x + xd * d / d2, vpos.z + zd * d / d2);
         let target = BlockPos::containing(tx, v.aabb().max_y, tz);
@@ -840,6 +857,9 @@ pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
     let horse_body_rot = ents
         .mob(vehicle)
         .and_then(|m| m.kind.is_abstract_horse().then_some(m.y_body_rot));
+    let boat = ents
+        .boat(vehicle)
+        .map(|b| (b.delta_rotation, b.kind.max_passengers()));
     for (i, &p) in list.iter().enumerate() {
         let attach = if let Some(b) = ents.boat(vehicle) {
             let animal = ents.store.get(p).is_some_and(|e| is_animal(e.kind()));
@@ -885,6 +905,9 @@ pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
         if let Some(mut e) = ents.store.get_mut(p) {
             e.set_pos(target);
         }
+        if let Some((delta, max)) = boat {
+            boat_turn_mob(ents, p, y_rot, delta, count == max);
+        }
         if let Some(rot) = horse_body_rot {
             if let Some(m) = ents.mob_mut(p) {
                 m.y_body_rot = rot;
@@ -892,6 +915,44 @@ pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
                 pl.survival.y_body_rot = rot;
             }
         }
+    }
+}
+
+/// `AbstractBoat.positionRider` for a mob passenger (players turn on their client): unless it
+/// is in `#can_turn_in_boats` it turns with the boat (`deltaRotation`), then `clampRotation`
+/// faces its body and yaw where the boat looks (an animal in a full boat sideways, by the
+/// parity of its id) and `clampHeadRotationToBody`.
+fn boat_turn_mob(ents: &mut Entities, p: EntityId, boat_y_rot: f32, delta: f32, full: bool) {
+    let Some(e) = ents.store.get(p) else {
+        return;
+    };
+    let kind = e.kind();
+    if ents.mob(p).is_none() || crate::effect::entity_in_tag(kind, "minecraft:can_turn_in_boats") {
+        return;
+    }
+    let body = if full && is_animal(kind) {
+        boat_y_rot
+            + if e.network_id().0 % 2 == 0 {
+                90.0
+            } else {
+                270.0
+            }
+    } else {
+        boat_y_rot
+    };
+    let mut rot = e.rot();
+    let Some(m) = ents.mob_mut(p) else {
+        return;
+    };
+    // `setYRot(yRot + deltaRotation)`, `setYHeadRot(yHeadRot + deltaRotation)`.
+    rot.y_head_rot += delta;
+    m.y_body_rot = body;
+    rot.y_rot = body;
+    let limit = crate::mob::kinds::max_head_y_rot(m);
+    let d = vanillite_base::math::wrap_degrees_f(body - rot.y_head_rot);
+    rot.y_head_rot = rot.y_head_rot + d - d.clamp(-limit, limit);
+    if let Some(mut e) = ents.store.get_mut(p) {
+        e.set_rot(rot);
     }
 }
 

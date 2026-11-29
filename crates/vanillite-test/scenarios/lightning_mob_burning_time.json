@@ -1,0 +1,56 @@
+{
+  "description": "Entity.thunderHit sets fire with igniteForSeconds(8) (#421, gap I-21): LivingEntity.igniteForTicks scales it by the burning_time attribute, so a zombie with Fire Protection IV boots burns 64 ticks instead of 160 and loses less health.",
+  "tier": "fast",
+  "weather": "thunder",
+  "time": 18000,
+  "difficulty": "easy",
+  "rules": {
+    "fire_spread_radius_around_player": "-1",
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 200,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        14.5,
+        -60,
+        14.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:zombie 6.5 -60 6.5 {NoAI:1b,PersistenceRequired:1b,equipment:{feet:{id:\"minecraft:diamond_boots\",count:1,components:{\"minecraft:enchantments\":{\"minecraft:fire_protection\":4}}}}}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:zombie 7.5 -60 6.5 {NoAI:1b,PersistenceRequired:1b}"
+    },
+    {
+      "tick": 3,
+      "op": "lightning",
+      "pos": [
+        7,
+        0,
+        6
+      ]
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "description": "AgeableMob.ageBoundaryReached (#421, gap A-29): a baby horse riding an oak boat grows up and, wider than the boat (hasEnoughSpaceFor), gets off; a baby pig that grows up in a boat stays. The babies come before the boats in the entity list, so the horse is not ticked again after it got off.",
+  "tier": "fast",
+  "time": 6000,
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        15,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        15
+      ],
+      "to": [
+        15,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        15,
+        -60,
+        0
+      ],
+      "to": [
+        15,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:horse 4.5 -60 8.5 {UUID:[I;1,2,3,11],Age:-10,NoAI:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 10.5 -60 8.5 {UUID:[I;1,2,3,12],Age:-10,NoAI:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:oak_boat 4.5 -60 4.5 {UUID:[I;1,2,3,1]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:oak_boat 10.5 -60 4.5 {UUID:[I;1,2,3,2]}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "ride 00000001-0000-0002-0000-00030000000b mount 00000001-0000-0002-0000-000300000001"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "ride 00000001-0000-0002-0000-00030000000c mount 00000001-0000-0002-0000-000300000002"
+    }
+  ]
+}

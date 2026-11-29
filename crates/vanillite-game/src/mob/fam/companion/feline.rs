@@ -591,8 +591,11 @@ fn sit_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
         return false;
     }
     match state.block().name() {
-        // The open count of the chest is not tracked; chests count as closed.
-        "minecraft:chest" => true,
+        // `ChestBlockEntity.getOpenCount(level, pos) < 1`.
+        "minecraft:chest" => !matches!(
+            t.level.block_entity(pos),
+            Some(crate::level::block_entity::BlockEntity::Container(c)) if c.openers >= 1
+        ),
         "minecraft:furnace" => state.value("lit") == Some("true"),
         _ if tags::BEDS.has(state) => state.value("part") != Some("head"),
         _ => true,

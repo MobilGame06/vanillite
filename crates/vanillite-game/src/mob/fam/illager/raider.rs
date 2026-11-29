@@ -276,7 +276,11 @@ pub fn finalize_vindicator(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
 pub fn patrol_can_use(t: &mut Tick<'_, '_>, p: &Patrol) -> bool {
     let s = st(t.mob_ref());
     let on_cooldown = t.env.game_time < p.cooldown_until;
-    s.patrolling && t.mob_ref().target.is_none() && s.patrol_target.is_some() && !on_cooldown
+    s.patrolling
+        && t.mob_ref().target.is_none()
+        && !has_controlling_passenger(t)
+        && s.patrol_target.is_some()
+        && !on_cooldown
 }
 
 /// The patrol companions within 16 blocks (`canJoinPatrol`: raiders without an active raid).
@@ -765,6 +769,7 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
         t.mob().equipment.set(EquipmentSlot::Head, ominous_banner());
         t.mob().equipment.set_drop_chance(EquipmentSlot::Head, 2.0);
         st_mut(t.mob()).patrol_leader = true;
+        st_mut(t.mob()).patrolling = true;
         return true;
     }
     // `Mob.pickUpItem`.

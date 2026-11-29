@@ -745,7 +745,6 @@ impl FamilyHooks for Hooks {
     fn before_tick(t: &mut Tick<'_, '_>) {
         match t.mob_ref().kind {
             k if is_horse(k) => horse::before_tick(t),
-            Kind::Wolf => wolf::before_tick(t),
             Kind::Cat => feline::cat_tick(t),
             Kind::PolarBear => polar_bear::before_tick(t),
             _ => {}
@@ -758,6 +757,7 @@ impl FamilyHooks for Hooks {
             // `Panda.tick` and `Fox.tick` run their own part after `super.tick()`.
             Kind::Panda => panda::after_tick(t),
             Kind::Fox => fox::after_tick(t),
+            Kind::Wolf => wolf::after_tick(t),
             _ => {}
         }
     }
@@ -1347,3 +1347,31 @@ pub use goals::{Goal as G, MeleeKind, TemptItems};
 
 #[cfg(test)]
 mod tests;
+
+/// The path costs of a pet while `FollowOwnerGoal` runs: its kind's with water at 0
+/// (`setPathfindingMalus(WATER, 0)` in `start`).
+pub fn following_owner_malus(kind: Kind) -> &'static MalusTable {
+    const ANIMAL: &MalusTable = &[
+        (PathType::Water, 0.0),
+        (PathType::FireInNeighbor, 16.0),
+        (PathType::Fire, -1.0),
+    ];
+    const WOLF: &MalusTable = &[
+        (PathType::Water, 0.0),
+        (PathType::FireInNeighbor, 16.0),
+        (PathType::Fire, -1.0),
+        (PathType::PowderSnow, -1.0),
+        (PathType::OnTopOfPowderSnow, -1.0),
+    ];
+    const PARROT: &MalusTable = &[
+        (PathType::Water, 0.0),
+        (PathType::FireInNeighbor, -1.0),
+        (PathType::Fire, -1.0),
+        (PathType::Cocoa, -1.0),
+    ];
+    match kind {
+        Kind::Wolf => WOLF,
+        Kind::Parrot => PARROT,
+        _ => ANIMAL,
+    }
+}

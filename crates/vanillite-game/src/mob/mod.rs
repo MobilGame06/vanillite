@@ -84,16 +84,7 @@ pub struct Attrs {
 impl Attrs {
     /// The default attribute values of an entity type.
     pub fn of(kind: EntityTypeId) -> Attrs {
-        let info = kind.info();
-        let value = |name: &str| -> f64 {
-            let Some(id) = ATTRIBUTES.iter().position(|a| a.name == name) else {
-                return 0.0;
-            };
-            info.attributes
-                .iter()
-                .find(|(a, _)| usize::from(*a) == id)
-                .map_or(ATTRIBUTES[id].default, |&(_, v)| v)
-        };
+        let value = |name: &str| type_attribute(kind, name);
         Attrs {
             max_health: value("minecraft:max_health"),
             movement_speed: value("minecraft:movement_speed"),
@@ -116,6 +107,34 @@ impl Attrs {
             explosion_knockback_resistance: value("minecraft:explosion_knockback_resistance"),
         }
     }
+}
+
+/// The default value of the attribute `name` for the entity type `kind` (its
+/// `createAttributes`, else the attribute's default; 0 for an unknown attribute).
+pub fn type_attribute(kind: EntityTypeId, name: &str) -> f64 {
+    let Some(id) = ATTRIBUTES.iter().position(|a| a.name == name) else {
+        return 0.0;
+    };
+    kind.info()
+        .attributes
+        .iter()
+        .find(|(a, _)| usize::from(*a) == id)
+        .map_or(ATTRIBUTES[id].default, |&(_, v)| v)
+}
+
+/// `getAttributeValue(TEMPT_RANGE)` of a mob of `kind` (10, happy ghasts 16, sulfur cubes 8),
+/// read from the type data once.
+pub fn tempt_range(kind: EntityTypeId) -> f64 {
+    static RANGES: std::sync::OnceLock<Box<[f64]>> = std::sync::OnceLock::new();
+    let ranges = RANGES.get_or_init(|| {
+        (0..vanillite_data::entity::ENTITY_TYPES.len())
+            .map(|i| {
+                let id = EntityTypeId(u16::try_from(i).unwrap_or(u16::MAX));
+                type_attribute(id, "minecraft:tempt_range")
+            })
+            .collect()
+    });
+    ranges.get(usize::from(kind.0)).copied().unwrap_or(10.0)
 }
 
 /// The kind data of a mob (`Dense<MobData>`).
@@ -284,6 +303,11 @@ pub struct MobData {
     /// The last world tick the mob counts as active for `performance.activation-range` (in
     /// range of a player, immune or woken up; see [`activation`]). Not saved.
     pub active_until: u64,
+    /// `Entity.boardingCooldown`: ticks before the mob can get on a vehicle by itself again
+    /// (60 after it got off). Not saved.
+    pub boarding_cooldown: i32,
+    /// `FollowOwnerGoal` runs: its `start` set the water path cost to 0 (`stop` restores it).
+    pub follow_water_free: bool,
 }
 
 /// What holds a leash in entity NBT (`leash`).
@@ -416,6 +440,8 @@ impl MobData {
             last_crystal_tick: 0,
             boss: boss::new_ext(kind),
             active_until: 0,
+            boarding_cooldown: 0,
+            follow_water_free: false,
         };
         // `Mob.ambientSoundTime` starts at 0; only playing a sound resets it to `-interval`.
         // `LivingEntity`'s constructor turns the entity to a random yaw (`setYRot(random.nextFloat()

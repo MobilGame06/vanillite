@@ -1632,6 +1632,10 @@ pub fn mob_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, sound: &s
 
 /// `Mob.doHurtTarget`: a melee hit with the mob's attack damage.
 pub fn mob_attack(t: &mut super::Tick<'_, '_>, target: EntityId) -> bool {
+    // `Creeper.doHurtTarget`: a creeper's melee hit does nothing.
+    if t.mob_ref().kind == Kind::Creeper {
+        return true;
+    }
     if t.mob_ref().kind.family() != super::Family::Classic
         && let Some(r) = super::fam::do_hurt_target(t, target)
     {

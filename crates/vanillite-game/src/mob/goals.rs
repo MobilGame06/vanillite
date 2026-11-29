@@ -872,8 +872,7 @@ pub(crate) fn nearest_player_with(
 /// `TemptGoal.canUse`: the nearest player (not a spectator) within the tempt range holding a
 /// tempting item in either hand.
 pub(crate) fn tempting_player(t: &mut Tick<'_, '_>, items: TemptItems) -> Option<EntityId> {
-    // `minecraft:tempt_range` defaults to 10.
-    let range = 10.0;
+    let range = super::tempt_range(t.mob_ref().kind.type_id());
     let p = t.pos();
     let at = Vec3::new(p.x, t.eye_y(), p.z);
     let area = Aabb::new(
@@ -1017,6 +1016,12 @@ pub(crate) fn set_target(t: &mut Tick<'_, '_>, target: Option<EntityId>) {
 /// `Mob.setTarget` for a reason of `vanillite_abi::target_reason`; a plugin may cancel the
 /// change (the mob keeps its target). Returns whether the target is `target` now.
 pub(crate) fn set_target_why(t: &mut Tick<'_, '_>, target: Option<EntityId>, reason: u32) -> bool {
+    // `Creeper.setTarget`: a goat is never taken as a target (no event either).
+    if t.mob_ref().kind == Kind::Creeper
+        && target.is_some_and(|g| t.ents.mob(g).is_some_and(|m| m.kind == Kind::Goat))
+    {
+        return false;
+    }
     let old = t.mob_ref().target;
     if !target_event(t.ents, t.id, old, target, reason) {
         return false;
@@ -1690,7 +1695,10 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             t.nav().stop();
             super::tame::set_in_sitting_pose(t, true);
         }
-        Goal::FollowOwner { recalc, .. } => *recalc = 0,
+        Goal::FollowOwner { recalc, .. } => {
+            *recalc = 0;
+            t.mob().follow_water_free = true;
+        }
         Goal::OwnerHurtBy {
             state,
             timestamp,
@@ -1721,7 +1729,9 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
         } => {
             let by = t.mob_ref().last_hurt_by_mob;
             set_target_why(t, by, vanillite_abi::target_reason::RETALIATE);
-            state.target_mob = by;
+            // `targetMob = mob.getTarget()`: none when the mob refused it (a creeper and a
+            // goat) or a plugin cancelled it.
+            state.target_mob = t.mob_ref().target;
             *timestamp = t.mob_ref().last_hurt_by_mob_time;
             state.unseen_memory = 300;
             if *alert && let Some(by) = by {
@@ -1843,7 +1853,10 @@ pub(crate) fn stop(t: &mut Tick<'_, '_>, g: &mut Goal) {
             *calm_down = reduced(100);
         }
         Goal::SitWhenOrdered => super::tame::set_in_sitting_pose(t, false),
-        Goal::FollowOwner { .. } => t.nav().stop(),
+        Goal::FollowOwner { .. } => {
+            t.nav().stop();
+            t.mob().follow_water_free = false;
+        }
         Goal::OwnerHurtBy { state, .. } | Goal::OwnerHurt { state, .. } => {
             set_target(t, None);
             state.target_mob = None;

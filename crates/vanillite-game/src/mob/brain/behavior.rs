@@ -2581,8 +2581,11 @@ fn one_shot(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool {
                 return false;
             };
             if closer_than(t, vehicle, 1.0) {
-                let me = t.id;
-                t.ents.riding.add(me, vehicle, false);
+                // `startRiding`: `canRide` waits out the boarding cooldown.
+                if t.mob_ref().boarding_cooldown <= 0 {
+                    let me = t.id;
+                    t.ents.riding.add(me, vehicle, false);
+                }
             } else {
                 let b = brain(t);
                 b.set(
@@ -2610,7 +2613,9 @@ fn one_shot(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool {
                 return false;
             }
             let me = t.id;
-            t.ents.riding.remove(me);
+            if t.ents.riding.remove(me).is_some() {
+                t.mob().boarding_cooldown = 60;
+            }
             brain(t).erase(M::RideTarget);
             true
         }
