@@ -346,8 +346,12 @@ impl Session {
         if r.varint().ok() != Some(java_id) {
             return;
         }
-        let speed_id = vanillite_data::registry::Registry::by_name("minecraft:attribute")
+        let attributes = vanillite_data::registry::Registry::by_name("minecraft:attribute");
+        let speed_id = attributes
             .and_then(|a| a.id("minecraft:movement_speed"))
+            .map(i32::from);
+        let max_health_id = attributes
+            .and_then(|a| a.id("minecraft:max_health"))
             .map(i32::from);
         let Ok(n) = r.varint() else {
             return;
@@ -368,6 +372,13 @@ impl Session {
                     0 => add += amount,
                     1 => base_mul += amount,
                     _ => total_mul *= 1.0 + amount,
+                }
+            }
+            if Some(attribute) == max_health_id {
+                let value = (base + add) * (1.0 + base_mul) * total_mul;
+                let value = crate::num::f32_of(value.clamp(1.0, 1024.0));
+                if let Some(w) = &mut self.world {
+                    w.max_health = value;
                 }
             }
             if Some(attribute) == speed_id {

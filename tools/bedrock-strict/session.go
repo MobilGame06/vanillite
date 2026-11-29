@@ -381,6 +381,8 @@ func (s *session) run(idle time.Duration) {
 			f := s.feet()
 			target := protocol.BlockPos{f[0] + 2, f[1] - 1, f[2]}
 			s.command(fmt.Sprintf("setblock %d %d %d stone", target[0], target[1]-1, target[2]))
+			// Setting the block it already is gives no update.
+			s.command(fmt.Sprintf("setblock %d %d %d air", target[0], target[1], target[2]))
 			if !s.commandThen(fmt.Sprintf("setblock %d %d %d dirt", target[0], target[1], target[2]), blockAt(target)) {
 				return false
 			}
@@ -446,12 +448,19 @@ func (s *session) run(idle time.Duration) {
 			slot, log, _ := s.slotOf("minecraft:oak_log")
 			planks := s.items["minecraft:oak_planks"]
 			var recipe *protocol.ShapelessRecipe
-			for i := range s.recipes {
-				if sr := &s.recipes[i]; len(sr.Output) == 1 && sr.Output[0].NetworkID == planks && len(sr.Input) == 1 {
-					if d, ok := sr.Input[0].Descriptor.(*protocol.DefaultItemDescriptor); ok && d.Name == "minecraft:oak_log" {
-						recipe = sr
+			find := func(packet.Packet) bool {
+				for i := range s.recipes {
+					if sr := &s.recipes[i]; len(sr.Output) == 1 && sr.Output[0].NetworkID == planks && len(sr.Input) == 1 {
+						if d, ok := sr.Input[0].Descriptor.(*protocol.DefaultItemDescriptor); ok && d.Name == "minecraft:oak_log" {
+							recipe = sr
+						}
 					}
 				}
+				return recipe != nil
+			}
+			// The recipe unlock may come after the item.
+			if !find(nil) {
+				s.wait("oak planks recipe", 5*time.Second, find)
 			}
 			if recipe == nil {
 				s.p.add("no oak planks recipe after getting oak logs (%d recipes)", len(s.recipes))
@@ -482,6 +491,7 @@ func (s *session) run(idle time.Duration) {
 			_ = s.conn.WritePacket(&packet.InventoryTransaction{TransactionData: &protocol.UseItemOnEntityTransactionData{
 				TargetEntityRuntimeID: zombie, ActionType: protocol.UseItemOnEntityActionAttack, Position: s.pos,
 			}})
+			_ = s.conn.WritePacket(&packet.Animate{ActionType: packet.AnimateActionSwingArm, EntityRuntimeID: s.data.EntityRuntimeID})
 			if !s.wait("zombie hurt", 5*time.Second, is(func(e *packet.ActorEvent) bool {
 				return e.EntityRuntimeID == zombie && e.EventType == packet.ActorEventHurt
 			})) {
@@ -601,6 +611,80 @@ func (s *session) run(idle time.Duration) {
 			// Hitting the lectern takes the book (Bedrock behaviour).
 			s.input([]protocol.PlayerBlockAction{{Action: protocol.PlayerActionStartBreak, BlockPos: pos, Face: 1}})
 			return s.wait("book taken", 5*time.Second, s.hasAnywhere("minecraft:writable_book"))
+		}},
+		{"sleep", func() bool {
+			s.command("gamemode creative")
+			f := s.feet()
+			foot := protocol.BlockPos{f[0] - 1, f[1], f[2] + 1}
+			s.command("time set night")
+			s.command(fmt.Sprintf("fill %d %d %d %d %d %d air", foot[0], foot[1], foot[2]-1, foot[0], foot[1]+1, foot[2]))
+			s.command(fmt.Sprintf("setblock %d %d %d red_bed[facing=north,part=head]", foot[0], foot[1], foot[2]-1))
+			if !s.commandThen(fmt.Sprintf("setblock %d %d %d red_bed[facing=north,part=foot]", foot[0], foot[1], foot[2]), blockAt(foot)) {
+				return false
+			}
+			own := s.data.EntityRuntimeID
+			sleeping := func(want byte) func(packet.Packet) bool {
+				return is(func(d *packet.SetActorData) bool {
+					v, ok := d.EntityMetadata[protocol.EntityDataKeyPlayerFlags].(byte)
+					return d.EntityRuntimeID == own && ok && v == want
+				})
+			}
+			s.useOn(foot, 1, 0)
+			if !s.wait("asleep", 5*time.Second, sleeping(2)) {
+				return false
+			}
+			// The "Leave bed" button.
+			_ = s.conn.WritePacket(&packet.PlayerAction{EntityRuntimeID: own, ActionType: protocol.PlayerActionStopSleeping})
+			ok := s.wait("woken up", 5*time.Second, is(func(a *packet.Animate) bool {
+				return a.EntityRuntimeID == own && a.ActionType == packet.AnimateActionStopSleep
+			}))
+			s.command("time set day")
+			return ok
+		}},
+		{"totem", func() bool {
+			s.command("gamemode survival")
+			s.command("item replace entity @s weapon.offhand with minecraft:totem_of_undying")
+			s.idle(300 * time.Millisecond)
+			own := s.data.EntityRuntimeID
+			if !s.commandThen("damage @s 1000", is(func(e *packet.ActorEvent) bool {
+				return e.EntityRuntimeID == own && e.EventType == packet.ActorEventTalismanActivate
+			})) {
+				return false
+			}
+			// The totem gives absorption.
+			return s.wait("absorption", 5*time.Second, is(func(u *packet.UpdateAttributes) bool {
+				for _, a := range u.Attributes {
+					if a.Name == "minecraft:absorption" && a.Value > 0 {
+						return true
+					}
+				}
+				return false
+			}))
+		}},
+		{"breed", func() bool {
+			// The hotbar is full after the commands step.
+			s.command("clear @s")
+			s.idle(300 * time.Millisecond)
+			if !s.commandThen("give @s wheat 4", s.hasItem("minecraft:wheat")) {
+				return false
+			}
+			slot, _, _ := s.slotOf("minecraft:wheat")
+			f := s.feet()
+			var cow uint64
+			if !s.commandThen(fmt.Sprintf("summon cow %d %d %d {NoAI:1b}", f[0]+2, f[1], f[2]), is(func(a *packet.AddActor) bool {
+				cow = a.EntityRuntimeID
+				return a.EntityType == "minecraft:cow"
+			})) {
+				return false
+			}
+			_ = s.conn.WritePacket(&packet.InventoryTransaction{TransactionData: &protocol.UseItemOnEntityTransactionData{
+				TargetEntityRuntimeID: cow, ActionType: protocol.UseItemOnEntityActionInteract, HotBarSlot: int32(slot), Position: s.pos,
+			}})
+			ok := s.wait("love hearts", 5*time.Second, is(func(e *packet.ActorEvent) bool {
+				return e.EntityRuntimeID == cow && e.EventType == packet.ActorEventLoveHearts
+			}))
+			s.command("kill @e[type=cow]")
+			return ok
 		}},
 		{"nether", func() bool {
 			s.command("gamemode creative")
