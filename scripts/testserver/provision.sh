@@ -2263,7 +2263,12 @@ def message():
                   "No chat, names, UUIDs or\naddresses are stored.", "gray")
         notices.append([t("● ", "red"), t("Sessions recorded anonymously", "gray", underlined=False,
                                                hover_event={"action": "show_text", "value": hover})])
-    notices.append([t("✎ ", "aqua"), t("Found a bug? Tell the admin what, when, where", "gray")])
+    issues = "https://github.com/hthoene/vanillite/issues/new/choose"
+    notices.append([t("✎ ", "aqua"), t("Found a bug? ", "gray"),
+                    t("Report it on GitHub", "aqua", underlined=True,
+                      click_event={"action": "open_url", "url": issues},
+                      hover_event={"action": "show_text", "value": [
+                          t(issues, "aqua"), t("\nPlease add time, place and what happened.", "gray")]})])
     for n in notices:
         lines.append(gap(indent) + n)
 
