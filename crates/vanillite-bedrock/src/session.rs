@@ -4,6 +4,7 @@
 //! Everything for one player runs on one task, so no state is shared except the read-only data,
 //! the section cache, the skins of other players and the form registry.
 
+mod combat;
 mod container;
 mod dialog;
 mod heads;
@@ -383,6 +384,7 @@ pub(crate) struct Session {
     taking_book: bool,
     /// The client swung its arm (`animate` or a missed swing) since the last tick.
     swing_pending: bool,
+    combat: combat::Combat,
     /// The client used an item, a block or an entity, or dropped an item in this tick: its
     /// swing is no punch (the Java server swings for those itself).
     interacted: bool,
@@ -488,6 +490,7 @@ impl Session {
             probes: Vec::new(),
             taking_book: false,
             swing_pending: false,
+            combat: combat::Combat::default(),
             interacted: false,
             heads: heads::Heads::default(),
             next_head: 0,
@@ -794,7 +797,11 @@ impl Session {
                 let requested = bp::read_chunk_radius(body)?;
                 let radius = requested.clamp(2, i32::from(self.shared.config.max_view_distance));
                 self.chunk_radius = radius;
-                self.send(id::CHUNK_RADIUS_UPDATED, &bp::chunk_radius_updated(radius));
+                let effective = self.effective_radius();
+                self.send(
+                    id::CHUNK_RADIUS_UPDATED,
+                    &bp::chunk_radius_updated(effective),
+                );
                 if self.java == JavaState::Play {
                     let info = self.client_info();
                     self.java_send(&psb::ClientInformation(info));
@@ -825,6 +832,7 @@ impl Session {
                     }
                 }
                 self.flush_swing(input.has(input::MISSED_SWING));
+                self.combat_tick();
             }
             (Phase::Playing, id::ANIMATE) => {
                 if body.first() == Some(&bp::animate::SWING_ARM) {
@@ -1150,6 +1158,10 @@ impl Session {
         w.pos = feet;
         w.yaw = i.yaw;
         w.pitch = i.pitch;
+        self.combat.motion = i.delta;
+        let Some(w) = &mut self.world else {
+            return;
+        };
         let on_ground = i.has(input::VERTICAL_COLLISION) && i.delta[1] <= 0.0;
         let mut commands: Vec<psb::PlayerAction> = Vec::new();
         if i.has(input::START_SNEAKING) {
@@ -1353,19 +1365,7 @@ impl Session {
                 }
             }
             Ok(ClientboundConfiguration::UpdateTags(t)) => {
-                // The loom's pattern lists (`LoomMenu.getSelectablePatterns`).
-                if let Some(reg) = t
-                    .registries
-                    .iter()
-                    .find(|r| r.registry.as_str() == "minecraft:banner_pattern")
-                {
-                    self.banner_tags = reg
-                        .tags
-                        .iter()
-                        .take(256)
-                        .map(|tag| (tag.name.as_str().to_owned(), tag.entries.0.clone()))
-                        .collect();
-                }
+                self.banner_tags_from(&t.registries);
             }
             Ok(ClientboundConfiguration::ServerLinks(l)) => self.java_server_links(&l.links),
             Ok(ClientboundConfiguration::FinishConfiguration(_)) => {
@@ -1378,6 +1378,29 @@ impl Session {
             Ok(_) => {}
             Err(e) => self.kick(&format!("Bad server packet: {e}")),
         }
+    }
+
+    /// The loom's pattern lists (`LoomMenu.getSelectablePatterns`) from `update_tags`.
+    fn banner_tags_from(
+        &mut self,
+        registries: &[vanillite_protocol::packets::common::RegistryTags],
+    ) {
+        if let Some(reg) = registries
+            .iter()
+            .find(|r| r.registry.as_str() == "minecraft:banner_pattern")
+        {
+            self.banner_tags = reg
+                .tags
+                .iter()
+                .take(256)
+                .map(|tag| (tag.name.as_str().to_owned(), tag.entries.0.clone()))
+                .collect();
+        }
+    }
+
+    /// `update_tags` in play (`/reload`).
+    pub(super) fn java_tags(&mut self, t: &pcb::UpdateTags) {
+        self.banner_tags_from(&t.registries);
     }
 
     fn java_play(&mut self, body: &[u8]) {
@@ -1409,6 +1432,14 @@ impl Session {
                 self.spawn_if_ready();
             }
             ClientboundPlay::SetChunkCacheCenter(_) => self.publish_chunks(),
+            ClientboundPlay::SetChunkCacheRadius(r) => {
+                self.combat.server_radius = Some(r.radius);
+                let radius = self.effective_radius();
+                self.send(id::CHUNK_RADIUS_UPDATED, &bp::chunk_radius_updated(radius));
+                self.publish_chunks();
+            }
+            ClientboundPlay::BlockChangedAck(a) => self.offhand_ack(a.sequence),
+            ClientboundPlay::PlayerLookAt(l) => self.java_look_at(&l),
             ClientboundPlay::Disconnect(d) => {
                 self.kick(&reason_text(&d.reason, &self.shared.config.language))
             }
@@ -1517,6 +1548,10 @@ impl Session {
                 self.send_entity_move(h.entity_id, false, false);
             }
             ClientboundPlay::BlockUpdate(b) => {
+                self.offhand_block(
+                    [b.pos.x, b.pos.y, b.pos.z],
+                    u32::try_from(b.state).unwrap_or(0),
+                );
                 self.block_update(
                     [b.pos.x, b.pos.y, b.pos.z],
                     u32::try_from(b.state).unwrap_or(0),
@@ -1638,6 +1673,7 @@ impl Session {
     }
 
     fn java_join(&mut self, l: &pcb::Login) {
+        self.combat.server_radius = Some(l.chunk_radius);
         let dim_type = usize::try_from(l.spawn.dimension_type)
             .ok()
             .and_then(|i| self.dimension_types.get(i))
@@ -1821,7 +1857,7 @@ impl Session {
             id::UPDATE_ATTRIBUTES,
             &bp::update_movement_speed(runtime, 0.1, 0),
         );
-        let radius = self.chunk_radius;
+        let radius = self.effective_radius();
         self.send(id::CHUNK_RADIUS_UPDATED, &bp::chunk_radius_updated(radius));
         self.send_abilities();
         self.publish_chunks();
@@ -1869,7 +1905,7 @@ impl Session {
             floor_i32(w.pos[1]),
             floor_i32(w.pos[2]),
         ];
-        let radius = u32::try_from(self.chunk_radius.saturating_mul(16)).unwrap_or(0);
+        let radius = u32::try_from(self.effective_radius().saturating_mul(16)).unwrap_or(0);
         self.send(
             id::NETWORK_CHUNK_PUBLISHER_UPDATE,
             &bp::chunk_publisher_update(pos, radius),

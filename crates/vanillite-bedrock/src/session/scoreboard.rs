@@ -343,10 +343,31 @@ impl Session {
             return;
         };
         let (own, java_id) = (w.entity_id, w.java_id);
-        if r.varint().ok() != Some(java_id) {
+        let Ok(entity) = r.varint() else {
+            return;
+        };
+        let attributes = vanillite_data::registry::Registry::by_name("minecraft:attribute");
+        let name_of = |id: i32| {
+            u16::try_from(id)
+                .ok()
+                .and_then(|i| attributes.and_then(|a| a.name(i)))
+                .unwrap_or("")
+        };
+        if entity != java_id {
+            // Other entities: only their size.
+            let Ok(n) = r.varint() else {
+                return;
+            };
+            for _ in 0..n.clamp(0, 64) {
+                let Some((attribute, value)) = read_attribute(r) else {
+                    return;
+                };
+                if name_of(attribute) == "minecraft:scale" {
+                    self.entity_scale(entity, crate::num::f32_of(value));
+                }
+            }
             return;
         }
-        let attributes = vanillite_data::registry::Registry::by_name("minecraft:attribute");
         let speed_id = attributes
             .and_then(|a| a.id("minecraft:movement_speed"))
             .map(i32::from);
@@ -374,6 +395,19 @@ impl Session {
                     _ => total_mul *= 1.0 + amount,
                 }
             }
+            match name_of(attribute) {
+                "minecraft:scale" => {
+                    let value = (base + add) * (1.0 + base_mul) * total_mul;
+                    self.entity_scale(java_id, crate::num::f32_of(value));
+                }
+                name @ ("minecraft:attack_speed"
+                | "minecraft:jump_strength"
+                | "minecraft:gravity") => {
+                    let value = (base + add) * (1.0 + base_mul) * total_mul;
+                    self.own_extra_attribute(name, value);
+                }
+                _ => {}
+            }
             if Some(attribute) == max_health_id {
                 let value = (base + add) * (1.0 + base_mul) * total_mul;
                 let value = crate::num::f32_of(value.clamp(1.0, 1024.0));
@@ -391,6 +425,21 @@ impl Session {
             }
         }
     }
+}
+
+/// One attribute of `update_attributes`: its id and value (base with the modifiers).
+fn read_attribute(r: &mut JReader<'_>) -> Option<(i32, f64)> {
+    let (attribute, base, modifiers) = (r.varint().ok()?, r.f64().ok()?, r.varint().ok()?);
+    let (mut add, mut base_mul, mut total_mul) = (0.0f64, 0.0f64, 1.0f64);
+    for _ in 0..modifiers.clamp(0, 256) {
+        let (_, amount, op) = (r.string(32767).ok()?, r.f64().ok()?, r.u8().ok()?);
+        match op {
+            0 => add += amount,
+            1 => base_mul += amount,
+            _ => total_mul *= 1.0 + amount,
+        }
+    }
+    Some((attribute, (base + add) * (1.0 + base_mul) * total_mul))
 }
 
 impl Session {

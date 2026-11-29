@@ -686,6 +686,36 @@ func (s *session) run(idle time.Duration) {
 			s.command("kill @e[type=cow]")
 			return ok
 		}},
+		{"cooldown", func() bool {
+			// A swing restarts the attack strength: the cooldown bar shows under the crosshair.
+			_ = s.conn.WritePacket(&packet.Animate{ActionType: packet.AnimateActionSwingArm, EntityRuntimeID: s.data.EntityRuntimeID})
+			return s.wait("cooldown bar", 5*time.Second, is(func(t *packet.SetTitle) bool {
+				return t.ActionType == packet.TitleActionSetSubtitle && strings.Contains(t.Text, "˙")
+			}))
+		}},
+		{"off hand", func() bool {
+			// An empty main hand passes a use on stone to the torch in the off hand.
+			s.command("clear @s")
+			s.command("item replace entity @s weapon.offhand with minecraft:torch")
+			s.idle(300 * time.Millisecond)
+			f := s.feet()
+			stone := protocol.BlockPos{f[0] - 2, f[1], f[2] - 2}
+			s.command(fmt.Sprintf("setblock %d %d %d air", stone[0], stone[1]+1, stone[2]))
+			if !s.commandThen(fmt.Sprintf("setblock %d %d %d stone", stone[0], stone[1], stone[2]), blockAt(stone)) {
+				return false
+			}
+			s.useOn(stone, 1, s.freeSlot())
+			return s.wait("torch placed from the off hand", 5*time.Second, func(pk packet.Packet) bool {
+				empty := func(items []protocol.ItemInstance) bool { return len(items) > 0 && items[0].Stack.Count == 0 }
+				switch pk := pk.(type) {
+				case *packet.InventoryContent:
+					return pk.WindowID == protocol.WindowIDOffHand && empty(pk.Content)
+				case *packet.InventorySlot:
+					return pk.WindowID == protocol.WindowIDOffHand && pk.NewItem.Stack.Count == 0
+				}
+				return false
+			})
+		}},
 		{"nether", func() bool {
 			s.command("gamemode creative")
 			return s.commandThen("execute in minecraft:the_nether run tp @s 0 130 0", is(func(c *packet.ChangeDimension) bool { return c.Dimension == 1 }))

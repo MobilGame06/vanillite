@@ -1021,6 +1021,9 @@ impl Session {
         if let Ok(s) = u8::try_from(slot)
             && s < 9
         {
+            if s != self.inv.selected {
+                self.reset_attack_strength();
+            }
             self.inv.selected = s;
             self.send(id::PLAYER_HOTBAR, &bp::player_hotbar(u32::from(s)));
         }
@@ -1029,6 +1032,7 @@ impl Session {
     /// Bedrock selected a hotbar slot.
     pub(super) fn select_hotbar(&mut self, slot: u8) {
         if slot < 9 && slot != self.inv.selected {
+            self.reset_attack_strength();
             self.inv.selected = slot;
             self.java_send(&psb::SetCarriedItem {
                 slot: i16::from(slot),
