@@ -69,7 +69,9 @@ step worldgen-sweep 30 cargo xtask worldgen sweep --seed "$(($(date -u +%s) / 86
 # Complex real-world worlds (#244): the corpus of crates/vanillite-test/parity-worlds.toml
 # (downloads and upgraded copies cached in ~/.cache/vanillite/parity-worlds/, Vanilla's runs in
 # the bulk store), every world tick by tick against Vanilla. Results next to the sweep's.
-step parity-worlds 40 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 25
+# A recorder change re-records every world in Vanilla: about 52 minutes of recordings and runs
+# on 2 JVMs, so the scenarios get 30 minutes; the rest is preparation (#439).
+step parity-worlds 45 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 30
 [ -f target/parity-worlds/summary.md ] && cp target/parity-worlds/summary.md "$out/parity-worlds.md"
 [ -d target/parity-worlds ] && cp -r target/parity-worlds "$out/parity-worlds"
 
