@@ -1,0 +1,78 @@
+{
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_effects": true,
+  "level_rng": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -57,
+      31
+    ]
+  ],
+  "ticks": 12,
+  "description": "FenceBlock.useWithoutItem -> LeadItem.bindPlayerMobs (B1-26/B2-30): an empty hand tying the player's leashed sheep to a fence is SUCCESS_SERVER, so the player sees its own arm swing; the new knot is added at the fence's block position (LeashFenceKnotEntity.getAddEntityPacket).",
+  "entities": [
+    {
+      "name": "dave",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "sheep",
+      "type": "minecraft:sheep",
+      "pos": [
+        8.5,
+        -60.0,
+        4.5
+      ],
+      "seed": 5,
+      "finalize": false
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        2
+      ],
+      "block": "minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "execute positioned 8.5 -60 4.5 run data modify entity @e[type=minecraft:sheep,limit=1,sort=nearest] leash.UUID set from entity @p UUID"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "dave",
+      "packet": "use_item_on",
+      "data": "000000028000002fc4013f0000003f8000003f000000000001",
+      "what": "UseItemOn { hand 0, 10 -60 2, up, hit (0.5, 1.0, 0.5) }"
+    }
+  ]
+}

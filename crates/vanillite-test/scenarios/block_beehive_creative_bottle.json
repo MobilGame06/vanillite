@@ -1,0 +1,128 @@
+{
+  "description": "BeehiveBlock.useItemOn for creative players (B2-35): itemStack.shrink(1) also in creative, so a single glass bottle becomes the honey bottle in the hand and a stack of three keeps two plus a honey bottle in the inventory; shears with Unbreaking take no damage and draw no random (hurtAndBreak returns for infinite materials).",
+  "tier": "fast",
+  "player_state": true,
+  "level_rng": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 10,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        5
+      ],
+      "block": "minecraft:beehive[facing=north,honey_level=5]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        5
+      ],
+      "block": "minecraft:beehive[facing=north,honey_level=5]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -60,
+        5
+      ],
+      "block": "minecraft:beehive[facing=north,honey_level=5]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        3.5,
+        -60.0,
+        3.5
+      ]
+    },
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "pos": [
+        7.5,
+        -60.0,
+        3.5
+      ]
+    },
+    {
+      "name": "carl",
+      "type": "minecraft:player",
+      "pos": [
+        11.5,
+        -60.0,
+        3.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "gamemode creative @a"
+    },
+    {
+      "tick": 3,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        3,
+        -60,
+        5
+      ],
+      "face": "north",
+      "item": "minecraft:glass_bottle",
+      "count": 1
+    },
+    {
+      "tick": 4,
+      "op": "use",
+      "entity": "alex",
+      "pos": [
+        7,
+        -60,
+        5
+      ],
+      "face": "north",
+      "item": "minecraft:glass_bottle",
+      "count": 3
+    },
+    {
+      "tick": 5,
+      "op": "use",
+      "entity": "carl",
+      "pos": [
+        11,
+        -60,
+        5
+      ],
+      "face": "north",
+      "item": "minecraft:shears",
+      "count": 1,
+      "components": "{\"minecraft:enchantments\":{\"minecraft:unbreaking\":3}}"
+    }
+  ]
+}

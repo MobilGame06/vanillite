@@ -1,0 +1,286 @@
+{
+  "description": "EnderEyeItem.useOn with EndPortalFrameBlock.getOrCreatePortalShape().find (B2-67, BlockPattern.find): every orientation at every test position in pos..pos+(4,4,4). A ring with every eye facing outwards does not match; a lone frame two blocks below a complete inward ring opens that ring's portal (getFrontTopLeft().offset(-3,0,-3)).",
+  "tier": "fast",
+  "level_rng": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -4,
+      -61,
+      -4
+    ],
+    [
+      19,
+      -55,
+      19
+    ]
+  ],
+  "ticks": 8,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        8
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        12
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        8
+      ],
+      "block": "minecraft:end_portal_frame[eye=false,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        12
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        8
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        12
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        9
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        9
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        10
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        10
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        11
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        11
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -58,
+        0
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -58,
+        4
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        12,
+        -58,
+        0
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        12,
+        -58,
+        4
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -58,
+        0
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -58,
+        4
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -58,
+        1
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        14,
+        -58,
+        1
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -58,
+        2
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        14,
+        -58,
+        2
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -58,
+        3
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        14,
+        -58,
+        3
+      ],
+      "block": "minecraft:end_portal_frame[eye=true,facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        0
+      ],
+      "block": "minecraft:end_portal_frame[eye=false,facing=north]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        7.5,
+        -60.0,
+        7.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        2,
+        -60,
+        8
+      ],
+      "face": "up",
+      "item": "minecraft:ender_eye"
+    },
+    {
+      "tick": 4,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        10,
+        -60,
+        0
+      ],
+      "face": "up",
+      "item": "minecraft:ender_eye"
+    }
+  ]
+}

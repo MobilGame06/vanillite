@@ -136,7 +136,7 @@ pub fn use_item(
             1,
         );
     }
-    Used::Success
+    Used::SuccessServer
 }
 
 /// `findNearestMapStructure(#eye_of_ender_located, pos, 100, false)`.

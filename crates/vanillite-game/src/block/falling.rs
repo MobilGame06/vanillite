@@ -237,7 +237,7 @@ fn falling_block_fall_on(level: &mut Level, on: BlockState, distance: f64) -> Op
 /// `FallingBlockEntity.causeFallDamage`: anvils and stalactite tips hurt the living entities
 /// in their box; an anvil may chip (or break: `cancelDrop`).
 fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
-    let Some(data) = level.entities.falling_block(id).copied() else {
+    let Some(data) = level.entities.falling_block(id).cloned() else {
         return;
     };
     if !data.hurt_entities {
@@ -352,7 +352,7 @@ pub fn tick_until_hurt(level: &mut Level, id: EntityId) -> Option<Resume> {
 }
 
 fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
-    let data = level.entities.falling_block(id).copied()?;
+    let data = level.entities.falling_block(id).cloned()?;
     if data.state.is_air() {
         level.entities.despawn(id);
         return None;
@@ -500,7 +500,7 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
             return;
         }
     }
-    let Some(data) = level.entities.falling_block(id).copied() else {
+    let Some(data) = level.entities.falling_block(id).cloned() else {
         return;
     };
     let mut block_pos = BlockPos::containing(new_pos.x, new_pos.y, new_pos.z);
@@ -555,6 +555,9 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
                     level.entities.despawn(id);
                     removed = true;
                     on_land(level, block_pos, state, current);
+                    if let Some(extra) = &data.block_data {
+                        merge_block_data(level, block_pos, state, extra);
+                    }
                 } else if data.drop_item && level.settings.entity_drops {
                     // A block that could not be set stays an entity unless it drops.
                     level.entities.despawn(id);
@@ -582,6 +585,26 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
         ));
         entity.set_flags(EntityFlags::PRECISE_POSITION, horizontal || vertical);
     }
+}
+
+/// The landing's `blockData` merge: the keys of `TileEntityData` go over the landed block
+/// entity's saved data, which it then loads (`loadWithComponents`, `setChanged`).
+fn merge_block_data(
+    level: &mut Level,
+    pos: BlockPos,
+    state: BlockState,
+    extra: &vanillite_nbt::Compound,
+) {
+    if state.block().info().block_entity == u16::MAX {
+        return;
+    }
+    let Some(mut merged) = level.block_entity_nbt(pos) else {
+        return;
+    };
+    for (key, tag) in extra.iter() {
+        merged.insert(key, tag.clone());
+    }
+    level.load_block_entity_nbt(pos, &merged);
 }
 
 /// `applyEffectsFromBlocks` of a falling block on `way`: cobwebs and powder snow slow its

@@ -832,6 +832,12 @@ fn kill(
             Some(m) if ents.mob(m).is_none() => None,
             _ => Some((0, None)),
         };
+        if let Some((experience, Some(player))) = action
+            && experience > 0
+            && crate::block::sculk_catalyst::catalyst_block_near(env.blocks, pos)
+        {
+            it_spreads_advancement(ents, env, player, pos);
+        }
         if let Some((experience, player)) = action {
             cx.actions.push(crate::mob::WorldAction::Level(
                 crate::mob::boss::warden::LevelAction::SculkDeath {
@@ -843,6 +849,39 @@ fn kill(
         }
     }
     cx.discarded.push(id);
+}
+
+/// `CatalystListener.tryAwardItSpreadsAdvancement` for a player that broke an armor stand
+/// near a catalyst (the listener takes the player as the dead mob): the player that hurt it
+/// last gets `kill_mob_near_sculk_catalyst`, with a player attack as the killing blow (the
+/// player's last damage source is not kept).
+fn it_spreads_advancement(ents: &mut Entities, env: &mut Env<'_>, victim: EntityId, pos: Vec3) {
+    use crate::advancements::trigger::{Event, TriggerKind};
+    use crate::advancements::view;
+    let Some(killer) = ents
+        .player(victim)
+        .and_then(|p| p.survival.last_hurt_by_mob)
+        .map(|(id, _)| id)
+        .filter(|&id| ents.player(id).is_some())
+    else {
+        return;
+    };
+    let types = env.types;
+    let kind = TriggerKind::KILL_MOB_NEAR_SCULK_CATALYST;
+    view::fire(ents, killer, kind, |ents| {
+        let blow = crate::mob::combat::entity_source(ents, types.player_attack, killer, killer);
+        let victim = view::snapshot(ents, victim).unwrap_or_else(|| {
+            Box::new(crate::advancements::predicate::EntityView::new(
+                "minecraft:player",
+                pos,
+            ))
+        });
+        Event::Killed(
+            kind,
+            victim,
+            Box::new(view::damage_view(ents, types, &blow)),
+        )
+    });
 }
 
 /// `causeDamage`.

@@ -1453,12 +1453,19 @@ impl Digging {
             } else if hand == Hand::MainHand
                 && ctx.actor.leads_mobs
                 && crate::mob::tame::is_knot_block(state)
+                && let Some(player) = ctx.actor.entity
+                && ctx
+                    .level
+                    .level_mut()
+                    .is_some_and(|l| crate::mob::tame::binds_player_mobs(&l.entities, player, pos))
             {
-                // `FenceBlock.useWithoutItem` -> `LeadItem.bindPlayerMobs`: the world ties the
+                // `FenceBlock.useWithoutItem` -> `LeadItem.bindPlayerMobs` (`SUCCESS_SERVER` when
+                // a mob gets tied, else `PASS` and the item is used): the world ties the
                 // player's leashed mobs to the fence next.
                 self.bind_fence = Some(pos);
                 ctx.trigger(Event::DefaultBlockUse(pos));
                 any_block_use(ctx, hand, pos, self.use_before);
+                self.swing_server = true;
                 return true;
             } else {
                 // `state.useItemOn(stack, …)`, then `useWithoutItem` for the main hand when it
@@ -1495,8 +1502,11 @@ impl Digging {
                         _ => crate::block::ItemInteraction::TryWithEmptyHand,
                     };
                     let (result, item_used) = match item_use {
-                        crate::block::ItemInteraction::Done(result) => {
-                            if held != before && !ctx.actor.creative() {
+                        crate::block::ItemInteraction::Done(result)
+                        | crate::block::ItemInteraction::DoneWithStack(result) => {
+                            let with_stack =
+                                matches!(item_use, crate::block::ItemInteraction::DoneWithStack(_));
+                            if held != before && (with_stack || !ctx.actor.creative()) {
                                 let slot = match hand {
                                     Hand::MainHand => ctx.inventory.selected_item_mut(),
                                     Hand::OffHand => Some(&mut ctx.inventory.offhand),

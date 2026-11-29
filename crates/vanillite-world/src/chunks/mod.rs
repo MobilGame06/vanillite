@@ -1193,6 +1193,24 @@ impl Chunks {
         self.spawn_counter.remove_ticket(pos, SPAWN_COUNTER_SOURCE);
     }
 
+    /// `DistanceManager.hasPlayersNearby`: `Some(true)` within 5 chunks of a counted player's
+    /// chunk (`NaturalSpawner.INSCRIBED_SQUARE_SPAWN_DISTANCE_CHUNK`), `Some(false)` beyond 8,
+    /// `None` (`TriState.DEFAULT`) between.
+    pub fn has_players_nearby(&mut self, pos: ChunkPos) -> Option<bool> {
+        self.spawn_counter.run_updates();
+        let distance = self
+            .spawn_counter
+            .level(pos)
+            .saturating_sub(SPAWN_COUNTER_SOURCE);
+        if distance <= 5 {
+            Some(true)
+        } else if distance > 8 {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     /// `DistanceManager.getSpawnCandidateChunks`: the chunks within 8 of a player's chunk, in
     /// the order of Vanilla's map (`Util.shuffle` of the spawning chunks starts from it).
     pub fn spawn_candidates(&mut self, out: &mut Vec<ChunkPos>) {

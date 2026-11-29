@@ -424,6 +424,9 @@ impl Level {
             data.cancel_drop = flag(&nbt, "CancelDrop").unwrap_or(false);
             data.fall_distance =
                 crate::mob::entity_nbt::get_double(&nbt, "fall_distance").unwrap_or(0.0);
+            if let Some(Tag::Compound(c)) = nbt.get("TileEntityData") {
+                data.block_data = Some(Box::new(c.clone()));
+            }
             self.entities.spawn_falling_block(new, data)
         } else {
             let state = nbt
@@ -799,6 +802,9 @@ impl Level {
             nbt.insert("HurtEntities", data.hurt_entities);
             nbt.insert("FallHurtAmount", Tag::Float(data.fall_hurt_amount));
             nbt.insert("FallHurtMax", Tag::Int(data.fall_hurt_max));
+            if let Some(c) = &data.block_data {
+                nbt.insert("TileEntityData", Tag::Compound(c.as_ref().clone()));
+            }
             nbt.insert("CancelDrop", data.cancel_drop);
             nbt.insert("fall_distance", Tag::Double(data.fall_distance));
         } else {

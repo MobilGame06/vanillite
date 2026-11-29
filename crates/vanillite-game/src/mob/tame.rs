@@ -815,20 +815,15 @@ pub fn use_lead_on_fence(
     bind_player_mobs(ents, env, level.network_ids(), player, pos)
 }
 
-/// `LeadItem.bindPlayerMobs`: whether any mob got tied (`SUCCESS_SERVER`, else `PASS`).
-pub fn bind_player_mobs(
-    ents: &mut Entities,
-    env: &mut Env<'_>,
-    network_ids: &NetworkIds,
-    player: EntityId,
-    pos: BlockPos,
-) -> bool {
+/// The mobs `LeadItem.bindPlayerMobs` ties to the knot at `pos`: the player's leashed mobs in
+/// `Leashable.leashableInArea` (a 32 block cube around the block centre) that
+/// `canHaveALeashAttachedTo` the knot.
+fn mobs_to_bind(ents: &Entities, player: EntityId, pos: BlockPos) -> Vec<EntityId> {
     let center = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    // `Leashable.leashableInArea`: a 32 block cube around the block centre.
     let area = Aabb::new(
         center.x - 16.0,
         center.y - 16.0,
@@ -844,7 +839,7 @@ pub fn bind_player_mobs(
         }
     });
     if mine.is_empty() {
-        return false;
+        return mine;
     }
     // `canHaveALeashAttachedTo(knot)`: the knot's box centre within `leashSnapDistance`.
     let knot_center = Vec3::new(
@@ -872,6 +867,32 @@ pub fn bind_player_mobs(
         c.distance_to_sqr(knot_center).sqrt() <= snap
             && ents.mob(m).is_none_or(|mob| can_be_leashed(ents, m, mob))
     });
+    mine
+}
+
+/// Whether `FenceBlock.useWithoutItem` (`LeadItem.bindPlayerMobs`) ties any of the player's mobs
+/// to the fence at `pos` (`SUCCESS_SERVER`), decided while the player's packet is handled; the
+/// tying itself runs with the entities next ([`bind_player_mobs`]). Otherwise it is `PASS` and
+/// the held item is used.
+#[must_use]
+pub fn binds_player_mobs(ents: &Entities, player: EntityId, pos: BlockPos) -> bool {
+    !mobs_to_bind(ents, player, pos).is_empty()
+}
+
+/// `LeadItem.bindPlayerMobs`: whether any mob got tied (`SUCCESS_SERVER`, else `PASS`).
+pub fn bind_player_mobs(
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    network_ids: &NetworkIds,
+    player: EntityId,
+    pos: BlockPos,
+) -> bool {
+    let center = Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    );
+    let mine = mobs_to_bind(ents, player, pos);
     // Without a mob to tie, Vanilla discards the knot it just created.
     if mine.is_empty() {
         return false;

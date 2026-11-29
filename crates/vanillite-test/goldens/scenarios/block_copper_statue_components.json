@@ -1,0 +1,14 @@
+{"format":1,
+"region":[[0,-61,0],[15,-57,15]],
+"palette":[
+"minecraft:grass_block[snowy=false]",
+"minecraft:air",
+"minecraft:copper_golem_statue[copper_golem_pose=standing,facing=north,waterlogged=false]"],
+"frames":[
+{"tick":0,"blocks":[256,0,1024,1],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:player",4617878467915022336,-4589730970243956736,4615063718147915776,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"block_entities":[],"level_rng":25214903917},
+{"tick":1,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:player",4617878467915022336,-4589730970243956736,4615063718147915776,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"block_entities":[],"level_rng":25214903917},
+{"tick":2,"changes":[[5,-60,6,2]],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:player",4617878467915022336,-4589730970243956736,4615063718147915776,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"block_entities":["5,-60,6 {\"components\":{\"minecraft:custom_name\":\"Bob\",\"minecraft:rarity\":\"epic\"},\"id\":\"minecraft:copper_golem_statue\",\"x\":5,\"y\":-60,\"z\":6}"],"level_rng":25214903917},
+{"tick":3,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:player",4617878467915022336,-4589730970243956736,4615063718147915776,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"block_entities":["5,-60,6 {\"components\":{\"minecraft:custom_name\":\"Bob\",\"minecraft:rarity\":\"epic\"},\"id\":\"minecraft:copper_golem_statue\",\"x\":5,\"y\":-60,\"z\":6}"],"level_rng":25214903917},
+{"tick":4,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:player",4617878467915022336,-4589730970243956736,4615063718147915776,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"block_entities":["5,-60,6 {\"components\":{\"minecraft:custom_name\":\"Bob\",\"minecraft:rarity\":\"epic\"},\"id\":\"minecraft:copper_golem_statue\",\"x\":5,\"y\":-60,\"z\":6}"],"level_rng":25214903917},
+{"tick":5,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:player",4617878467915022336,-4589730970243956736,4615063718147915776,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"block_entities":["5,-60,6 {\"components\":{\"minecraft:custom_name\":\"Bob\",\"minecraft:rarity\":\"epic\"},\"id\":\"minecraft:copper_golem_statue\",\"x\":5,\"y\":-60,\"z\":6}"],"level_rng":25214903917},
+{"tick":6,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:player",4617878467915022336,-4589730970243956736,4615063718147915776,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"block_entities":["5,-60,6 {\"components\":{\"minecraft:custom_name\":\"Bob\",\"minecraft:rarity\":\"epic\"},\"id\":\"minecraft:copper_golem_statue\",\"x\":5,\"y\":-60,\"z\":6}"],"level_rng":25214903917}]}

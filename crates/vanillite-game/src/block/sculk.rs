@@ -42,6 +42,8 @@ pub struct SculkSensor {
     pub last_vibration_frequency: i32,
     /// `VibrationSystem.Data`.
     pub vibration: VibrationData,
+    /// The entity UUIDs its `listener` data was loaded with.
+    pub loaded: Option<Box<super::sculk_vibration::LoadedUuids>>,
 }
 
 impl SculkSensor {
@@ -51,6 +53,7 @@ impl SculkSensor {
             calibrated,
             last_vibration_frequency: 0,
             vibration: VibrationData::default(),
+            loaded: None,
         }
     }
 
@@ -326,6 +329,29 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos) else {
         return;
     };
+    // `tryReloadVibrationParticle` towards the block's centre.
+    let centre = vanillite_base::Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    );
+    if let Some((at, ticks)) = sensor.vibration.reload_particle(Some(centre)) {
+        level.send_particles(
+            crate::level::particles::vibration_to_block(pos, ticks),
+            at,
+            1,
+            vanillite_base::Vec3::ZERO,
+            0.0,
+        );
+        if crate::level::particles::reaches_a_player(&level.entities, at)
+            && let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos)
+        {
+            sensor.vibration.reload = false;
+        }
+    }
+    let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos) else {
+        return;
+    };
     sensor.vibration.travel_time = (sensor.vibration.travel_time - 1).max(0);
     if sensor.vibration.travel_time > 0 {
         return;
@@ -336,10 +362,15 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
         return;
     }
     let distance = dist_sqr(origin, pos).sqrt() as f32;
+    let loaded = match level.block_entity(pos) {
+        Some(BlockEntity::SculkSensor(sensor)) => sensor.loaded.as_deref(),
+        _ => None,
+    };
+    let (source, owner) = super::sculk_vibration::vibration_entities(level, loaded, &vibration);
     let source = GameEventContext {
-        source: vibration.source,
+        source,
         affected: None,
-        owner: vibration.projectile_owner,
+        owner,
     };
     on_receive_vibration(level, pos, vibration.event, source, distance);
     if let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos) {

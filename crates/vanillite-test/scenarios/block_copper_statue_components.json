@@ -1,0 +1,48 @@
+{
+  "description": "BlockEntity.applyComponents of a copper golem statue (E-22): it uses no implicit component, so the placed item's custom name and other components stay in its components (what its loot copy_components and removeStatue read).",
+  "tier": "fast",
+  "block_entities": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 6,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        5.5,
+        -60.0,
+        3.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        5,
+        -61,
+        6
+      ],
+      "face": "up",
+      "item": "minecraft:copper_golem_statue",
+      "components": "{\"minecraft:custom_name\":\"Bob\",\"minecraft:rarity\":\"epic\"}"
+    }
+  ]
+}

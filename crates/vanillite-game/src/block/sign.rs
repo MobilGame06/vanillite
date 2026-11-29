@@ -1,7 +1,8 @@
 //! Signs and hanging signs (`SignBlock`, `SignBlockEntity`): two sides of four lines each,
 //! edited by one player at a time, coloured by dyes, glowing with glow ink, locked by wax.
 //!
-//! Click commands in sign text are not run (signs written by players carry plain text only).
+//! Click commands run only on signs with `allow_op_features` (set by the data fixers or data
+//! commands), whose lines are also resolved when the data is loaded into the world.
 
 use vanillite_base::{BlockPos, Direction, Vec3};
 use vanillite_data::block::{BlockId, BlockKind, BlockState};
@@ -41,6 +42,8 @@ pub const DYE_COLORS: [&str; 16] = [
 pub struct SignText {
     /// The four lines.
     pub messages: [Component; 4],
+    /// `filtered_messages`: the lines for players with text filtering, when they differ.
+    pub filtered: Option<Box<[Component; 4]>>,
     /// `color`: a dye colour name.
     pub color: &'static str,
     /// `has_glowing_text`.
@@ -51,6 +54,7 @@ impl Default for SignText {
     fn default() -> Self {
         SignText {
             messages: std::array::from_fn(|_| Component::empty()),
+            filtered: None,
             color: "black",
             glowing: false,
         }
@@ -95,6 +99,14 @@ impl SignText {
             list.0.push(m.to_nbt());
         }
         c.insert("messages", list);
+        // `filteredMessagesForSerialization`.
+        if let Some(filtered) = self.filtered.as_deref().filter(|f| **f != self.messages) {
+            let mut list = List::new();
+            for m in filtered {
+                list.0.push(m.to_nbt());
+            }
+            c.insert("filtered_messages", list);
+        }
         c.insert("color", Tag::String(self.color.to_owned()));
         c.insert("has_glowing_text", Tag::Byte(i8::from(self.glowing)));
         c.sort_java_hash_order();
@@ -106,6 +118,15 @@ impl SignText {
         if let Some(Tag::List(list)) = c.get("messages") {
             for (slot, tag) in text.messages.iter_mut().zip(&list.0) {
                 *slot = Component::from_nbt(tag);
+            }
+        }
+        // `lenientOptionalFieldOf("filtered_messages")` of exactly four lines.
+        if let Some(Tag::List(list)) = c.get("filtered_messages")
+            && list.0.len() == 4
+        {
+            let filtered: [Component; 4] = std::array::from_fn(|i| Component::from_nbt(&list.0[i]));
+            if filtered != text.messages {
+                text.filtered = Some(Box::new(filtered));
             }
         }
         if let Some(Tag::String(color)) = c.get("color") {
@@ -166,6 +187,38 @@ impl Sign {
             self.back = SignText::load(c);
         }
         self.waxed = matches!(nbt.get("is_waxed"), Some(Tag::Byte(v)) if *v != 0);
+    }
+}
+
+/// `SignBlockEntity.resolveLines` of data loaded into the world with `allow_op_features`
+/// (`ComponentUtils.resolve` as the sign: at its centre, game master permissions, no entity).
+/// `SignText.Mutable.modifyLine` resolves each line twice, once for the filtered copy it
+/// takes of the plain lines.
+pub fn resolve_lines(level: &mut Level, pos: BlockPos, sign: &mut Sign) {
+    if !sign.allow_op_features {
+        return;
+    }
+    let Some(runner) = level.command_runner() else {
+        return;
+    };
+    let at = Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    );
+    for front in [true, false] {
+        let text = sign.text_mut(front);
+        let mut filtered = text.messages.clone();
+        for (message, filtered) in text.messages.iter_mut().zip(filtered.iter_mut()) {
+            let plain = message.clone();
+            if let Some(r) = runner.resolve(level, &plain, at) {
+                *message = r;
+            }
+            if let Some(r) = runner.resolve(level, &plain, at) {
+                *filtered = r;
+            }
+        }
+        text.filtered = (filtered != text.messages).then(|| Box::new(filtered));
     }
 }
 
@@ -452,6 +505,8 @@ fn use_item_on(
     }
     level.play_block_sound(None, pos, sound_id(sound), BLOCKS, 1.0, 1.0);
     level.block_entity_changed(pos);
+    // `executeClickCommandsIfPresent` after a dye, ink or wax was applied.
+    execute_click_commands(level, pos, context.player, front);
     let events = crate::level::game_event::events();
     let player = context.player;
     let context = crate::level::game_event::GameEventContext::with_state(Some(player), state);
@@ -513,6 +568,8 @@ pub fn update_text(
             extra: Vec::new(),
         };
     }
+    // `setMessage(i, raw, filtered)` of every line: without a text filter both are the same.
+    text.filtered = None;
     sign.editor = None;
     level.block_entity_changed(pos);
 }

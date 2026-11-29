@@ -36,6 +36,8 @@ pub struct VibrationData {
     pub travel_time: i32,
     /// `VibrationSelector.currentVibrationData`: the candidate and the game time it came.
     pub candidate: Option<(Vibration, i64)>,
+    /// `reloadVibrationParticle`: loaded data shows its travelling vibration again.
+    pub reload: bool,
 }
 
 /// Which `getListenableEvents()` tag a listener hears.
@@ -91,15 +93,47 @@ impl VibrationData {
         }
     }
 
+    /// `Ticker.tryReloadVibrationParticle` towards the listener at `destination` (`None`: its
+    /// position source has none): the position and travel time of the particle to send again,
+    /// part of the way along. The caller clears [`Self::reload`] once a player got it.
+    pub fn reload_particle(&mut self, destination: Option<Vec3>) -> Option<(Vec3, i32)> {
+        if !self.reload {
+            return None;
+        }
+        let Some(v) = self.current else {
+            self.reload = false;
+            return None;
+        };
+        let origin = v.pos;
+        let destination = destination.unwrap_or(origin);
+        let initial = v.distance.floor() as i32;
+        let alpha = 1.0 - f64::from(self.travel_time) / f64::from(initial);
+        let lerp = |a: f64, b: f64| a + alpha * (b - a);
+        Some((
+            Vec3::new(
+                lerp(origin.x, destination.x),
+                lerp(origin.y, destination.y),
+                lerp(origin.z, destination.z),
+            ),
+            self.travel_time,
+        ))
+    }
+
     /// The `listener` NBT (`VibrationSystem.Data.CODEC`); entity references become UUIDs.
     pub fn save(&self, uuid: impl Fn(EntityId) -> Option<u128>) -> Compound {
+        self.save_with(|v| [v.source.and_then(&uuid), v.projectile_owner.and_then(&uuid)])
+    }
+
+    /// [`Self::save`] with the source and projectile owner UUIDs of each vibration from
+    /// `uuids`.
+    pub fn save_with(&self, uuids: impl Fn(&Vibration) -> [Option<u128>; 2]) -> Compound {
         let mut out = Compound::new();
         if let Some(v) = &self.current {
-            out.insert("event", Tag::Compound(save_info(v, &uuid)));
+            out.insert("event", Tag::Compound(save_info(v, uuids(v))));
         }
         let mut selector = Compound::new();
         if let Some((v, tick)) = &self.candidate {
-            selector.insert("event", Tag::Compound(save_info(v, &uuid)));
+            selector.insert("event", Tag::Compound(save_info(v, uuids(v))));
             selector.insert("tick", Tag::Long(*tick));
         } else {
             selector.insert("tick", Tag::Long(-1));
@@ -111,7 +145,10 @@ impl VibrationData {
 
     /// Reads the `listener` NBT; `entity` resolves stored UUIDs (unknown ones are dropped).
     pub fn load(tag: &Compound, entity: impl Fn(u128) -> Option<EntityId>) -> VibrationData {
-        let mut data = VibrationData::default();
+        let mut data = VibrationData {
+            reload: true,
+            ..VibrationData::default()
+        };
         if let Some(Tag::Compound(e)) = tag.get("event") {
             data.current = load_info(e, &entity);
         }
@@ -132,6 +169,47 @@ impl VibrationData {
     }
 }
 
+/// The particles of `Ticker.tick` for an entity listener with an `EntityPositionSource` at
+/// `eye` above its feet (wardens, allays), after `try_select` (`selected`): the one from the
+/// origin of a newly selected vibration, then `tryReloadVibrationParticle`.
+pub fn entity_listener_particles(
+    ents: &crate::entities::Entities,
+    cx: &mut crate::mob::MobContext,
+    id: EntityId,
+    data: &mut VibrationData,
+    selected: bool,
+    eye: f32,
+) {
+    let Some(vibration) = data.current else {
+        return;
+    };
+    let Some((network_id, pos)) = ents.store.get(id).map(|e| (e.network_id().0, e.pos())) else {
+        return;
+    };
+    if selected {
+        cx.send_particles(
+            crate::level::particles::vibration_to_entity(network_id, eye, data.travel_time),
+            vibration.pos,
+            1,
+            Vec3::ZERO,
+            0.0,
+        );
+    }
+    let destination = Vec3::new(pos.x, pos.y + f64::from(eye), pos.z);
+    if let Some((at, ticks)) = data.reload_particle(Some(destination)) {
+        cx.send_particles(
+            crate::level::particles::vibration_to_entity(network_id, eye, ticks),
+            at,
+            1,
+            Vec3::ZERO,
+            0.0,
+        );
+        if crate::level::particles::reaches_a_player(ents, at) {
+            data.reload = false;
+        }
+    }
+}
+
 fn uuid_ints(uuid: u128) -> Vec<i32> {
     (0..4)
         .map(|i| (uuid >> (96 - 32 * i)) as u32 as i32)
@@ -145,7 +223,7 @@ fn ints_uuid(v: &[i32]) -> Option<u128> {
     })
 }
 
-fn save_info(v: &Vibration, uuid: &impl Fn(EntityId) -> Option<u128>) -> Compound {
+fn save_info(v: &Vibration, uuids: [Option<u128>; 2]) -> Compound {
     let mut c = Compound::new();
     if let Some(name) = vanillite_data::registry::GAME_EVENT.name(v.event) {
         c.insert("game_event", Tag::String(name.to_owned()));
@@ -159,10 +237,10 @@ fn save_info(v: &Vibration, uuid: &impl Fn(EntityId) -> Option<u128>) -> Compoun
             Tag::Double(v.pos.z),
         ])),
     );
-    if let Some(u) = v.source.and_then(uuid) {
+    if let Some(u) = uuids[0] {
         c.insert("source", Tag::IntArray(uuid_ints(u)));
     }
-    if let Some(u) = v.projectile_owner.and_then(uuid) {
+    if let Some(u) = uuids[1] {
         c.insert("projectile_owner", Tag::IntArray(uuid_ints(u)));
     }
     c
@@ -194,6 +272,77 @@ fn load_info(c: &Compound, entity: &impl Fn(u128) -> Option<EntityId>) -> Option
         pos,
         source: uuid_of("source"),
         projectile_owner: uuid_of("projectile_owner"),
+    })
+}
+
+/// The entity UUIDs a block listener's `listener` data was loaded with, for the vibrations
+/// they belong to: `VibrationInfo` keeps its `source` and `projectile_owner` UUIDs and finds
+/// the entities when it is used (`getEntity(level)`), so entities that load after the block
+/// (or never) keep them across saves.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LoadedUuids(Vec<(Vibration, [Option<u128>; 2])>);
+
+impl LoadedUuids {
+    /// The UUIDs of the `listener` NBT's vibrations (`None` without any).
+    pub fn of(tag: &Compound) -> Option<Box<LoadedUuids>> {
+        let mut out = Vec::new();
+        let mut add = |c: &Compound| {
+            let uuid = |key: &str| match c.get(key) {
+                Some(Tag::IntArray(v)) => ints_uuid(v),
+                _ => None,
+            };
+            let uuids = [uuid("source"), uuid("projectile_owner")];
+            if uuids != [None, None]
+                && let Some(v) = load_info(c, &|_| None)
+            {
+                out.push((v, uuids));
+            }
+        };
+        if let Some(Tag::Compound(e)) = tag.get("event") {
+            add(e);
+        }
+        if let Some(Tag::Compound(s)) = tag.get("selector")
+            && let Some(Tag::Compound(e)) = s.get("event")
+        {
+            add(e);
+        }
+        (!out.is_empty()).then(|| Box::new(LoadedUuids(out)))
+    }
+
+    /// The loaded source and projectile owner UUIDs of `v`.
+    pub fn of_vibration(this: Option<&LoadedUuids>, v: &Vibration) -> [Option<u128>; 2] {
+        this.and_then(|l| l.0.iter().find(|(w, _)| w == v))
+            .map_or([None, None], |(_, u)| *u)
+    }
+}
+
+/// `VibrationInfo.getEntity` / `getProjectileOwner` of a block listener's vibration: its
+/// entities, else the ones its loaded UUIDs name.
+pub fn vibration_entities(
+    level: &Level,
+    loaded: Option<&LoadedUuids>,
+    v: &Vibration,
+) -> (Option<EntityId>, Option<EntityId>) {
+    let uuids = LoadedUuids::of_vibration(loaded, v);
+    let find = |id: Option<EntityId>, uuid: Option<u128>| {
+        id.or_else(|| level.entities.store.by_uuid(uuid?))
+    };
+    (find(v.source, uuids[0]), find(v.projectile_owner, uuids[1]))
+}
+
+/// The `listener` NBT of a block listener: the vibrations' entities as UUIDs (`entity_uuid`
+/// of the live ones, else the loaded ones).
+pub fn save_block_listener(
+    data: &VibrationData,
+    loaded: Option<&LoadedUuids>,
+    entity_uuid: impl Fn(EntityId) -> Option<u128>,
+) -> Compound {
+    data.save_with(|v| {
+        let l = LoadedUuids::of_vibration(loaded, v);
+        [
+            v.source.and_then(&entity_uuid).or(l[0]),
+            v.projectile_owner.and_then(&entity_uuid).or(l[1]),
+        ]
     })
 }
 

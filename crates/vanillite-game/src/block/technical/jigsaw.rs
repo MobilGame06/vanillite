@@ -208,9 +208,9 @@ pub fn handle_generate(level: &mut Level, p: JigsawGenerate, editor: &Editor<'_>
         min = vanillite_base::ChunkPos::new(min.x.min(bb.min_x() >> 4), min.z.min(bb.min_z() >> 4));
         max = vanillite_base::ChunkPos::new(max.x.max(bb.max_x() >> 4), max.z.max(bb.max_z() >> 4));
     }
-    // `level.getRandom()`.
-    let seed = vanillite_base::random::RandomSource::next_long(level.random());
-    let mut random = vanillite_base::random::DecorationRandom::new(seed);
+    // `poolPiece.place(level, …, level.getRandom(), …)`: the pieces draw from the level
+    // random itself.
+    let mut random = vanillite_base::random::DecorationRandom::legacy(level.random().clone());
     let mut area = crate::level::place::PlaceArea::copy(level, &generator, min, max);
     area.run(&generator, |region| {
         wgp::place_jigsaw(
@@ -222,5 +222,8 @@ pub fn handle_generate(level: &mut Level, p: JigsawGenerate, editor: &Editor<'_>
             p.keep_jigsaws,
         );
     });
+    if let Some(r) = random.into_legacy() {
+        *level.random() = r;
+    }
     area.apply(level);
 }

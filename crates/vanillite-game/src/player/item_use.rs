@@ -102,6 +102,9 @@ pub enum Used {
     Pass,
     /// It was used at once (`SUCCESS`): the `use_cooldown` applies.
     Success,
+    /// It was used at once with a swing the client does not predict (`SUCCESS_SERVER`): the
+    /// swing also goes to the player.
+    SuccessServer,
     /// Using it over time started (`CONSUME`).
     Started,
 }
@@ -146,6 +149,7 @@ pub fn use_item(
                 .is_some_and(|p| p.survival.using_item.is_some());
         if !started {
             after_use(ents, env, player, hand, &before);
+            swing_after_use(ents, env, player, hand, false);
         }
         return;
     }
@@ -179,15 +183,20 @@ pub fn use_item(
             creative,
         ) {
             award_used(ents, player, item);
+            Used::Success
+        } else {
+            Used::Pass
         }
-        Used::Success
     } else if name == "minecraft:carrot_on_a_stick" || name == "minecraft:warped_fungus_on_a_stick"
     {
-        // `FoodOnAStickItem.use` counts the use only when nothing was boosted.
-        if !crate::riding::boost(ents, env, player, &mut stack, creative, hand) {
+        // `FoodOnAStickItem.use`: `SUCCESS_SERVER` after a boost, else the use is counted and it
+        // passes.
+        if crate::riding::boost(ents, env, player, &mut stack, creative, hand) {
+            Used::SuccessServer
+        } else {
             award_used(ents, player, item);
+            Used::Pass
         }
-        Used::Success
     } else if crate::effect::thrown::kind_of(&stack).is_some() {
         crate::effect::thrown::throw(ents, env, network_ids, player, &mut stack, creative);
         award_used(ents, player, item);
@@ -252,9 +261,45 @@ pub fn use_item(
         return;
     };
     put_back(ents, player, hand, stack);
-    if used == Used::Success {
+    if matches!(used, Used::Success | Used::SuccessServer) {
         after_use(ents, env, player, hand, &before);
+        swing_after_use(ents, env, player, hand, used == Used::SuccessServer);
     }
+}
+
+/// `handleUseItem` after a use that swings: `swingAndResetAttackStrength(hand, animation,
+/// sendToSwingingEntity)`, to the trackers and for `SUCCESS_SERVER` to the player too.
+fn swing_after_use(
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    player: EntityId,
+    hand: Hand,
+    with_self: bool,
+) {
+    let Some(network_id) = ents.store.get(player).map(|e| e.network_id().0) else {
+        return;
+    };
+    let Some(p) = ents.player_mut(player) else {
+        return;
+    };
+    // `SwingAnimation.DEFAULT` (whack, 6 ticks) as for the other use swings.
+    let (kind, duration) = (1, 6);
+    if !crate::survival::player::start_swing(&mut p.survival, duration) {
+        return;
+    }
+    p.survival.attack_ticker = 0;
+    env.out.push(crate::survival::Effect::Tracking {
+        entity: player,
+        with_self,
+        packet: vanillite_protocol::SharedPacket::of(
+            &vanillite_protocol::packets::play::clientbound::SwingAnimation {
+                entity_id: network_id,
+                hand,
+                kind,
+                duration,
+            },
+        ),
+    });
 }
 
 /// The projectile a player's use of `stack` launches, for [`crate::hooks::GameHooks
@@ -305,6 +350,8 @@ pub fn use_item_on(
         .player(player)
         .is_some_and(|p| p.game_mode == GameMode::Creative);
     let before = stack.clone();
+    // `LeadItem.useOn` is `SUCCESS_SERVER`, the others `SUCCESS`.
+    let lead = item::item_id(&stack).name() == "minecraft:lead";
     let used = if let Some(kind) = animal::spawn_egg_kind(&stack) {
         animal::use_spawn_egg_on(
             level,
@@ -318,7 +365,7 @@ pub fn use_item_on(
             creative,
             player,
         )
-    } else if item::item_id(&stack).name() == "minecraft:lead" {
+    } else if lead {
         tame::use_lead_on_fence(level, ents, env, player, pos)
     } else if item::item_id(&stack).name() == "minecraft:firework_rocket" {
         crate::firework::use_on(ents, env, network_ids, player, &mut stack, face, location)
@@ -358,6 +405,11 @@ pub fn use_item_on(
                 .trigger(Event::ItemUsedOnBlock(pos, before.clone()));
             p.advancements.trigger(Event::AnyBlockUse(pos, after));
         }
+    }
+    if used {
+        // `handleUseItemOn` swings in both of its branches.
+        swing_after_use(ents, env, player, hand, lead);
+        swing_after_use(ents, env, player, hand, lead);
     }
 }
 

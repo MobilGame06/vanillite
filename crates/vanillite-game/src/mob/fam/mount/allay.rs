@@ -158,7 +158,15 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
 fn tick_vibrations(t: &mut Tick<'_, '_>) {
     let time = t.game_time();
     let a = allay_mut(t.mob());
-    a.vibration.try_select(time);
+    let selected = a.vibration.try_select(time);
+    let mut data = a.vibration;
+    let eye = vanillite_data::entity::ids::ALLAY.info().eye_height;
+    let id = t.id;
+    crate::block::sculk_vibration::entity_listener_particles(
+        t.ents, t.cx, id, &mut data, selected, eye,
+    );
+    let a = allay_mut(t.mob());
+    a.vibration.reload = data.reload;
     let Some(vibration) = a.vibration.current else {
         return;
     };

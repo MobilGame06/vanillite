@@ -468,7 +468,18 @@ fn tick_vibrations(t: &mut Tick<'_, '_>) {
     let Some(s) = t.mob().boss.warden_mut() else {
         return;
     };
-    s.vibration.try_select(time);
+    let selected = s.vibration.try_select(time);
+    let mut data = s.vibration;
+    #[allow(clippy::cast_possible_truncation)]
+    let eye = eye_height() as f32;
+    let id = t.id;
+    crate::block::sculk_vibration::entity_listener_particles(
+        t.ents, t.cx, id, &mut data, selected, eye,
+    );
+    let Some(s) = t.mob().boss.warden_mut() else {
+        return;
+    };
+    s.vibration.reload = data.reload;
     let Some(vibration) = s.vibration.current else {
         return;
     };
@@ -897,7 +908,11 @@ fn possible_spawn_position(level: &Level, search: BlockPos, range_y: i32) -> Opt
     None
 }
 
-/// Creates the warden at `pos` if its box is free (`checkSpawnObstruction`).
+/// `EntityType.create(level, null, pos, TRIGGERED, false, false)` of a warden at `pos` (level
+/// random yaw, `finalizeSpawn`: memories, the agitated sound, follow range and handedness
+/// from the level random), then `checkSpawnObstruction`: no liquid, no entity that blocks
+/// building and no block collision in its box. An obstructed warden is discarded after its
+/// draws and sound.
 fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
     let mut m = MobData::new(Kind::Warden, crate::mob::new_entity_seed());
     let yaw = (level.random().next_float() * 360.0 + 180.0).rem_euclid(360.0) - 180.0;
@@ -906,6 +921,29 @@ fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
     );
+    // `Warden.finalizeSpawn(TRIGGERED)`, then `Mob.finalizeSpawn` (follow range bonus, left
+    // handedness, from the level random).
+    if let Some(mem) = m.brain.as_deref_mut() {
+        mem.set_with_expiry(M::DigCooldown, MemValue::Unit, DIGGING_COOLDOWN);
+        mem.set_with_expiry(
+            M::IsEmerging,
+            MemValue::Unit,
+            i64::from(ai::EMERGE_DURATION),
+        );
+    }
+    level.play_sound(
+        None,
+        at.x,
+        at.y,
+        at.z,
+        crate::block::sound_id("entity.warden.agitated"),
+        crate::level::SOUND_HOSTILE,
+        5.0,
+        1.0,
+    );
+    let bonus = level.random().triangle(0.0, 0.114_850_000_000_000_01);
+    m.attrs.follow_range *= 1.0 + bonus;
+    m.left_handed = level.random().next_float() < 0.05;
     let dims = crate::mob::kinds::dimensions(entity_ids::WARDEN, false);
     let half = f64::from(dims.width) / 2.0;
     let aabb = Aabb::new(
@@ -917,23 +955,15 @@ fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
         at.z + half,
     );
     let mut scratch = Vec::new();
-    if crate::mob::physics::contains_any_liquid(level, &aabb)
+    let mut blocked = false;
+    level.entities.store.for_each_in(&aabb, false, |id| {
+        blocked |= crate::block::dispenser::blocks_building(level, id);
+    });
+    if blocked
+        || crate::mob::physics::contains_any_liquid(level, &aabb)
         || !crate::mob::physics::no_collision(&level.view(), &aabb, &mut scratch)
     {
         return false;
-    }
-    // `Mob.finalizeSpawn` (follow range bonus, left handedness, from the level random) after
-    // the warden's own part.
-    let bonus = level.random().triangle(0.0, 0.114_850_000_000_000_01);
-    m.attrs.follow_range *= 1.0 + bonus;
-    m.left_handed = level.random().next_float() < 0.05;
-    if let Some(mem) = m.brain.as_deref_mut() {
-        mem.set_with_expiry(M::DigCooldown, MemValue::Unit, DIGGING_COOLDOWN);
-        mem.set_with_expiry(
-            M::IsEmerging,
-            MemValue::Unit,
-            i64::from(ai::EMERGE_DURATION),
-        );
     }
     let uuid = crate::mob::new_uuid();
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
@@ -962,17 +992,6 @@ fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
             height: 1.0,
         });
     }
-    let pitch = 1.0;
-    level.play_sound(
-        None,
-        at.x,
-        at.y,
-        at.z,
-        crate::block::sound_id("entity.warden.agitated"),
-        crate::level::SOUND_HOSTILE,
-        5.0,
-        pitch,
-    );
     true
 }
 

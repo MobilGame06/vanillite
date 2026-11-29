@@ -16,7 +16,6 @@ use crate::mob::boss::special::{SpecialData, is_special_kind};
 use crate::mob::projectile::ArrowData;
 use crate::player::PlayerData;
 
-/// The kind data of a `falling_block` (`FallingBlockEntity`).
 /// A leash knot (`LeashFenceKnotEntity`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KnotData {
@@ -40,7 +39,8 @@ impl KnotData {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The kind data of a `falling_block` (`FallingBlockEntity`).
+#[derive(Clone, Debug, PartialEq)]
 pub struct FallingBlockData {
     /// The falling block.
     pub state: BlockState,
@@ -64,6 +64,8 @@ pub struct FallingBlockData {
     /// The seed of the entity's own random (`Entity.random`), drawn once by an anvil's chip
     /// roll.
     pub seed: i64,
+    /// `blockData` (`TileEntityData`): merged into the block entity of the landed block.
+    pub block_data: Option<Box<vanillite_nbt::Compound>>,
 }
 
 impl FallingBlockData {
@@ -81,6 +83,7 @@ impl FallingBlockData {
             fall_distance: 0.0,
             stuck: vanillite_base::Vec3::ZERO,
             seed,
+            block_data: None,
         }
     }
 }

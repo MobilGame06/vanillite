@@ -197,6 +197,9 @@ pub enum Interaction {
 pub enum ItemInteraction {
     /// A result of its own (consumes the click unless it is `Pass` or `Fail`).
     Done(Interaction),
+    /// [`Self::Done`] of a block that changes the real held stack, also for a player with
+    /// infinite materials (creative): it goes back into the hand.
+    DoneWithStack(Interaction),
     /// `TRY_WITH_EMPTY_HAND`: `useWithoutItem` runs for the main hand.
     TryWithEmptyHand,
     /// `PASS`: the item's own use runs.
@@ -520,12 +523,26 @@ pub fn hurt_item(
     player: EntityId,
     slot: crate::item::EquipmentSlot,
 ) {
-    use crate::item;
-    // `hurtAndBreak`: players with infinite materials (creative) take no damage.
     let creative = level
         .entities
         .player(player)
         .is_some_and(|p| p.game_mode == vanillite_config::GameMode::Creative);
+    hurt_used_item(level, stack, amount, player, slot, creative);
+}
+
+/// [`hurt_item`] of the stack a block use got ([`UseContext`]): the player's data is out of
+/// the level then, so the use tells whether it has infinite materials.
+pub fn hurt_used_item(
+    level: &mut Level,
+    stack: &mut crate::item::ItemStack,
+    amount: i32,
+    player: EntityId,
+    slot: crate::item::EquipmentSlot,
+    creative: bool,
+) {
+    use crate::item;
+    // `hurtAndBreak`: players with infinite materials (creative) take no damage and draw no
+    // random.
     let taken = crate::durability::change(stack, amount, creative, level.random());
     if taken == 0 {
         return;

@@ -35,6 +35,8 @@ pub struct Shrieker {
     pub warning_level: i32,
     /// `VibrationSystem.Data`.
     pub vibration: VibrationData,
+    /// The entity UUIDs its `listener` data was loaded with.
+    pub loaded: Option<Box<sculk_vibration::LoadedUuids>>,
 }
 
 impl Shrieker {
@@ -46,13 +48,26 @@ impl Shrieker {
         };
         if let Some(Tag::Compound(l)) = nbt.get("listener") {
             self.vibration = VibrationData::load(l, |_| None);
+            self.loaded = sculk_vibration::LoadedUuids::of(l);
         }
     }
 
     /// `saveAdditional`.
     pub fn save(&self, nbt: &mut Compound) {
+        self.save_with(nbt, |_| None);
+    }
+
+    /// [`Self::save`] with the live entities' UUIDs from `entity_uuid`.
+    pub fn save_with(&self, nbt: &mut Compound, entity_uuid: impl Fn(EntityId) -> Option<u128>) {
         nbt.insert("warning_level", Tag::Int(self.warning_level));
-        nbt.insert("listener", Tag::Compound(self.vibration.save(|_| None)));
+        nbt.insert(
+            "listener",
+            Tag::Compound(sculk_vibration::save_block_listener(
+                &self.vibration,
+                self.loaded.as_deref(),
+                entity_uuid,
+            )),
+        );
     }
 }
 
@@ -433,6 +448,29 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) else {
         return;
     };
+    // `tryReloadVibrationParticle` towards the block's centre.
+    let centre = vanillite_base::Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    );
+    if let Some((at, ticks)) = s.vibration.reload_particle(Some(centre)) {
+        level.send_particles(
+            crate::level::particles::vibration_to_block(pos, ticks),
+            at,
+            1,
+            vanillite_base::Vec3::ZERO,
+            0.0,
+        );
+        if crate::level::particles::reaches_a_player(&level.entities, at)
+            && let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos)
+        {
+            s.vibration.reload = false;
+        }
+    }
+    let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) else {
+        return;
+    };
     s.vibration.travel_time = (s.vibration.travel_time - 1).max(0);
     if s.vibration.travel_time > 0 {
         return;
@@ -442,7 +480,12 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     }
     let _ = containing(vibration.pos);
     // `onReceiveVibration`.
-    let player = try_get_player(level, vibration.projectile_owner.or(vibration.source));
+    let loaded = match level.block_entity(pos) {
+        Some(BlockEntity::SculkShrieker(s)) => s.loaded.as_deref(),
+        _ => None,
+    };
+    let (source, owner) = sculk_vibration::vibration_entities(level, loaded, &vibration);
+    let player = try_get_player(level, owner.or(source));
     try_shriek(level, pos, player);
     if let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) {
         s.vibration.current = None;

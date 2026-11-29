@@ -1,0 +1,40 @@
+{
+  "description": "FallingBlockEntity blockData (D-15): a falling chest and barrel summoned with TileEntityData land, and the data's keys go over the new block entity's saved data (items, custom name); a falling sand with TileEntityData lands without a block entity.",
+  "tier": "fast",
+  "block_entities": true,
+  "level_rng": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -50,
+      15
+    ]
+  ],
+  "ticks": 30,
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:falling_block 3.5 -55 3.5 {BlockState:{id:\"minecraft:chest\",properties:{facing:\"east\",type:\"single\",waterlogged:\"false\"}},Time:1,TileEntityData:{Items:[{Slot:0b,id:\"minecraft:diamond\",count:3},{Slot:5b,id:\"minecraft:stick\",count:1}],CustomName:\"Loot\"}}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:falling_block 7.5 -56 3.5 {BlockState:\"minecraft:barrel\",Time:1,TileEntityData:{Items:[{Slot:2b,id:\"minecraft:emerald\",count:7}]}}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:falling_block 11.5 -56 3.5 {BlockState:\"minecraft:sand\",Time:1,TileEntityData:{Items:[{Slot:0b,id:\"minecraft:stone\",count:1}]}}"
+    }
+  ]
+}
