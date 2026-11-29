@@ -859,6 +859,13 @@ impl GameWorld {
         let has_players = !self.level.entities.players.is_empty();
         self.mobs
             .begin_tick(self.env, MobSettings::default(), has_players);
+        self.mobs.team_push = if self.board_lent {
+            COMMAND_SERVER
+                .get()
+                .and_then(|g| vanillite_server::team_push(g))
+        } else {
+            self.scoreboard.team_push()
+        };
         // `PiglinAi.angerNearbyPiglins` of the block uses and breaks before.
         let anger = std::mem::take(&mut self.level.output().piglin_anger);
         if !anger.is_empty() {

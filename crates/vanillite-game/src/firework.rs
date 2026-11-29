@@ -279,10 +279,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     // `Projectile.tick`: `checkLeftOwner`.
     let left = d.left_owner || {
         let area = aabb.expand_towards(v.x, v.y, v.z).inflate(1.0, 1.0, 1.0);
-        let left = d
-            .owner
-            .and_then(|o| t.ents.store.get(o))
-            .is_none_or(|o| !o.aabb().intersects(&area));
+        let left = crate::mob::projectile::outside_owner_range(t.ents, d.owner, &area);
         if let Some(m) = t.data() {
             m.left_owner = left;
         }
@@ -459,9 +456,7 @@ fn find_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3, v: Vec3, le
     });
     let mut best: Option<(EntityId, f64, Vec3)> = None;
     for &other in &candidates {
-        if !crate::mob::projectile::can_be_hit_by_projectile(t.ents, other)
-            || (!left && Some(other) == d.owner)
-        {
+        if !crate::mob::projectile::can_hit_entity(t.ents, other, d.owner, left) {
             continue;
         }
         let Some(oe) = t.ents.store.get(other) else {

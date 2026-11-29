@@ -106,6 +106,10 @@ impl FamilyHooks for Hooks {
         }
     }
     fn walk_target_value(kind: Kind, level: &Level, env: &Environment, pos: BlockPos) -> f64 {
+        // `Warden.getWalkTargetValue`: every spot is worth the same.
+        if kind == Kind::Warden {
+            return 0.0;
+        }
         let cost = f64::from(crate::mob::light_magic_value(level, env, pos) - 0.5);
         if guardian(kind) && crate::mob::is_water(level.block(pos)) {
             // `Guardian.getWalkTargetValue`: water first, lit water preferred.

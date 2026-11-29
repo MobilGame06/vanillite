@@ -1785,6 +1785,7 @@ pub fn close_on_leave(
 pub fn still_valid(
     inv: &PlayerInventory,
     level: &Level,
+    player: Option<vanillite_world::entity::EntityId>,
     in_range: &dyn Fn(BlockPos) -> bool,
     in_entity_range: &dyn Fn(&vanillite_base::Aabb) -> bool,
 ) -> bool {
@@ -1853,7 +1854,7 @@ pub fn still_valid(
         // `AbstractVillager.stillValid`: the merchant still trades with the player, is alive
         // and close enough.
         Storage::Merchant(id) => {
-            crate::mob::fam::village::merchant::still_trading(level, id)
+            crate::mob::fam::village::merchant::still_trading(level, id, player)
                 && level
                     .entities
                     .store

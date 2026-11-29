@@ -1691,18 +1691,32 @@ pub fn zombie_villager_removes_when_far(m: &MobData) -> bool {
 
 /// What zombies pick up (`canHoldItem`, `wantsToPickUp`, preferred weapons).
 pub fn pick_up_items(t: &mut Tick<'_, '_>) {
-    let rules = match t.mob_ref().kind {
-        Kind::Giant => return,
-        Kind::Drowned => PickupRules {
-            wants: |m, s| zombie_wants(m, s) && !in_tag(s, "minecraft:spears"),
+    // `Zombie.canHoldItem`: a baby riding something takes no eggs.
+    let riding_baby = t.mob_ref().baby && t.ents.vehicle_of(t.id).is_some();
+    let rules = match (t.mob_ref().kind, riding_baby) {
+        (Kind::Giant, _) => return,
+        (Kind::Drowned, false) => PickupRules {
+            wants: |_, s| zombie_wants(false, s) && !in_tag(s, "minecraft:spears"),
             preferred_weapon: Some("minecraft:drowned_preferred_weapons"),
         },
-        Kind::ZombifiedPiglin => PickupRules {
-            wants: |m, s| zombie_can_hold(m, s),
+        (Kind::Drowned, true) => PickupRules {
+            wants: |_, s| zombie_wants(true, s) && !in_tag(s, "minecraft:spears"),
+            preferred_weapon: Some("minecraft:drowned_preferred_weapons"),
+        },
+        (Kind::ZombifiedPiglin, false) => PickupRules {
+            wants: |_, s| zombie_can_hold(false, s),
             preferred_weapon: None,
         },
-        _ => PickupRules {
-            wants: zombie_wants,
+        (Kind::ZombifiedPiglin, true) => PickupRules {
+            wants: |_, s| zombie_can_hold(true, s),
+            preferred_weapon: None,
+        },
+        (_, false) => PickupRules {
+            wants: |_, s| zombie_wants(false, s),
+            preferred_weapon: None,
+        },
+        (_, true) => PickupRules {
+            wants: |_, s| zombie_wants(true, s),
             preferred_weapon: None,
         },
     };
@@ -1714,13 +1728,13 @@ fn in_tag(s: &ItemStack, tag: &str) -> bool {
 }
 
 /// `Zombie.canHoldItem`: babies riding something do not take eggs.
-fn zombie_can_hold(m: &MobData, s: &ItemStack) -> bool {
-    !(m.baby && in_tag(s, "minecraft:eggs"))
+fn zombie_can_hold(riding_baby: bool, s: &ItemStack) -> bool {
+    !(riding_baby && in_tag(s, "minecraft:eggs"))
 }
 
 /// `Zombie.wantsToPickUp`: never glow ink sacs.
-fn zombie_wants(m: &MobData, s: &ItemStack) -> bool {
-    crate::item::item_id(s).name() != "minecraft:glow_ink_sac" && zombie_can_hold(m, s)
+fn zombie_wants(riding_baby: bool, s: &ItemStack) -> bool {
+    crate::item::item_id(s).name() != "minecraft:glow_ink_sac" && zombie_can_hold(riding_baby, s)
 }
 
 // --- Client data and storage ------------------------------------------------------------

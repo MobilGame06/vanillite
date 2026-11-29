@@ -1190,6 +1190,15 @@ pub fn walk_target_value(kind: Kind, level: &Level, env: &Environment, pos: Bloc
     fam::walk_target_value(kind, level, env, pos)
 }
 
+/// `getWalkTargetValue(pos)` of a mob: [`walk_target_value`], and -1 near a hoglin's
+/// nearest repellent (`Hoglin.getWalkTargetValue`).
+pub fn mob_walk_target_value(m: &MobData, level: &Level, env: &Environment, pos: BlockPos) -> f64 {
+    if m.kind == Kind::Hoglin && fam::brainy::hoglin::is_near_repellent(m, pos) {
+        return -1.0;
+    }
+    walk_target_value(m.kind, level, env, pos)
+}
+
 /// `Monster.getWalkTargetValue` (`monster`) or `Animal.getWalkTargetValue`.
 pub fn base_walk_target_value(
     monster: bool,

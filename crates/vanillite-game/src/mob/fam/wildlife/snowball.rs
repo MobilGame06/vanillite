@@ -36,10 +36,7 @@ pub(crate) fn shoot(
 /// vehicles, frames, paintings, bullets, fireballs, ...), not the owner until the projectile
 /// left it.
 fn can_hit(t: &MissileTick<'_, '_>, id: EntityId, owner: Option<EntityId>, left: bool) -> bool {
-    if id == t.id || (!left && Some(id) == owner) {
-        return false;
-    }
-    crate::mob::projectile::can_be_hit_by_projectile(t.ents, id)
+    id != t.id && crate::mob::projectile::can_hit_entity(t.ents, id, owner, left)
 }
 
 /// The end of a throwable's flight this tick.
@@ -179,9 +176,7 @@ pub(super) fn fly(t: &mut MissileTick<'_, '_>) -> Flight {
             return Flight::Gone;
         };
         let area = expand_towards(e.aabb(), e.velocity()).inflate(1.0, 1.0, 1.0);
-        left = owner
-            .and_then(|o| t.ents.store.get(o))
-            .is_none_or(|o| !o.aabb().intersects(&area));
+        left = crate::mob::projectile::outside_owner_range(t.ents, owner, &area);
         if let Some(d) = t.data() {
             d.left_owner = left;
         }

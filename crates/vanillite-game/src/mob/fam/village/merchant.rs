@@ -479,12 +479,13 @@ pub fn stop_trading_in_level(level: &mut Level, id: EntityId) {
     }
 }
 
-/// Whether a merchant still trades and lives (`stillValid` without the distance).
-pub fn still_trading(level: &Level, id: EntityId) -> bool {
-    level
-        .entities
-        .mob(id)
-        .is_some_and(|m| m.is_alive() && state(m).merchant.trading_player.is_some())
+/// Whether a merchant still trades with `player` and lives (`stillValid` without the
+/// distance; without a player: with anyone).
+pub fn still_trading(level: &Level, id: EntityId, player: Option<EntityId>) -> bool {
+    level.entities.mob(id).is_some_and(|m| {
+        let trading = state(m).merchant.trading_player;
+        m.is_alive() && trading.is_some() && (player.is_none() || trading == player)
+    })
 }
 
 // --- Trading in the menu -------------------------------------------------------------------------

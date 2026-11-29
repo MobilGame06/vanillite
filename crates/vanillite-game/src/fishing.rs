@@ -302,10 +302,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     // `Projectile.tick`: `checkLeftOwner`.
     if !d.left_owner {
         let area = aabb.expand_towards(v.x, v.y, v.z).inflate(1.0, 1.0, 1.0);
-        d.left_owner = d
-            .owner
-            .and_then(|o| t.ents.store.get(o))
-            .is_none_or(|o| !o.aabb().intersects(&area));
+        d.left_owner = crate::mob::projectile::outside_owner_range(t.ents, d.owner, &area);
     }
     let Some(owner) = player_owner(t.ents, &d) else {
         store(t, d, b, &own);
@@ -348,6 +345,9 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
             // `checkCollision`: the first block or entity on the way.
             match find_hit(t, &d, pos, v, aabb) {
                 Hit::Entity(target) => {
+                    // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along
+                    // the owner's look.
+                    crate::mob::attack::aim_deflect(t.ents, target, d.owner, d.owner);
                     b.hooked = Some(target);
                     b.hooked_network = t.ents.store.get(target).map_or(0, |e| e.network_id().0 + 1);
                     data_dirty = true;
@@ -528,8 +528,7 @@ fn find_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3, v: Vec3, aa
     });
     let mut best: Option<(EntityId, f64)> = None;
     for &other in &candidates {
-        let hittable = crate::effect::thrown::can_be_hit(t.ents, other)
-            && (d.left_owner || Some(other) != d.owner);
+        let hittable = crate::mob::projectile::can_hit_entity(t.ents, other, d.owner, d.left_owner);
         let item = t.ents.item(other).is_some_and(|i| !i.stack.is_empty());
         if !(hittable || item) {
             continue;

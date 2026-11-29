@@ -1820,7 +1820,7 @@ pub fn mob_check_spawn_rules(
         mob.kind,
         Kind::Slime | Kind::MagmaCube | Kind::SulfurCube | Kind::Ghast | Kind::Phantom | Kind::Bat
     );
-    !pathfinder || kinds::walk_target_value(mob.kind, level, env, pos) >= 0.0
+    !pathfinder || kinds::mob_walk_target_value(mob, level, env, pos) >= 0.0
 }
 
 /// `Mob.checkSpawnObstruction` with the kinds' overrides (water mobs only need room).

@@ -363,6 +363,32 @@ pub(crate) fn aim_deflect(
     by: Option<EntityId>,
     owner: Option<EntityId>,
 ) -> bool {
+    let look = by.and_then(|b| ents.store.get(b)).map(|e| {
+        let r = e.rot();
+        super::view_vector(r.x_rot, r.y_rot)
+    });
+    redirect(ents, target, look, owner)
+}
+
+/// `ShulkerBullet.onRedirectProjectile`: `MOMENTUM_DEFLECT` by the bullet, a hit
+/// `#redirectable_projectile` flies on along the bullet's motion (`getKnownSpeed().normalize()`).
+pub(crate) fn momentum_deflect(
+    ents: &mut Entities,
+    target: EntityId,
+    by: EntityId,
+    owner: Option<EntityId>,
+) -> bool {
+    let dir = ents.store.get(by).map(|e| e.velocity().normalize());
+    redirect(ents, target, dir, owner)
+}
+
+/// The shared part of [`aim_deflect`] and [`momentum_deflect`].
+fn redirect(
+    ents: &mut Entities,
+    target: EntityId,
+    dir: Option<Vec3>,
+    owner: Option<EntityId>,
+) -> bool {
     use super::missile::MissileKind;
     let Some(d) = ents.missile(target) else {
         return false;
@@ -374,20 +400,16 @@ pub(crate) fn aim_deflect(
     if !redirectable || d.removed || super::fam::mount::wind::refuses_deflection(d) {
         return false;
     }
-    let look = by.and_then(|b| ents.store.get(b)).map(|e| {
-        let r = e.rot();
-        super::view_vector(r.x_rot, r.y_rot)
-    });
     let owner_uuid = owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
     if let Some(d) = ents.missile_mut(target) {
         d.owner = owner;
         d.owner_uuid = owner_uuid;
         d.acceleration = 0.1;
     }
-    if let Some(look) = look
+    if let Some(dir) = dir
         && let Some(mut e) = ents.store.get_mut(target)
     {
-        e.set_velocity(look);
+        e.set_velocity(dir);
         // `needsSync`.
         e.set_flags(EntityFlags::HAS_IMPULSE, true);
     }

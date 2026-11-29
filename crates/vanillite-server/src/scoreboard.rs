@@ -280,6 +280,11 @@ pub fn entity_team(global: &Global, holder: &str) -> Option<vanillite_game::scor
         .map(vanillite_game::scoreboard::Team::facts)
 }
 
+/// This tick's team collision rules for `pushEntities` (one scoreboard lock per world tick).
+pub fn team_push(global: &Global) -> Option<vanillite_game::scoreboard::TeamPush> {
+    global.systems.scoreboard().team_push()
+}
+
 /// Swaps the server's scoreboard with `board`: a headless caller (the parity harness) keeps
 /// one scoreboard per level and lends it to the server while its commands run.
 pub fn swap_scoreboard(global: &Global, board: &mut vanillite_game::scoreboard::Scoreboard) {

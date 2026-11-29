@@ -750,13 +750,17 @@ pub fn travel_flying(
 }
 
 /// `getFluidJumpThreshold`: 0.4 blocks, or the eye height for small mobs.
-fn fluid_jump_threshold(t: &Tick<'_, '_>) -> f64 {
+pub(crate) fn fluid_jump_threshold(t: &Tick<'_, '_>) -> f64 {
     if let Some(v) =
         super::fam::undead::cubes::fluid_jump_threshold(t.mob_ref(), t.core().dims().height)
     {
         return v;
     }
     let eye = super::eye_height(t.mob_ref());
+    // `Breeze.getFluidJumpThreshold`: its eye height.
+    if t.mob_ref().kind == super::Kind::Breeze {
+        return eye;
+    }
     if eye < 0.4 { 0.0 } else { 0.4 }
 }
 
@@ -1843,8 +1847,14 @@ fn movement_emission(
     let in_water = t.mob_ref().fluids.in_water();
     let m = t.mob();
     if produced || in_water {
+        // `nextStep`: the next whole block; turtles, striders and wardens step more often.
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-        let next = (m.move_dist as i32).saturating_add(1) as f32;
+        let next = match m.kind {
+            super::Kind::Turtle => m.move_dist + 0.15,
+            super::Kind::Strider => m.move_dist + 0.6,
+            super::Kind::Warden => m.move_dist + 0.55,
+            _ => (m.move_dist as i32).saturating_add(1) as f32,
+        };
         m.next_step = next;
     }
     if !produced && in_water {
@@ -2894,6 +2904,9 @@ fn push_entities(t: &mut Tick<'_, '_>) {
                     && p.game_mode != vanillite_config::GameMode::Spectator
             })
     });
+    if let Some(teams) = &t.cx.team_push {
+        retain_team_pushable(t.ents, teams, id, &mut ids);
+    }
     if ids.is_empty() {
         t.cx.ids = ids;
         return;
@@ -3067,7 +3080,7 @@ pub fn player_ai_step_end(
     }
     // `Entity.push` does nothing for a spectator (`noPhysics`).
     if !spectator {
-        player_push_entities(&level.chunks, ents, player);
+        player_push_entities(&level.chunks, ents, cx.team_push.as_ref(), player);
     }
     let touches = !spectator && ents.player(player).is_some_and(|p| p.survival.health > 0.0);
     if touches {
@@ -3087,11 +3100,28 @@ pub fn player_ai_step_end(
     }
 }
 
+/// `EntitySelector.pushableBy(id)`, the team part: keeps the entities whose and `id`'s team
+/// collision rules allow a push.
+pub fn retain_team_pushable(
+    ents: &super::Entities,
+    teams: &crate::scoreboard::TeamPush,
+    id: EntityId,
+    ids: &mut Vec<EntityId>,
+) {
+    let team = |e: EntityId| {
+        let uuid = ents.store.get(e).map_or(0, |e| e.uuid());
+        teams.team(ents.player(e).map(|p| p.profile.name.as_str()), uuid)
+    };
+    let own = team(id);
+    ids.retain(|&o| crate::scoreboard::TeamPush::may_push(own, team(o)));
+}
+
 /// `LivingEntity.pushEntities` of a player ([`player_ai_step_end`]): it pushes and is pushed
 /// by the mobs, minecarts and players in its box.
 pub fn player_push_entities(
     chunks: &vanillite_world::chunks::Chunks,
     ents: &mut super::Entities,
+    teams: Option<&crate::scoreboard::TeamPush>,
     player: EntityId,
 ) {
     let Some(aabb) = ents.store.get(player).map(|e| e.aabb()) else {
@@ -3117,6 +3147,9 @@ pub fn player_push_entities(
                     && p.game_mode != vanillite_config::GameMode::Spectator
             })
     });
+    if let Some(teams) = teams {
+        retain_team_pushable(ents, teams, player, &mut ids);
+    }
     for other in ids {
         if ents.minecart(other).is_some() {
             crate::minecart::push_by(ents, other, player);

@@ -207,13 +207,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
             let grown = aabb
                 .expand_towards(velocity.x, velocity.y, velocity.z)
                 .inflate(1.0, 1.0, 1.0);
-            let inside = owner.is_some_and(|o| {
-                t.ents
-                    .store
-                    .get(o)
-                    .is_some_and(|oe| oe.aabb().intersects(&grown))
-            });
-            d.left_owner = !inside;
+            d.left_owner = crate::mob::projectile::outside_owner_range(t.ents, owner, &grown);
         }
         let to = pos + velocity;
         if no_physics {
@@ -247,6 +241,9 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
                 }
             } else if let Some((target, hit)) = entity_hit {
                 pos = hit;
+                // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the
+                // owner's look.
+                crate::mob::attack::aim_deflect(t.ents, target, d.owner, d.owner);
                 // `projectileReceivesSideEffectsOnHit(wasHurt)`: the hit sound and the bounce
                 // (`deflect(REVERSE, .., (0.02, 0.2, 0.02))`), not for an enderman that dodged.
                 if hit_entity(t, &mut d, target, pos) {
@@ -348,10 +345,9 @@ fn find_hit(
         .inflate(1.0, 1.0, 1.0);
     let mut best: Option<(EntityId, f64, Vec3)> = None;
     t.ents.store.for_each_in(&area, false, |other| {
-        if other == t.id || (!d.left_owner && d.owner == Some(other)) {
-            return;
-        }
-        if !crate::mob::projectile::can_be_hit_by_projectile(t.ents, other) {
+        if other == t.id
+            || !crate::mob::projectile::can_hit_entity(t.ents, other, d.owner, d.left_owner)
+        {
             return;
         }
         // `AbstractArrow.canHitEntity`: a player's trident flies through the players it may

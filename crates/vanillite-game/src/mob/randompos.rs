@@ -49,7 +49,7 @@ pub fn bottom_center(p: BlockPos) -> Vec3 {
 /// `getWalkTargetValue(pos)` of the ticking mob.
 pub fn walk_value(t: &Tick<'_, '_>, pos: BlockPos) -> f64 {
     let m = t.mob_ref();
-    let value = super::kinds::walk_target_value(m.kind, t.level, &t.cx.env, pos);
+    let value = super::kinds::mob_walk_target_value(m, t.level, &t.cx.env, pos);
     // `Strider.getWalkTargetValue`: in lava, everything off lava is out of the question.
     if m.kind == super::Kind::Strider && value == 0.0 && m.fluids.in_lava() {
         return f64::NEG_INFINITY;

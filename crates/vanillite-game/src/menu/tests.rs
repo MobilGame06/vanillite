@@ -601,6 +601,7 @@ fn breaking_a_chest_drops_its_contents_and_closing_returns_the_carried_stack() {
     assert!(!super::container::still_valid(
         &inv,
         &level,
+        None,
         &|_| true,
         &|_| true
     ));

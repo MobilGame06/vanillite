@@ -1,0 +1,127 @@
+{
+  "description": "Hoglin.getWalkTargetValue (#424, gap E-26): spots within 8 blocks of the nearest repellent (a warped fungus) are worth -1, so a hoglin's random strolls (LandRandomPos picks the best value) lead away from it; crimson nylium is worth 10.",
+  "tier": "fast",
+  "time": 6000,
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      24,
+      -56,
+      24
+    ]
+  ],
+  "ticks": 300,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        24,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        24
+      ],
+      "to": [
+        24,
+        -58,
+        24
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        24
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        24,
+        -60,
+        0
+      ],
+      "to": [
+        24,
+        -58,
+        24
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -61,
+        1
+      ],
+      "to": [
+        23,
+        -61,
+        8
+      ],
+      "block": "minecraft:crimson_nylium"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        -60,
+        20
+      ],
+      "to": [
+        12,
+        -60,
+        20
+      ],
+      "block": "minecraft:warped_fungus"
+    }
+  ],
+  "entities": [
+    {
+      "name": "hoglin",
+      "type": "minecraft:hoglin",
+      "pos": [
+        12.5,
+        -60,
+        14.5
+      ],
+      "seed": 31
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:hoglin,limit=1] {IsImmuneToZombification:1b}"
+    }
+  ]
+}

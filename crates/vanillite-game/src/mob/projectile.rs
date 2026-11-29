@@ -490,13 +490,65 @@ pub fn can_be_hit_by_projectile(ents: &Entities, id: EntityId) -> bool {
             DecorData::Frame(_) | DecorData::Painting(_) | DecorData::Cushion(_)
         );
     }
+    // `BlockAttachedEntity.isPickable`: leash knots too.
     ents.store.get(id).is_some_and(|e| {
         let kind = e.kind();
         crate::vehicle::BoatKind::of(kind).is_some()
             || crate::minecart::MinecartKind::of(kind).is_some()
             || kind == entity_ids::TNT
             || kind == entity_ids::FALLING_BLOCK
+            || kind == entity_ids::LEASH_KNOT
     })
+}
+
+/// `Projectile.canHitEntity`: `canBeHitByProjectile`, and nothing of the owner's root vehicle
+/// (the owner, its mount, the other riders) until the projectile left the owner.
+pub fn can_hit_entity(
+    ents: &Entities,
+    target: EntityId,
+    owner: Option<EntityId>,
+    left_owner: bool,
+) -> bool {
+    if !can_be_hit_by_projectile(ents, target) {
+        return false;
+    }
+    let Some(owner) = owner.filter(|&o| ents.store.contains(o)) else {
+        return true;
+    };
+    left_owner || super::root_vehicle(ents, owner) != super::root_vehicle(ents, target)
+}
+
+/// `Projectile.isOutsideOwnerCollisionRange`: no pickable entity of the owner's root vehicle
+/// (itself and every passenger, `getSelfAndPassengers`) touches `probe` (the projectile's box
+/// grown towards its motion and by 1).
+pub fn outside_owner_range(ents: &Entities, owner: Option<EntityId>, probe: &Aabb) -> bool {
+    let Some(owner) = owner.filter(|&o| ents.store.contains(o)) else {
+        return true;
+    };
+    // `EntitySelector.CAN_BE_PICKED`: no spectators, `isPickable`.
+    let touches = |id: EntityId| {
+        let pickable = match ents.player(id) {
+            Some(p) => p.game_mode != vanillite_config::GameMode::Spectator,
+            None => ents.mob(id).is_some() || can_be_hit_by_projectile(ents, id),
+        };
+        pickable
+            && ents
+                .store
+                .get(id)
+                .is_some_and(|e| e.aabb().intersects(probe))
+    };
+    let root = super::root_vehicle(ents, owner);
+    if root == owner && ents.riding.passengers_of(owner).is_empty() {
+        return !touches(owner);
+    }
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        if touches(id) {
+            return false;
+        }
+        stack.extend_from_slice(ents.riding.passengers_of(id));
+    }
+    true
 }
 
 /// `AbstractArrow.tick` (with `Projectile.tick`'s owner check) and `Arrow.tick`.
@@ -607,12 +659,7 @@ pub fn tick_arrow(
                 .aabb()
                 .expand_towards(velocity.x, velocity.y, velocity.z)
                 .inflate(1.0, 1.0, 1.0);
-            let still_inside = a.owner.is_some_and(|o| {
-                ents.store
-                    .get(o)
-                    .is_some_and(|oe| oe.aabb().intersects(&aabb))
-            });
-            a.left_owner = !still_inside;
+            a.left_owner = outside_owner_range(ents, a.owner, &aabb);
         }
         let to = pos + movement;
         let block_hit = physics::clip(level as &dyn Blocks, pos, to);
@@ -643,10 +690,7 @@ pub fn tick_arrow(
             if dragons.contains(&other) {
                 return;
             }
-            if !a.left_owner && a.owner == Some(other) {
-                return;
-            }
-            if !can_be_hit_by_projectile(ents, other) {
+            if !can_hit_entity(ents, other, a.owner, a.left_owner) {
                 return;
             }
             // `AbstractArrow.canHitEntity`: a player's arrow flies through the players it may

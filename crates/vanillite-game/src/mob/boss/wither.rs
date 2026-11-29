@@ -1583,21 +1583,10 @@ fn rotate_towards_movement(rot: &mut Rotation, v: Vec3) {
     rot.y_rot = lerp(rot.y_rot, y_target);
 }
 
-/// Whether a projectile can hit `other` (`Projectile.canHitEntity`): living, pickable entities.
+/// Whether the skull can hit `other` (`Projectile.canHitEntity`).
 fn can_hit(ents: &Entities, skull: &Skull, id: EntityId, other: EntityId) -> bool {
-    if other == id {
-        return false;
-    }
-    if !skull.left_owner && skull.owner == Some(other) {
-        return false;
-    }
-    ents.mob(other).is_some_and(MobData::is_alive)
-        || ents.player(other).is_some_and(|p| {
-            !p.survival.is_dead_or_dying() && p.game_mode != vanillite_config::GameMode::Spectator
-        })
-        || ents
-            .special(other)
-            .is_some_and(|s| matches!(s, SpecialData::EndCrystal(_)))
+    other != id
+        && crate::mob::projectile::can_hit_entity(ents, other, skull.owner, skull.left_owner)
 }
 
 /// Where the segment enters `b`, as a fraction (`AABB.clip`).
@@ -1631,25 +1620,20 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
         f64::from(0.95_f32)
     };
     velocity = (velocity + velocity.normalize() * skull.acceleration_power) * inertia;
-    let owner_removed = skull
-        .owner
-        .is_some_and(|o| !t.ents.store.contains(o) || t.ents.mob(o).is_some_and(|m| m.removed));
-    if owner_removed || !t.level.is_loaded(block) {
+    // `getOwner`: by its UUID (also after a load), never a removed entity (the skull flies on
+    // without one); only an unloaded chunk discards it
+    // (`(owner == null || !owner.isRemoved()) && hasChunkAt`).
+    if skull.owner_uuid.is_none() {
+        skull.owner_uuid = skull
+            .owner
+            .and_then(|o| t.ents.store.get(o))
+            .map(|e| e.uuid());
+    }
+    skull.owner = crate::mob::missile::resolve_owner(t.ents, skull.owner, skull.owner_uuid)
+        .filter(|&o| t.ents.mob(o).is_none_or(|m| !m.removed));
+    if !t.level.is_loaded(block) {
         t.cx.discarded.push(id);
         return;
-    }
-    // `checkLeftOwner`.
-    if !skull.left_owner {
-        let area = aabb
-            .expand_towards(velocity.x, velocity.y, velocity.z)
-            .inflate(1.0, 1.0, 1.0);
-        let inside = skull.owner.is_some_and(|o| {
-            t.ents
-                .store
-                .get(o)
-                .is_some_and(|oe| oe.aabb().intersects(&area))
-        });
-        skull.left_owner = !inside;
     }
     // `ProjectileUtil.getHitResultOnMoveVector` with the collider clip.
     let to = pos + velocity;
@@ -1700,9 +1684,18 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
         e.set_velocity(velocity);
         e.set_rot(rot);
     }
-    // `Projectile.tick`: the first tick posts `PROJECTILE_SHOOT` from the shooter.
+    // `Projectile.tick` (`super.tick()` after the move): the first tick posts
+    // `PROJECTILE_SHOOT` from the shooter, then `checkLeftOwner` with the moved box.
     if !std::mem::replace(&mut skull.has_been_shot, true) {
         crate::mob::missile::shoot_event(t.env.out, pos, skull.owner);
+    }
+    if !skull.left_owner
+        && let Some(moved) = t.ents.store.get(id).map(|e| e.aabb())
+    {
+        let area = moved
+            .expand_towards(velocity.x, velocity.y, velocity.z)
+            .inflate(1.0, 1.0, 1.0);
+        skull.left_owner = crate::mob::projectile::outside_owner_range(t.ents, skull.owner, &area);
     }
     if let Some(SpecialData::WitherSkull(s)) = t.ents.special_mut(id) {
         **s = skull.clone();
@@ -1712,6 +1705,9 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
         return;
     }
     if let Some((target, _)) = hit_entity {
+        // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the
+        // owner's look.
+        crate::mob::attack::aim_deflect(t.ents, target, skull.owner, skull.owner);
         skull_hit_entity(t, &skull, target);
     }
     // `onHit`: the explosion, then the skull is gone.
@@ -1820,7 +1816,9 @@ pub fn save_skull(s: &Skull, out: &mut Compound) {
         ];
         out.insert("Owner", Tag::IntArray(ints));
     }
-    out.insert("LeftOwner", s.left_owner);
+    if s.left_owner {
+        out.insert("LeftOwner", true);
+    }
     out.insert("HasBeenShot", s.has_been_shot);
     out.insert("acceleration_power", s.acceleration_power);
     out.insert("dangerous", s.dangerous);

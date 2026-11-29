@@ -1,0 +1,120 @@
+{
+  "description": "CamelAi FollowTemptation (#424, gap B-50): a baby camel follows a player holding cactus until 2.5 blocks (an adult stops at 3.5); the baby's eye height is its own (1.38, Camel.BABY_STANDING_DIMENSIONS), so it looks at the player with its own pitch.",
+  "tier": "fast",
+  "time": 6000,
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      20,
+      -56,
+      12
+    ]
+  ],
+  "ticks": 260,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        20,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        12
+      ],
+      "to": [
+        20,
+        -58,
+        12
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        12
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        -60,
+        0
+      ],
+      "to": [
+        20,
+        -58,
+        12
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        3.5,
+        -60,
+        6.5
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:cactus",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "calf",
+      "type": "minecraft:camel",
+      "pos": [
+        14.5,
+        -60,
+        4.5
+      ],
+      "seed": 21,
+      "baby": true
+    },
+    {
+      "name": "adult",
+      "type": "minecraft:camel",
+      "pos": [
+        14.5,
+        -60,
+        9.5
+      ],
+      "seed": 22
+    }
+  ],
+  "actions": []
+}
