@@ -249,6 +249,51 @@ pub fn stop(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, stack: &It
     }
 }
 
+/// `stopUsingItem` of whatever the player uses (a plugin's): the used stack vibrates unless it
+/// was emptied.
+pub fn stop_current(ents: &mut Entities, env: &mut Env<'_>, player: EntityId) {
+    let Some(u) = ents.player(player).and_then(|p| p.survival.using_item) else {
+        return;
+    };
+    let stack = if u.emptied {
+        ItemStack::default()
+    } else {
+        ItemStack::new(u.item, 1)
+    };
+    stop(ents, env, player, &stack);
+}
+
+/// `LivingEntity.startUsingItem(hand)` as a plugin calls it: the stack in that hand is used for
+/// its use duration, whatever it is (nothing while an item is in use or the hand is empty).
+pub fn start_hand(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, hand: Hand) {
+    let stack = held(ents, player, hand);
+    let duration = use_duration(&stack);
+    start_using(ents, env, player, hand, &stack, duration);
+}
+
+/// `ServerPlayer.completeUsingItem` as a plugin calls it: the item in use finishes now; with
+/// another item in the hand it is released instead (`releaseUsingItem`).
+pub fn complete(
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    network_ids: &vanillite_world::entity::NetworkIds,
+    player: EntityId,
+) {
+    let Some(u) = ents.player(player).and_then(|p| p.survival.using_item) else {
+        return;
+    };
+    if u.emptied {
+        // `useItem` is the emptied stack: nothing to finish.
+        return;
+    }
+    let stack = held(ents, player, u.hand);
+    if stack.is_empty() || stack.item != u.item {
+        release(ents, env, network_ids, player);
+        return;
+    }
+    finish(ents, env, player, u);
+}
+
 /// `stopUsingItem` without its game event; returns whether an item was in use.
 fn stop_quietly(ents: &mut Entities, player: EntityId) -> bool {
     let was = ents.player_mut(player).and_then(|p| {
