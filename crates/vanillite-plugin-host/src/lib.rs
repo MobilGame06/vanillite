@@ -2069,6 +2069,11 @@ mod tests {
             Some(crash::Refused::Reentered)
         );
         let mut held = vec![crash::enter(b, false).ok()];
+        // Inside `a` through `b`: still a re-entry of `a`.
+        assert_eq!(
+            crash::enter(a, false).err(),
+            Some(crash::Refused::Reentered)
+        );
         held.push(crash::enter(a, true).ok());
         assert_eq!(crash::current_plugin().as_deref(), Some("a"));
         assert!(held.iter().all(Option::is_some));
