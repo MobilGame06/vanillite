@@ -301,6 +301,8 @@ pub struct Survival {
     pub death_time: i32,
     /// `isRemoved()`: `tickDeath` removed the dead player (once, until it respawns).
     pub removed: bool,
+    /// The block boxes of the pose fit test (`updatePlayerPose`), kept between ticks.
+    pub pose_scratch: Vec<vanillite_base::Aabb>,
     /// `skipDropExperience` (`wasExperienceConsumed`): a sculk catalyst took the experience
     /// reward (an armor stand the player broke next to one); the player drops no orbs and
     /// feeds no catalyst until it respawns.
@@ -487,6 +489,7 @@ impl Default for Survival {
             last_hurt: 0.0,
             death_time: 0,
             removed: false,
+            pose_scratch: Vec::new(),
             experience_consumed: false,
             xp: Experience::default(),
             score: 0,
@@ -2974,11 +2977,23 @@ pub fn do_tick_end(
     if player.survival.impulse_grace > 0 {
         player.survival.impulse_grace -= 1;
     }
-    crate::elytra::update_player_pose(
-        entity,
-        player.survival.spin_attack.is_some(),
-        crate::effect::attribute_map::scale_of(&player.survival.effects.modifiers),
-    );
+    {
+        let exempt = player.game_mode == GameMode::Spectator
+            || entity.as_ref().flags().contains(EntityFlags::PASSENGER);
+        let blocks = MoveBlocks(env.blocks, env.border);
+        let scratch = &mut player.survival.pose_scratch;
+        crate::elytra::update_player_pose(
+            entity,
+            player.survival.spin_attack.is_some(),
+            player.survival.flying,
+            exempt,
+            crate::effect::attribute_map::scale_of(&player.survival.effects.modifiers),
+            &mut |pos, dims| {
+                let aabb = dims.bounding_box(pos).inflate(-1.0e-7, -1.0e-7, -1.0e-7);
+                crate::mob::physics::no_collision(&blocks, &aabb, scratch)
+            },
+        );
+    }
     player.survival.last_box = Some(entity.as_ref().aabb());
     // `Player.aiStep`: `handleShoulderEntities`.
     let sleeping = player.survival.sleeping_pos.is_some();

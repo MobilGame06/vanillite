@@ -25,6 +25,7 @@ pub mod parse;
 pub mod reader;
 pub mod selector;
 mod snbt;
+mod snbt_error;
 pub mod source;
 mod suggest;
 pub mod suggestion;

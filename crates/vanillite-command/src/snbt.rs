@@ -15,6 +15,13 @@ pub fn parse_tag(r: &mut StringReader<'_>, limits: &Limits) -> Result<Tag, Comma
             Ok(tag)
         }
         Err(e) => {
+            // The message and position of Vanilla's grammar (#336).
+            if !matches!(e, vanillite_nbt::Error::DepthExceeded)
+                && let Some(error) =
+                    crate::snbt_error::vanilla_error(r.string(), start, limits.max_nbt_depth)
+            {
+                return Err(error);
+            }
             let (offset, message) = match e {
                 vanillite_nbt::Error::Syntax { offset, message } => (offset, message),
                 vanillite_nbt::Error::DepthExceeded => (0, "too deep"),

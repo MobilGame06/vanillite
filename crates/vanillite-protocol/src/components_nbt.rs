@@ -72,7 +72,7 @@ pub fn is_transient(type_id: u16) -> bool {
 /// The persistent NBT form of one component value in its wire form. `None` for transient
 /// types and values without a persistent form.
 pub fn to_nbt(type_id: u16, wire: &[u8], names: &dyn RegistryNames) -> Result<Tag> {
-    let mut c = Conv { names, depth: 0 };
+    let mut c = Conv::new(names);
     let mut r = Reader::new(wire);
     let tag = c.value_to_nbt(type_id, &mut r)?;
     if r.remaining() == 0 {
@@ -85,11 +85,29 @@ pub fn to_nbt(type_id: u16, wire: &[u8], names: &dyn RegistryNames) -> Result<Ta
 /// The wire form of one component value from its persistent NBT form, checked like a value
 /// from a client.
 pub fn from_nbt(type_id: u16, tag: &Tag, names: &dyn RegistryNames) -> Result<Box<[u8]>> {
-    let mut c = Conv { names, depth: 0 };
+    let mut c = Conv::new(names);
     let mut out = Vec::new();
     c.value_to_wire(type_id, tag, &mut out)?;
     crate::components::validate(type_id, &out, names)?;
     Ok(out.into_boxed_slice())
+}
+
+/// [`from_nbt`] with the codec's message where Vanilla's is known (an unknown entry of a static
+/// registry), else the error's text.
+pub fn from_nbt_message(
+    type_id: u16,
+    tag: &Tag,
+    names: &dyn RegistryNames,
+) -> std::result::Result<Box<[u8]>, String> {
+    let mut c = Conv::new(names);
+    let mut out = Vec::new();
+    let result = c
+        .value_to_wire(type_id, tag, &mut out)
+        .and_then(|()| crate::components::validate(type_id, &out, names));
+    match result {
+        Ok(()) => Ok(out.into_boxed_slice()),
+        Err(e) => Err(c.unknown.take().unwrap_or_else(|| e.to_string())),
+    }
 }
 
 /// The persistent key of a component type (`minecraft:<type>`).
@@ -1085,9 +1103,20 @@ fn uuid_from_tag(tag: &Tag) -> Result<u128> {
 struct Conv<'n> {
     names: &'n dyn RegistryNames,
     depth: u32,
+    /// The codec message of the first unknown entry of a static registry
+    /// (`Registry.byNameCodec`), for [`from_nbt_message`].
+    unknown: std::cell::RefCell<Option<String>>,
 }
 
-impl Conv<'_> {
+impl<'n> Conv<'n> {
+    fn new(names: &'n dyn RegistryNames) -> Self {
+        Self {
+            names,
+            depth: 0,
+            unknown: std::cell::RefCell::new(None),
+        }
+    }
+
     fn deeper(&mut self) -> Result<()> {
         self.depth = self.depth.saturating_add(1);
         if self.depth > MAX_NESTING {
@@ -1113,7 +1142,15 @@ impl Conv<'_> {
     fn entry_id(&self, registry: &str, name: &str) -> Result<usize> {
         let name = normalize(name);
         let id = match Registry::by_name(registry) {
-            Some(r) => r.id(&name).map(usize::from),
+            Some(r) => {
+                let id = r.id(&name).map(usize::from);
+                if id.is_none() {
+                    self.unknown.borrow_mut().get_or_insert_with(|| {
+                        format!("Unknown registry key in ResourceKey[minecraft:root / {registry}]: {name}")
+                    });
+                }
+                id
+            }
             None => self.names.entry_id(registry, &name),
         };
         id.ok_or(Error::Invalid("unknown registry entry name"))

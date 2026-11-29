@@ -1538,8 +1538,23 @@ impl Tick<'_, '_> {
             if p.survival.is_dead_or_dying() {
                 return None;
             }
-            f64::from(e.kind().info().eye_height)
-                * f64::from(e.dims().height / e.kind().info().height.max(0.01))
+            // `EntityDimensions.eyeHeight` of the player's pose, scaled with its size.
+            let pose = e.pose();
+            let base: f32 = match pose {
+                vanillite_world::entity::Pose::Crouching => 1.27,
+                vanillite_world::entity::Pose::Swimming
+                | vanillite_world::entity::Pose::FallFlying
+                | vanillite_world::entity::Pose::SpinAttack => 0.4,
+                vanillite_world::entity::Pose::Sleeping => 0.2,
+                _ => 1.62,
+            };
+            let unscaled = crate::player::dimensions(pose).height;
+            let scale = if unscaled > 0.0 {
+                e.dims().height / unscaled
+            } else {
+                1.0
+            };
+            f64::from(base * scale)
         };
         Some(Other {
             pos: e.pos(),
