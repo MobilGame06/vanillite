@@ -114,7 +114,14 @@ pub struct Data {
     pub sleeping_pos: Option<Option<[i32; 3]>>,
     /// `DATA_PLAYER_ABSORPTION_ID` (index 17 of players).
     pub absorption: Option<f32>,
+    /// `DATA_TICKS_FROZEN` (index 7).
+    pub frozen: Option<i32>,
+    /// The parrot variants on the left and right shoulder of a player (indices 19 and 20).
+    pub shoulders: [Option<Option<i32>>; 2],
 }
+
+/// `Pose.SWIMMING` (also crawling).
+pub const POSE_SWIMMING: u8 = 3;
 
 /// `Pose.SLEEPING`.
 pub const POSE_SLEEPING: u8 = 2;
@@ -212,6 +219,9 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
                 _ => {}
             }),
             serializer::INT => r.varint().map(|v| {
+                if index == 7 {
+                    d.frozen = Some(v);
+                }
                 if index == 8 && is_tnt {
                     d.fuse = Some(v);
                 }
@@ -313,10 +323,18 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
                     d.pose = u8::try_from(v).ok();
                 }
             }),
+            // Absent (0) or the value + 1.
+            serializer::OPTIONAL_UNSIGNED_INT => r.varint().map(|v| {
+                if is_player && (index == 19 || index == 20) {
+                    let side = usize::from(index == 20);
+                    if let Some(s) = d.shoulders.get_mut(side) {
+                        *s = Some((v > 0).then(|| v.saturating_sub(1)));
+                    }
+                }
+            }),
             serializer::DIRECTION
             | serializer::BLOCK_STATE
             | serializer::OPTIONAL_BLOCK_STATE
-            | serializer::OPTIONAL_UNSIGNED_INT
             | serializer::FIRST_VARIANT..=serializer::LAST_VARIANT
             | serializer::FIRST_STATE..=serializer::LAST_STATE
             | serializer::HUMANOID_ARM

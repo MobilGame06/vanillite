@@ -103,6 +103,9 @@ pub mod id {
     pub const STOP_SOUND: u32 = 87;
     pub const TOAST_REQUEST: u32 = 186;
     pub const CLIENTBOUND_CLOSE_FORM: u32 = 310;
+    pub const UPDATE_CLIENT_INPUT_LOCKS: u32 = 196;
+    pub const CAMERA_PRESETS: u32 = 198;
+    pub const CAMERA_INSTRUCTION: u32 = 300;
 }
 
 /// Inventory window ids.
@@ -200,6 +203,7 @@ pub mod level_event {
     pub const STOP_THUNDER: i32 = 3004;
     pub const START_BLOCK_CRACKING: i32 = 3600;
     pub const STOP_BLOCK_CRACKING: i32 = 3601;
+    pub const PARTICLES_TELEPORT: i32 = 2013;
 }
 
 /// `actor_event` ids used here.
@@ -216,6 +220,9 @@ pub mod actor_event {
     pub const WITCH_HAT_MAGIC: u8 = 24;
     pub const FIREWORK_EXPLODE: u8 = 25;
     pub const TALISMAN_ACTIVATE: u8 = 65;
+    pub const START_ATTACKING: u8 = 4;
+    pub const STOP_ATTACKING: u8 = 5;
+    pub const USE_ITEM: u8 = 9;
 }
 
 /// `animate` actions.
@@ -319,6 +326,12 @@ pub mod meta {
     pub const FLAG_TAMED: u32 = 28;
     pub const FLAG_LEASHED: u32 = 30;
     pub const FLAG_CHESTED: u32 = 36;
+    pub const FLAG_SHAKING: u32 = 40;
+    pub const FLAG_DAMAGE_NEARBY_MOBS: u32 = 56;
+    pub const FLAG2_CRAWLING: u32 = 114 - 64;
+    pub const SEAT_OFFSET: u32 = 56;
+    pub const SEAT_LOCK_RIDER_ROTATION: u32 = 57;
+    pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
 }
 
 /// Entity metadata, written in key order (some client features need sorted keys).
@@ -369,6 +382,13 @@ impl Metadata {
     pub fn block_pos(mut self, key: u32, v: [i32; 3]) -> Self {
         self.entry(key, 6);
         io::write_block_pos(&mut self.data, v);
+        self
+    }
+
+    /// A `vec3` entry.
+    pub fn vec3(mut self, key: u32, v: [f32; 3]) -> Self {
+        self.entry(key, 8);
+        io::write_vec3(&mut self.data, v);
         self
     }
 
@@ -2132,6 +2152,76 @@ pub fn set_title(action: i32, text: &str, times: [i32; 3]) -> Vec<u8> {
     for _ in 0..3 {
         io::write_str(&mut out, "");
     }
+    out
+}
+
+/// `update_client_input_locks` (a bit set of locked inputs).
+pub fn input_locks(locks: u32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(5);
+    io::write_varu32(&mut out, locks);
+    out
+}
+
+/// The input lock of jumping.
+pub const LOCK_JUMP: u32 = 1 << 6;
+
+/// Camera preset ids of [`camera_presets`].
+pub mod camera {
+    pub const FIRST_PERSON: u32 = 0;
+    pub const FREE: u32 = 1;
+}
+
+/// `camera_presets` (1.26.60 layout): the vanilla first-person and free presets, without
+/// overrides.
+pub fn camera_presets() -> Vec<u8> {
+    let mut out = Vec::with_capacity(96);
+    io::write_varu32(&mut out, 2);
+    for name in ["minecraft:first_person", "minecraft:free"] {
+        io::write_str(&mut out, name);
+        io::write_str(&mut out, ""); // parent
+        // 20 absent optional overrides (position ... control scheme), no inherited starting
+        // rotation and no starting rotation.
+        out.extend_from_slice(&[0; 22]);
+    }
+    out
+}
+
+/// `camera_instruction` (1.26.60 layout) setting a preset: at `pos` with `rot` (pitch, yaw)
+/// eased linearly over `ease` seconds, or the plain preset (`None`) as the new default.
+pub fn camera_set(preset: u32, view: Option<([f32; 3], [f32; 2], f32)>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(48);
+    out.push(1); // set
+    out.extend_from_slice(&preset.to_le_bytes());
+    match view {
+        Some((pos, rot, ease)) => {
+            out.extend_from_slice(&[1, 0]); // linear ease
+            out.extend_from_slice(&ease.to_le_bytes());
+            out.push(1);
+            io::write_vec3(&mut out, pos);
+            out.push(1);
+            for v in rot {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+            // No facing, view offset, entity offset or default flag.
+            out.extend_from_slice(&[0; 4]);
+        }
+        None => {
+            // No ease, position, rotation, facing, view offset or entity offset; default.
+            out.extend_from_slice(&[0; 6]);
+            out.extend_from_slice(&[1, 1]);
+        }
+    }
+    out.push(0); // ignore starting values component
+    // No clear, fade, target, remove target, field of view, spline, attach or detach.
+    out.extend_from_slice(&[0; 8]);
+    out
+}
+
+/// `camera_instruction` (1.26.60 layout) clearing the camera back to the player's own.
+pub fn camera_clear() -> Vec<u8> {
+    let mut out = vec![0, 1, 1];
+    // No fade, target, remove target, field of view, spline, attach or detach.
+    out.extend_from_slice(&[0; 7]);
     out
 }
 

@@ -53,7 +53,7 @@ impl Session {
         self.world.as_ref().map_or(0, |w| rid(w.entity_id))
     }
 
-    fn next_sequence(&mut self) -> i32 {
+    pub(super) fn next_sequence(&mut self) -> i32 {
         let Some(w) = &mut self.world else {
             return 0;
         };
@@ -61,7 +61,7 @@ impl Session {
         w.sequence
     }
 
-    fn dig(&mut self, action: DigAction, pos: [i32; 3], face: i32) {
+    pub(super) fn dig(&mut self, action: DigAction, pos: [i32; 3], face: i32) {
         let sequence = self.next_sequence();
         self.java_send(&psb::PlayerActionPacket {
             action,
@@ -186,17 +186,19 @@ impl Session {
                         self.interacted = true;
                         self.note_use(super::container::Used::Block(pos));
                         let sequence = self.next_sequence();
+                        let click = click.map(|c| c.clamp(0.0, 1.0));
                         self.java_send(&psb::UseItemOn {
                             hand: Hand::MainHand,
                             pos: java_pos(pos),
                             face,
-                            cursor_x: click[0].clamp(0.0, 1.0),
-                            cursor_y: click[1].clamp(0.0, 1.0),
-                            cursor_z: click[2].clamp(0.0, 1.0),
+                            cursor_x: click[0],
+                            cursor_y: click[1],
+                            cursor_z: click[2],
                             inside: false,
                             world_border_hit: false,
                             sequence,
                         });
+                        self.offhand_after_block_use(sequence, pos, face, click);
                     }
                     0 | 1 => {
                         self.interacted = true;
@@ -207,6 +209,7 @@ impl Session {
                             y_rot: yaw,
                             x_rot: pitch,
                         });
+                        self.offhand_after_use(yaw, pitch);
                     }
                     2 => {
                         let creative = self
@@ -258,6 +261,10 @@ impl Session {
 
     /// `attack` (Java 26.3): the target's entity id.
     fn attack(&mut self, java: i32) {
+        if self.try_stab() {
+            return;
+        }
+        self.reset_attack_strength();
         let mut body = Vec::with_capacity(8);
         vanillite_protocol::codec::write_varint(
             &mut body,
@@ -344,7 +351,12 @@ impl Session {
     pub(super) fn flush_swing(&mut self, missed: bool) {
         let swing = std::mem::take(&mut self.swing_pending) || missed;
         if swing && !std::mem::take(&mut self.interacted) {
+            // A spear stabs at whatever is in front of it.
+            if missed {
+                self.try_stab();
+            }
             self.java_send(&psb::Punch);
+            self.reset_attack_strength();
         }
         self.interacted = false;
     }
@@ -751,6 +763,7 @@ impl Session {
             {
                 self.java_passengers(e, Vec::new());
             }
+            self.combat_entity_removed(e);
             let removed = self.world.as_mut().and_then(|w| w.entities.remove(&e));
             if let Some(frame) = removed.as_ref().filter(|r| r.kind == Kind::Frame) {
                 // The frame block goes back to air (frames hang in air).
@@ -905,6 +918,13 @@ impl Session {
             next.bed = b;
         }
         let player = e.kind == Kind::Player;
+        if player {
+            for (side, left) in [(0, true), (1, false)] {
+                if let Some(Some(v)) = data.shoulders.get(side) {
+                    self.shoulder_parrot(d.entity_id, left, *v);
+                }
+            }
+        }
         if player && let Some(u) = data.living_flags {
             next.using = u;
         }
@@ -923,7 +943,11 @@ impl Session {
                 w.me = next.clone();
             }
         }
-        if !changed && data.fuse.is_none() && data.effect_color.is_none() && data.villager.is_none()
+        if !changed
+            && data.fuse.is_none()
+            && data.effect_color.is_none()
+            && data.villager.is_none()
+            && data.frozen.is_none()
         {
             return;
         }
@@ -931,6 +955,24 @@ impl Session {
         let mut fl2 = 0i64;
         if next.pose == entity::POSE_SLEEPING {
             fl2 |= 1i64.wrapping_shl(meta::FLAG2_SLEEPING);
+        }
+        // Java crawls in the swimming pose without the swimming flag.
+        if next.pose == entity::POSE_SWIMMING && next.flags & shared::SWIMMING == 0 {
+            fl2 |= 1i64.wrapping_shl(meta::FLAG2_CRAWLING);
+        }
+        // A riptide spin attack of another player.
+        if player && !own && next.using & 4 != 0 {
+            fl |= 1i64.wrapping_shl(meta::FLAG_DAMAGE_NEARBY_MOBS);
+        }
+        if own && self.combat.weightless {
+            fl &= !1i64.wrapping_shl(meta::FLAG_HAS_GRAVITY);
+        }
+        // The Java client caps the frozen overlay at 140 ticks.
+        let frozen = data
+            .frozen
+            .map(|t| f32_of(f64::from(t.clamp(0, 140)) / 140.0));
+        if !own && frozen.is_some_and(|f| f >= 1.0) {
+            fl |= 1i64.wrapping_shl(meta::FLAG_SHAKING);
         }
         if next.using & 1 != 0 {
             let hand = if next.using & 2 != 0 {
@@ -959,6 +1001,9 @@ impl Session {
                 };
                 m = m.byte(meta::PLAYER_FLAGS, sleep);
             }
+        }
+        if let Some(f) = frozen {
+            m = m.float(meta::FREEZING_EFFECT_STRENGTH, f);
         }
         if own && let Some(a) = data.absorption {
             self.own_attribute("minecraft:absorption", a.clamp(0.0, 1024.0), 0.0);
@@ -1214,6 +1259,48 @@ impl Session {
         // `EntityEvent` ids of 26.3.
         let event = match e.event {
             3 => actor_event::DEATH,
+            // Attacks of iron golems, evoker fangs, wardens, ravagers, hoglins and zoglins.
+            4 if matches!(
+                java_name,
+                "minecraft:iron_golem"
+                    | "minecraft:evoker_fangs"
+                    | "minecraft:warden"
+                    | "minecraft:ravager"
+                    | "minecraft:hoglin"
+                    | "minecraft:zoglin"
+            ) =>
+            {
+                actor_event::START_ATTACKING
+            }
+            9 => actor_event::USE_ITEM,
+            46 => {
+                // Teleport particles (chorus fruit, endermen, shulkers).
+                if let Some(pos) = self.entity_pos(e.entity_id) {
+                    let at = f3([pos[0], pos[1] + 1.0, pos[2]]);
+                    self.send(
+                        id::LEVEL_EVENT,
+                        &bp::level_event(level_event::PARTICLES_TELEPORT, at, 0),
+                    );
+                }
+                return;
+            }
+            58 if java_name == "minecraft:goat" => actor_event::START_ATTACKING,
+            59 if java_name == "minecraft:goat" => actor_event::STOP_ATTACKING,
+            60 => {
+                // The poof of a dying or converting mob.
+                if let (Some(pos), Some(name)) = (
+                    self.entity_pos(e.entity_id),
+                    crate::data::particle_name("minecraft:poof"),
+                ) {
+                    let dimension = self.dimension();
+                    let at = f3([pos[0], pos[1] + 0.5, pos[2]]);
+                    self.send(
+                        id::SPAWN_PARTICLE_EFFECT,
+                        &bp::spawn_particle_effect(dimension, at, name),
+                    );
+                }
+                return;
+            }
             6 => actor_event::TAME_FAILED,
             7 => actor_event::TAME_SUCCEEDED,
             8 => actor_event::SHAKE_WETNESS,
@@ -1246,6 +1333,16 @@ impl Session {
             _ => return,
         };
         self.send(id::ACTOR_EVENT, &bp::actor_event(runtime, event, 0));
+    }
+
+    /// The position of a known entity or the own player.
+    fn entity_pos(&self, java: i32) -> Option<[f64; 3]> {
+        let w = self.world.as_ref()?;
+        if w.java_id == java {
+            Some(w.pos)
+        } else {
+            w.entities.get(&java).map(|e| e.pos)
+        }
     }
 
     /// A sound at an entity (or the own player).
@@ -1514,6 +1611,7 @@ impl Session {
     ) {
         self.clear_heads();
         self.pistons.clear();
+        self.combat_world_reset();
         let Some(w) = &mut self.world else {
             return;
         };
@@ -1599,13 +1697,21 @@ impl Session {
                 .map(|c| crate::text::render(&c, &language))
                 .ok()
         };
+        if matches!(
+            packet,
+            ids::OPEN_SCREEN | ids::MOUNT_SCREEN_OPEN | ids::OPEN_SIGN_EDITOR | ids::SHOW_DIALOG
+        ) {
+            self.offhand_consumed();
+        }
         match packet {
             ids::SET_TITLE_TEXT => {
+                self.server_title();
                 if let Some(t) = text(&mut r) {
                     self.send(id::SET_TITLE, &bp::set_title(2, &t, [0; 3]));
                 }
             }
             ids::SET_SUBTITLE_TEXT => {
+                self.server_title();
                 if let Some(t) = text(&mut r) {
                     self.send(id::SET_TITLE, &bp::set_title(3, &t, [0; 3]));
                 }
@@ -1617,11 +1723,15 @@ impl Session {
             }
             ids::SET_TITLES_ANIMATION => {
                 if let (Ok(a), Ok(b), Ok(c)) = (r.i32(), r.i32(), r.i32()) {
+                    self.server_title_times(Some([a, b, c]));
                     self.send(id::SET_TITLE, &bp::set_title(5, "", [a, b, c]));
                 }
             }
             ids::CLEAR_TITLES => {
                 let reset = r.u8().is_ok_and(|v| v != 0);
+                if reset {
+                    self.server_title_times(None);
+                }
                 self.send(id::SET_TITLE, &bp::set_title(i32::from(reset), "", [0; 3]));
             }
             ids::BOSS_EVENT => self.java_boss(&mut r),
@@ -1714,6 +1824,19 @@ impl Session {
                 }
             }
             ids::CLEAR_DIALOG => self.clear_dialog(),
+            ids::SET_CAMERA => {
+                if let Ok(c) = r.varint() {
+                    self.java_set_camera(c);
+                }
+            }
+            ids::UPDATE_TAGS => {
+                if let Ok(t) = pcb::UpdateTags::decode(&mut r) {
+                    self.java_tags(&t);
+                }
+            }
+            // Bedrock cannot take back a chat message; it keeps the biomes a chunk came with
+            // (`/fillbiome` shows after the chunk is sent again).
+            ids::DELETE_CHAT | ids::CHUNKS_BIOMES => {}
             ids::SERVER_LINKS => {
                 if let Ok(l) = pcb::ServerLinks::decode(&mut r) {
                     self.java_server_links(&l.links);
@@ -1749,6 +1872,16 @@ impl Session {
         else {
             return;
         };
+        let own = self.world.as_ref().is_some_and(|w| w.java_id == entity);
+        if own
+            && vanillite_data::registry::Registry::by_name("minecraft:mob_effect")
+                .and_then(|r| r.id("minecraft:jump_boost"))
+                .is_some_and(|j| i32::from(j) == effect)
+            && self.own_jump_boost(update.map(|(a, d, _)| (a, d)))
+        {
+            // Shown together with a raised `jump_strength`.
+            return;
+        }
         let runtime = self.actor(entity);
         let body = match update {
             None => bp::mob_effect(runtime, 3, bedrock, 0, false, 0),
@@ -1832,8 +1965,12 @@ impl Session {
         if let Some(k) = knockback
             && let Some(w) = &self.world
         {
+            // Java adds the knockback to the player's movement (wind charge jumps).
             let own = rid(w.entity_id);
-            self.send(id::SET_ACTOR_MOTION, &bp::set_actor_motion(own, f3(k)));
+            let m = self.combat.motion;
+            let [mx, my, mz] = m;
+            let v = [mx + f32_of(k[0]), my + f32_of(k[1]), mz + f32_of(k[2])];
+            self.send(id::SET_ACTOR_MOTION, &bp::set_actor_motion(own, v));
         }
     }
 
@@ -2093,6 +2230,11 @@ fn painting_center(block: [i32; 3], direction: u8, w: i32, h: i32) -> [f32; 3] {
 }
 
 /// All Bedrock flags of a known entity.
+/// The Bedrock flags of the own player's entity data.
+pub(super) fn own_actor_flags(e: &Entity) -> i64 {
+    actor_flags(e, true, false)
+}
+
 fn actor_flags(e: &Entity, player: bool, tnt: bool) -> i64 {
     let mut fl = base_flags(e.flags, player);
     for (on, flag) in [
