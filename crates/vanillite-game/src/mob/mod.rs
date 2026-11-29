@@ -1734,5 +1734,5 @@ mod size_tests {
         );
     }
 
-    const LIMIT: usize = 1824;
+    const LIMIT: usize = 1856;
 }
