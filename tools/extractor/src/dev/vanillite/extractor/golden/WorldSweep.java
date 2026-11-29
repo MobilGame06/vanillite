@@ -82,7 +82,8 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
  * <p>Usage: {@code java -cp <classes>:<server jar>:<libraries> dev.vanillite.extractor.golden.WorldSweep
  * <out dir> <kind>:<seed>:<min chunk x>:<min chunk z>:<size>...}; kinds: {@code overworld},
  * {@code nether}, {@code end}, {@code amplified}, {@code large_biomes} (overworld biome source
- * with the noise settings of that name) and {@code flat} (the default flat preset, {@code
+ * with the noise settings of that name), {@code inline} (the data pack dimension of the file in the system
+ * property {@code vanillite.inline.dimension}) and {@code flat} (the default flat preset, {@code
  * FlatLevelGeneratorSettings.getDefault}: classic layers, villages and strongholds). Each job
  * writes {@code <out>/<kind>_<seed>_<x>_<z>_<size>.bin.gz}.
  *
@@ -178,6 +179,9 @@ public final class WorldSweep {
         BuiltinDimensionTypes.OVERWORLD, -64, 384, new int[0]);
     private static final Dimension LARGE_BIOMES = new Dimension("minecraft:large_biomes",
         NoiseGeneratorSettings.LARGE_BIOMES, BuiltinDimensionTypes.OVERWORLD, -64, 384, new int[0]);
+    /** A data pack dimension with inline noise settings and biome source (#417). */
+    private static final Dimension INLINE = new Dimension("vanillite:inline", null, BuiltinDimensionTypes.OVERWORLD,
+        -64, 384, new int[0]);
     /** The flat world: a noise world's level, random state and registries with a flat generator. */
     private static final Dimension FLAT = new Dimension("minecraft:flat", NoiseGeneratorSettings.OVERWORLD,
         BuiltinDimensionTypes.OVERWORLD, -64, 384, new int[0]);
@@ -225,6 +229,7 @@ public final class WorldSweep {
         case "amplified" -> AMPLIFIED;
         case "large_biomes" -> LARGE_BIOMES;
         case "flat" -> FLAT;
+        case "inline" -> INLINE;
         default -> throw new IllegalArgumentException("unknown kind " + kind);
       };
       this.level = switch (kind) {

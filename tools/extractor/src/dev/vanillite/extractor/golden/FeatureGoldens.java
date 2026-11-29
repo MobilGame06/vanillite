@@ -244,10 +244,19 @@ public final class FeatureGoldens {
     World(Dimension dimension, long seed) throws Exception {
       this.dimension = dimension;
       this.seed = seed;
-      Holder<NoiseGeneratorSettings> settings =
-          lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(dimension.settings());
+      // Without a settings key: a data pack dimension's generator (system property
+      // `vanillite.inline.dimension`, a JSON file) decoded like a `LevelStem`'s, with inline
+      // noise settings and biome source.
+      NoiseBasedChunkGenerator inline = dimension.settings() != null ? null
+          : (NoiseBasedChunkGenerator) ChunkGenerator.CODEC.parse(
+              net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, lookup),
+              com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(
+                  java.nio.file.Path.of(System.getProperty("vanillite.inline.dimension")))))
+              .getOrThrow();
+      Holder<NoiseGeneratorSettings> settings = inline != null ? inline.generatorSettings()
+          : lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(dimension.settings());
       HolderGetter<Biome> biomes = lookup.lookupOrThrow(Registries.BIOME);
-      BiomeSource source = switch (dimension.name()) {
+      BiomeSource source = inline != null ? inline.getBiomeSource() : switch (dimension.name()) {
         case "minecraft:nether" -> MultiNoiseBiomeSource.createFromPreset(lookup
             .lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
             .getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER));

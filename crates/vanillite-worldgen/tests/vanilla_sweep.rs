@@ -36,6 +36,7 @@ use vanillite_data::block::BlockState;
 use vanillite_nbt::{Budget, Compound, Tag};
 use vanillite_storage::Compression;
 use vanillite_worldgen::feature::region::block_entity_type;
+use vanillite_worldgen::settings::NoiseGeneratorSettings;
 use vanillite_worldgen::template::transform::direction_name;
 use vanillite_worldgen::template::{BoundingBox, StructureTemplateManager};
 use vanillite_worldgen::{
@@ -175,7 +176,7 @@ fn generator(kind: &str, seed: i64, dir: PathBuf) -> Generators {
             false,
             "minecraft:the_end",
         ),
-        "amplified" | "large_biomes" | "overworld" | "flat" => (
+        "amplified" | "large_biomes" | "overworld" | "flat" | "inline" => (
             match kind {
                 "amplified" => "minecraft:amplified",
                 "large_biomes" => "minecraft:large_biomes",
@@ -220,6 +221,25 @@ fn generator(kind: &str, seed: i64, dir: PathBuf) -> Generators {
             Arc::new(StructureTemplateManager::new(packs)),
         )
         .expect("flat generator")
+    } else if kind == "inline" {
+        // A data pack dimension's generator with inline noise settings and biome source (#417),
+        // as the server builds it.
+        let generator: Value = serde_json::from_str(include_str!("data/inline_dimension.json"))
+            .expect("inline dimension");
+        let settings = NoiseGeneratorSettings::from_holder(packs, &generator["settings"])
+            .expect("inline noise settings");
+        let spec = DimensionSpec {
+            biome_source: &generator["biome_source"],
+            ..spec
+        };
+        TerrainGenerator::with_settings(
+            packs,
+            spec,
+            settings,
+            seed,
+            Arc::new(StructureTemplateManager::new(packs)),
+        )
+        .expect("inline generator")
     } else {
         TerrainGenerator::new(packs, spec, seed).expect("generator")
     };

@@ -461,6 +461,19 @@ impl TerrainGenerator {
         Self::build(packs, dimension, settings, seed, templates, None)
     }
 
+    /// [`Self::with_templates`] for already parsed `settings` (e.g. inline noise settings of a
+    /// data pack dimension, [`NoiseGeneratorSettings::from_holder`]); `dimension.noise_settings`
+    /// is not read.
+    pub fn with_settings(
+        packs: &LoadedPacks,
+        dimension: DimensionSpec<'_>,
+        settings: NoiseGeneratorSettings,
+        seed: i64,
+        templates: Arc<StructureTemplateManager>,
+    ) -> Result<Self, Error> {
+        Self::build(packs, dimension, settings, seed, templates, None)
+    }
+
     /// A flat generator (`FlatLevelSource`) of `flat` for a level of that height, reading
     /// structure templates through `templates`.
     pub fn flat_with_templates(

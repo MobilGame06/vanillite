@@ -16,6 +16,7 @@ use vanillite_world::chunks::Chunks;
 use vanillite_chunk::slots::{ChunkGenerator, ChunkGeneratorProvider, FlatGenerator, WorldInfo};
 use vanillite_datapack::LoadedPacks;
 use vanillite_world::chunks::Executor;
+use vanillite_worldgen::settings::NoiseGeneratorSettings;
 use vanillite_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
 use crate::compute::Compute;
@@ -463,15 +464,15 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
             }
             return Ok(Arc::new(FlatGenerator::classic(world)));
         };
+        // A `worldgen/noise_settings` id or inline settings (`RegistryFileCodec`).
         let (noise_settings, biome_source) = if flat.is_some() {
-            (String::new(), &serde_json::Value::Null)
+            (serde_json::Value::Null, &serde_json::Value::Null)
         } else {
             (
                 generator
                     .get("settings")
-                    .and_then(|s| s.as_str())
-                    .ok_or("inline noise settings are not supported")?
-                    .to_owned(),
+                    .ok_or("no noise settings")?
+                    .clone(),
                 generator.get("biome_source").ok_or("no biome source")?,
             )
         };
@@ -486,7 +487,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
             vanillite_worldgen::SharedTerrain::deferred(move || {
                 let started = std::time::Instant::now();
                 let spec = DimensionSpec {
-                    noise_settings: &noise_settings,
+                    noise_settings: noise_settings.as_str().unwrap_or_default(),
                     biome_source: &biome_source,
                     min_y,
                     height,
@@ -502,9 +503,17 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
                         seed,
                         Arc::clone(&templates),
                     ),
-                    None => {
-                        TerrainGenerator::with_templates(&packs, spec, seed, Arc::clone(&templates))
-                    }
+                    None => NoiseGeneratorSettings::from_holder(&packs, &noise_settings).and_then(
+                        |settings| {
+                            TerrainGenerator::with_settings(
+                                &packs,
+                                spec,
+                                settings,
+                                seed,
+                                Arc::clone(&templates),
+                            )
+                        },
+                    ),
                 };
                 log::debug!(
                     "{dimension}: terrain generator built in {:.0?}",
@@ -1164,10 +1173,14 @@ pub(crate) fn climate(
     };
     let generator = world_gen.generator(dimension);
     let sea_level = generator
-        .and_then(|g| g.get("settings")?.as_str())
-        .and_then(|id| packs.registry("minecraft:worldgen/noise_settings")?.get(id))
-        .and_then(|entry| serde_json::from_str::<serde_json::Value>(entry.json.get()).ok())
-        .and_then(|json| json.get("sea_level")?.as_i64())
+        .and_then(|g| match g.get("settings")? {
+            serde_json::Value::String(id) => packs
+                .registry("minecraft:worldgen/noise_settings")?
+                .get(id)
+                .and_then(|entry| serde_json::from_str(entry.json.get()).ok()),
+            inline => Some(inline.clone()),
+        })
+        .and_then(|json: serde_json::Value| json.get("sea_level")?.as_i64())
         .and_then(|v| i32::try_from(v).ok())
         .unwrap_or(-63);
     Some(vanillite_game::block::weather::Climate {

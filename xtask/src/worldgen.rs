@@ -26,6 +26,21 @@ const KINDS: [&str; 6] = [
     "flat",
 ];
 
+/// The worldgen sweep's kinds: [`KINDS`] plus `inline`, a data pack dimension with inline noise
+/// settings and biome source ([`INLINE_DIMENSION`], #417).
+const WORLDGEN_KINDS: [&str; 7] = [
+    "overworld",
+    "nether",
+    "end",
+    "amplified",
+    "large_biomes",
+    "flat",
+    "inline",
+];
+
+/// The `minecraft:noise` generator of the `inline` kind, relative to the repository root.
+const INLINE_DIMENSION: &str = "crates/vanillite-worldgen/tests/data/inline_dimension.json";
+
 /// SplitMix64: the seeds and far areas from the start seed.
 fn mix(state: &mut u64) -> u64 {
     *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -48,6 +63,8 @@ struct Sweep {
     test: &'static str,
     /// Chunks per side of the origin area.
     size: i32,
+    /// The kinds it covers (all by default).
+    kinds: &'static [&'static str],
 }
 
 /// `cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N]
@@ -64,6 +81,7 @@ pub fn sweep(root: &Path, args: &[&str]) -> Result<()> {
             package: "vanillite-worldgen",
             test: "vanilla_sweep",
             size: 16,
+            kinds: &WORLDGEN_KINDS,
         },
     )
 }
@@ -81,6 +99,7 @@ pub fn light_sweep(root: &Path, args: &[&str]) -> Result<()> {
             package: "vanillite-light",
             test: "vanilla_light_sweep",
             size: 6,
+            kinds: &KINDS,
         },
     )
 }
@@ -90,7 +109,7 @@ fn run_sweep(root: &Path, args: &[&str], sweep: &Sweep) -> Result<()> {
     let mut start: Option<u64> = None;
     let mut seeds = 3_usize;
     let mut size = sweep.size;
-    let mut kinds: Vec<String> = KINDS.iter().map(|k| (*k).to_owned()).collect();
+    let mut kinds: Vec<String> = sweep.kinds.iter().map(|k| (*k).to_owned()).collect();
     let mut explicit: Vec<i64> = Vec::new();
     let mut keep = false;
     let mut areas: Vec<(i32, i32, i32)> = Vec::new();
@@ -122,8 +141,11 @@ fn run_sweep(root: &Path, args: &[&str], sweep: &Sweep) -> Result<()> {
             ),
             "--kinds" => {
                 kinds = value("--kinds")?.split(',').map(str::to_owned).collect();
-                if let Some(k) = kinds.iter().find(|k| !KINDS.contains(&k.as_str())) {
-                    return Err(format!("unknown kind {k} (kinds: {})", KINDS.join(", ")));
+                if let Some(k) = kinds.iter().find(|k| !sweep.kinds.contains(&k.as_str())) {
+                    return Err(format!(
+                        "unknown kind {k} (kinds: {})",
+                        sweep.kinds.join(", ")
+                    ));
                 }
             }
             "--keep" => keep = true,
@@ -218,6 +240,10 @@ fn run_sweep(root: &Path, args: &[&str], sweep: &Sweep) -> Result<()> {
                     run(Command::new(java_tool("java"))
                         .current_dir(work_dir)
                         .arg("-Xmx3G")
+                        .arg(format!(
+                            "-Dvanillite.inline.dimension={}",
+                            root.join(INLINE_DIMENSION).display()
+                        ))
                         .arg("-cp")
                         .arg(classpath)
                         .arg(format!("dev.vanillite.extractor.golden.{}", sweep.class))
