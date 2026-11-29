@@ -95,6 +95,12 @@ impl EntityFlags {
     pub const NAME_VISIBLE: EntityFlags = EntityFlags(1 << 17);
     /// `Entity.hasVisualFire`: clients see the entity burn; it takes no damage from it.
     pub const VISUAL_FIRE: EntityFlags = EntityFlags(1 << 18);
+    /// The tracker sends the movement as minecart steps (`NewMinecartBehavior`, the
+    /// `minecart_improvements` experiment: `ServerEntity.handleMinecartPosRot`).
+    pub const MINECART_STEPS: EntityFlags = EntityFlags(1 << 19);
+    /// With [`EntityFlags::MINECART_STEPS`]: steps were recorded that are not sent yet
+    /// (`NewMinecartBehavior.lerpSteps` is not empty).
+    pub const PENDING_STEPS: EntityFlags = EntityFlags(1 << 20);
 
     /// Shared flag `FLAG_ONFIRE`.
     pub const ON_FIRE: EntityFlags = EntityFlags(1 << 8);

@@ -373,7 +373,18 @@ public final class ScenarioRecorder {
     // goes through a portal still reaches Vanilla's other level, and generated terrain there
     // (lava flowing into mushrooms, falling gravel) would create entities whose ids and seeds
     // depend on when the worker threads finish its chunks.
-    ParityServer server = ParityServer.start(dir, seed, layers, biome, true, datapack, normalEnd);
+    // `features`: experimental feature flags of the world (not with "dimensions").
+    List<String> features = new ArrayList<>();
+    if (scenario.has("features")) {
+      if (dimensions) {
+        throw new IllegalArgumentException("\"features\" cannot be used with \"dimensions\"");
+      }
+      for (JsonElement f : scenario.getAsJsonArray("features")) {
+        features.add(f.getAsString());
+      }
+    }
+    ParityServer server =
+        ParityServer.start(dir, seed, layers, biome, true, datapack, normalEnd, features);
     ScenarioEntities entities = null;
     // The checkpoint (#392), written once the server has stopped and saved its world.
     Path checkpointTo = null;
@@ -574,7 +585,8 @@ public final class ScenarioRecorder {
                 // `stopServer` saves every level with its chunks and chunk tickets; the new
                 // server loads them, and `prepareLevels` loads the chunks of the saved tickets.
                 server.shutdown();
-                server = ParityServer.start(dir, seed, layers, biome, true);
+                server =
+                    ParityServer.start(dir, seed, layers, biome, true, null, false, features);
                 rules(server, scenario);
                 level = server.level();
                 timeAndDifficulty(server, level, scenario);

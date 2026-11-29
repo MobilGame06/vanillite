@@ -344,6 +344,11 @@ impl WorldFactory {
         if let Some(trees) = &trees {
             level.set_tree_features(Arc::clone(trees));
         }
+        level.entities.minecart_improvements = global
+            .packs
+            .features
+            .iter()
+            .any(|f| f == "minecraft:minecart_improvements");
         level.set_maps(Arc::clone(&global.level.maps));
         level.entities.elsewhere = vanillite_game::presence::Elsewhere(Some(Arc::new(
             crate::player_list::WorldElsewhere::new(global, id),

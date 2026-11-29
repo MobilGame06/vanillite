@@ -66,6 +66,9 @@
 //! - `end`: with `dimensions`, `"normal"` generates the End like a new Vanilla world (the
 //!   main island with its spikes and crystals) instead of flat; the dragon fight starts once a
 //!   player is there. Default `"flat"`.
+//! - `features`: experimental feature flags of the world besides `minecraft:vanilla`, with
+//!   their feature packs enabled (`["minecraft:minecart_improvements"]`: minecarts move with
+//!   `NewMinecartBehavior`). Not with `dimensions`.
 //! - `datapack`: with `dimensions`, the data pack `datapacks/<name>/` of this crate is in the
 //!   world's `datapacks/` folder from the start (enabled like a new pack), so its dimensions
 //!   are loaded too; a flat one generates its layers in both servers.
@@ -308,6 +311,8 @@ pub struct WorldSpec {
     pub view_events: bool,
     /// Whether the End generates like a new Vanilla world (`"end": "normal"`).
     pub normal_end: bool,
+    /// Experimental feature flags of the world (`"features"`).
+    pub features: Vec<String>,
     /// Whether frames hold the region's block entities (`"block_entities": true`, #244).
     pub block_entities: bool,
     /// Whether frames hold the commands of their tick with their messages and results
@@ -797,6 +802,19 @@ impl Scenario {
             .get("client_combat")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let features: Vec<String> = v
+            .get("features")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !features.is_empty() && dimensions {
+            return Err("\"features\" cannot be used with \"dimensions\"".to_owned());
+        }
         let normal_end = match v.get("end").and_then(Value::as_str) {
             None | Some("flat") => false,
             Some("normal") => true,
@@ -896,6 +914,7 @@ impl Scenario {
                 client_combat,
                 view_events,
                 normal_end,
+                features,
             },
             min,
             max,
