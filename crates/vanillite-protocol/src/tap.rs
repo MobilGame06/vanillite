@@ -62,6 +62,25 @@ pub struct Peer {
     pub address: Option<std::net::SocketAddr>,
 }
 
+/// Packet bodies listeners of the receiver stage send right before and after the packet they
+/// saw: to that connection only, past the listeners, in order, also when the packet is
+/// cancelled. Empty (and without memory) unless a listener adds one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Around {
+    /// Sent before the packet, in this order.
+    pub before: Vec<Vec<u8>>,
+    /// Sent after the packet, in this order.
+    pub after: Vec<Vec<u8>>,
+}
+
+impl Around {
+    /// Whether no listener added a packet.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.before.is_empty() && self.after.is_empty()
+    }
+}
+
 /// Runs the listeners. Called from network threads, for many connections at once.
 pub trait Interceptor: Send + Sync {
     /// The broadcast stage of a clientbound packet: the listeners that do not depend on the
@@ -69,6 +88,17 @@ pub trait Interceptor: Send + Sync {
     fn broadcast(&self, state: State, id: i32, body: &[u8]) -> Verdict<Vec<u8>>;
     /// The receiver stage of a clientbound packet.
     fn clientbound(&self, peer: Peer, state: State, id: i32, body: &[u8]) -> Verdict<Vec<u8>>;
+    /// [`Interceptor::clientbound`] where listeners may send packets around the packet.
+    fn clientbound_around(
+        &self,
+        peer: Peer,
+        state: State,
+        id: i32,
+        body: &[u8],
+        _around: &mut Around,
+    ) -> Verdict<Vec<u8>> {
+        self.clientbound(peer, state, id, body)
+    }
     /// A serverbound packet, before it is decoded and handled.
     fn serverbound(&self, peer: Peer, state: State, id: i32, body: &[u8]) -> Verdict<Vec<u8>>;
 }
@@ -329,15 +359,28 @@ impl PacketTap {
         body: &[u8],
         broadcast: bool,
     ) -> Verdict<Vec<u8>> {
+        self.clientbound_around(peer, state, body, broadcast, &mut Around::default())
+    }
+
+    /// [`PacketTap::clientbound`] with the packets listeners send around the packet in
+    /// `around` (the writer sends them; they pass no listener).
+    pub fn clientbound_around(
+        &self,
+        peer: Peer,
+        state: State,
+        body: &[u8],
+        broadcast: bool,
+        around: &mut Around,
+    ) -> Verdict<Vec<u8>> {
         let Some(id) = packet_id(body) else {
             return Verdict::Pass;
         };
         let Some(interceptor) = self.interceptor.get() else {
             return Verdict::Pass;
         };
-        let receiver = |id: i32, body: &[u8]| {
+        let mut receiver = |id: i32, body: &[u8]| {
             if self.wants_at(Stage::Receiver, state, id) {
-                interceptor.clientbound(peer, state, id, body)
+                interceptor.clientbound_around(peer, state, id, body, around)
             } else {
                 Verdict::Pass
             }

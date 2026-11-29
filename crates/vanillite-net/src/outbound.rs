@@ -16,7 +16,7 @@ use vanillite_protocol::compress::Codec;
 use vanillite_protocol::frame::{
     FrameEncoder, encode_body, encode_frame, for_each_body, for_each_id,
 };
-use vanillite_protocol::tap::{BatchMark, PacketTap, Peer, Stage, Verdict};
+use vanillite_protocol::tap::{Around, BatchMark, PacketTap, Peer, Stage, Verdict};
 use vanillite_protocol::{Direction, Packet, SharedPacket, State};
 
 /// A message to a connection's writer.
@@ -322,22 +322,43 @@ impl OutTap {
 
     #[cold]
     fn apply(&self, msg: Out, codec: &mut Codec) -> Option<Out> {
+        let mut around = Around::default();
         match msg {
-            Out::Body(body) => match self.tap.clientbound(self.peer, self.state, &body, true) {
-                Verdict::Pass => Some(Out::Body(body)),
-                Verdict::Drop => None,
-                Verdict::Replace(body) => Some(Out::Body(body)),
-            },
+            Out::Body(body) => {
+                let verdict =
+                    self.tap
+                        .clientbound_around(self.peer, self.state, &body, true, &mut around);
+                let kept = match verdict {
+                    Verdict::Pass => Some(body),
+                    Verdict::Drop => None,
+                    Verdict::Replace(body) => Some(body),
+                };
+                if around.is_empty() {
+                    return kept.map(Out::Body);
+                }
+                framed(&around, kept.as_deref(), codec)
+            }
             Out::Shared(packet) => {
                 let packet = match self.tap.shared(self.state, &packet) {
                     Verdict::Pass => packet,
                     Verdict::Drop => return None,
                     Verdict::Replace(replaced) => replaced,
                 };
-                match self
-                    .tap
-                    .clientbound(self.peer, self.state, packet.body(), false)
-                {
+                let verdict = self.tap.clientbound_around(
+                    self.peer,
+                    self.state,
+                    packet.body(),
+                    false,
+                    &mut around,
+                );
+                if !around.is_empty() {
+                    return match verdict {
+                        Verdict::Pass => framed(&around, Some(packet.body()), codec),
+                        Verdict::Drop => framed(&around, None, codec),
+                        Verdict::Replace(body) => framed(&around, Some(&body), codec),
+                    };
+                }
+                match verdict {
                     // Still the buffer every receiver shares.
                     Verdict::Pass => Some(Out::Shared(packet)),
                     Verdict::Drop => None,
@@ -373,10 +394,20 @@ impl OutTap {
         }
         let mut out = Vec::with_capacity(frames.len());
         let rebuilt = for_each_body(&frames, threshold, |body| {
-            match self.tap.clientbound(self.peer, self.state, body, false) {
+            let mut around = Around::default();
+            let verdict =
+                self.tap
+                    .clientbound_around(self.peer, self.state, body, false, &mut around);
+            for before in &around.before {
+                encode_frame(before, threshold, codec, &mut out)?;
+            }
+            match verdict {
                 Verdict::Pass => encode_frame(body, threshold, codec, &mut out)?,
                 Verdict::Drop => {}
                 Verdict::Replace(body) => encode_frame(&body, threshold, codec, &mut out)?,
+            }
+            for after in &around.after {
+                encode_frame(after, threshold, codec, &mut out)?;
             }
             Ok(true)
         });
@@ -386,6 +417,25 @@ impl OutTap {
             Err(_) => Some(Out::Batch(frames, threshold, mark)),
         }
     }
+}
+
+/// A packet (`None`: cancelled) with the packets listeners sent around it, as one batch of
+/// uncompressed frames that passes no listener again.
+fn framed(around: &Around, body: Option<&[u8]>, codec: &mut Codec) -> Option<Out> {
+    let mut out = Vec::new();
+    let bodies = around
+        .before
+        .iter()
+        .map(Vec::as_slice)
+        .chain(body)
+        .chain(around.after.iter().map(Vec::as_slice));
+    for body in bodies {
+        let start = out.len();
+        if encode_frame(body, None, codec, &mut out).is_err() {
+            out.truncate(start);
+        }
+    }
+    (!out.is_empty()).then_some(Out::Batch(out, None, BatchMark::UNKNOWN))
 }
 
 /// The wire side of a TCP writer: framing, compression, encryption and the translation for
@@ -695,6 +745,20 @@ mod tests {
                 _ => Verdict::Pass,
             }
         }
+        fn clientbound_around(
+            &self,
+            peer: Peer,
+            state: State,
+            id: i32,
+            body: &[u8],
+            around: &mut Around,
+        ) -> Verdict<Vec<u8>> {
+            if id == 4 {
+                around.before.push(vec![1, 0xaa]);
+                around.after.push(vec![2, 0xbb]);
+            }
+            self.clientbound(peer, state, id, body)
+        }
         fn serverbound(&self, _: Peer, _: State, _: i32, _: &[u8]) -> Verdict<Vec<u8>> {
             Verdict::Pass
         }
@@ -705,6 +769,7 @@ mod tests {
         tap.install(Arc::new(Listeners));
         if listen {
             let mut mask = Mask::default();
+            mask.set(Stage::Receiver, State::Play, 4);
             mask.set(Stage::Receiver, State::Play, 7);
             mask.set(Stage::Receiver, State::Play, 8);
             mask.set(Stage::Broadcast, State::Play, 9);
@@ -752,6 +817,27 @@ mod tests {
             assert!(framed.is_ok(), "{framed:?}");
         }
         frames
+    }
+
+    #[test]
+    fn listeners_send_packets_around_a_packet() {
+        let mut tap = tap(true);
+        let mut codec = Codec::default();
+        let around = [vec![1, 0xaa], vec![4, 1], vec![2, 0xbb]];
+        assert_eq!(
+            bodies(tap.filter(Out::Body(vec![4, 1]), &mut codec)),
+            around
+        );
+        let shared = Arc::new(SharedPacket::new(vec![4, 1]));
+        assert_eq!(bodies(tap.filter(Out::Shared(shared), &mut codec)), around);
+        let frames = batch(&[vec![5, 1], vec![4, 1], vec![8, 1]], Some(256));
+        assert_eq!(
+            bodies(tap.filter(
+                Out::Batch(frames, Some(256), BatchMark::UNKNOWN),
+                &mut codec
+            )),
+            [vec![5, 1], vec![1, 0xaa], vec![4, 1], vec![2, 0xbb]]
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-abi 1.26
+abi 1.27
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -26,6 +26,9 @@ type GoalTickFn = unsafeextern"C"fn(user:*mutc_void,mob:*constGoalMob,action:*mu
 type PopulateFn = unsafeextern"C"fn(user:*mutc_void,world:*constWorldInfo,chunks:*constGenChunk,count:usize,stride:usize,)->Status
 type PacketFn = unsafeextern"C"fn(user:*mutc_void,ctx:*mutContext,event:*mutPacketEvent)->Status
 type PacketSetFn = unsafeextern"C"fn(state:*mutc_void,body:Bytes)->Status
+type PacketInsertFn = unsafeextern"C"fn(state:*mutc_void,place:u32,body:Bytes)->Status
+type PacketTransactionFn = unsafeextern"C"fn(state:*mutc_void,place:u32,id:*muti32)->Status
+type TransactionFn = unsafeextern"C"fn(user:*mutc_void,ctx:*mutContext,event:*constTransactionEvent,)->Status
 const status::OK: Status = 0
 const status::ERROR: Status = 1
 const status::UNSUPPORTED: Status = 2
@@ -475,6 +478,45 @@ const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const batch_flag::LOAD: u32 = 1
 const batch_flag::UPDATE: u32 = 2
+const collide_flag::BORDER: u32 = 1
+const box_hit::COLLISION: u32 = 1
+const box_hit::LIQUID: u32 = 2
+const move_flag::ON_GROUND: u32 = 1
+const move_flag::COLLIDED_X: u32 = 2
+const move_flag::COLLIDED_Y: u32 = 4
+const move_flag::COLLIDED_Z: u32 = 8
+const move_flag::HORIZONTAL_COLLISION: u32 = 16
+const player_flag::ON_GROUND: u32 = 1
+const player_flag::SPRINTING: u32 = 2
+const player_flag::SNEAKING: u32 = 4
+const player_flag::SWIMMING: u32 = 8
+const player_flag::FALL_FLYING: u32 = 16
+const player_flag::PASSENGER: u32 = 32
+const player_flag::DETAILED: u32 = 65536
+const player_flag::FLYING: u32 = 131072
+const player_flag::AWAITING_TELEPORT: u32 = 262144
+const player_flag::CLIENT_LOADED: u32 = 524288
+const input_key::FORWARD: u32 = 1
+const input_key::BACKWARD: u32 = 2
+const input_key::LEFT: u32 = 4
+const input_key::RIGHT: u32 = 8
+const input_key::JUMP: u32 = 16
+const input_key::SHIFT: u32 = 32
+const input_key::SPRINT: u32 = 64
+const client_edition::JAVA: u32 = 0
+const client_edition::BEDROCK: u32 = 1
+const client_flag::TRANSLATED: u32 = 1
+const client_flag::VIRTUAL: u32 = 2
+const input_mode::UNKNOWN: u32 = 0
+const input_mode::MOUSE: u32 = 1
+const input_mode::TOUCH: u32 = 2
+const input_mode::GAMEPAD: u32 = 3
+const input_mode::MOTION_CONTROLLER: u32 = 4
+const packet_place::BEFORE: u32 = 0
+const packet_place::AFTER: u32 = 1
+const transaction_id::FIRST: i32 = 1073741824
+const query_limits::MAX_EXTENT: u32 = 64
+const query_limits::MAX_PENDING: u32 = 65536
 struct Str size=16 align=8
   ptr: *constu8 @0
   len: usize @8
@@ -499,6 +541,9 @@ struct Vec3 size=24 align=8
 struct BlockBox size=24 align=4
   min: BlockPos @0
   max: BlockPos @12
+struct Aabb size=48 align=8
+  min: Vec3 @0
+  max: Vec3 @24
 struct ChunkSection size=32 align=8
   y: i32 @0
   palette_len: u32 @4
@@ -940,10 +985,12 @@ struct PacketSpec size=48 align=8
   run: PacketFn @24
   drop: Option<DropFn> @32
   user: *mutc_void @40
-struct PacketOut size=24 align=8
+struct PacketOut size=40 align=8
   size: u32 @0
   state: *mutc_void @8
   set: PacketSetFn @16
+  insert: PacketInsertFn @24
+  transaction: PacketTransactionFn @32
 struct PacketEvent size=96 align=8
   size: u32 @0
   direction: u32 @4
@@ -957,7 +1004,47 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1536 align=8
+struct MoveQuery size=88 align=8
+  size: u32 @0
+  flags: u32 @4
+  bounds: Aabb @8
+  movement: Vec3 @56
+  step_height: f32 @80
+struct MoveResult size=32 align=8
+  size: u32 @0
+  flags: u32 @4
+  movement: Vec3 @8
+struct PlayerState size=136 align=8
+  size: u32 @0
+  flags: u32 @4
+  pos: Vec3 @8
+  bounds: Aabb @32
+  velocity: Vec3 @80
+  yaw: f32 @104
+  pitch: f32 @108
+  fall_distance: f64 @112
+  attack_strength: f32 @120
+  input: u32 @124
+  teleport_id: i32 @128
+struct ClientInfo size=24 align=4
+  size: u32 @0
+  edition: u32 @4
+  protocol: i32 @8
+  flags: u32 @12
+  input_mode: u32 @16
+  device_os: i32 @20
+struct TransactionSpec size=32 align=8
+  size: u32 @0
+  run: TransactionFn @8
+  drop: Option<DropFn> @16
+  user: *mutc_void @24
+struct TransactionEvent size=40 align=8
+  size: u32 @0
+  id: i32 @4
+  connection: u64 @8
+  player: Uuid @16
+  round_trip: u64 @32
+struct HostApi size=1600 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1152,3 +1239,11 @@ struct HostApi size=1536 align=8
   chunk_capture_nbt: unsafeextern"C"fn(PluginId,u64,*constByteSink)->Status @1512
   chunk_read: unsafeextern"C"fn(PluginId,*mutContext,u32,*mutChunkData)->Status @1520
   chunk_write: unsafeextern"C"fn(PluginId,*mutContext,u32,*mutChunkData)->Status @1528
+  collision_boxes: unsafeextern"C"fn(*mutContext,u32,Aabb,u32,*mutAabb,usize,*mutusize,)->Status @1536
+  box_check: unsafeextern"C"fn(*mutContext,u32,Aabb,u32,*mutu32)->Status @1544
+  collide_move: unsafeextern"C"fn(*mutContext,u32,*constMoveQuery,*mutMoveResult,)->Status @1552
+  player_state: unsafeextern"C"fn(*mutContext,u32,Uuid,*mutPlayerState)->Status @1560
+  client_info: unsafeextern"C"fn(PluginId,Uuid,*mutClientInfo,*mutStrBuf,*mutStrBuf,)->Status @1568
+  transaction_subscribe: unsafeextern"C"fn(PluginId,*constTransactionSpec,*mutu64)->Status @1576
+  transaction_unsubscribe: unsafeextern"C"fn(PluginId,u64)->Status @1584
+  transaction_send: unsafeextern"C"fn(PluginId,Uuid,*muti32)->Status @1592

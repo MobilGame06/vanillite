@@ -1,5 +1,5 @@
 //! One bot: login, configuration and the play loop (random walk, straight flight, spread,
-//! standing still or survival play, chat, latency probes).
+//! standing still, survival play or a cheat, chat, latency probes).
 //!
 //! Incoming packets are framed and counted; only the few a client must answer are decoded.
 
@@ -23,21 +23,23 @@ use vanillite_protocol::packets::login::{
 };
 use vanillite_protocol::packets::play::clientbound::{
     AddEntity, EntityPositionSync, MoveEntityPos, MoveEntityPosRot, PlayerPosition, PositionPath,
-    RemoveEntities, TeleportEntity, VecDelta,
+    RemoveEntities, TeleportEntity, VecDelta, relative,
 };
 use vanillite_protocol::packets::play::serverbound::{
     AcceptTeleportation, Attack, ChunkBatchReceived, ClientCommand, ClientCommandAction,
     ClientTickEnd, DigAction, Hand, MoveFlags, MovePlayerPosRot, PlayerActionPacket, PlayerLoaded,
-    UseItemOn,
+    Punch, UseItemOn,
 };
 use vanillite_protocol::sets::{ClientboundConfiguration, ClientboundLogin};
 use vanillite_protocol::types::{BlockPos, Uuid};
 use vanillite_protocol::{Decode, Packet, State};
 
-use crate::{Config, Metrics, Movement};
+use crate::{Cheat, Config, Metrics, Movement};
 
 /// Walking speed in blocks per tick (Vanilla's 4.317 blocks per second).
 const WALK_SPEED: f64 = 4.317 / 20.0;
+/// Sprinting speed in blocks per tick (Vanilla's 5.612 blocks per second).
+const SPRINT_SPEED: f64 = 5.612 / 20.0;
 /// Cruise altitude of straight flight: above the highest overworld terrain, so no move
 /// collides with blocks.
 const FLIGHT_Y: f64 = 300.0;
@@ -72,6 +74,31 @@ const ATTACK_EVERY: u64 = 13;
 const MAX_CLIMB: f64 = 1.25;
 const MAX_DROP: f64 = 3.0;
 const CLIMB_STEP: f64 = 0.42;
+/// Height of a standing player's eyes above its feet.
+const EYE_HEIGHT: f64 = 1.62;
+/// Fly cheat: the climb per tick, its height and the hover's sideways drift per tick.
+const FLY_RISE: f64 = 0.4;
+const FLY_HEIGHT: f64 = 10.0;
+const HOVER_DRIFT: f64 = 0.01;
+/// Speed cheat: its factor on sprinting; speed and timer cheats: the length of their line.
+const SPEED_FACTOR: f64 = 3.0;
+const LINE: f64 = 20.0;
+/// Reach cheat: ticks between two hits, and the range of its targets (eye to the target's
+/// middle).
+const REACH_EVERY: u64 = 10;
+const REACH_MIN: f64 = 3.6;
+const REACH_MAX: f64 = 5.8;
+/// Killaura cheat: everything within this many blocks (eye to middle) is hit every tick.
+const AURA_RANGE: f64 = 4.5;
+/// Nofall cheat: ticks between two `/tp` commands (the first comes 20 ticks after the mode
+/// started), and Vanilla's gravity and vertical drag per tick.
+const NOFALL_EVERY: u64 = 160;
+const NOFALL_FIRST: u64 = 20;
+const GRAVITY: f64 = 0.08;
+const DRAG: f64 = 0.98;
+/// Time between two ticks; the timer cheat's runs 1.5 times as fast.
+const TICK: Duration = Duration::from_millis(50);
+const TIMER_TICK: Duration = Duration::from_millis(33);
 
 /// The ground of one chunk: the `MOTION_BLOCKING` heights by `x + 16 * z`, as block y above
 /// [`MIN_Y`].
@@ -137,10 +164,11 @@ enum Action {
     Chunk(i32, i32, Option<Ground>),
     Forget(i32, i32),
     Pong(i64),
-    Disconnect(String),
+    /// A disconnect by the server: the reason's plain text and its JSON form.
+    Disconnect(String, String),
     StartConfiguration,
-    /// An entity appeared (id, position, whether it is a mob).
-    Entity(i32, [f64; 3], bool),
+    /// An entity appeared.
+    Entity(i32, Seen),
     EntityMoved(i32, [f64; 3]),
     EntityAt(i32, [f64; 3]),
     EntitiesRemoved(Vec<i32>),
@@ -157,10 +185,46 @@ struct Build {
     at: u64,
 }
 
-/// An entity a survival bot sees.
+/// An entity a survival, reach or killaura bot sees.
 struct Seen {
     pos: [f64; 3],
+    /// Living, but no player.
     mob: bool,
+    /// Another player.
+    player: bool,
+    /// Height of its box (0 for unknown types).
+    height: f64,
+}
+
+/// The nofall cheat's fall: from its `/tp` up until it is back on the ground.
+#[derive(Debug, Clone, Copy)]
+enum Fall {
+    Idle,
+    /// The `/tp` is sent, the server's teleport not there yet; the y to fall back to.
+    Requested(f64),
+    /// Falling to `ground` at vertical velocity `v` (blocks per tick).
+    Falling {
+        ground: f64,
+        v: f64,
+    },
+}
+
+/// A cheat mode's state, from the tick the mode started.
+struct CheatState {
+    /// Where the mode started: the base of the fly cheat's climb, one end of the line of the
+    /// speed and timer cheats.
+    start: (f64, f64, f64),
+    /// The bot's heading when the mode started: the direction of the line and the fixed
+    /// rotation of the other cheats.
+    heading: f64,
+    /// The rotation sent (the reach cheat looks at its targets).
+    yaw: f64,
+    pitch: f64,
+    /// Speed and timer: 1 away from the start along the heading, -1 back.
+    dir: f64,
+    fall: Fall,
+    /// Ticks since the mode started.
+    ticks: u64,
 }
 
 impl Bot {
@@ -224,7 +288,7 @@ impl Bot {
         let mut wanted_center: Option<(i32, i32)> = None;
         let mut tick = tokio::time::interval_at(
             tokio::time::Instant::now() + Duration::from_millis(self.rng.next_u64() % 50),
-            Duration::from_millis(50),
+            tick_period(movement),
         );
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut probe = tokio::time::interval(PROBE_INTERVAL);
@@ -241,12 +305,16 @@ impl Bot {
         let mut next_attack: u64 = 0;
         let mut sequence: i32 = 0;
         let mut dead = false;
+        // Cheat modes: their state, created at their first tick.
+        let mut cheat: Option<CheatState> = None;
+        // Setbacks: teleports after the first one.
+        let mut teleported = false;
         loop {
             tokio::select! {
                 ready = conn.stream.readable() => {
                     ready.map_err(|e| format!("read: {e}"))?;
                     conn.fill()?;
-                    conn.drain_play(&mut actions, movement == Movement::Survival)?;
+                    conn.drain_play(&mut actions, tracks_entities(movement))?;
                     for action in actions.drain(..) {
                         match action {
                             Action::KeepAlive(id) => {
@@ -260,22 +328,38 @@ impl Bot {
                                 conn.queue_body(&b)?;
                             }
                             Action::Teleport(t) => {
-                                let p = t.change.position;
+                                // Relative teleports (`/tp ~ ~25 ~`) carry offsets; the bot's
+                                // pitch counts as 0.
+                                let rel = |bit: i32, current: f64, v: f64| {
+                                    if t.relatives & bit != 0 { current + v } else { v }
+                                };
+                                let (cx, cy, cz) = pos.unwrap_or_default();
+                                let c = &t.change;
+                                let p = (
+                                    rel(relative::X, cx, c.position.x),
+                                    rel(relative::Y, cy, c.position.y),
+                                    rel(relative::Z, cz, c.position.z),
+                                );
                                 conn.queue(&AcceptTeleportation {
                                     id: t.teleport_id,
-                                    x: p.x,
-                                    y: p.y,
-                                    z: p.z,
-                                    y_rot: t.change.y_rot,
-                                    x_rot: t.change.x_rot,
+                                    x: p.0,
+                                    y: p.1,
+                                    z: p.2,
+                                    y_rot: rel(relative::Y_ROT, yaw, f64::from(c.y_rot)) as f32,
+                                    x_rot: c.x_rot,
                                 })?;
+                                let own = cheat.as_mut().is_some_and(CheatState::teleported);
+                                if teleported && !own {
+                                    self.metrics.setbacks.fetch_add(1, Ordering::Relaxed);
+                                }
+                                teleported = true;
                                 if pos.is_none() || home_reset {
-                                    home = (p.x, p.z);
+                                    home = (p.0, p.2);
                                     home_reset = false;
                                 } else if *joined {
                                     self.metrics.teleports.fetch_add(1, Ordering::Relaxed);
                                 }
-                                pos = Some((p.x, p.y, p.z));
+                                pos = Some(p);
                             }
                             Action::BatchFinished => conn.queue(&ChunkBatchReceived {
                                 desired_chunks_per_tick: 64.0,
@@ -314,12 +398,16 @@ impl Bot {
                                     v.push(ms);
                                 }
                             }
-                            Action::Disconnect(reason) => return Err(format!("kicked: {reason}")),
+                            Action::Disconnect(reason, json) => {
+                                self.metrics.kicks.fetch_add(1, Ordering::Relaxed);
+                                eprintln!("kick {}: {json}", self.name);
+                                return Err(format!("kicked: {reason}"));
+                            }
                             Action::StartConfiguration => {
                                 return Err("server restarted configuration".into());
                             }
-                            Action::Entity(id, pos, mob) => {
-                                seen.insert(id, Seen { pos, mob });
+                            Action::Entity(id, e) => {
+                                seen.insert(id, e);
                             }
                             Action::EntityMoved(id, d) => {
                                 if let Some(e) = seen.get_mut(&id) {
@@ -429,9 +517,17 @@ impl Bot {
                             yaw = self.rng.next_f64() * 360.0;
                         }
                         goal = None;
+                        cheat = None;
+                        if !tracks_entities(movement) {
+                            seen.clear();
+                        }
+                        if tick.period() != tick_period(movement) {
+                            tick = tokio::time::interval(tick_period(movement));
+                            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                        }
                     }
                     let speed = match movement {
-                        Movement::Still => 0.0,
+                        Movement::Still | Movement::Cheat(_) => 0.0,
                         Movement::Spread { radius } => {
                             let (gx, gz) = *goal.get_or_insert_with(|| {
                                 // Uniform in the disk around the point where the mode started.
@@ -555,6 +651,15 @@ impl Bot {
                             None => conn.queue_body(&chat_body(&text))?,
                         }
                     }
+                    if let Movement::Cheat(kind) = movement {
+                        let here = (*x, *y, *z);
+                        cheat
+                            .get_or_insert_with(|| CheatState::new(here, yaw))
+                            .tick(kind, conn, &seen, &ground, (x, y, z))?;
+                        conn.queue(&ClientTickEnd)?;
+                        conn.flush().await?;
+                        continue;
+                    }
                     if movement == Movement::Still {
                         conn.queue(&ClientTickEnd)?;
                         conn.flush().await?;
@@ -667,6 +772,199 @@ fn nearest_mob(
             (id, d, e.pos[0], e.pos[2])
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// Mobs and other players with their distance from `eye` to the middle of their box.
+fn targets(seen: &HashMap<i32, Seen>, eye: [f64; 3]) -> impl Iterator<Item = (i32, f64, [f64; 3])> {
+    seen.iter()
+        .filter(|(_, e)| e.mob || e.player)
+        .map(move |(&id, e)| {
+            let middle = [e.pos[0], e.pos[1] + e.height / 2.0, e.pos[2]];
+            let d = ((middle[0] - eye[0]).powi(2)
+                + (middle[1] - eye[1]).powi(2)
+                + (middle[2] - eye[2]).powi(2))
+            .sqrt();
+            (id, d, middle)
+        })
+}
+
+/// Whether the bots of a mode track the entities around them.
+fn tracks_entities(movement: Movement) -> bool {
+    matches!(
+        movement,
+        Movement::Survival | Movement::Cheat(Cheat::Reach | Cheat::Killaura)
+    )
+}
+
+/// Time between two ticks of a mode.
+fn tick_period(movement: Movement) -> Duration {
+    if movement == Movement::Cheat(Cheat::Timer) {
+        TIMER_TICK
+    } else {
+        TICK
+    }
+}
+
+impl CheatState {
+    fn new(start: (f64, f64, f64), heading: f64) -> Self {
+        Self {
+            start,
+            heading,
+            yaw: heading,
+            pitch: 0.0,
+            dir: 1.0,
+            fall: Fall::Idle,
+            ticks: 0,
+        }
+    }
+
+    /// A server teleport arrived: whether it answers the nofall cheat's `/tp` (then the fall
+    /// starts).
+    fn teleported(&mut self) -> bool {
+        let Fall::Requested(ground) = self.fall else {
+            return false;
+        };
+        self.fall = Fall::Falling { ground, v: 0.0 };
+        true
+    }
+
+    /// One tick of cheat `kind`: moves the bot at `x`, `y`, `z` and queues its movement packet
+    /// and hits.
+    fn tick(
+        &mut self,
+        kind: Cheat,
+        conn: &mut Conn,
+        seen: &HashMap<i32, Seen>,
+        ground: &HashMap<(i32, i32), Ground>,
+        (x, y, z): (&mut f64, &mut f64, &mut f64),
+    ) -> BotResult<()> {
+        self.ticks += 1;
+        let eye = [*x, *y + EYE_HEIGHT, *z];
+        let mut hits = Vec::new();
+        let on_ground = match kind {
+            Cheat::Fly => {
+                let top = self.start.1 + FLY_HEIGHT;
+                if *y < top {
+                    *y = (*y + FLY_RISE).min(top);
+                }
+                *x += if self.ticks.is_multiple_of(2) {
+                    HOVER_DRIFT
+                } else {
+                    -HOVER_DRIFT
+                };
+                false
+            }
+            Cheat::Speed | Cheat::Timer => {
+                let speed = if kind == Cheat::Speed {
+                    SPEED_FACTOR * SPRINT_SPEED
+                } else {
+                    WALK_SPEED
+                };
+                self.walk_line(speed, ground, (x, y, z));
+                true
+            }
+            Cheat::Reach => {
+                if self.ticks.is_multiple_of(REACH_EVERY)
+                    && let Some((id, _, middle)) = targets(seen, eye)
+                        .filter(|(_, d, _)| (REACH_MIN..=REACH_MAX).contains(d))
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                {
+                    let (dx, dy, dz) = (middle[0] - eye[0], middle[1] - eye[1], middle[2] - eye[2]);
+                    self.yaw = (-dx).atan2(dz).to_degrees();
+                    self.pitch = -dy.atan2(dx.hypot(dz)).to_degrees();
+                    hits.push(id);
+                }
+                true
+            }
+            Cheat::Killaura => {
+                hits.extend(
+                    targets(seen, eye)
+                        .filter(|(_, d, _)| *d <= AURA_RANGE)
+                        .map(|(id, _, _)| id),
+                );
+                true
+            }
+            Cheat::Nofall => {
+                match self.fall {
+                    Fall::Falling { ground, v } => {
+                        // Vanilla's order: the velocity of this tick, then the move.
+                        let v = (v - GRAVITY) * DRAG;
+                        let floor = ground.min(*y);
+                        *y = (*y + v).max(floor);
+                        self.fall = if *y <= floor {
+                            Fall::Idle
+                        } else {
+                            Fall::Falling { ground, v }
+                        };
+                    }
+                    _ if self.ticks % NOFALL_EVERY == NOFALL_FIRST => {
+                        let mut b = body(ids::play::serverbound::CHAT_COMMAND);
+                        write_str(&mut b, "tp @s ~ ~25 ~");
+                        conn.queue_body(&b)?;
+                        self.fall = Fall::Requested(*y);
+                    }
+                    _ => {}
+                }
+                true
+            }
+        };
+        conn.queue(&MovePlayerPosRot {
+            x: *x,
+            y: *y,
+            z: *z,
+            y_rot: self.yaw.rem_euclid(360.0) as f32,
+            x_rot: self.pitch as f32,
+            flags: MoveFlags {
+                on_ground,
+                horizontal_collision: false,
+            },
+        })?;
+        for id in hits {
+            conn.queue(&Attack { entity_id: id })?;
+            conn.queue(&Punch)?;
+            conn.metrics.attacks.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+
+    /// Speed and timer: `speed` blocks along the line from the start, back at its ends, on
+    /// the known ground (at the same y where the ground is not known); walls and cliffs turn
+    /// the bot back early.
+    fn walk_line(
+        &mut self,
+        speed: f64,
+        ground: &HashMap<(i32, i32), Ground>,
+        (x, y, z): (&mut f64, &mut f64, &mut f64),
+    ) {
+        let rad = self.heading.to_radians();
+        let (dx, dz) = (-rad.sin(), rad.cos());
+        let along = (*x - self.start.0) * dx + (*z - self.start.2) * dz;
+        if along >= LINE && self.dir > 0.0 || along <= 0.0 && self.dir < 0.0 {
+            self.dir = -self.dir;
+        }
+        self.yaw = if self.dir > 0.0 {
+            self.heading
+        } else {
+            self.heading + 180.0
+        };
+        let (old_x, old_z) = (*x, *z);
+        *x += dx * speed * self.dir;
+        *z += dz * speed * self.dir;
+        let Some(new) = ground_at(ground, *x, *z) else {
+            return;
+        };
+        if new > *y + MAX_CLIMB || new < *y - MAX_DROP {
+            *x = old_x;
+            *z = old_z;
+            self.dir = -self.dir;
+        } else {
+            // Like the random walk: up at once, down once the box left the higher ground.
+            *y = match ground_at(ground, old_x, old_z) {
+                Some(old) if new < *y => new.max(old.min(*y)),
+                _ => new,
+            };
+        }
+    }
 }
 
 /// Raises the known ground of block column `x`, `z` by one (a block placed on top); returns
@@ -994,7 +1292,7 @@ impl Conn {
     }
 
     /// Decodes the buffered play packets into actions; the rest is only counted. Entity
-    /// packets only with `entities` (survival bots).
+    /// packets only with `entities` (survival, reach and killaura bots).
     fn drain_play(&mut self, actions: &mut Vec<Action>, entities: bool) -> BotResult<()> {
         // Counted once per call: the shared counter costs more than decoding at these rates.
         let mut packets = 0u64;
@@ -1035,13 +1333,22 @@ impl Conn {
                 id::RESPAWN => Action::Respawned,
                 id::ADD_ENTITY if entities => {
                     let e = AddEntity::decode(&mut r)?;
-                    // Mobs: types with attributes (living), except players.
-                    let mob = usize::try_from(e.entity_type)
+                    // Living: types with attributes; mobs are those except players.
+                    let t = usize::try_from(e.entity_type)
                         .ok()
-                        .and_then(|t| ENTITY_TYPES.get(t))
-                        .is_some_and(|t| !t.attributes.is_empty() && t.name != "minecraft:player");
+                        .and_then(|t| ENTITY_TYPES.get(t));
+                    let living = t.is_some_and(|t| !t.attributes.is_empty());
+                    let player = t.is_some_and(|t| t.name == "minecraft:player");
                     let p = e.position;
-                    Action::Entity(e.entity_id, [p.x, p.y, p.z], mob)
+                    Action::Entity(
+                        e.entity_id,
+                        Seen {
+                            pos: [p.x, p.y, p.z],
+                            mob: living && !player,
+                            player,
+                            height: t.map_or(0.0, |t| f64::from(t.height)),
+                        },
+                    )
                 }
                 id::MOVE_ENTITY_POS if entities => {
                     let m = MoveEntityPos::decode(&mut r)?;
@@ -1074,10 +1381,13 @@ impl Conn {
                 id::REMOVE_ENTITIES if entities => {
                     Action::EntitiesRemoved(RemoveEntities::decode(&mut r)?.ids.0)
                 }
-                id::DISCONNECT => Action::Disconnect(
-                    vanillite_protocol::packets::play::clientbound::Disconnect::decode(&mut r)
-                        .map_or_else(|_| "?".to_owned(), |d| d.reason.plain()),
-                ),
+                id::DISCONNECT => {
+                    match vanillite_protocol::packets::play::clientbound::Disconnect::decode(&mut r)
+                    {
+                        Ok(d) => Action::Disconnect(d.reason.plain(), d.reason.to_json_string()),
+                        Err(_) => Action::Disconnect("?".to_owned(), "?".to_owned()),
+                    }
+                }
                 _ => continue,
             };
             actions.push(action);
