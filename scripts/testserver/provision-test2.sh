@@ -18,7 +18,7 @@
 #   benchmark on vanillite-test, which shares the Proxmox host) runs scripts/testserver/nightly.sh
 #   of the newest green dev commit under the lock; results in /var/lib/vanillite-nightly/<run>/
 #   (`vanillite-nightly status`, `cargo xtask testserver --host vanillite-test2 nightly`).
-#   Its session replay step copies the new recordings of vanillite-test (ssh host
+#   The replay worker below copies the new recordings of vanillite-test (ssh host
 #   vanillite-recordings of vanillite-work, read-only key; provision vanillite-test after this).
 # - Continuous session replay (#392): vanillite-replay-worker.timer (every 20 minutes, not
 #   between 00:15 and 03:15 Europe/Berlin) replays the new recordings of vanillite-test
