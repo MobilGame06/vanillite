@@ -324,6 +324,8 @@ pub(crate) struct Session {
     name: String,
     xuid: String,
     language: String,
+    /// What plugins learn about the player (from the login).
+    facts: Arc<crate::forms::BedrockPlayer>,
     skin: Arc<Skin>,
     java_tx: Option<mpsc::Sender<Vec<u8>>>,
     /// A new Java receiver for the task loop to take.
@@ -438,6 +440,7 @@ impl Session {
             name: String::new(),
             xuid: String::new(),
             language: "en_us".into(),
+            facts: Arc::default(),
             skin: plain,
             java_tx: None,
             java_rx: None,
@@ -941,6 +944,32 @@ impl Session {
             .chars()
             .take(32)
             .collect();
+        let text = |key: &str| -> String {
+            field(&verified.client_data, key)
+                .as_str()
+                .unwrap_or_default()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(64)
+                .collect()
+        };
+        let number = |key: &str| {
+            field(&verified.client_data, key)
+                .as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .unwrap_or(0)
+        };
+        self.facts = Arc::new(crate::forms::BedrockPlayer {
+            xuid: self.xuid.clone(),
+            gamertag: verified.identity.gamertag.chars().take(64).collect(),
+            java_name: self.name.clone(),
+            version: self.game_version.clone(),
+            language: text("LanguageCode"),
+            device_os: number("DeviceOS"),
+            ui_profile: number("UIProfile"),
+            input_mode: number("CurrentInputMode"),
+            device_model: text("DeviceModel"),
+        });
         if self.dump.is_some() {
             let info = crate::skin::describe_client_data(&verified.client_data, self.version);
             self.dump_packet(crate::dump::INFO, 0, info.as_bytes());
@@ -1033,6 +1062,9 @@ impl Session {
         }
         if let Ok(mut forms) = self.shared.forms.sessions.lock() {
             forms.insert(self.uuid, self.events_tx.clone());
+        }
+        if let Ok(mut players) = self.shared.forms.players.lock() {
+            players.insert(self.uuid, Arc::clone(&self.facts));
         }
         self.java_send(&Intention {
             protocol_version: vanillite_protocol::PROTOCOL_VERSION,

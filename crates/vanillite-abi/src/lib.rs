@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 21;
+pub const ABI_MINOR: u16 = 22;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -586,6 +586,10 @@ abi! {
             /// A brewing stand finishes brewing ([`GameEvent`]: `pos`, `item` the results as an
             /// SNBT list, `item_out` replaces them); cancellable. Since ABI 1.6.
             BREW = 102,
+            /// A Bedrock player of the server's Bedrock frontend answered or closed a form a
+            /// plugin sent with `bedrock_send_form` ([`BedrockFormEvent`]). Runs on the global
+            /// owner. Since ABI 1.22.
+            BEDROCK_FORM_RESPONSE = 110,
         }
         /// Flags of `subscribe_flags`. Since ABI 1.5.
         pub mod subscribe_flag: u32 {
@@ -726,6 +730,8 @@ abi! {
             /// How many plugin calls may be nested on one thread
             /// ([`subscribe_flag::NESTED`]); a deeper call is dropped. Since ABI 1.21.
             MAX_CALL_DEPTH = 8,
+            /// The longest form JSON `bedrock_send_form` takes, in bytes. Since ABI 1.22.
+            MAX_FORM_JSON = 1 << 18,
             /// The last event kind `event_register` hands out. Since ABI 1.5.
             LAST_CUSTOM_EVENT = 255,
             /// The longest plugin message in bytes (Vanilla's limit of client payloads).
@@ -1834,6 +1840,20 @@ abi! {
             pub player: Uuid,
             /// The advancement, e.g. `minecraft:story/mine_stone`.
             pub advancement: Str,
+        }
+        /// [`event::BEDROCK_FORM_RESPONSE`]. Since ABI 1.22.
+        pub struct BedrockFormEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The player (its Java UUID).
+            pub player: Uuid,
+            /// The form's id from `bedrock_send_form`.
+            pub form: u32,
+            /// Non-zero when the player closed the form without an answer (`data` is empty).
+            pub closed: u32,
+            /// The client's answer as JSON text, as the Bedrock form protocol defines it (a
+            /// button index, a boolean or an array of values); checked to be JSON.
+            pub data: Str,
         }
         /// An event of a kind from `event_register`, fired by a plugin with `event_fire`.
         /// Since ABI 1.5.
@@ -3191,6 +3211,20 @@ abi! {
             /// `{"id", "amount", "operation"}` (operation from [`attribute_op`]). Since ABI 1.19.
             pub entity_attribute_modifiers:
                 unsafe extern "C" fn(*mut Context, u32, Uuid, Str, *mut StrBuf) -> Status,
+            /// What the server's Bedrock frontend knows about a player who joined through it,
+            /// as a JSON object: `xuid` (empty when not authenticated), `username` (the
+            /// gamertag), `javaName`, `version` (the game version), `language` (e.g. `en_US`),
+            /// `deviceOs`, `uiProfile` and `inputMode` (the client's numbers) and `deviceModel`.
+            /// [`status::NOT_FOUND`] for a Java player or one not online. From any thread.
+            /// Since ABI 1.22.
+            pub bedrock_player: unsafe extern "C" fn(PluginId, Uuid, *mut StrBuf) -> Status,
+            /// Sends a Bedrock form (its JSON as the Bedrock form protocol defines it, with
+            /// `type` `form`, `modal` or `custom_form`, at most [`limits::MAX_FORM_JSON`]
+            /// bytes) to a player of the Bedrock frontend and writes its id; the answer comes as
+            /// [`event::BEDROCK_FORM_RESPONSE`]. [`status::NOT_FOUND`] for a Java player,
+            /// [`status::INVALID_ARGUMENT`] for invalid JSON, [`status::ERROR`] when the player
+            /// has too many open forms. From any thread. Since ABI 1.22.
+            pub bedrock_send_form: unsafe extern "C" fn(PluginId, Uuid, Str, *mut u32) -> Status,
         }
     }
 }

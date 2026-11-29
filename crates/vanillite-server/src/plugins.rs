@@ -143,6 +143,37 @@ fn component(text: Text<'_>) -> Component {
 }
 
 /// The server-wide services plugins call from any thread.
+/// Hands the answers to plugin forms of Bedrock players to the plugins, in the next global
+/// pre-phase (on the global owner, not on the frontend's threads).
+pub(crate) struct BedrockForms(pub(crate) Weak<Global>);
+
+impl vanillite_bedrock::FormHandler for BedrockForms {
+    fn response(&self, _player: u128, _id: u32, _response: vanillite_bedrock::forms::FormResponse) {
+    }
+
+    fn raw_response(&self, player: u128, id: u32, data: Option<&str>) {
+        let Some(global) = self.0.upgrade() else {
+            return;
+        };
+        if !global
+            .plugins
+            .wants(vanillite_abi::event::BEDROCK_FORM_RESPONSE)
+        {
+            return;
+        }
+        let Some(handle) = global.handle.get() else {
+            return;
+        };
+        let data = data.map(str::to_owned);
+        handle.run_global(move |server| {
+            server
+                .global()
+                .plugins
+                .bedrock_form_response(player, id, data.as_deref());
+        });
+    }
+}
+
 pub(crate) struct Services {
     pub(crate) global: Weak<Global>,
     pub(crate) compute: Compute,
@@ -679,6 +710,22 @@ impl ServerAccess for Services {
             op_level: global.access.op_level(player).map_or(0, u32::from),
             ping: i32::try_from(entry.info.latency).unwrap_or(i32::MAX),
             address: entry.ip,
+        })
+    }
+
+    fn bedrock_player(&self, player: u128) -> Option<String> {
+        let global = self.global.upgrade()?;
+        Some(global.bedrock.get()?.player(player)?.to_json())
+    }
+
+    fn bedrock_send_form(&self, player: u128, json: &str) -> Result<u32, i32> {
+        use vanillite_abi::status;
+        let global = self.global.upgrade().ok_or(status::WRONG_PHASE)?;
+        let forms = global.bedrock.get().ok_or(status::NOT_FOUND)?;
+        forms.send_json(player, json).map_err(|e| match e {
+            vanillite_bedrock::SendError::NotFound => status::NOT_FOUND,
+            vanillite_bedrock::SendError::Invalid => status::INVALID_ARGUMENT,
+            vanillite_bedrock::SendError::Full => status::ERROR,
         })
     }
 

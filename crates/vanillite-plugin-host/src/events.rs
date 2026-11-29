@@ -20,7 +20,8 @@ fn known_kind(kind: u32) -> bool {
         event::PLAYER_JOIN..=event::PLAYER_FISH
         | event::ENTITY_SPAWN..=event::ENTITY_ATTRIBUTE_CHANGE
         | event::BLOCK_DROP..=event::WORLD_OVERLOAD
-        | event::INVENTORY_OPEN..=event::BREW)
+        | event::INVENTORY_OPEN..=event::BREW
+        | event::BEDROCK_FORM_RESPONSE)
 }
 
 /// Event kinds the subscription mask can hold.
@@ -336,6 +337,25 @@ impl PluginHost {
                 player: abi::Uuid::from_u128(player),
                 channel: abi::Str::new(channel),
                 data: abi::Bytes::new(data),
+            }
+        );
+    }
+
+    /// A Bedrock player answered (`data` the answer as JSON) or closed (`None`) a form a
+    /// plugin sent. Runs on the global owner.
+    pub fn bedrock_form_response(&self, player: u128, form: u32, data: Option<&str>) {
+        if !self.wants(abi::event::BEDROCK_FORM_RESPONSE) {
+            return;
+        }
+        fire!(
+            self,
+            abi::event::BEDROCK_FORM_RESPONSE,
+            None,
+            BedrockFormEvent {
+                player: abi::Uuid::from_u128(player),
+                form,
+                closed: u32::from(data.is_none()),
+                data: abi::Str::new(data.unwrap_or_default()),
             }
         );
     }

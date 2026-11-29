@@ -211,6 +211,8 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     chunk_load,
     entity_viewers,
     entity_attribute_modifiers,
+    bedrock_player,
+    bedrock_send_form,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs
@@ -1817,6 +1819,42 @@ unsafe extern "C" fn player_address(
         match server!(inner).player_info(player.to_u128()) {
             Some(info) => write_str(out, &info.address),
             None => status::NOT_FOUND,
+        }
+    })
+}
+
+/// `bedrock_player` (ABI 1.22): what the Bedrock frontend knows about a player, as JSON.
+unsafe extern "C" fn bedrock_player(
+    id: abi::PluginId,
+    player: abi::Uuid,
+    out: *mut abi::StrBuf,
+) -> Status {
+    with(id, |inner, _| {
+        match server!(inner).bedrock_player(player.to_u128()) {
+            Some(json) => write_str(out, &json),
+            None => status::NOT_FOUND,
+        }
+    })
+}
+
+/// `bedrock_send_form` (ABI 1.22): sends a form's JSON to a Bedrock player.
+unsafe extern "C" fn bedrock_send_form(
+    id: abi::PluginId,
+    player: abi::Uuid,
+    json: abi::Str,
+    form: *mut u32,
+) -> Status {
+    with(id, |inner, _| {
+        if json.len > abi::limits::MAX_FORM_JSON as usize {
+            return status::INVALID_ARGUMENT;
+        }
+        let json = match arg(json) {
+            Ok(j) => j,
+            Err(s) => return s,
+        };
+        match server!(inner).bedrock_send_form(player.to_u128(), json) {
+            Ok(sent) => write(form, sent),
+            Err(s) => s,
         }
     })
 }
