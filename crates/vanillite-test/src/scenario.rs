@@ -202,6 +202,10 @@
 //!   `world.entities: true` (the parity world corpus, #244) the snapshot's `entities/` load
 //!   with its chunks (their randoms from their UUIDs, see `entity_seed`) and nothing is
 //!   removed.
+//! - `world.generated: true`: the region's chunks are not in the snapshot; both servers
+//!   generate them during the run. Vanilla post-processes such chunks in the order its worker
+//!   threads finish them, which varies from run to run (#388, #396: the same leaf ticks in up
+//!   to three orders in Vanilla alone), so the frames' block and fluid ticks compare as sets.
 //! - `world.level` (with `dimensions`, the command and data pack worlds of the corpus, #352):
 //!   the snapshot's world folder (with `level.dat`). Its data packs (`datapacks/`) are in the
 //!   scenario world from the start (enabled like new packs), and so is its saved data that
@@ -247,6 +251,9 @@ pub struct WorldSpec {
     pub snapshot: Option<std::path::PathBuf>,
     /// Whether the snapshot's entities load with its chunks (`world.entities`, #244).
     pub snapshot_entities: bool,
+    /// Whether the region's chunks are generated during the run (`world.generated`): ticks
+    /// compare as sets ([`crate::trace::Trace::sort_ticks`]).
+    pub generated: bool,
     pub biome: String,
     /// Layers bottom up: block name and thickness.
     pub layers: Vec<(String, u32)>,
@@ -824,6 +831,10 @@ impl Scenario {
                     .map(std::path::PathBuf::from),
                 snapshot_entities: world
                     .and_then(|w| w.get("entities"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                generated: world
+                    .and_then(|w| w.get("generated"))
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
                 biome: world

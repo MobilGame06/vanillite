@@ -2257,9 +2257,12 @@ impl ScenarioWorld for GameWorld {
             set.set(runtime, pos, forced);
         }
         for _ in 0..SETTLE_LIMIT {
-            // The chunk system and the entity manager only: no game tick.
+            // The chunk system and the entity manager only: no game tick. The recorder's
+            // `drainEveryTask` runs `prepareTickingChunk` too: chunks that became ticking
+            // post-process their generation before the next tick (#396).
             self.level.tick_chunk_runtime();
             self.level.tick_entity_manager();
+            self.level.post_process();
             if self.settled() {
                 return Ok(());
             }
@@ -2319,6 +2322,7 @@ impl ScenarioWorld for GameWorld {
         self.effects.clear();
         for _ in 0..SETTLE_LIMIT {
             self.level.tick_chunk_runtime();
+            self.level.post_process();
             if self.level.chunks.pending_full() == 0 {
                 return Ok(());
             }

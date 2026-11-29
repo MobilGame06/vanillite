@@ -452,8 +452,9 @@ fn snapshot_terrain(rng: &mut Rng, site: &Site) -> Result<Terrain, String> {
     let (cx, cz) = (site.center[0].unwrap_or(0), site.center[2].unwrap_or(0));
     let (jx, jz) = (rng.range(-8, 8), rng.range(-8, 8));
     let ([x0, z0], [x1, z1]) = region_xz(rng, cx + jx, cz + jz);
-    let world = json!({"seed": site.seed, "snapshot": dir.to_string_lossy()});
+    let mut world = json!({"seed": site.seed, "snapshot": dir.to_string_lossy()});
     if site.kind == "fresh" {
+        world["generated"] = json!(true);
         let y = rng.range(54, 72);
         return Ok(Terrain {
             world,
