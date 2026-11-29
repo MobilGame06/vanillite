@@ -70,7 +70,13 @@ impl Server {
     }
 
     fn services(&self) -> crate::plugins::Services {
-        crate::plugins::Services::new(&self.global, &self.compute, &self.config, &self.dir)
+        crate::plugins::Services::new(
+            &self.global,
+            &self.compute,
+            &self.config,
+            &self.dir,
+            &self.player_store,
+        )
     }
 
     fn world_of(&self, uuid: u128) -> Option<WorldId> {

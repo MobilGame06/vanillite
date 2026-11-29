@@ -722,7 +722,11 @@ impl ServerBuilder {
         global
             .plugins
             .set_server(Arc::new(crate::plugins::Services::new(
-                &global, &compute, &config, &dir,
+                &global,
+                &compute,
+                &config,
+                &dir,
+                &player_store,
             )));
         if let Some(packs) = packs.as_deref() {
             global.systems.set_tags(crate::packs::registry_tags(packs));
@@ -1661,6 +1665,8 @@ impl Server {
     /// world part runs on the player's world.
     fn accept(&mut self, joined: vanillite_net::Joined) {
         let uuid = joined.profile.id.0;
+        // Until the player is online, plugins cannot change its saved data.
+        let _joining = self.player_store.joining(uuid);
         // `ServerPlayer.getIpAddress`.
         let ip = joined.address.ip().to_string();
         let saved = match self.player_store.load(uuid) {

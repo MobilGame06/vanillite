@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 22;
+pub const ABI_MINOR: u16 = 23;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -3225,6 +3225,22 @@ abi! {
             /// [`status::INVALID_ARGUMENT`] for invalid JSON, [`status::ERROR`] when the player
             /// has too many open forms. From any thread. Since ABI 1.22.
             pub bedrock_send_form: unsafe extern "C" fn(PluginId, Uuid, Str, *mut u32) -> Status,
+            /// The saved data of a player (`players/data/<uuid>.dat`, or `.dat_old` when that is
+            /// missing or damaged), upgraded to this version's format by the server's data
+            /// fixers, after the server's queued writes of it: uncompressed NBT with a named root
+            /// compound (as Mojang's `NbtIo.write`) to the sink. For an online player it is the
+            /// last save, not the live state. [`status::NOT_FOUND`] when the player has none,
+            /// [`status::ERROR`] when the file cannot be read. Reads the file on the calling
+            /// thread; from any thread. Since ABI 1.23.
+            pub player_data_load: unsafe extern "C" fn(PluginId, Uuid, *const ByteSink) -> Status,
+            /// Changes the saved data of an offline player (an editor of offline inventories):
+            /// the top-level keys of `nbt` (uncompressed, a named root compound in this
+            /// version's format) replace those of the file, the other keys stay. Written in the
+            /// background in order with the server's own writes; a join reads it.
+            /// [`status::WRONG_PHASE`] while the player is online or joining (the live state is
+            /// the truth then and is saved when the player leaves), [`status::INVALID_ARGUMENT`]
+            /// for NBT that does not decode. From any thread. Since ABI 1.23.
+            pub player_data_save: unsafe extern "C" fn(PluginId, Uuid, Bytes) -> Status,
         }
     }
 }
