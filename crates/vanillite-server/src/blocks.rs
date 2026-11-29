@@ -312,6 +312,28 @@ fn game_data_of<'scope, 'env>(
         trades.trades.len(),
         trades.sets.len()
     );
+    let clocks = json_entries("minecraft:world_clock");
+    let (dimension_types, biomes, timelines) = (
+        json_entries("minecraft:dimension_type"),
+        json_entries("minecraft:worldgen/biome"),
+        json_entries("minecraft:timeline"),
+    );
+    let environment = vanillite_game::environment::EnvironmentAttributes::load(
+        dimension_types.iter().map(|(id, v)| (id.as_str(), v)),
+        biomes.iter().map(|(id, v)| (id.as_str(), v)),
+        timelines.iter().filter_map(|(id, v)| {
+            let clock = v.get("clock")?.as_str()?;
+            let index = clocks.iter().position(|(c, _)| c == clock)?;
+            Some((id.as_str(), v, index))
+        }),
+        &|tag| {
+            packs
+                .tags("minecraft:timeline")
+                .and_then(|t| t.get(tag))
+                .cloned()
+                .unwrap_or_default()
+        },
+    );
     let mut loot = loot.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
     log::info!("Loaded {} loot tables", loot.len());
     loot.set_block_tags(std::sync::Arc::clone(&block_tags));
@@ -337,6 +359,7 @@ fn game_data_of<'scope, 'env>(
         variants,
         entity_tag_bits,
         place_tags,
+        environment,
     }
 }
 

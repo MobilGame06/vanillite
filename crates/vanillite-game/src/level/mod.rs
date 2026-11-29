@@ -951,15 +951,19 @@ impl Level {
                     Some(c) if c.pos == at => Some(c),
                     _ => self.chunks.chunk(at).map(|c| &**c),
                 };
-                let Some(chunk) = found else {
-                    return default;
-                };
-                // `LevelChunk.getNoiseBiome`: the quart Y is clamped to the chunk.
-                let sections = chunk.chunk.sections();
-                let min_quart = chunk.chunk.min_section() * 4;
-                let qy = qy.clamp(min_quart, min_quart + sections.len() as i32 * 4 - 1);
-                let index = (qy - min_quart) >> 2;
-                sections[index as usize].biome((qx & 3) as u32, (qy & 3) as u32, (qz & 3) as u32)
+                found.map_or(default, |chunk| stored_noise_biome(chunk, qx, qy, qz))
+            })
+    }
+
+    /// `getNoiseBiomeAtPosition(pos)`: the stored noise biome of the quart at `pos`; the
+    /// default biome outside live chunks.
+    pub fn noise_biome(&self, pos: BlockPos) -> u16 {
+        let (qx, qy, qz) = (pos.x >> 2, pos.y >> 2, pos.z >> 2);
+        self.chunks
+            .chunk(ChunkPos::new(qx >> 2, qz >> 2))
+            .map(|c| &**c)
+            .map_or(self.chunks.info().default_biome, |chunk| {
+                stored_noise_biome(chunk, qx, qy, qz)
             })
     }
 
@@ -1865,4 +1869,18 @@ impl BlockLevel for Level {
     fn comparator_output(&self, pos: BlockPos) -> i32 {
         Level::comparator_output(self, pos)
     }
+}
+
+/// `LevelChunk.getNoiseBiome`: the quart Y is clamped to the chunk.
+#[allow(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::as_conversions
+)]
+fn stored_noise_biome(chunk: &ProtoChunk, qx: i32, qy: i32, qz: i32) -> u16 {
+    let sections = chunk.chunk.sections();
+    let min_quart = chunk.chunk.min_section() * 4;
+    let qy = qy.clamp(min_quart, min_quart + sections.len() as i32 * 4 - 1);
+    let index = (qy - min_quart) >> 2;
+    sections[index as usize].biome((qx & 3) as u32, (qy & 3) as u32, (qz & 3) as u32)
 }
