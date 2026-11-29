@@ -461,6 +461,7 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
     let mut only_servers: Option<Vec<String>> = None;
     let mut publish = false;
     let mut deploy = true;
+    let mut repeat = 1;
     let mut profile = loadtest::LIMITS.to_owned();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -476,6 +477,13 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
             }
             "--publish" => publish = true,
             "--no-deploy" => deploy = false,
+            "--repeat" => {
+                repeat = it
+                    .next()
+                    .and_then(|n| n.parse::<usize>().ok())
+                    .filter(|n| *n >= 1)
+                    .ok_or("--repeat needs a number of runs (1 or more)")?;
+            }
             "--limits" => profile = (*it.next().ok_or("--limits needs a value")?).to_owned(),
             "all" => names.extend(SCENARIOS.iter().map(|s| s.name)),
             name if SCENARIOS.iter().any(|s| s.name == name) => names.push(name),
@@ -555,42 +563,7 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
                 continue;
             }
             println!("== {} on {}", scenario.name, server);
-            ctx.limits = Value::Null;
-            let before = loadtest::load_sample(&ctx.host);
-            let mut result = match run_one(&mut ctx, scenario, server) {
-                Ok(r) => r,
-                Err(e) => match e.strip_prefix("unsupported: ") {
-                    Some(why) => json!({ "status": "unsupported", "note": first_line(why) }),
-                    None => json!({ "status": "error", "note": first_line(&e) }),
-                },
-            };
-            if result["status"].is_null() {
-                result["status"] = json!("ok");
-            }
-            result["limits"] = ctx.limits.take();
-            result["load"] =
-                loadtest::load_window(&before, &loadtest::load_sample(&ctx.host), &ctx.hardware);
-            if result["load"]["unreliable"] == true {
-                println!(
-                    "   host overloaded during the run (load {} per CPU): unreliable",
-                    result["load"]["host_load_per_cpu"]
-                );
-            }
-            result["headline"] = headline(scenario, &result);
-            println!(
-                "   {}: {} {} ({})",
-                scenario.headline.0,
-                show(&result["headline"]),
-                scenario.headline.1,
-                result["status"].as_str().unwrap_or("?"),
-            );
-            // Never leave a benchmark instance running.
-            if let Ok((target, _)) = target_of(server) {
-                let _ = bench_cmd(&ctx.host, &["stop", target.name()]);
-                if matches!(target, Target::Velocity | Target::VanilliteProxy) {
-                    let _ = bench_cmd(&ctx.host, &["stop", "vanillite"]);
-                }
-            }
+            let result = measure(&mut ctx, scenario, server, repeat);
             if !dirty {
                 let _ = loadtest::store(
                     &ctx.host,
@@ -630,6 +603,152 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
         publish_results(root, &run)?;
     }
     Ok(())
+}
+
+/// At most this many runs more than asked for: they replace runs on an overloaded host or
+/// settle a large spread between the runs.
+const EXTRA_RUNS: usize = 2;
+/// Repeated runs whose headlines differ by more than this share of their median (max − min) are
+/// marked unreliable: the benchmark server (a VM on a shared host) did not hold still.
+const MAX_DEVIATION_PERCENT: f64 = 30.0;
+
+/// One run of a scenario on a server: the result with its limits, the host load during it and
+/// the headline; the instance is stopped afterwards.
+fn measure_once(ctx: &mut Ctx, scenario: &Scenario, server: &str) -> Value {
+    ctx.limits = Value::Null;
+    let before = loadtest::load_sample(&ctx.host);
+    let mut result = match run_one(ctx, scenario, server) {
+        Ok(r) => r,
+        Err(e) => match e.strip_prefix("unsupported: ") {
+            Some(why) => json!({ "status": "unsupported", "note": first_line(why) }),
+            None => json!({ "status": "error", "note": first_line(&e) }),
+        },
+    };
+    if result["status"].is_null() {
+        result["status"] = json!("ok");
+    }
+    result["limits"] = ctx.limits.take();
+    result["load"] =
+        loadtest::load_window(&before, &loadtest::load_sample(&ctx.host), &ctx.hardware);
+    if result["load"]["unreliable"] == true {
+        println!(
+            "   host overloaded during the run (load {} per CPU, steal {} %): unreliable",
+            result["load"]["host_load_per_cpu"], result["load"]["steal_percent"],
+        );
+    }
+    result["headline"] = headline(scenario, &result);
+    println!(
+        "   {}: {} {} ({})",
+        scenario.headline.0,
+        show(&result["headline"]),
+        scenario.headline.1,
+        result["status"].as_str().unwrap_or("?"),
+    );
+    // Never leave a benchmark instance running.
+    if let Ok((target, _)) = target_of(server) {
+        let _ = bench_cmd(&ctx.host, &["stop", target.name()]);
+        if matches!(target, Target::Velocity | Target::VanilliteProxy) {
+            let _ = bench_cmd(&ctx.host, &["stop", "vanillite"]);
+        }
+    }
+    result
+}
+
+/// The spread of headlines in percent of their median: (max − min) / median.
+fn deviation_percent(headlines: &[f64]) -> Option<f64> {
+    let med = median(headlines.to_vec())?;
+    let (min, max) = headlines
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+            (a.min(*v), b.max(*v))
+        });
+    (med != 0.0).then(|| (max - min) / med.abs() * 100.0)
+}
+
+/// `repeat` runs of a scenario on a server on a quiet host. A run on an overloaded host (load or
+/// steal, [`loadtest::load_window`]) is run again, and when 3 or more quiet runs differ by more
+/// than [`MAX_DEVIATION_PERCENT`] more runs follow; both within [`EXTRA_RUNS`] extra runs. The
+/// result is the quiet run with the median headline (all its numbers from one run); with more
+/// than one run it records them under `repeats` and is `noisy` when the quiet runs still differ
+/// too much.
+fn measure(ctx: &mut Ctx, scenario: &Scenario, server: &str, repeat: usize) -> Value {
+    let mut runs: Vec<Value> = Vec::new();
+    loop {
+        let r = measure_once(ctx, scenario, server);
+        let failed = r["status"] != "ok";
+        runs.push(r);
+        let quiet_runs = runs
+            .iter()
+            .filter(|r| r["load"]["unreliable"] != true)
+            .count();
+        let quiet: Vec<f64> = runs
+            .iter()
+            .filter(|r| r["load"]["unreliable"] != true)
+            .filter_map(|r| r["headline"].as_f64())
+            .collect();
+        if failed || runs.len() >= repeat + EXTRA_RUNS {
+            break;
+        }
+        if quiet_runs >= repeat {
+            let noisy = quiet.len() >= 3
+                && deviation_percent(&quiet).is_some_and(|d| d > MAX_DEVIATION_PERCENT);
+            if !noisy {
+                break;
+            }
+            println!(
+                "   the runs differ by {:.0} % (over {MAX_DEVIATION_PERCENT} %): one more run",
+                deviation_percent(&quiet).unwrap_or(0.0)
+            );
+        } else if runs.last().is_some_and(|r| r["load"]["unreliable"] == true) {
+            println!("   run again on a quiet host");
+        }
+    }
+    if runs.len() == 1 {
+        return runs.pop().unwrap_or(Value::Null);
+    }
+    let headlines: Vec<Value> = runs.iter().map(|r| r["headline"].clone()).collect();
+    let mut quiet: Vec<(usize, f64)> = runs
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r["load"]["unreliable"] != true)
+        .filter_map(|(i, r)| r["headline"].as_f64().map(|h| (i, h)))
+        .collect();
+    quiet.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let values: Vec<f64> = quiet.iter().map(|(_, h)| *h).collect();
+    let deviation = deviation_percent(&values);
+    // The median quiet run; without one the last run (marked by its own load).
+    let pick = quiet
+        .get(quiet.len().saturating_sub(1) / 2)
+        .map_or(runs.len() - 1, |(i, _)| *i);
+    let mut result = runs.swap_remove(pick);
+    let noisy = values.len() >= 2 && deviation.is_some_and(|d| d > MAX_DEVIATION_PERCENT);
+    result["repeats"] = json!({
+        "runs": headlines.len(),
+        "headlines": headlines,
+        "quiet_runs": values.len(),
+        "deviation_percent": round(deviation),
+        "noisy": noisy,
+    });
+    println!(
+        "   {} runs ({} quiet, spread {} %): median {} {}{}",
+        result["repeats"]["runs"],
+        values.len(),
+        show(&result["repeats"]["deviation_percent"]),
+        show(&result["headline"]),
+        scenario.headline.1,
+        if noisy {
+            ", unreliable: the runs differ too much"
+        } else {
+            ""
+        },
+    );
+    result
+}
+
+/// Whether a result does not hold as a measurement: the host was overloaded during it, or its
+/// repeated runs differed too much.
+fn unreliable_result(r: &Value) -> bool {
+    r["load"]["unreliable"] == true || r["repeats"]["noisy"] == true
 }
 
 /// Builds and installs what the scenarios need.
@@ -1925,7 +2044,7 @@ fn publish_results(root: &Path, run: &Value) -> Result<()> {
         let mut per_server_metrics = Map::new();
         for (server, r) in scenario["results"].as_object().into_iter().flatten() {
             per_server_headline.insert(server.clone(), r["headline"].clone());
-            if r["load"]["unreliable"] == true {
+            if unreliable_result(r) {
                 overloaded.push(json!(format!("{name}/{server}")));
             }
             let values: Map<String, Value> = defs
@@ -2008,7 +2127,7 @@ fn current_baseline(history: &[Value]) -> &[Value] {
     &history[first..]
 }
 
-/// A change of one metric of one server against the previous run that measured it.
+/// A change of one metric of one server against the runs before that measured it.
 struct Change {
     /// A Vanillite server (else a reference server).
     ours: bool,
@@ -2016,10 +2135,25 @@ struct Change {
     text: String,
 }
 
-/// Changes of the newest history entry against the run before, beyond the noise: at least
-/// 10 % (and a small absolute step per unit), or 3 robust deviations of the last 10 runs
-/// where the metric is noisier than that. Only runs of the same baseline on a quiet host
-/// serve as the base.
+/// How many of the newest reliable runs form the base a run is compared with (their median), so
+/// that one outlying run (a noisy host, a broken build) does not become the base on its own.
+const BASE_RUNS: usize = 3;
+
+/// The base of a comparison: the median of the newest [`BASE_RUNS`] values (newest first).
+fn comparison_base(past: &[f64]) -> Option<f64> {
+    let mut v: Vec<f64> = past.iter().take(BASE_RUNS).copied().collect();
+    v.sort_by(f64::total_cmp);
+    match v.len() {
+        0 => None,
+        n if n % 2 == 0 => Some((v[n / 2 - 1] + v[n / 2]) / 2.0),
+        n => Some(v[n / 2]),
+    }
+}
+
+/// Changes of the newest history entry against the runs before, beyond the noise: against
+/// the median of the last [`BASE_RUNS`] reliable runs, at least 10 % (and a small absolute step
+/// per unit), or 3 robust deviations of the last 10 runs where the metric is noisier than that.
+/// Only runs of the same baseline on a quiet host serve as the base.
 fn changes(latest: &Value, history: &[Value]) -> Vec<Change> {
     let Some((newest, before)) = current_baseline(history).split_last() else {
         return Vec::new();
@@ -2062,7 +2196,7 @@ fn changes(latest: &Value, history: &[Value]) -> Vec<Change> {
                     .filter_map(|h| value_in(h, key))
                     .take(10)
                     .collect();
-                let Some(&prev) = past.first() else {
+                let Some(prev) = comparison_base(&past) else {
                     continue;
                 };
                 let Some(now) = value_in(newest, key) else {
@@ -2203,8 +2337,8 @@ fn markdown(latest: &Value, history: &[Value]) -> String {
     }
     let found = changes(latest, history);
     s.push_str(
-        "## Regressions and improvements\n\nThe last run against the run before that measured \
-         the same number; listed only beyond the noise (at least 10 % and a small absolute \
+        "## Regressions and improvements\n\nThe last run against the median of the last 3 reliable \
+         runs that measured the same number; listed only beyond the noise (at least 10 % and a small absolute \
          step, more where a number scattered more over the last 10 runs).\n\n",
     );
     for (regression, head) in [(true, "Regressions"), (false, "Improvements")] {
@@ -2291,7 +2425,7 @@ fn markdown(latest: &Value, history: &[Value]) -> String {
                 .any(|(_, sc)| sc["results"].get(*id).is_some())
         })
         .collect();
-    s.push_str("## Summary\n\nOne number per scenario and server; the arrow says what is better. In brackets: change against the previous run.\n\n| Scenario | Metric |");
+    s.push_str("## Summary\n\nOne number per scenario and server; the arrow says what is better. In brackets: change against the median of the last 3 reliable runs; ⚠: unreliable (host overloaded, or its repeated runs differed too much).\n\n| Scenario | Metric |");
     for c in &columns {
         s.push_str(&format!(" {} |", display(c)));
     }
@@ -2321,19 +2455,22 @@ fn markdown(latest: &Value, history: &[Value]) -> String {
             }
             let mut text = cell(r, &r["headline"]);
             let date = sc["date"].as_str().unwrap_or("");
-            let before = current
+            let past: Vec<f64> = current
                 .iter()
                 .rev()
                 .filter(|h| h["date"].as_str().is_some_and(|d| d < date))
                 .filter(|h| !unreliable(h, name, c))
-                .find_map(|h| h["headline"][*name][*c].as_f64());
+                .filter_map(|h| h["headline"][*name][*c].as_f64())
+                .take(BASE_RUNS)
+                .collect();
+            let before = comparison_base(&past);
             if let (Some(now), Some(before)) = (r["headline"].as_f64(), before)
                 && r["measured"].is_null()
                 && before != 0.0
             {
                 text.push_str(&format!(" ({:+.0} %)", (now - before) / before * 100.0));
             }
-            if r["load"]["unreliable"] == true {
+            if unreliable_result(r) {
                 text.push_str(" ⚠");
             }
             s.push_str(&format!(" {text} |"));
@@ -2375,7 +2512,22 @@ fn markdown(latest: &Value, history: &[Value]) -> String {
                         num(&r["load"]["host_load_per_cpu"]),
                     )
                 });
-                older.into_iter().chain(note).chain(overloaded)
+                let noisy = (r["repeats"]["noisy"] == true).then(|| {
+                    let runs: Vec<String> = r["repeats"]["headlines"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(num)
+                        .collect();
+                    format!(
+                        "- {}: ⚠ unreliable, its {} runs differ by {} % ({}; the median counts)",
+                        display(id),
+                        r["repeats"]["runs"],
+                        num(&r["repeats"]["deviation_percent"]),
+                        runs.join(", "),
+                    )
+                });
+                older.into_iter().chain(note).chain(overloaded).chain(noisy)
             })
             .collect();
         if !notes.is_empty() {
