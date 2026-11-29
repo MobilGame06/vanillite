@@ -214,7 +214,7 @@ impl Inner {
             }
             let mut ctx = CallCtx::new(crate::api::reborrow(&mut world), &plugin);
             let nested = subscriber.flags & abi::subscribe_flag::NESTED != 0;
-            plugin.call_as("an event handler", nested, || {
+            plugin.call_event(kind, nested, || {
                 // SAFETY: the plugin's handler and user data live as long as its library; the
                 // record and context are valid for the call.
                 unsafe { (subscriber.callback)(subscriber.user.0, ctx.as_raw(), header) }

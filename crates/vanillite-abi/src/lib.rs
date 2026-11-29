@@ -593,8 +593,9 @@ abi! {
             IGNORE_CANCELLED = 1,
             /// The handler may run while its plugin is already in a call on the same thread:
             /// an event its own action fires (spawning, an explosion, damage) reaches it at
-            /// once, nested, as in Bukkit. It gets its own context; the outer call's context is
-            /// unusable until the handler returns. Nesting is limited
+            /// once, nested, as in Bukkit. It gets its own context; host functions given the
+            /// outer call's context answer [`status::INVALID_ARGUMENT`] until the handler
+            /// returns. Nesting is limited
             /// ([`limits::MAX_CALL_DEPTH`]). Without it such a call is dropped. Since ABI 1.21.
             NESTED = 2,
         }
