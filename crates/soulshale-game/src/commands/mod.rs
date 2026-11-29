@@ -1104,7 +1104,7 @@ pub fn register(d: &mut Dispatcher<CommandId>) {
 }
 
 /// Registers the commands of a server: Vanilla's, Paper's `plugins` (`pl`) and Soulshale's
-/// `soulshale` (`ss`, the old names `vanillite` and `vl`, also as `soulshale:soulshale`,
+/// `soulshale` (`ss`, also as `soulshale:soulshale`,
 /// `soulshale:ss`, `soulshale:tps` and `soulshale:mspt`). With `bukkit` (rule `commands.bukkit-commands`) `version`, `ver` and
 /// `about` are Bukkit's and Vanilla's `version` is `minecraft:version`, as on Paper, and `tps`
 /// and `mspt` are there without a namespace.

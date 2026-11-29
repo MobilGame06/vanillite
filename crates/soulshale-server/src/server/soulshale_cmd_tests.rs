@@ -54,7 +54,7 @@ fn soulshale_commands_answer() {
     assert!(help.contains("Soulshale commands:"), "{help}");
     assert!(help.contains("/soulshale profile [<seconds>]"), "{help}");
 
-    let version = run(&mut server, "vl version", "Apache");
+    let version = run(&mut server, "ss version", "Apache");
     assert!(
         version.contains("Hannes Thöne · https://soulshale.org · Apache-2.0"),
         "{version}"
@@ -88,7 +88,7 @@ fn soulshale_commands_answer() {
     );
     let entities = run(
         &mut server,
-        "vl entities minecraft:overworld minecraft:zombie",
+        "ss entities minecraft:overworld minecraft:zombie",
         "most zombie",
     );
     assert!(

@@ -11,7 +11,7 @@
 //! `<dir>/<start time>/`:
 //! - `world/`: `region/`, `entities/` and `poi/` of the overworld at the start (Anvil); of a
 //!   world in the own format they are copied into `world-own/` first and converted to Anvil
-//!   in the background (verified like `vl world-format`), then the folder is renamed to `world/`;
+//!   in the background (verified like `ss world-format`), then the folder is renamed to `world/`;
 //! - `meta.json`: `format`, `seed`, `day_time`, `game_time`, `weather`, `difficulty`; written
 //!   again every minute, on a mark and at the end with `ticks` (so far), `ended`, `marked`,
 //!   `marks` (`[{"tick":t,"note":"..."}]`, `/soulshale session mark [<note>]`; the note is
