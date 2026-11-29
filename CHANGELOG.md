@@ -7,20 +7,6 @@ version shows its section.
 
 Minecraft Java Edition 26.3.
 
-### New name: Soulshale
-
-- The project is now called Soulshale (formerly Vanillite): binary `soulshale` (`soulshale.exe`),
-  Docker image `thoenehannes/soulshale`, website https://soulshale.org, docs
-  https://docs.soulshale.org, source https://github.com/hthoene/soulshale. This is the first
-  Soulshale release.
-- Existing servers keep working without any change: `vanillite.toml` is renamed to
-  `soulshale.toml` on the first start, `VANILLITE_<KEY>` environment variables (also
-  `VANILLITE_EULA`) still work next to the new `SOULSHALE_<KEY>`, worlds, `level.dat` and
-  session recordings of the old name are read and moved to the new names, `/vanillite` and
-  `/vl` stay aliases of `/soulshale` (`/ss`), `vanillite.command.*` permissions are still
-  honoured, and plugins built with the old SDK still load. Plugin developers use the new SDK
-  crates `soulshale-plugin` and `soulshale-abi`.
-
 ### Downloads
 
 - Every platform now also gets the bare server binary next to its archive: the Windows `.exe`

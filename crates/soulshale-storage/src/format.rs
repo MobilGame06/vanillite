@@ -318,7 +318,7 @@ fn adopt_legacy_dir(level_dir: &Path) -> io::Result<()> {
     let own = level_dir.join("soulshale");
     if legacy.is_dir() && !own.exists() {
         fs::rename(&legacy, &own)?;
-        log::info!("Renamed {} to {}", legacy.display(), own.display());
+        log::info!("Migrated the legacy world data folder to {}", own.display());
     }
     Ok(())
 }

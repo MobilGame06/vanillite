@@ -222,7 +222,7 @@ impl Config {
             if write {
                 fs::rename(&legacy_path, &toml_path)
                     .map_err(|e| ConfigError::io(&legacy_path, e))?;
-                log::info!("Renamed {LEGACY_FILE} to {SOULSHALE_FILE}");
+                log::info!("Migrated the legacy config file to {SOULSHALE_FILE}");
             } else {
                 read_path = &legacy_path;
             }

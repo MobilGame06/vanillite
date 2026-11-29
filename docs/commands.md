@@ -2,16 +2,14 @@
 
 Besides Vanilla's commands (and Paper's `/plugins`, `/version` with `commands.bukkit-commands`),
 Soulshale has its own admin commands under `/soulshale <subcommand>`, alias `/ss`, also with
-the namespace: `/soulshale:soulshale`, `/soulshale:ss`. The names from before the project was
-renamed, `/vanillite` and `/vl`, still work. They cost nothing while nobody uses
-them: the figures are read when a command asks, and the profiler measures only while a
-profile runs. `/soulshale` alone lists the subcommands the sender may use.
+the namespace: `/soulshale:soulshale`, `/soulshale:ss`. They cost nothing while nobody uses
+them: the figures are read when a command asks, and the profiler measures only while a profile
+runs. `/soulshale` alone lists the subcommands the sender may use.
 
 Each subcommand has its own permission node `soulshale.command.<subcommand>`. A permission
 plugin (LuckPerms through the Paper layer, or a native plugin's permission provider) can grant
-or deny it; without its answer the default operator level below applies. A node of the old
-name, `vanillite.command.<subcommand>`, is still honoured when the new one is not set. The
-command tree a client gets shows only what the player may use. Texts are translatable
+or deny it; without its answer the default operator level below applies. The command tree a
+client gets shows only what the player may use. Texts are translatable
 (`soulshale.command.*`) with English as the fallback.
 
 | Command | Default | What |
