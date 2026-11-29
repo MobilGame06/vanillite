@@ -153,32 +153,129 @@ pub fn soak(root: &Path, args: &[&str]) -> Result<()> {
     )
 }
 
-/// `cargo xtask parity quick`: the fast scenarios without the slow ones of
-/// `crates/vanillite-test/scenarios/quick-skip.txt` against their goldens (no Java needed), with
-/// the world crate at opt-level 1 like CI's parity jobs.
-pub fn quick(root: &Path) -> Result<()> {
-    run(
-        Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
-            .current_dir(root)
-            .args([
-                "test",
-                "-q",
-                "-p",
-                "vanillite-test",
-                "--locked",
-                "--config",
-                "profile.dev.package.vanillite-world.opt-level=1",
-                "--test",
-                "parity",
-                "--test",
-                "stream_identity",
-                "--",
-                "--ignored",
-                "--exact",
-                "quick_scenarios",
-                "stream_identity_16_players",
-            ]),
-    )
+/// `cargo xtask parity quick [-- <command>...]`: the fast scenarios without the slow ones of
+/// `crates/vanillite-test/scenarios/quick-skip.txt` against their goldens (no Java needed) and
+/// the stream identity check. The workspace crates build at opt-level 1 (the ones the dev
+/// profile optimises further keep their level; debug assertions and overflow checks stay on):
+/// the scenarios then need half the CPU time for a few seconds more build time (#400).
+///
+/// Both test binaries are built once; then three processes run side by side: the scenarios that
+/// share the process, the data pack scenarios that must run alone in theirs
+/// (`VANILLITE_SCENARIO_ALONE`), and the stream identity check. A given `command` (the quick
+/// check's clippy) runs beside them once the build is done, so it does not wait for the tests
+/// nor they for it; it fails the run like a failing test.
+pub fn quick(root: &Path, beside: &[&str]) -> Result<()> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let build = Command::new(&cargo)
+        .current_dir(root)
+        .args([
+            "test",
+            "-q",
+            "-p",
+            "vanillite-test",
+            "--locked",
+            "--config",
+            "profile.dev.opt-level=1",
+            "--test",
+            "parity",
+            "--test",
+            "stream_identity",
+            "--no-run",
+            "--message-format",
+            "json-render-diagnostics",
+        ])
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map_err(|e| format!("{cargo}: {e}"))?;
+    if !build.status.success() {
+        let mut err = format!("building the parity tests failed: {}", build.status);
+        if let Err(e) = run_beside(root, beside) {
+            err = format!("{err}; {e}");
+        }
+        return Err(err);
+    }
+    let executable = |name: &str| -> Result<String> {
+        String::from_utf8_lossy(&build.stdout)
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .find(|m| {
+                m["reason"] == "compiler-artifact"
+                    && m["target"]["name"] == name
+                    && m["executable"].is_string()
+            })
+            .and_then(|m| m["executable"].as_str().map(str::to_owned))
+            .ok_or_else(|| format!("cargo reported no test binary `{name}`"))
+    };
+    let (parity, stream) = (executable("parity")?, executable("stream_identity")?);
+    // libtest runs each binary in its package directory, like `cargo test`.
+    let dir = root.join("crates/vanillite-test");
+    let test = |bin: &str, name: &str, alone: Option<&str>| {
+        let mut cmd = Command::new(bin);
+        cmd.current_dir(&dir)
+            .args(["--ignored", "--exact", name])
+            .stdin(std::process::Stdio::null());
+        if let Some(a) = alone {
+            cmd.env("VANILLITE_SCENARIO_ALONE", a);
+        }
+        cmd
+    };
+    let mut runs = [
+        (
+            "quick_scenarios",
+            test(&parity, "quick_scenarios", Some("skip")),
+        ),
+        (
+            "quick_scenarios (data pack scenarios, alone)",
+            test(&parity, "quick_scenarios", Some("only")),
+        ),
+        (
+            "stream_identity_16_players",
+            test(&stream, "stream_identity_16_players", None),
+        ),
+    ];
+    let failed: Vec<String> = std::thread::scope(|scope| {
+        let tests: Vec<_> = runs
+            .iter_mut()
+            .map(|(label, cmd)| {
+                let label = *label;
+                scope.spawn(move || (label, cmd.output()))
+            })
+            .collect();
+        let mut failed: Vec<String> = run_beside(root, beside).err().into_iter().collect();
+        for t in tests {
+            let (label, out) = t.join().unwrap_or_else(|p| std::panic::resume_unwind(p));
+            println!("== {label}");
+            match out {
+                Ok(out) => {
+                    print!("{}", String::from_utf8_lossy(&out.stdout));
+                    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+                    if !out.status.success() {
+                        failed.push(format!("{label}: {}", out.status));
+                    }
+                }
+                Err(e) => failed.push(format!("{label}: {e}")),
+            }
+        }
+        failed
+    });
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("parity quick failed: {}", failed.join("; ")))
+    }
+}
+
+/// Runs the command given to [`quick`] (none: nothing).
+fn run_beside(root: &Path, beside: &[&str]) -> Result<()> {
+    let Some((program, args)) = beside.split_first() else {
+        return Ok(());
+    };
+    println!("== {}", beside.join(" "));
+    match Command::new(program).current_dir(root).args(args).status() {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("{}: {s}", beside.join(" "))),
+        Err(e) => Err(format!("{program}: {e}")),
+    }
 }
 
 pub fn fuzz(root: &Path, args: &[&str]) -> Result<()> {

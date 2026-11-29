@@ -131,12 +131,15 @@ pub const USAGE: &str = "usage:
       <key>/soak/; Vanillite stops at the first differing tick, Vanilla is re-run to that
       tick and the full diff goes to target/parity-soak/<scenario>.md (summary.md lists all).
       Runs nightly on vanillite-test2 (scripts/testserver/nightly.sh).
-  cargo xtask parity quick
+  cargo xtask parity quick [-- <command>...]
       The quick tier of the parity scenarios (#257, part of scripts/quick-check.sh): the fast
       scenarios without the slow ones of crates/vanillite-test/scenarios/quick-skip.txt against
-      their goldens, serial and parallel, on all cores (about a minute), and the stream
-      identity check of 16 players on the real server (#284: every connection's packets with
-      parallel tick phases equal the serial ones). The full fast tier runs on every land.
+      their goldens, serial and parallel, on all cores, and the stream identity check of 16
+      players on the real server (#284: every connection's packets with parallel tick phases
+      equal the serial ones). The full fast tier runs on every land. Built at opt-level 1, the
+      tests run in three processes side by side (the data pack scenarios alone in one); a
+      given command (the quick check's clippy) runs beside them after the build and fails the
+      run like a failing test (#400).
   cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only]
                             [<world>...]
       Complex real-world worlds and schematics (redstone, farms, machines; #244) against
@@ -387,7 +390,8 @@ fn main() -> ExitCode {
         ["parity", "fuzz", rest @ ..] => parity::fuzz(&repo_root(), rest),
         ["parity", "replay", rest @ ..] => parity::replay(&repo_root(), rest),
         ["parity", "soak", rest @ ..] => parity::soak(&repo_root(), rest),
-        ["parity", "quick"] => parity::quick(&repo_root()),
+        ["parity", "quick"] => parity::quick(&repo_root(), &[]),
+        ["parity", "quick", "--", beside @ ..] => parity::quick(&repo_root(), beside),
         ["parity", "worlds", rest @ ..] => parity_worlds::worlds(&repo_root(), rest),
         ["parity", "fluids", rest @ ..] => parity_fluids::fluids(&repo_root(), rest),
         ["parity", "coverage", rest @ ..] => coverage::run_coverage(&repo_root(), rest),
