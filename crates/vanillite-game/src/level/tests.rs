@@ -749,6 +749,31 @@ fn entity_custom_data_round_trips() {
     assert_eq!(saved.get("data"), Some(&vanillite_nbt::Tag::Compound(data)));
 }
 
+/// A world editor's fast section write (batch block ABI, #371): the new chest gets its block
+/// entity, the NBT written next keeps its items, and writing the block away removes it.
+#[test]
+fn section_write_keeps_block_entity_nbt() {
+    let mut level = flat_level();
+    let pos = BlockPos::new(5, -60, 5);
+    let index: usize = (4 * 16 + 5) * 16 + 5;
+    let chest = ids::CHEST.default_state();
+    let write = |level: &mut Level, state: BlockState| {
+        level.set_section_blocks(ChunkPos::new(0, 0), -4, |i| (i == index).then_some(state.0))
+    };
+    assert_eq!(write(&mut level, chest), Some(1));
+    let placed = level.block_entity_nbt(pos).expect("chest block entity");
+    let nbt = vanillite_nbt::snbt::parse_compound(
+        "{id:\"minecraft:chest\",x:5,y:-60,z:5,Items:[{id:\"minecraft:diamond\",count:3,Slot:0b}]}",
+    )
+    .expect("snbt");
+    assert!(level.load_block_entity_nbt(pos, &nbt));
+    let saved = level.block_entity_nbt(pos).expect("saved");
+    assert_ne!(saved.get("Items"), placed.get("Items"));
+    assert_eq!(saved.get("Items"), nbt.get("Items"));
+    assert_eq!(write(&mut level, ids::STONE.default_state()), Some(1));
+    assert!(level.block_entity_nbt(pos).is_none());
+}
+
 /// Plugin hooks that read the world they are lent while the level fires its events.
 mod hook_reads {
     use std::sync::Mutex;
