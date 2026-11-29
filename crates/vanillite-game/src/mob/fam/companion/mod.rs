@@ -932,6 +932,17 @@ impl FamilyHooks for Hooks {
         is_horse(m.kind) && horse::is_saddled(m)
     }
 
+    fn rider_jump(
+        ents: &mut crate::entities::Entities,
+        env: &mut crate::survival::player::Env<'_>,
+        vehicle: EntityId,
+        _strength: i32,
+    ) {
+        if ents.mob(vehicle).is_some_and(|m| is_horse(m.kind)) {
+            horse::handle_start_jump(ents, env, vehicle);
+        }
+    }
+
     fn breed_offspring(
         parent: &MobData,
         partner: &MobData,

@@ -481,6 +481,39 @@ pub fn load_anger(m: &mut MobData, tag: &vanillite_nbt::Compound, game_time: i64
     };
 }
 
+/// The end of `readPersistentAngerSaveData` once a loaded mob `id` is in the level:
+/// `setTarget(EntityReference.getLivingEntity(angry_at, level))` when that entity is there
+/// (`Enderman.setTarget` also makes it creepy and faster).
+pub fn target_anger_on_load(ents: &mut crate::entities::Entities, id: EntityId) {
+    let Some(uuid) = ents.mob(id).and_then(|m| m.anger_target) else {
+        return;
+    };
+    let Some(target) = ents
+        .store
+        .by_uuid(uuid)
+        .filter(|&t| ents.player(t).is_some() || ents.mob(t).is_some())
+    else {
+        return;
+    };
+    let Some(m) = ents.mob_mut(id) else {
+        return;
+    };
+    super::goals::assign_target(m, Some(target));
+    if m.kind == Kind::Enderman {
+        let tick = m.tick_count;
+        let e = super::fam::classic::enderman_mut(m);
+        e.target_change_time = tick;
+        let had = std::mem::replace(&mut e.attack_speed, true);
+        e.creepy = true;
+        if !had {
+            m.attrs.movement_speed += 0.15;
+        }
+        if let Some(mut c) = ents.store.get_mut(id) {
+            c.mark_data_dirty();
+        }
+    }
+}
+
 // --- Goal behaviour -------------------------------------------------------------------------
 
 /// The anger range of the ticking mob's kind.

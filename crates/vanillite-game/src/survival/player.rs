@@ -443,6 +443,11 @@ pub struct Survival {
     /// A plugin decided at the last death whether the inventory stays (else the game rule at
     /// the respawn decides, as in Vanilla).
     pub keep_inventory_override: Option<bool>,
+    /// `Entity.lastKnownPosition`: where `computeSpeed` saw the player last.
+    pub last_known_pos: Option<Vec3>,
+    /// `Entity.lastKnownSpeed`: the movement between the starts of the last two base ticks
+    /// (`hasMovedHorizontallyRecently`).
+    pub known_speed: Vec3,
     first_tick: bool,
     sent: Sent,
     recorded: Recorded,
@@ -553,6 +558,8 @@ impl Default for Survival {
             spin_attack: None,
             server_step: Vec3::ZERO,
             keep_inventory_override: None,
+            last_known_pos: None,
+            known_speed: Vec3::ZERO,
             first_tick: true,
             sent: Sent::default(),
             recorded: Recorded::default(),
@@ -2702,7 +2709,14 @@ pub fn do_tick_base(
         // `ServerPlayer.tick`: `wardenSpawnTracker.tick()`.
         s.warden_spawn_tracker.tick();
     }
-    // `Entity.baseTick`: `handlePortal` first (`canUsePortal(false)`: alive and riding
+    // `Entity.baseTick`: `computeSpeed`.
+    {
+        let pos = entity.as_ref().pos();
+        let s = &mut player.survival;
+        s.known_speed = pos - s.last_known_pos.unwrap_or(pos);
+        s.last_known_pos = Some(pos);
+    }
+    // Then `handlePortal` (`canUsePortal(false)`: alive and riding
     // nothing; a vehicle takes its riders along).
     let can_use_portal = !player.survival.is_dead_or_dying()
         && !entity.as_ref().flags().contains(EntityFlags::PASSENGER);

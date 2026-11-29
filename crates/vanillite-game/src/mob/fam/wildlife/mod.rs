@@ -241,6 +241,14 @@ pub enum Goal {
     DolphinMoveToItem { cooldown: i32 },
     /// `Dolphin.PlayWithItemsGoal`.
     DolphinPlayWithItems { cooldown: i32 },
+    /// `FollowPlayerRiddenEntityGoal(mob, AbstractBoat.class)` (`nautilus` false) or
+    /// `(mob, AbstractNautilus.class)`: no control flags.
+    FollowRidden {
+        nautilus: bool,
+        following: Option<EntityId>,
+        recalc: i32,
+        in_direction: bool,
+    },
     /// `MoveTowardsTargetGoal(mob, speed, within)`.
     MoveTowardsTarget {
         speed: f64,
@@ -1268,7 +1276,8 @@ impl FamilyHooks for Hooks {
             | Goal::DolphinSwimWithPlayer { .. }
             | Goal::DolphinJump { .. }
             | Goal::DolphinMoveToItem { .. }
-            | Goal::DolphinPlayWithItems { .. } => dolphin::can_use(t, g),
+            | Goal::DolphinPlayWithItems { .. }
+            | Goal::FollowRidden { .. } => dolphin::can_use(t, g),
             Goal::MoveTowardsTarget { .. }
             | Goal::GolemStroll { .. }
             | Goal::OfferFlower { .. }
@@ -1306,7 +1315,8 @@ impl FamilyHooks for Hooks {
             | Goal::DolphinSwimWithPlayer { .. }
             | Goal::DolphinJump { .. }
             | Goal::DolphinMoveToItem { .. }
-            | Goal::DolphinPlayWithItems { .. } => dolphin::can_continue(t, g),
+            | Goal::DolphinPlayWithItems { .. }
+            | Goal::FollowRidden { .. } => dolphin::can_continue(t, g),
             Goal::MoveTowardsTarget { .. }
             | Goal::GolemStroll { .. }
             | Goal::OfferFlower { .. }
@@ -1341,7 +1351,8 @@ impl FamilyHooks for Hooks {
             | Goal::DolphinSwimWithPlayer { .. }
             | Goal::DolphinJump { .. }
             | Goal::DolphinMoveToItem { .. }
-            | Goal::DolphinPlayWithItems { .. } => dolphin::start(t, g),
+            | Goal::DolphinPlayWithItems { .. }
+            | Goal::FollowRidden { .. } => dolphin::start(t, g),
             Goal::MoveTowardsTarget { .. }
             | Goal::GolemStroll { .. }
             | Goal::OfferFlower { .. }
@@ -1374,7 +1385,8 @@ impl FamilyHooks for Hooks {
             | Goal::DolphinSwimWithPlayer { .. }
             | Goal::DolphinJump { .. }
             | Goal::DolphinMoveToItem { .. }
-            | Goal::DolphinPlayWithItems { .. } => dolphin::stop(t, g),
+            | Goal::DolphinPlayWithItems { .. }
+            | Goal::FollowRidden { .. } => dolphin::stop(t, g),
             Goal::MoveTowardsTarget { target, .. } => *target = None,
             Goal::GolemStroll { .. } | Goal::OfferFlower { .. } | Goal::DefendVillage { .. } => {
                 golem::stop(t, g);
@@ -1399,7 +1411,8 @@ impl FamilyHooks for Hooks {
             | Goal::DolphinSwimWithPlayer { .. }
             | Goal::DolphinJump { .. }
             | Goal::DolphinMoveToItem { .. }
-            | Goal::DolphinPlayWithItems { .. } => dolphin::tick(t, g),
+            | Goal::DolphinPlayWithItems { .. }
+            | Goal::FollowRidden { .. } => dolphin::tick(t, g),
             Goal::TurtleBreed { .. }
             | Goal::TurtleLayEgg(_)
             | Goal::TurtleGoToWater(_)

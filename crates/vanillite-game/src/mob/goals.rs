@@ -832,6 +832,17 @@ pub(crate) fn nearest_player(
     range: f64,
     line_of_sight: bool,
 ) -> Option<EntityId> {
+    nearest_player_with(t, combat, range, line_of_sight, |_, _| true)
+}
+
+/// [`nearest_player`] among the players `selector` accepts (`TargetingConditions.selector`).
+pub(crate) fn nearest_player_with(
+    t: &mut Tick<'_, '_>,
+    combat: bool,
+    range: f64,
+    line_of_sight: bool,
+    selector: impl Fn(&Tick<'_, '_>, EntityId) -> bool,
+) -> Option<EntityId> {
     let p = t.pos();
     let at = Vec3::new(p.x, t.eye_y(), p.z);
     let r = range.max(2.0);
@@ -843,7 +854,7 @@ pub(crate) fn nearest_player(
         .for_each_in(&area, true, |id| candidates.push(id));
     let mut best: Option<(EntityId, f64)> = None;
     for &id in &candidates {
-        if !test_player(t, id, combat, range, line_of_sight) {
+        if !test_player(t, id, combat, range, line_of_sight) || !selector(t, id) {
             continue;
         }
         let Some(e) = t.ents.store.get(id) else {
@@ -1422,8 +1433,10 @@ fn can_use_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         }
         Goal::EndermanStare { pending, state, .. } => {
             let range = t.mob_ref().attrs.follow_range;
-            let p = nearest_player(t, true, range, false);
-            *pending = p.filter(|&id| kinds::is_stared_at_by(t, id));
+            // `startAggroTargetConditions`: stared at or angry at the player.
+            *pending = nearest_player_with(t, true, range, false, |t, id| {
+                kinds::is_stared_at_by(t, id) || super::common::is_angry_at(t, id)
+            });
             let _ = state;
             pending.is_some()
         }
@@ -1733,7 +1746,16 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
     }
 }
 
-/// `HurtByTargetGoal.alertOthers` for mobs of the same kind.
+/// `getEntitiesOfClass(mob.getClass(), ...)` minus `toIgnoreAlert` of the alerting goals: a
+/// zombie's class also takes in its subclasses husk, drowned and zombie villager (the
+/// zombified piglin is ignored); the other alerting kinds have no subclasses.
+fn alerts_kind(kind: Kind, other: Kind) -> bool {
+    other == kind
+        || kind == Kind::Zombie
+            && matches!(other, Kind::Husk | Kind::Drowned | Kind::ZombieVillager)
+}
+
+/// `HurtByTargetGoal.alertOthers` for mobs of the same class.
 fn alert_others(t: &mut Tick<'_, '_>, by: EntityId) {
     let range = t.mob_ref().attrs.follow_range;
     let p = t.pos();
@@ -1753,7 +1775,7 @@ fn alert_others(t: &mut Tick<'_, '_>, by: EntityId) {
         let alerted = t
             .ents
             .mob(id)
-            .is_some_and(|m| m.kind == kind && m.target.is_none() && m.is_alive())
+            .is_some_and(|m| alerts_kind(kind, m.kind) && m.target.is_none() && m.is_alive())
             // `alertOthers` of a pet: only the pets of the same owner.
             && (!tamable || t.ents.mob(id).is_some_and(|o| o.owner == owner))
             // `PandaHurtByTargetGoal.alertOther`: only aggressive pandas join in.

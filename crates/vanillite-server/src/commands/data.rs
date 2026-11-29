@@ -261,6 +261,9 @@ pub(crate) fn apply_entity_nbt(
     } else if let Some(m) = entities.minecart_mut(id) {
         vanillite_game::mob::nbt::apply_minecart(m, data);
     }
+    if data.get("angry_at").is_some() {
+        vanillite_game::mob::common::target_anger_on_load(entities, id);
+    }
     vanillite_game::mob::entity_nbt::load_base(entities, id, data, true);
     // `Entity.load`: head and body face the yaw.
     let rotation = vanillite_game::mob::entity_nbt::rotation(data.get("Rotation"));

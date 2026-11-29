@@ -1,0 +1,104 @@
+{
+  "description": "Enderman.readAdditionalSaveData reads the persistent anger (#407, gap D-32): an enderman summoned with anger_end_time and angry_at the player targets it at once, stares and chases it.",
+  "tier": "fast",
+  "time": 18000,
+  "difficulty": "normal",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      20,
+      -54,
+      20
+    ]
+  ],
+  "ticks": 60,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        20,
+        -55,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        20
+      ],
+      "to": [
+        20,
+        -55,
+        20
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -55,
+        20
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        -60,
+        0
+      ],
+      "to": [
+        20,
+        -55,
+        20
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 7
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:enderman 14.5 -60 14.5 {PersistenceRequired:1b,anger_end_time:100000000L,angry_at:[I;1447120457,1,0,7]}"
+    }
+  ]
+}

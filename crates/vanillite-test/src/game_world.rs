@@ -899,6 +899,9 @@ impl GameWorld {
                         }
                     });
                     self.finish_removals();
+                    // What the hits queued (a conversion's level event and team), as the
+                    // server does.
+                    self.apply_actions();
                 }
                 self.bolt_hits = hits;
                 continue;
@@ -1154,6 +1157,21 @@ impl GameWorld {
                     self.explosion_hurts();
                 }
                 WorldAction::Level(action) => action.apply(&mut self.level),
+                // The team moves on the scoreboard the commands use now.
+                WorldAction::ConvertTeam { from, to } => {
+                    if self.board_lent {
+                        if let Some(g) = COMMAND_SERVER.get() {
+                            vanillite_server::convert_team(g, from, to);
+                        }
+                    } else {
+                        let from = vanillite_protocol::types::Uuid(from).to_string();
+                        if let Some(team) = self.scoreboard.team_of(&from).map(|t| t.name.clone()) {
+                            let to = vanillite_protocol::types::Uuid(to).to_string();
+                            self.scoreboard.join_team(&to, &team);
+                            self.scoreboard.leave_team(&from);
+                        }
+                    }
+                }
                 other => {
                     other.apply_to_level(&mut self.level);
                 }
@@ -1969,6 +1987,7 @@ fn fam_goal_name(kind: Kind, goal: &FamGoal) -> &'static str {
             _ => "FishSwimGoal",
         },
         ("Wildlife", "Puff") => "PufferfishPuffGoal",
+        ("Wildlife", "FollowRidden") => "FollowPlayerRiddenEntityGoal",
         ("Wildlife", "TurtleStroll") => "TurtleRandomStrollGoal",
         ("Wildlife", "GolemStroll") => "GolemRandomStrollInVillageGoal",
         ("Wildlife", "BeeValidateFlower") => "ValidateFlowerGoal",

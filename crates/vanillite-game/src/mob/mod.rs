@@ -14,6 +14,7 @@ pub mod boss;
 pub mod brain;
 pub mod combat;
 pub mod common;
+pub mod conversion;
 pub mod entity_nbt;
 pub mod equipment;
 pub mod fam;
@@ -853,6 +854,12 @@ pub enum WorldAction {
     DestroyBlock(BlockPos, bool),
     /// `levelEvent(event, pos, data)`.
     LevelEvent(i32, BlockPos, i32),
+    /// `convertCommon`'s team: the converted mob (UUID `to`) joins the team of the mob it was
+    /// (`from`), which leaves it.
+    ConvertTeam {
+        from: u128,
+        to: u128,
+    },
     /// `globalLevelEvent(event, pos, data)` (the `global_sound_events` rule decides who hears
     /// it).
     GlobalLevelEvent(i32, BlockPos, i32),
@@ -1069,7 +1076,10 @@ impl WorldAction {
                     },
                 );
             }
-            WorldAction::Explode(_) | WorldAction::ExplodeWith { .. } | WorldAction::Level(_) => {
+            WorldAction::Explode(_)
+            | WorldAction::ExplodeWith { .. }
+            | WorldAction::Level(_)
+            | WorldAction::ConvertTeam { .. } => {
                 return false;
             }
         }

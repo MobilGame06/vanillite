@@ -1,0 +1,184 @@
+{
+  "description": "HurtByTargetGoal.alertOthers uses getEntitiesOfClass(mob.getClass()) (#407, gap D-11): a zombie hit by an invisible player alerts a husk, a zombie villager, a drowned and another zombie (subclasses of Zombie) but not the zombified piglin (toIgnoreAlert); the alerted mobs chase the player they could not see.",
+  "tier": "fast",
+  "time": 18000,
+  "difficulty": "normal",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      20,
+      -56,
+      20
+    ]
+  ],
+  "ticks": 60,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        20,
+        -56,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        20
+      ],
+      "to": [
+        20,
+        -56,
+        20
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -56,
+        20
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        20,
+        -60,
+        0
+      ],
+      "to": [
+        20,
+        -56,
+        20
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 7,
+      "inventory": [
+        [
+          0,
+          "minecraft:wooden_sword",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "zombie",
+      "type": "minecraft:zombie",
+      "pos": [
+        4.5,
+        -60.0,
+        6.0
+      ],
+      "seed": 11,
+      "finalize": false
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:husk",
+      "pos": [
+        3.5,
+        -60.0,
+        16.5
+      ],
+      "seed": 20,
+      "finalize": false
+    },
+    {
+      "name": "m1",
+      "type": "minecraft:zombie_villager",
+      "pos": [
+        6.5,
+        -60.0,
+        16.5
+      ],
+      "seed": 21,
+      "finalize": false
+    },
+    {
+      "name": "m2",
+      "type": "minecraft:drowned",
+      "pos": [
+        9.5,
+        -60.0,
+        16.5
+      ],
+      "seed": 22,
+      "finalize": false
+    },
+    {
+      "name": "m3",
+      "type": "minecraft:zombified_piglin",
+      "pos": [
+        12.5,
+        -60.0,
+        16.5
+      ],
+      "seed": 23,
+      "finalize": false
+    },
+    {
+      "name": "m4",
+      "type": "minecraft:zombie",
+      "pos": [
+        15.5,
+        -60.0,
+        16.5
+      ],
+      "seed": 24,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "effect give 56414e49-0000-0001-0000-000000000007 minecraft:invisibility 100 0 true"
+    },
+    {
+      "tick": 5,
+      "op": "attack_entity",
+      "entity": "steve",
+      "target": "zombie",
+      "item": "minecraft:wooden_sword"
+    }
+  ]
+}

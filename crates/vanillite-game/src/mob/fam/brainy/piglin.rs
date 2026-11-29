@@ -1236,7 +1236,7 @@ fn wants_item(m: &MobData, stack: &ItemStack) -> bool {
         return !b.is_some_and(|b| b.has(M::AteRecently)) && space;
     }
     if !is_loved(stack) {
-        let slot = crate::item::equipment_slot(stack);
+        let slot = crate::item::mob_equipment_slot(stack);
         return can_replace(m, stack, m.equipment.get(slot), slot);
     }
     not_holding_loved && space

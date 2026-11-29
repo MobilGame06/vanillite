@@ -1,0 +1,213 @@
+{
+  "description": "PlayerRideableJumping.handleStartJump of horses (#407, gap B-38): a player riding a saddled tame horse, donkey and skeleton horse in water presses jump (START_RIDING_JUMP 50): the mount rears (setStanding 20, seen in the rider positions through standAnimO) and plays its jump sound (horse.jump, donkey.jump, skeleton_horse.jump_water); a jump without a saddle does nothing.",
+  "tier": "fast",
+  "time": 6000,
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      24,
+      -56,
+      8
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        16,
+        -60,
+        1
+      ],
+      "to": [
+        20,
+        -59,
+        6
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bob",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 3
+    },
+    {
+      "name": "cid",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        14.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 4
+    },
+    {
+      "name": "dan",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        22.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 5
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:horse 3.5 -60 5.5 {Tame:1b,NoAI:1b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:donkey 9.5 -60 5.5 {Tame:1b,NoAI:1b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:skeleton_horse 18.5 -60 3.5 {Tame:1b,NoAI:1b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:horse 22.5 -60 5.5 {Tame:1b,NoAI:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "ride alex mount @e[type=minecraft:horse,x=3.5,y=-60,z=5.5,distance=..1,limit=1]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "ride bob mount @e[type=minecraft:donkey,limit=1]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "ride cid mount @e[type=minecraft:skeleton_horse,limit=1]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "ride dan mount @e[type=minecraft:horse,x=22.5,y=-60,z=5.5,distance=..1,limit=1]"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "player_command",
+      "data": "000332",
+      "target": "alex",
+      "what": "StartRidingJump 50"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "player_command",
+      "data": "000400",
+      "target": "alex",
+      "what": "StopRidingJump"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "bob",
+      "packet": "player_command",
+      "data": "000332",
+      "target": "bob",
+      "what": "StartRidingJump 50"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "bob",
+      "packet": "player_command",
+      "data": "000400",
+      "target": "bob",
+      "what": "StopRidingJump"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "cid",
+      "packet": "player_command",
+      "data": "000332",
+      "target": "cid",
+      "what": "StartRidingJump 50"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "cid",
+      "packet": "player_command",
+      "data": "000400",
+      "target": "cid",
+      "what": "StopRidingJump"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "dan",
+      "packet": "player_command",
+      "data": "000332",
+      "target": "dan",
+      "what": "StartRidingJump 50"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "dan",
+      "packet": "player_command",
+      "data": "000400",
+      "target": "dan",
+      "what": "StopRidingJump"
+    }
+  ]
+}

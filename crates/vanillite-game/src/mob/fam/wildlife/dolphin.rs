@@ -30,8 +30,7 @@ fn is_guardian(t: &Tick<'_, '_>, id: EntityId) -> bool {
         .is_some_and(|m| matches!(m.kind, Kind::Guardian | Kind::ElderGuardian))
 }
 
-/// `Dolphin.registerGoals` (`FollowPlayerRiddenEntityGoal` for boats and nautiluses comes
-/// with the navigation's shared goals).
+/// `Dolphin.registerGoals`.
 pub(super) fn register_goals(m: &mut MobData) {
     let g = &mut m.goals;
     g.add(0, fam(Goal::BreathAir));
@@ -66,6 +65,17 @@ pub(super) fn register_goals(m: &mut MobData) {
     g.add(6, MobGoal::melee(MeleeKind::Plain, 1.2, true));
     g.add(7, fam(Goal::DolphinMoveToItem { cooldown: 0 }));
     g.add(8, fam(Goal::DolphinPlayWithItems { cooldown: 0 }));
+    for nautilus in [false, true] {
+        g.add(
+            8,
+            fam(Goal::FollowRidden {
+                nautilus,
+                following: None,
+                recalc: 0,
+                in_direction: false,
+            }),
+        );
+    }
     g.add(
         9,
         MobGoal::Common(CommonGoal::avoid(is_guardian, 8.0, 1.0, 1.0)),
@@ -325,6 +335,103 @@ fn is_swimming(t: &Tick<'_, '_>, player: EntityId) -> bool {
         .is_some_and(|e| e.flags().contains(EntityFlags::SWIMMING))
 }
 
+/// `hasMovedHorizontallyRecently` of a player.
+fn moved_recently(t: &Tick<'_, '_>, player: EntityId) -> bool {
+    t.ents.player(player).is_some_and(|p| {
+        let v = p.survival.known_speed;
+        (v.x * v.x + v.z * v.z).sqrt().abs() > f64::from(1.0e-5_f32)
+    })
+}
+
+/// The players controlling the boats (`nautilus` false) or nautiluses within 5 blocks of the
+/// mob's box (`getEntitiesOfClass(...).getControllingPassenger() instanceof Player`), in the
+/// order of the entity sections.
+fn ridden_players(t: &mut Tick<'_, '_>, nautilus: bool) -> Vec<EntityId> {
+    let area = t.aabb().inflate(5.0, 5.0, 5.0);
+    let mut ids = std::mem::take(&mut t.cx.ids);
+    ids.clear();
+    t.ents.store.for_each_in(&area, false, |id| ids.push(id));
+    let mut out = Vec::new();
+    for &id in &ids {
+        let class = if nautilus {
+            t.ents.mob(id).is_some_and(|m| {
+                matches!(m.kind, Kind::Nautilus | Kind::ZombieNautilus)
+                    && crate::mob::fam::mount::nautilus::is_saddled(m)
+            })
+        } else {
+            t.ents.boat(id).is_some()
+        };
+        if !class {
+            continue;
+        }
+        if let Some(&first) = t.ents.riding.passengers_of(id).first()
+            && t.ents.player(first).is_some()
+        {
+            out.push(first);
+        }
+    }
+    t.cx.ids = ids;
+    out
+}
+
+/// `Entity.distanceTo` in floats.
+fn distance_to(a: Vec3, b: Vec3) -> f32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let (dx, dy, dz) = ((a.x - b.x) as f32, (a.y - b.y) as f32, (a.z - b.z) as f32);
+    (dx * dx + dy * dy + dz * dz).sqrt()
+}
+
+/// `FollowPlayerRiddenEntityGoal.tick`.
+fn follow_ridden_tick(
+    t: &mut Tick<'_, '_>,
+    following: Option<EntityId>,
+    recalc: &mut i32,
+    in_direction: &mut bool,
+) {
+    let speed = if *in_direction { 0.01 } else { 0.015 };
+    let m = t.mob_ref();
+    let input = Vec3::new(f64::from(m.xxa), f64::from(m.yya), f64::from(m.zza));
+    living::move_relative(t, speed, input);
+    let v = t.velocity();
+    living::move_self(t, v);
+    *recalc -= 1;
+    if *recalc > 0 {
+        return;
+    }
+    *recalc = crate::mob::goals::reduced(10);
+    let Some((pos, y_rot)) = following
+        .and_then(|p| t.ents.store.get(p))
+        .map(|e| (e.pos(), e.rot().y_rot))
+    else {
+        return;
+    };
+    let at = BlockPos::containing(pos.x, pos.y, pos.z);
+    let facing = crate::block::place::util::from_y_rot(f64::from(y_rot));
+    if *in_direction {
+        let [dx, _, dz] = facing.normal();
+        let go = at.offset(dx * 10, 0, dz * 10);
+        let goal = Vec3::new(f64::from(go.x), f64::from(go.y - 1), f64::from(go.z));
+        nav::move_to_pos(t, goal, 1.0);
+        if distance_to(t.pos(), pos) > 12.0 {
+            *recalc = 0;
+            *in_direction = false;
+        }
+    } else {
+        let [dx, _, dz] = facing.opposite().normal();
+        let behind = at.offset(dx, -1, dz);
+        let goal = Vec3::new(
+            f64::from(behind.x),
+            f64::from(behind.y),
+            f64::from(behind.z),
+        );
+        nav::move_to_pos(t, goal, 1.0);
+        if distance_to(t.pos(), pos) < 4.0 {
+            *recalc = 0;
+            *in_direction = true;
+        }
+    }
+}
+
 pub(super) fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
     match g {
         Goal::BreathAir => t.mob_ref().air < 140,
@@ -369,6 +476,19 @@ pub(super) fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             .equipment
             .get(EquipmentSlot::MainHand)
             .is_empty(),
+        Goal::FollowRidden {
+            nautilus,
+            following,
+            ..
+        } => {
+            if following.is_some_and(|p| moved_recently(t, p)) {
+                return true;
+            }
+            let nautilus = *nautilus;
+            ridden_players(t, nautilus)
+                .into_iter()
+                .any(|p| moved_recently(t, p))
+        }
         _ => false,
     }
 }
@@ -421,6 +541,9 @@ pub(super) fn can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 && !t.on_ground()
         }
         Goal::TryFindWater => false,
+        Goal::FollowRidden { following, .. } => {
+            following.is_some_and(|p| t.ents.vehicle_of(p).is_some() && moved_recently(t, p))
+        }
         _ => can_use(t, g),
     }
 }
@@ -486,6 +609,16 @@ pub(super) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             }
             *cooldown = 0;
         }
+        Goal::FollowRidden {
+            nautilus,
+            following,
+            recalc,
+            in_direction,
+        } => {
+            *following = ridden_players(t, *nautilus).first().copied();
+            *recalc = 0;
+            *in_direction = false;
+        }
         _ => {}
     }
 }
@@ -515,6 +648,7 @@ pub(super) fn stop(t: &mut Tick<'_, '_>, g: &mut Goal) {
             drop_item(t);
         }
         Goal::DolphinMoveToItem { cooldown } => stop_move_to_item(t, cooldown),
+        Goal::FollowRidden { following, .. } => *following = None,
         _ => {}
     }
 }
@@ -577,6 +711,12 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             drop_item(t);
         }
         Goal::DolphinSwimToTreasure { stuck } => swim_to_treasure(t, stuck),
+        Goal::FollowRidden {
+            following,
+            recalc,
+            in_direction,
+            ..
+        } => follow_ridden_tick(t, *following, recalc, in_direction),
         _ => {}
     }
 }

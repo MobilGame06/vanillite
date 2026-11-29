@@ -1201,16 +1201,31 @@ pub fn move_relative(t: &mut Tick<'_, '_>, speed: f32, input: Vec3) {
     t.set_velocity(v + delta);
 }
 
-/// `onClimbable`: spiders climbing walls, or a `#climbable` block at the feet.
+/// `onClimbable`: spiders climbing walls; never the horses, camels, llamas, ghasts and
+/// phantoms; else a `#climbable` block at the feet or an open trapdoor above a ladder facing
+/// the same way (`trapdoorUsableAsLadder`).
 pub fn on_climbable(t: &Tick<'_, '_>) -> bool {
-    if matches!(
-        t.mob_ref().kind,
-        super::Kind::Spider | super::Kind::CaveSpider
-    ) {
-        return t.mob_ref().climbing;
+    use super::Kind;
+    use vanillite_worldgen::behaviour::StateExt;
+    match t.mob_ref().kind {
+        Kind::Spider | Kind::CaveSpider => return t.mob_ref().climbing,
+        k if k.is_abstract_horse() => return false,
+        Kind::Phantom | Kind::HappyGhast | Kind::Ghast => return false,
+        _ => {}
     }
-    let state = t.level.block(t.block_pos());
-    t.env.facts.is_climbable(state.block())
+    let pos = t.block_pos();
+    let state = t.level.block(pos);
+    if t.env.facts.is_climbable(state.block()) {
+        return true;
+    }
+    if state.block().info().kind != vanillite_data::block::BlockKind::TrapDoorBlock
+        || !state.flag("open")
+    {
+        return false;
+    }
+    let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
+    below.block() == vanillite_data::block::ids::LADDER
+        && below.direction("facing") == state.direction("facing")
 }
 
 /// `LivingEntity.travel`.
@@ -1528,6 +1543,14 @@ fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     let length = movement.length_sqr();
     if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
         let p = t.pos();
+        // A fast fall through a `#fall_damage_resetting` block or into water ends the fall.
+        if t.mob_ref().fall_distance != 0.0 && length >= 1.0 {
+            let check = movement.length().min(8.0);
+            let to = p + movement.normalize() * check;
+            if physics::clip_fall_resetting(t.level, p, to).is_some() {
+                t.mob().fall_distance = 0.0;
+            }
+        }
         crate::survival::inside::record(
             &mut t.cx.movements,
             crate::survival::inside::Movement {

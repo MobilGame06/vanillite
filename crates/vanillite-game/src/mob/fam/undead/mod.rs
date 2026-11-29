@@ -341,38 +341,12 @@ pub fn convert_to(
     let seed = crate::mob::new_entity_seed();
     let mut new = MobData::new(kind, seed);
     let old = t.mob_ref();
-    if keep_equipment {
-        new.equipment = old.equipment.clone();
-    }
-    new.fall_distance = old.fall_distance;
-    new.hurt_time = old.hurt_time;
-    new.y_body_rot = old.y_body_rot;
-    new.last_hurt_by_player_time = old.last_hurt_by_player_time;
-    for e in old.effects.iter() {
-        crate::effect::living::add_to_mob(&mut new, e.clone());
-    }
-    if old.baby {
-        set_baby(&mut new, true);
-    }
-    if old.kind.ageable() && kind.ageable() {
-        new.age = old.age;
-        new.forced_age = old.forced_age;
-        new.forced_age_timer = old.forced_age_timer;
-    }
-    if preserve_loot {
-        new.can_pick_up_loot = old.can_pick_up_loot;
-    }
-    new.left_handed = old.left_handed;
-    new.no_ai = old.no_ai;
-    new.persistent = old.persistent;
-    new.silent = old.silent;
-    new.custom_name.clone_from(&old.custom_name);
-    new.fire_ticks = old.fire_ticks;
-    let silent = new.silent;
+    crate::mob::conversion::copy_data(old, &mut new, keep_equipment, preserve_loot);
+    let flags = crate::mob::conversion::copied_flags(t.core().flags(), t.mob_ref());
     after(&mut new);
-    let (pos, velocity, rot, flags) = {
+    let (pos, velocity, rot) = {
         let e = t.core();
-        (e.pos(), e.velocity(), e.rot(), e.flags())
+        (e.pos(), e.velocity(), e.rot())
     };
     // `copyPosition` turns the new mob like the old one, but its head keeps the yaw of
     // `LivingEntity`'s constructor.
@@ -384,7 +358,6 @@ pub fn convert_to(
     if !t.ents.transforming(t.id, kind.type_id(), uuid, reason) {
         return None;
     }
-    let vehicle = t.ents.vehicle_of(t.id);
     let id = crate::mob::spawn(t.ents, t.level.network_ids(), uuid, pos, rot, new);
     let old_uuid = t.core().uuid();
     if !t
@@ -395,13 +368,8 @@ pub fn convert_to(
     }
     if let Some(mut e) = t.ents.store.get_mut(id) {
         e.set_velocity(velocity);
-        e.set_flags(flags, true);
     }
-    if let Some(v) = vehicle {
-        t.ents.riding.remove(t.id);
-        t.ents.riding.add(id, v, false);
-    }
-    let _ = silent;
+    crate::mob::conversion::finish(t, id, flags);
     let m = t.mob();
     m.removed = true;
     Some(id)

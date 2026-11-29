@@ -218,18 +218,12 @@ pub(crate) fn shear(
         return;
     };
     let (pos, rot, height) = (e.pos(), e.rot(), f64::from(e.dims().height));
-    // `convertTo(COW, ConversionParams.single(...))`: the cow keeps the name, age, health and
-    // flags.
+    // `convertTo(COW, ConversionParams.single(this, false, false))`.
     let seed = crate::mob::new_entity_seed();
     let mut cow = MobData::new(Kind::Cow, seed);
-    cow.custom_name = m.custom_name.clone();
-    cow.no_ai = m.no_ai;
-    cow.silent = m.silent;
-    cow.persistent = m.persistent;
-    cow.health = m.health.min(cow.max_health());
-    cow.age = m.age;
-    cow.baby = m.baby;
-    cow.y_body_rot = m.y_body_rot;
+    crate::mob::conversion::copy_data(m, &mut cow, false, false);
+    let flags = crate::mob::conversion::copied_flags(e.flags(), m);
+    let velocity = e.velocity();
     let mushroom = if st(m).variant == 1 {
         "minecraft:brown_mushroom"
     } else {
@@ -254,13 +248,20 @@ pub(crate) fn shear(
         level.network_ids(),
         uuid,
         pos,
+        // `copyPosition` turns the cow like the mooshroom; its head keeps the yaw of
+        // `LivingEntity`'s constructor.
         Rotation {
-            y_head_rot: rot.y_rot,
+            y_head_rot: crate::mob::constructor_y_rot(seed),
             ..rot
         },
         cow,
     );
-    ents.spawned(id, vanillite_abi::spawn_reason::CONVERSION, parent);
+    if ents.spawned(id, vanillite_abi::spawn_reason::CONVERSION, parent) {
+        if let Some(mut e) = ents.store.get_mut(id) {
+            e.set_velocity(velocity);
+        }
+        crate::mob::conversion::finish_in(ents, env, &mut cx.actions, target, id, flags);
+    }
     cx.send_particles(
         crate::level::particles::simple("minecraft:explosion"),
         pos + Vec3::new(0.0, height * 0.5, 0.0),

@@ -104,6 +104,29 @@ pub(crate) fn mob_passenger_height(kind: Kind, height: f32) -> f64 {
         Kind::Camel | Kind::CamelHusk => f64::from(height) - 0.375,
         Kind::HappyGhast => 4.0,
         Kind::Nautilus | Kind::ZombieNautilus => f64::from(1.1375_f32),
+        Kind::Drowned | Kind::Piglin | Kind::PiglinBrute => f64::from(2.0125_f32),
+        Kind::Husk => f64::from(2.075_f32),
+        Kind::ZombieVillager => f64::from(2.125_f32),
+        Kind::ZombifiedPiglin
+        | Kind::Evoker
+        | Kind::Illusioner
+        | Kind::Pillager
+        | Kind::Vindicator => 2.0,
+        Kind::Witch | Kind::Ravager => f64::from(2.2625_f32),
+        Kind::ElderGuardian => f64::from(2.350_625_f32),
+        Kind::Guardian => f64::from(0.975_f32),
+        Kind::Endermite | Kind::Silverfish => f64::from(0.2375_f32),
+        Kind::EnderDragon => 3.0,
+        Kind::Frog => 0.375,
+        Kind::Ghast => f64::from(4.0625_f32),
+        Kind::Goat => f64::from(1.1125_f32),
+        Kind::Hoglin | Kind::Zoglin => f64::from(1.493_75_f32),
+        Kind::Mooshroom => f64::from(1.368_75_f32),
+        Kind::Phantom => f64::from(0.3375_f32),
+        Kind::Sniffer => f64::from(2.093_75_f32),
+        Kind::Turtle => 0.55625,
+        Kind::Vex => f64::from(0.7375_f32),
+        Kind::Warden => f64::from(3.15_f32),
         _ => f64::from(height),
     }
 }
@@ -1111,7 +1134,8 @@ pub fn move_vehicle(
     if let Some(p) = ents.player_mut(player) {
         p.connection.movement.chunk_move = true;
     }
-    position_riders_of(ents, vehicle);
+    // The riders stay where they are until the vehicle's tick positions them
+    // (`handleMoveVehicle` only snaps the vehicle).
 }
 
 /// `handlePaddleBoat`.
