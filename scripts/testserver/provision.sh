@@ -35,7 +35,10 @@
 # - Vanillite 30100: public test server for friends (#375; own world, survival, difficulty normal,
 #   no whitelist, profile vanilla, session recording; drop-in public.conf with tighter memory and
 #   CPU limits, no forced creative mode; daily world reset at 05:00 Europe/Berlin).
-# - Join info on 30001, 30002, 30030, 30040 and 30100 (vanillite-join-notice@<port>): links,
+# - Vanillite 30101: replay viewer (#386; whitelisted test accounts only, OP 4): loads the recorded
+#   sessions of 30100 and 30001 from the library /var/lib/vanillite-replays (vanillite-replays-sync,
+#   every 15 min) into a world of its own and plays them (`/vanillite replay`).
+# - Join info on 30001, 30002, 30030, 30040, 30100 and 30101 (vanillite-join-notice@<port>): links,
 #   version and dev commit, profile, hardware share, distances, daily reset, recording notice and
 #   how to report bugs, in chat for every player who joins.
 # - Session recording on Vanillite 30001 and 30100 (drop-ins session-recording.conf and
@@ -501,8 +504,8 @@ if ! [[ "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 30001 ] || [ "$port" -gt 30999 ]
     echo "port must be 30001-30999 (30000 is Paper)" >&2
     exit 2
 fi
-if [[ " 30001 30002 30030 30040 30100 " == *" $port "* ]] && [ "${VANILLITE_DEPLOY_AUTO:-}" != 1 ]; then
-    echo "30001, 30002, 30030, 30040 and 30100 run the newest green dev (vanillite-autodeploy): land on dev instead," >&2
+if [[ " 30001 30002 30030 30040 30100 30101 " == *" $port "* ]] && [ "${VANILLITE_DEPLOY_AUTO:-}" != 1 ]; then
+    echo "30001, 30002, 30030, 30040, 30100 and 30101 run the newest green dev (vanillite-autodeploy): land on dev instead," >&2
     echo "or test a branch on a port in 30003-30099 and stop it afterwards" >&2
     exit 2
 fi
@@ -555,7 +558,7 @@ if [ "$port" = 30901 ]; then
     systemctl restart "vanillite@$port"
     exit 0
 fi
-if [ "$port" = 30100 ]; then
+if [ "$port" = 30100 ] || [ "$port" = 30101 ]; then
     systemctl enable --quiet "vanillite@$port"
 else
     systemctl enable --quiet "vanillite@$port" "vanillite-creative@$port.path"
@@ -2076,6 +2079,233 @@ fi
 # Every player who joins gets a short info in chat (vanillite-join-notice@<port>, see below).
 rm -rf /etc/vanillite-test/join-notice
 
+echo "== replay viewer (Vanillite 30101: watch recorded sessions, #386)"
+# Whitelisted test accounts (OP 4) watch the recorded sessions of 30100 and 30001 as spectators:
+# `/vanillite replay load <n>` copies a recording's world snapshot into the world `replay` and
+# plays it tick by tick (profile vanilla) with the recorded players as p0, p1, ...
+# vanillite-replays-sync (every 15 min) copies new finished recordings into the library
+# /var/lib/vanillite-replays/<port>-<start>/ (never touching the originals) with info.json (players,
+# length, packets, replay verdict of vanillite-test2's nightly, marked) and index.tsv; it deletes
+# the oldest unprotected copies over VANILLITE_REPLAYS_MAX_GIB (20) or from 80 % disk use (keeping
+# the newest 10); copies with a divergence or a mark (the disk guard's markers, #384) stay.
+# Deletions go to the disk guard's log.
+install -d -m 755 /var/lib/vanillite-replays /var/lib/vanillite-replays/verdicts
+install -d /etc/systemd/system/vanillite@30101.service.d
+write_if_changed /etc/systemd/system/vanillite@30101.service.d/replay.conf <<'EOF'
+[Service]
+Environment=VANILLITE_DEBUG__REPLAY_LIBRARY=/var/lib/vanillite-replays
+# Recordings are Anvil snapshots: the replay world stays in Vanilla's region files.
+Environment=VANILLITE_STORAGE__WORLD_FORMAT=anvil
+# Replaces the unit's ExecStartPre (testserver-creative): viewers are spectators.
+ExecStartPre=
+EOF
+install -d -o vanillite -g vanillite /opt/vanillite/30101
+props30101=/opt/vanillite/30101/server.properties
+[ -f "$props30101" ] || install -o vanillite -g vanillite -m 644 /dev/null "$props30101"
+for kv in white-list=true enforce-whitelist=true gamemode=spectator force-gamemode=false \
+    difficulty=normal level-type=minecraft:flat generate-structures=false spawn-protection=0 \
+    view-distance=10 simulation-distance=10 'motd=Vanillite replay viewer'; do
+    grep -q "^${kv%%=*}=" "$props30101" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30101" \
+        || echo "$kv" >> "$props30101"
+done
+if [ ! -f /opt/vanillite/30101/vanillite.toml ] && [ -f /opt/vanillite/30001/vanillite.toml ]; then
+    grep -v '^test-bots' /opt/vanillite/30001/vanillite.toml > /opt/vanillite/30101/vanillite.toml
+    chown vanillite:vanillite /opt/vanillite/30101/vanillite.toml
+fi
+if [ ! -d /opt/vanillite/30101/cache ] && [ -d /opt/vanillite/30001/cache ]; then
+    cp -a /opt/vanillite/30001/cache /opt/vanillite/30101/cache
+fi
+# vanillite-test2 writes the summaries of its session replays into verdicts/ with its own key,
+# which may only write there (rrsync -wo); `cargo xtask testserver provision` passes the key.
+if [ -n "${VANILLITE_VERDICTS_WRITER:-}" ]; then
+    writer="restrict,command=\"/usr/bin/rrsync -wo /var/lib/vanillite-replays/verdicts\" $VANILLITE_VERDICTS_WRITER"
+    install -d -m 700 /root/.ssh
+    touch /root/.ssh/authorized_keys
+    if ! grep -qxF "$writer" /root/.ssh/authorized_keys; then
+        sed -i '/ vanillite-test2-verdicts$/d' /root/.ssh/authorized_keys
+        echo "$writer" >> /root/.ssh/authorized_keys
+        echo "updated /root/.ssh/authorized_keys (replay verdicts writer)"
+    fi
+fi
+write_if_changed /usr/local/bin/vanillite-replays-sync 755 <<'EOF'
+#!/usr/bin/env python3
+"""Usage: vanillite-replays-sync [--dry-run] (vanillite-replays-sync.timer, every 15 min)
+
+Copies the finished session recordings of Vanillite 30100 and 30001 into the library of the
+replay viewer 30101 (/var/lib/vanillite-replays/<port>-<start>/), never changing the originals;
+a recording written to in the last 10 minutes still runs, one without world/ is still converted.
+Writes info.json per copy (source, start, players, ticks, packets, size, verdict and
+divergence_tick from the nightly replay summaries in verdicts/, marked) and index.tsv.
+Retention: the oldest copies go while the library is over VANILLITE_REPLAYS_MAX_GIB (20) or the
+disk is 80 % full, always keeping the newest 10; a copy with a divergence or a mark (keep, KEEP,
+marked*, mark.json, "marked": true in meta.json, at the copy or the original) is never deleted.
+Installed by scripts/testserver/provision.sh."""
+import json, os, re, shutil, sys, time
+
+LIB = "/var/lib/vanillite-replays"
+SOURCES = {"30100": "/opt/vanillite/30100/recordings", "30001": "/opt/vanillite/30001/recordings"}
+NAME = re.compile(r"^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$")
+MAX = float(os.environ.get("VANILLITE_REPLAYS_MAX_GIB", "20")) * 2**30
+DISK, KEEP_NEWEST = 80, 10
+GUARD_LOG = "/var/log/vanillite-disk-guard.log"
+dry = "--dry-run" in sys.argv
+
+
+def size(d):
+    return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs)
+
+
+def marked(d):
+    if not os.path.isdir(d):
+        return False
+    for f in os.listdir(d):
+        if f in ("keep", "KEEP", "mark.json") or f.startswith("marked"):
+            return True
+    try:
+        return json.load(open(os.path.join(d, "meta.json"))).get("marked") is True
+    except (OSError, ValueError):
+        return False
+
+
+def running(d):
+    newest = max((os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d)), default=0)
+    return time.time() - newest < 600
+
+
+def counts(d):
+    players, ticks, packets = set(), 0, 0
+    with open(os.path.join(d, "packets.jsonl"), errors="replace") as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            ticks = max(ticks, e.get("tick", 0))
+            if "join" in e:
+                players.add(e["join"])
+            else:
+                packets += 1
+    return len(players), ticks, packets
+
+
+def verdicts():
+    """start -> (text, first divergence tick) from the summaries of the nightly replay."""
+    out = {}
+    vdir = os.path.join(LIB, "verdicts")
+    for name in sorted(os.listdir(vdir)) if os.path.isdir(vdir) else []:
+        for line in open(os.path.join(vdir, name), errors="replace"):
+            m = re.match(r"\|\s*session_(\d{4})_(\d\d)_(\d\d)_(\d\d)_(\d\d)_(\d\d)\S*\s*\|\s*(.*?)\s*\|\s*$", line)
+            if not m:
+                continue
+            start = "{}-{}-{}_{}-{}-{}".format(*m.groups()[:6])
+            text = m.group(7)
+            d = re.match(r"diverges at tick (\d+)", text)
+            old = out.get(start)
+            tick = int(d.group(1)) if d else None
+            if old and old[1] is not None and (tick is None or old[1] < tick):
+                continue
+            out[start] = (text, tick)
+    return out
+
+
+def disk_used():
+    st = os.statvfs(LIB)
+    return 100 * (1 - st.f_bavail / st.f_blocks)
+
+
+def main():
+    os.makedirs(LIB, exist_ok=True)
+    for port, src in SOURCES.items():
+        for name in sorted(os.listdir(src)) if os.path.isdir(src) else []:
+            d, dest = os.path.join(src, name), os.path.join(LIB, f"{port}-{name}")
+            if not NAME.match(name) or os.path.exists(dest):
+                continue
+            if not os.path.isdir(os.path.join(d, "world")) or not os.path.isfile(os.path.join(d, "packets.jsonl")) or running(d):
+                continue
+            if dry:
+                print(f"would copy {d}")
+                continue
+            tmp = dest + ".tmp"
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.copytree(d, tmp)
+            os.rename(tmp, dest)
+            print(f"copied {d} -> {dest}")
+    known = verdicts()
+    entries = []
+    for id in sorted(os.listdir(LIB)):
+        d = os.path.join(LIB, id)
+        m = re.match(r"^(\d+)-(.+)$", id)
+        if not m or not os.path.isfile(os.path.join(d, "packets.jsonl")):
+            continue
+        port, start = m.groups()
+        path = os.path.join(d, "info.json")
+        try:
+            info = json.load(open(path))
+        except (OSError, ValueError):
+            players, ticks, packets = counts(d)
+            info = {"source": port, "start": start, "players": players, "ticks": ticks,
+                    "packets": packets, "size": size(d)}
+        old = dict(info)
+        verdict, tick = known.get(start, (info.get("verdict"), info.get("divergence_tick")))
+        info["verdict"], info["divergence_tick"] = verdict, tick
+        info["marked"] = marked(d) or marked(os.path.join(SOURCES.get(port, "/nonexistent"), start))
+        if info != old and not dry:
+            with open(path + ".tmp", "w") as f:
+                json.dump(info, f)
+            os.replace(path + ".tmp", path)
+        entries.append((start, id, d, info))
+    entries.sort()
+    # Retention: oldest first, protected ones and the newest stay.
+    total = sum(e[3].get("size", 0) for e in entries)
+    for start, id, d, info in entries[:-KEEP_NEWEST] if len(entries) > KEEP_NEWEST else []:
+        if total <= MAX and disk_used() < DISK:
+            break
+        if info.get("marked") or info.get("divergence_tick") is not None:
+            continue
+        why = "over the library limit" if total > MAX else f"disk over {DISK} %"
+        if dry:
+            print(f"would delete {d} ({why})")
+        else:
+            shutil.rmtree(d, ignore_errors=True)
+            with open(GUARD_LOG, "a") as log:
+                log.write(f"{time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}\t"
+                          f"{info.get('size', 0) // 1024}K\t{d}\treplay library: {why}\tdisk {disk_used():.0f} %\n")
+            print(f"deleted {d} ({why})")
+        total -= info.get("size", 0)
+        entries = [e for e in entries if e[1] != id]
+    if not dry:
+        with open(os.path.join(LIB, "index.tsv.tmp"), "w") as f:
+            f.write("id\tsource\tstart\tplayers\tticks\tpackets\tverdict\tdivergence_tick\tmarked\n")
+            for start, id, d, i in reversed(entries):
+                if os.path.isdir(d):
+                    f.write(f"{id}\t{i['source']}\t{start}\t{i['players']}\t{i['ticks']}\t{i['packets']}\t"
+                            f"{i.get('verdict') or ''}\t{i.get('divergence_tick') or ''}\t{i['marked']}\n")
+        os.replace(os.path.join(LIB, "index.tsv.tmp"), os.path.join(LIB, "index.tsv"))
+
+
+main()
+EOF
+write_if_changed /etc/systemd/system/vanillite-replays-sync.service <<'EOF'
+[Unit]
+Description=Copy new session recordings into the replay viewer's library (Vanillite 30101)
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/vanillite-replays-sync
+EOF
+write_if_changed /etc/systemd/system/vanillite-replays-sync.timer <<'EOF'
+[Unit]
+Description=Copy new session recordings into the replay viewer's library every 15 minutes
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --quiet --now vanillite-replays-sync.timer
+
 echo "== daily world reset of the public server (Vanillite 30100, 05:00 Europe/Berlin)"
 # Warns in chat 10 min, 1 min and 10 s ahead, stops the server, archives the world as tar.zst in
 # /var/lib/vanillite-world-archive/<port>/ (newest 7 kept, resets.log: time, old and new seed)
@@ -2270,6 +2500,7 @@ def message():
     p = props()
     dot = " · "
     public = port == "30100"
+    viewer = "VANILLITE_DEBUG__REPLAY_LIBRARY=" in env
 
     rows = [("Version", f"{version}{dot}dev {sha}"),
             ("Updated", updated),
@@ -2279,7 +2510,7 @@ def message():
     label_w = max(px(label) for label, _ in rows) + 12
     lines = [[t("")],
              rule([t("✦ Vanillite ✦", "gold", bold=True), t(" "),
-                   t("Public test server" if public else "Test server", "gray")])]
+                   t("Public test server" if public else "Replay viewer" if viewer else "Test server", "gray")])]
     for label, value in rows:
         while px(value) > WIDTH - indent - label_w and len(value) > 4:
             value = value[:-2] + "…"
@@ -2293,6 +2524,17 @@ def message():
                   "No chat, names, UUIDs or\naddresses are stored.", "gray")
         notices.append([t("● ", "red"), t("Sessions recorded anonymously", "gray", underlined=False,
                                                hover_event={"action": "show_text", "value": hover})])
+    if viewer:
+        def cmd(usage, what):
+            c = "/vanillite replay " + usage.split(" ")[0]
+            return [t("▶ ", "gold"), t(usage, "yellow", click_event={"action": "suggest_command", "command": c}),
+                    t(" " + what, "gray")]
+        notices += [[t("▶ ", "gold"), t("Watch recorded sessions as a spectator:", "gray")],
+                    cmd("list", "recordings, click to load"),
+                    cmd("play · pause · stop", "control"),
+                    cmd("speed <x> · seek <mm:ss>", "time"),
+                    cmd("follow p0", "go to a player"),
+                    cmd("info", "result of the parity replay")]
     issues = "https://github.com/hthoene/vanillite/issues/new/choose"
     notices.append([t("✎ ", "aqua"), t("Found a bug? ", "gray"),
                     t("Report it on GitHub", "aqua", underlined=True,
@@ -2348,7 +2590,7 @@ MemoryMax=64M
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-for port in 30001 30002 30030 30040 30100; do
+for port in 30001 30002 30030 30040 30100 30101; do
     systemctl enable --quiet "vanillite-join-notice@$port.service"
     systemctl restart "vanillite-join-notice@$port.service"
 done
@@ -2532,7 +2774,7 @@ case "${1:-}" in
 esac
 EOF
 
-echo "== auto-deploy of dev (vanillite-autodeploy: 30001, 30002, 30030, 30040, 30100, proxy 30010)"
+echo "== auto-deploy of dev (vanillite-autodeploy: 30001, 30002, 30030, 30040, 30100, 30101, proxy 30010)"
 id vanillite-build > /dev/null 2>&1 \
     || useradd --system --home-dir /opt/vanillite-build --create-home --shell /usr/sbin/nologin vanillite-build
 install -d -o vanillite-build -g vanillite-build /opt/vanillite-build
@@ -2557,8 +2799,8 @@ write_if_changed /usr/local/bin/vanillite-autodeploy 755 <<'EOF'
 # the head of vanillite-bukkit's main branch. If one of them is newer than the deployed one, builds
 # vanillite, vanillite-proxy and the native example plugins (release-fast) in /opt/vanillite-build
 # and, when it changed, the Bukkit layer (/opt/vanillite-build/bukkit, scripts/build.sh), announces
-# the restart in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100
-# and the proxy on 30010 (only those whose binary or plugins changed) and rolls all of them back if one
+# the restart in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100,
+# 30101 and the proxy on 30010 (only those whose binary or plugins changed) and rolls all of them back if one
 # does not come up. An unbuildable or rolled back commit is not tried again; the next one is. An
 # unbuildable layer keeps the previous one.
 # Log: /var/log/vanillite-autodeploy.log. Installed by scripts/testserver/provision.sh.
@@ -2567,11 +2809,12 @@ repo=https://github.com/hthoene/vanillite.git
 api=https://api.github.com/repos/hthoene/vanillite
 bukkit_repo=git@github.com:hthoene/vanillite-bukkit.git
 bukkit_branch=main
-ports=(30001 30002 30030 30040 30100)
+ports=(30001 30002 30030 30040 30100 30101)
 declare -A motd=([30001]="Vanillite test: own worldgen" [30002]="Vanillite test: Paper world import"
     [30030]="Vanillite test: chunk generation, no movement checks"
     [30040]="Vanillite test: plugins (native + Bukkit layer)")
-# Instances without an entry keep the MOTD that provision.sh writes (30100: two coloured lines).
+# Instances without an entry keep the MOTD that provision.sh writes (30100: two coloured lines,
+# 30101: replay viewer).
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
 native_examples=(hello-plugin packet-plugin)
@@ -2828,7 +3071,7 @@ log "ok: deployed to ${changed[*]}$($proxy_changed && echo ' proxy')$($bukkit_bu
 EOF
 write_if_changed /etc/systemd/system/vanillite-autodeploy.service <<'EOF'
 [Unit]
-Description=Deploy the newest green dev to Vanillite 30001, 30002, 30030, 30040, 30100 and the proxy (vanillite-autodeploy)
+Description=Deploy the newest green dev to Vanillite 30001, 30002, 30030, 30040, 30100, 30101 and the proxy (vanillite-autodeploy)
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -2893,6 +3136,7 @@ AUTODEPLOYED = {
     "vanillite@30030.service",
     "vanillite@30040.service",
     "vanillite@30100.service",
+    "vanillite@30101.service",
     "vanillite-proxy.service",
 }
 NO_DISCONNECT = {"vanillite@30901.service"}  # load test bots come and go
@@ -3283,17 +3527,19 @@ for dir in /opt/vanillite/30[0-9][0-9][0-9]; do
     case $port in
         30901) ;;
         # The public server forces nobody into creative mode.
-        30100) systemctl disable --quiet --now "vanillite-creative@$port.path" 2> /dev/null || true ;;
+        30100 | 30101) systemctl disable --quiet --now "vanillite-creative@$port.path" 2> /dev/null || true ;;
         *) systemctl enable --quiet --now "vanillite-creative@$port.path" ;;
     esac
 done
 systemctl enable --quiet --now vanillite-autodeploy.timer
 # A new auto-deployed instance gets the deployed dev binary of 30001 right away, not only with
 # the next green dev commit.
-if [ ! -x /opt/vanillite/30100/vanillite ] && [ -x /opt/vanillite/30001/vanillite ] \
-    && [ -s /var/lib/vanillite-autodeploy/deployed ]; then
-    VANILLITE_DEPLOY_AUTO=1 vanillite-deploy 30100 < /opt/vanillite/30001/vanillite
-fi
+for port in 30100 30101; do
+    if [ ! -x "/opt/vanillite/$port/vanillite" ] && [ -x /opt/vanillite/30001/vanillite ] \
+        && [ -s /var/lib/vanillite-autodeploy/deployed ]; then
+        VANILLITE_DEPLOY_AUTO=1 vanillite-deploy "$port" < /opt/vanillite/30001/vanillite
+    fi
+done
 # A changed proxy unit needs a restart: only now when nobody is connected, otherwise at the next
 # proxy deploy. A changed proxy.toml is reloaded in place.
 if [ -n "$proxy_unit_changed" ] && systemctl is-active --quiet vanillite-proxy; then

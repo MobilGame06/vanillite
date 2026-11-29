@@ -162,10 +162,22 @@ pub fn testserver(root: &Path, args: &[&str]) -> Result<()> {
                     .find_map(|l| l.strip_prefix("hostname ").map(str::to_owned))
                     .map(|h| format!("VANILLITE_RECORDINGS_HOST={h}"))
             } else if role == "test" {
-                let key = ssh_output(&[HEAVY_HOST, "cat /opt/vanillite-work/.ssh/recordings.pub"]);
-                let key = key.trim();
-                (key.starts_with("ssh-") && !key.contains('\''))
-                    .then(|| format!("VANILLITE_RECORDINGS_READER='{key}'"))
+                // And a second key that may only write the replay summaries (#386).
+                let key = |file: &str, var: &str| {
+                    let key =
+                        ssh_output(&[HEAVY_HOST, &format!("cat /opt/vanillite-work/.ssh/{file}")]);
+                    let key = key.trim();
+                    (key.starts_with("ssh-") && !key.contains('\''))
+                        .then(|| format!("{var}='{key}'"))
+                };
+                let keys: Vec<String> = [
+                    key("recordings.pub", "VANILLITE_RECORDINGS_READER"),
+                    key("verdicts.pub", "VANILLITE_VERDICTS_WRITER"),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                (!keys.is_empty()).then(|| keys.join(" "))
             } else {
                 None
             };

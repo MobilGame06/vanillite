@@ -555,12 +555,14 @@ pub enum VanilliteOp {
     ReloadConfig,
     /// `vanillite debug <player>`.
     Debug,
+    /// `vanillite replay [<args>]`: the replay viewer.
+    Replay,
 }
 
 impl VanilliteOp {
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(VanilliteOp, &'static str, &'static str, u8); 10] = [
+    pub const SUBCOMMANDS: [(VanilliteOp, &'static str, &'static str, u8); 11] = [
         (
             VanilliteOp::Version,
             "version",
@@ -620,6 +622,12 @@ impl VanilliteOp {
             "debug",
             "vanillite.command.debug",
             level::OWNERS,
+        ),
+        (
+            VanilliteOp::Replay,
+            "replay",
+            "vanillite.command.replay",
+            level::ADMINS,
         ),
     ];
 }
