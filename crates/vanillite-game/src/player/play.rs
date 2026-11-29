@@ -526,6 +526,10 @@ impl BlockReader for LevelReader<'_> {
     fn max_y(&self) -> i32 {
         self.0.max_y().saturating_add(1)
     }
+
+    fn level_neighbor_signal(&self, pos: BlockPos) -> Option<bool> {
+        self.0.level().map(|level| level.has_neighbor_signal(pos))
+    }
 }
 
 /// `ServerPlayerGameMode`: the digging state of a player.

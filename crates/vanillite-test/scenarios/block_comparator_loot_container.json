@@ -1,0 +1,20 @@
+{
+  "description": "Comparators placed against an unopened loot chest and, through a stone block, against a loot barrel: reading the analog output (getRedstoneSignalFromContainer -> getItem) rolls the loot tables first, so the containers fill and the comparators output their fill level.",
+  "tier": "fast",
+  "level_rng": true,
+  "block_entities": true,
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 8,
+  "setup": [
+    {"op": "set", "pos": [9, -60, 4], "block": "minecraft:stone"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [5.5, -60, 6.5], "rot": [90, 0], "seed": 1}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 8 -60 8 minecraft:chest[facing=west]{LootTable:\"minecraft:chests/simple_dungeon\",LootTableSeed:42L}"},
+    {"tick": 1, "op": "command", "command": "setblock 10 -60 4 minecraft:barrel[facing=up]{LootTable:\"minecraft:chests/simple_dungeon\",LootTableSeed:7L}"},
+    {"tick": 2, "op": "use", "entity": "steve", "pos": [7, -61, 8], "item": "minecraft:comparator"},
+    {"tick": 2, "op": "use", "entity": "steve", "pos": [8, -61, 4], "item": "minecraft:comparator"}
+  ]
+}

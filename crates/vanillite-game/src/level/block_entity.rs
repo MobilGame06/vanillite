@@ -371,7 +371,6 @@ fn ticker_of(entity: &BlockEntity) -> Option<TickerFn> {
     match entity {
         BlockEntity::Comparator { .. }
         | BlockEntity::Lectern(_)
-        | BlockEntity::Container(_)
         | BlockEntity::EnderChest { .. }
         | BlockEntity::EndPortal
         | BlockEntity::Skull(_)
@@ -387,6 +386,10 @@ fn ticker_of(entity: &BlockEntity) -> Option<TickerFn> {
         | BlockEntity::EnchantingTable(_)
         | BlockEntity::Shelf(_)
         | BlockEntity::CopperGolemStatue(_) => None,
+        // Only shulker boxes tick (their lid); chests, barrels, dispensers have no ticker.
+        BlockEntity::Container(c) => c
+            .lid
+            .map(|_| crate::block::container::shulker_tick as TickerFn),
         BlockEntity::PotentSulfur { .. } => Some(crate::block::geyser::tick),
         BlockEntity::Campfire(_) => Some(crate::block::campfire::tick),
         BlockEntity::Beehive(_) => Some(crate::block::beehive::tick),

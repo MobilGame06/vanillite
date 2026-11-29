@@ -1,0 +1,15 @@
+{
+  "description": "A full hopper below a ready composter (HopperBlockEntity.tryTakeInItemFromSlot): removeItem on the composter's OutputContainer empties it at once, so the composter resets to level 0 and the bone meal is lost although the hopper has no room for it.",
+  "tier": "fast",
+  "level_rng": true,
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 20,
+  "setup": [
+    {"op": "set", "pos": [10, -60, 8], "block": "minecraft:composter[level=8]"},
+    {"op": "set", "pos": [6, -60, 8], "block": "minecraft:composter[level=8]"},
+    {"op": "set", "pos": [6, -61, 8], "block": "minecraft:hopper[facing=east]"}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 10 -61 8 minecraft:hopper[facing=east]{Items:[{Slot:0b,id:\"minecraft:stone\",count:64},{Slot:1b,id:\"minecraft:stone\",count:64},{Slot:2b,id:\"minecraft:stone\",count:64},{Slot:3b,id:\"minecraft:stone\",count:64},{Slot:4b,id:\"minecraft:stone\",count:64}]}"}
+  ]
+}

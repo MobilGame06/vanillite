@@ -61,7 +61,7 @@ fn wire_affect_neighbors_after_removal(
     }
 }
 
-/// `playerWillDestroy`: string cut with shears is disarmed first (flags 260: clients, no block
+/// `playerWillDestroy`: string cut with shears is disarmed first (flags 260: invisible, no block
 /// entity side effects), so the hooks do not fire, and the `shear` game event is posted. The
 /// block breaking code calls this before it destroys the block.
 pub fn wire_player_will_destroy(
@@ -75,7 +75,7 @@ pub fn wire_player_will_destroy(
         level.set_block(
             pos,
             state.set_flag("disarmed", true),
-            update::CLIENTS | update::SKIP_BLOCK_ENTITY_SIDEEFFECTS,
+            update::INVISIBLE | update::SKIP_BLOCK_ENTITY_SIDEEFFECTS,
         );
         level.game_event_at(player, crate::level::game_event::events().shear, pos);
     }

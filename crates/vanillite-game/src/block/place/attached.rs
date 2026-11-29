@@ -347,20 +347,6 @@ pub(super) fn can_be_replaced(state: BlockState, ctx: &PlaceContext) -> bool {
     }
 }
 
-/// Blocks placed with `state` (`setPlacedBy` and item specifics). None of this group's
-/// `setPlacedBy` places blocks without reading the level (see [`tripwire_hook_placed`]).
-pub(super) fn placed_extra(
-    state: BlockState,
-    pos: BlockPos,
-    _ctx: &PlaceContext,
-    level: &dyn BlockReader,
-    out: &mut Vec<(BlockPos, BlockState)>,
-) {
-    if state.kind() == BlockKind::TripWireHookBlock {
-        tripwire_hook_placed(state, pos, level, out);
-    }
-}
-
 /// Blocks changed when a player breaks `state` (`playerWillDestroy`). Tripwire disarming with
 /// shears needs the held item and is the caller's.
 pub(super) fn destroy_extra(
@@ -393,74 +379,6 @@ pub(super) fn wall_hanging_sign_can_place(
     };
     can_attach_to(pos.relative(clockwise), counter_clockwise)
         || can_attach_to(pos.relative(counter_clockwise), clockwise)
-}
-
-/// `TripWireHookBlock.setPlacedBy` (`calculateState(level, pos, state, false, false, -1, null)`):
-/// connects the hook to a facing hook across tripwire. Needs the level, which
-/// `placed_extra` does not get; the caller runs it after setting the hook.
-fn tripwire_hook_placed(
-    state: BlockState,
-    pos: BlockPos,
-    level: &dyn BlockReader,
-    out: &mut Vec<(BlockPos, BlockState)>,
-) {
-    let Some(direction) = state.get_dir("facing") else {
-        return;
-    };
-    let was_attached = state.get_bool("attached");
-    let block = state.block();
-    let mut attached = true;
-    let mut powered = false;
-    let mut receiver = 0;
-    let mut wires: [Option<BlockState>; 42] = [None; 42];
-    let mut test = pos;
-    for (i, wire_slot) in wires.iter_mut().enumerate().skip(1) {
-        test = test.relative(direction);
-        let wire = level.state(test);
-        if wire.is(ids::TRIPWIRE_HOOK) {
-            if wire.get_dir("facing") == Some(direction.opposite()) {
-                receiver = i;
-            }
-            break;
-        }
-        if !wire.is(ids::TRIPWIRE) {
-            *wire_slot = None;
-            attached = false;
-        } else {
-            let armed = !wire.get_bool("disarmed");
-            powered |= armed && wire.get_bool("powered");
-            *wire_slot = Some(wire);
-        }
-    }
-    attached &= receiver > 1;
-    powered &= attached;
-    let new_state = block
-        .default_state()
-        .set_bool("attached", attached)
-        .set_bool("powered", powered);
-    let offset = |i: usize| {
-        let n = direction.normal();
-        let i = i as i32;
-        pos.offset(n[0] * i, n[1] * i, n[2] * i)
-    };
-    if receiver > 0 {
-        out.push((
-            offset(receiver),
-            new_state.set_dir("facing", direction.opposite()),
-        ));
-    }
-    out.push((pos, new_state.set_dir("facing", direction)));
-    if was_attached != attached {
-        for (i, wire) in wires.iter().enumerate().take(receiver).skip(1) {
-            if let Some(wire) = wire {
-                let at = offset(i);
-                let current = level.state(at);
-                if current.is(ids::TRIPWIRE) || current.is(ids::TRIPWIRE_HOOK) {
-                    out.push((at, wire.set_bool("attached", attached)));
-                }
-            }
-        }
-    }
 }
 
 /// The first of the nearest looking directions that is horizontal and gives a state.

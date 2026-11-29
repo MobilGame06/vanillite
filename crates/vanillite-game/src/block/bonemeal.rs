@@ -1168,4 +1168,8 @@ impl super::place::BlockReader for Level {
     fn max_y(&self) -> i32 {
         Level::max_y(self)
     }
+
+    fn level_neighbor_signal(&self, pos: BlockPos) -> Option<bool> {
+        Some(self.has_neighbor_signal(pos))
+    }
 }

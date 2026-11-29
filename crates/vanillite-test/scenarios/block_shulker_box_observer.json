@@ -1,0 +1,20 @@
+{
+  "description": "A client player opens and closes a shulker box: its lid animation (ShulkerBoxBlockEntity.updateAnimation) updates the neighbours when it starts and stops moving, so the observer watching it pulses four times and the lamp behind the observer follows.",
+  "tier": "fast",
+  "dimensions": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-16, -61, -16], [31, -57, 31]],
+  "ticks": 50,
+  "setup": [
+    {"op": "set", "pos": [4, -60, 2], "block": "minecraft:shulker_box[facing=up]"},
+    {"op": "set", "pos": [5, -60, 2], "block": "minecraft:observer[facing=west]"},
+    {"op": "set", "pos": [6, -60, 2], "block": "minecraft:redstone_lamp"}
+  ],
+  "entities": [
+    {"name": "alex", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 2.5], "rot": [0, 30]}
+  ],
+  "actions": [
+    {"tick": 3, "op": "packet", "entity": "alex", "packet": "use_item_on", "data": "000000010000002fc4013f0000003f8000003f000000000001", "what": "UseItemOn { hand 0, 4 -60 2, up, hit (0.5, 1.0, 0.5) }"},
+    {"tick": 25, "op": "packet", "entity": "alex", "packet": "container_close", "data": "01", "what": "ContainerClose { 1 }"}
+  ]
+}

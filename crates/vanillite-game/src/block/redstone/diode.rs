@@ -102,6 +102,36 @@ fn input_signal(level: &Level, pos: BlockPos, state: BlockState) -> i32 {
     input
 }
 
+/// The loot tables a comparator's `input_signal` rolls (`unpackLootTable` in `getItem`), for
+/// the block whose analog output it reads, before the read-only signal code runs.
+fn unpack_analog_source(level: &mut Level, pos: BlockPos, state: BlockState) {
+    if !is_comparator(state) {
+        return;
+    }
+    let direction = facing(state);
+    let target = pos.relative(direction);
+    let target_state = level.block(target);
+    if Level::has_analog_output(target_state) {
+        crate::block::container::unpack_for_signal(level, target);
+        return;
+    }
+    let behind = target.relative(direction);
+    if !Level::is_redstone_conductor(target_state)
+        || !Level::has_analog_output(level.block(behind))
+        || !crate::block::container::has_pending_loot(level, behind)
+    {
+        return;
+    }
+    // Only read through the conductor while its own signal is below 15.
+    let mut input = level.signal(target, direction);
+    if input < 15 && target_state.is(ids::REDSTONE_WIRE) {
+        input = input.max(wire_power(target_state));
+    }
+    if input < 15 {
+        crate::block::container::unpack_for_signal(level, behind);
+    }
+}
+
 /// `getAlternateSignal`: the stronger side input (repeaters only see diodes).
 fn alternate_signal(level: &Level, pos: BlockPos, state: BlockState) -> i32 {
     let direction = facing(state);
@@ -218,6 +248,7 @@ fn check_tick_on_neighbor(level: &mut Level, pos: BlockPos, state: BlockState) {
         if level.chunks.block_tick_runs_this_tick(pos, block.0) {
             return;
         }
+        unpack_analog_source(level, pos, state);
         let output = calculate_output_signal(level, pos, state);
         let old = level.comparator_output(pos);
         if output != old || powered(state) != should_turn_on(level, pos, state) {
@@ -249,6 +280,7 @@ fn check_tick_on_neighbor(level: &mut Level, pos: BlockPos, state: BlockState) {
 
 /// `ComparatorBlock.refreshOutputState`.
 fn refresh_output_state(level: &mut Level, pos: BlockPos, state: BlockState) {
+    unpack_analog_source(level, pos, state);
     let output = calculate_output_signal(level, pos, state);
     let mut old = 0;
     if let Some(BlockEntity::Comparator { output: stored }) = level.block_entity_mut(pos) {
@@ -301,6 +333,7 @@ fn update_neighbors_in_front(level: &mut Level, pos: BlockPos, state: BlockState
 /// `DiodeBlock.setPlacedBy`: a diode placed with its input on ticks once. Call it after a
 /// player placed a repeater or comparator.
 pub fn set_placed_by(level: &mut Level, state: BlockState, pos: BlockPos) {
+    unpack_analog_source(level, pos, state);
     if is_diode(state) && should_turn_on(level, pos, state) {
         level.schedule_block_tick(pos, state.block(), 1);
     }

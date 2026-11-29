@@ -628,10 +628,10 @@ fn player_eye(height: f32) -> f64 {
 }
 
 /// `inLineOfSight(level, origin, dest)`: the ray from `dest` hits nothing before the origin's
-/// block.
+/// block (`ClipContext.Block.VISUAL`: glass, grates and bars do not block it).
 pub fn in_line_of_sight(level: &Level, origin: Vec3, dest: Vec3) -> bool {
     let origin_block = BlockPos::containing(origin.x, origin.y, origin.z);
-    physics::clip(level, dest, origin).is_none_or(|(hit, _)| hit == origin_block)
+    physics::clip_visual(level, dest, origin).is_none_or(|(hit, _)| hit == origin_block)
 }
 
 /// A detected player: entity, UUID.
@@ -1447,13 +1447,13 @@ fn position_to_spawn_item_spawner(level: &mut Level, pos: BlockPos) -> Option<Ve
         n => eligible[usize::try_from(r.next_int_bounded(n as i32)).unwrap_or(0)],
     };
     // `calculatePositionAbove`: up to the height plus 2 to 5 blocks, stopped by blocks (the
-    // visual shapes are taken as the collision shapes); the centre of the block below.
+    // visual shapes); the centre of the block below.
     let e = level.entities.store.get(target)?;
     let (from, height) = (e.pos(), e.dims().height);
     #[allow(clippy::cast_precision_loss)]
     let up = height + 2.0 + level.random().next_int_bounded(4) as f32;
     let to = Vec3::new(from.x, from.y + f64::from(up), from.z);
-    let hit = physics::clip(level, from, to)
+    let hit = physics::clip_visual(level, from, to)
         .map_or_else(|| BlockPos::containing(to.x, to.y, to.z), |(b, _)| b);
     let down = Vec3::new(
         f64::from(hit.x) + 0.5,
