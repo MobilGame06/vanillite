@@ -274,7 +274,8 @@ pub const USAGE: &str = "usage:
       must not decrease): random (walk around the spawn) or straight:<speed>[:<turn s>],
       straight flight at y 300 in a random direction per bot at <speed> blocks/s or a preset
       (walk 4.317, sprint 5.612, elytra 33.5, boat 72.7), optionally turning every <turn s>;
-      spread:<radius> (fly to a random point within the radius and stay) or still.
+      spread:<radius> (fly to a random point within the radius and stay) or still. Flying
+      bots, like the game client, do not move into chunks they have not received.
       E.g. --steps 50,50@straight:boat:30. Steps also report chunks/s received by the bots,
       holes (missing chunks within 2 chunks of a bot), teleports (rejected moves), the
       server's disk reads and read calls per player, and RSS per player above the idle RSS.

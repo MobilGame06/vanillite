@@ -394,15 +394,14 @@ impl Bot {
                             let (dx, dz) = (p.0 - c.0, p.1 - c.1);
                             dx * dx + dz * dz <= view * view
                         };
-                        // Chunks that left the view unsent count as waited until now.
+                        // Chunks that left the view unsent were missed.
                         let now = Instant::now();
-                        wanted.retain(|&p, since| {
-                            let keep = inside(center, p);
-                            if !keep && let Ok(mut v) = self.metrics.chunk_ms.lock() {
-                                v.push(now.duration_since(*since).as_secs_f64() * 1e3);
-                            }
-                            keep
-                        });
+                        let before = wanted.len();
+                        wanted.retain(|&p, _| inside(center, p));
+                        self.metrics
+                            .view_missed
+                            .fetch_add((before - wanted.len()) as u64, Ordering::Relaxed);
+                        let before = wanted.len();
                         for dz in -view..=view {
                             for dx in -view..=view {
                                 let p = (center.0 + dx, center.1 + dz);
@@ -414,6 +413,9 @@ impl Bot {
                                 }
                             }
                         }
+                        self.metrics
+                            .view_entered
+                            .fetch_add((wanted.len() - before) as u64, Ordering::Relaxed);
                         wanted_center = Some(center);
                     }
                     if self.movement.has_changed().unwrap_or(false) {
@@ -570,6 +572,21 @@ impl Bot {
                         } else {
                             *y = new.min(*y + CLIMB_STEP);
                         }
+                    } else if matches!(movement, Movement::Straight { .. } | Movement::Spread { .. })
+                        && speed > 0.0
+                    {
+                        // Like the game client, which does not move in chunks it does not
+                        // have: the bot waits at the edge of its chunks.
+                        let chunk = ((*x / 16.0).floor() as i32, (*z / 16.0).floor() as i32);
+                        if loaded.contains(&chunk) {
+                            let cm = (*x - old_x).hypot(*z - old_z) * 100.0;
+                            self.metrics.flown_cm.fetch_add(cm as u64, Ordering::Relaxed);
+                        } else {
+                            *x = old_x;
+                            *z = old_z;
+                            self.metrics.stalled_ticks.fetch_add(1, Ordering::Relaxed);
+                        }
+                        self.metrics.flight_ticks.fetch_add(1, Ordering::Relaxed);
                     } else if matches!(movement, Movement::Random | Movement::Survival)
                         && let Some(new) = ground_at(&ground, *x, *z)
                     {
