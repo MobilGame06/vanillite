@@ -335,6 +335,16 @@ fn move_along_track(c: &mut Cart<'_, '_>) {
             }
             c.set_velocity(speed);
             it.movement_left = step_along_track(c, &mut path, rail, shape, it.movement_left);
+            // `MinecartHopper.makeStepAlongTrack`: `tryConsumeItems` after each step.
+            if c.ents.minecart(c.id).is_some_and(|m| {
+                m.kind == super::MinecartKind::Hopper && m.enabled && !m.consumed_item
+            }) && c.ents.store.contains(c.id)
+                && !c.cx.discarded.contains(&c.id)
+            {
+                let pos = c.pos();
+                c.cx.actions
+                    .push(crate::mob::WorldAction::HopperMinecart(c.id, pos));
+            }
         } else {
             come_off_track(c, Some(&mut path));
             it.movement_left = 0.0;

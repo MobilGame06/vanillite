@@ -1,0 +1,15 @@
+{"format":1,
+"region":[[0,-61,0],[15,-57,15]],
+"palette":[
+"minecraft:grass_block[snowy=false]",
+"minecraft:air",
+"minecraft:stone",
+"minecraft:dirt"],
+"frames":[
+{"tick":0,"blocks":[256,0,324,1,1,2,699,1],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:player",4619004367821864960,-4589730970243956736,4616752568008179712,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"level_rng":25214903917},
+{"tick":1,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:item",4616752568008179712,-4589864670857894298,4616461370634797056,0,0,-4625134442033363456,{"item":"minecraft:stone","count":1}],["minecraft:player",4619004367821864960,-4589730970243956736,4616752568008179712,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"level_rng":25214903917},
+{"tick":2,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:item",4616752568008179712,-4589864670857894298,4616307026404835328,0,0,-4629363781418436352,{"item":"minecraft:stone","count":1}],["minecraft:player",4619004367821864960,-4589730970243956736,4616752568008179712,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"level_rng":25214903917},
+{"tick":3,"changes":[[4,-60,4,3]],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:item",4616752568008179712,-4589871707732312064,4616109244083601408,0,0,-4629261826741897728,{"item":"minecraft:stone","count":1}],["minecraft:player",4619004367821864960,-4589730970243956736,4616752568008179712,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"level_rng":25214903917},
+{"tick":4,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:item",4616509170651234304,-4589871707732312064,4615877578935679096,-4626571075301874432,0,-4631442597011369991,{"item":"minecraft:stone","count":1}],["minecraft:player",4619004367821864960,-4589730970243956736,4616752568008179712,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"level_rng":25214903917},
+{"tick":5,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:item",4616270641236785368,-4589871707732312064,4615650547086296568,-4626723733981534950,0,-4631587897256405565,{"item":"minecraft:stone","count":1}],["minecraft:player",4619004367821864960,-4589730970243956736,4616752568008179712,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"level_rng":25214903917},
+{"tick":6,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[["minecraft:item",4615884146757393246,-4589871707732312064,4615428055869571402,-4626873339490513991,0,-4631730291499311810,{"item":"minecraft:stone","count":1}],["minecraft:player",4619004367821864960,-4589730970243956736,4616752568008179712,0,0,0,{"name":"steve","rot":[0,0,0,0],"hp":1101004800}]],"level_rng":25214903917}]}

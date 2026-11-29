@@ -80,8 +80,7 @@ pub fn is_fuel(stack: &ItemStack) -> bool {
 }
 
 /// `getUses` and `getSpeedMultiplier` of a fuel's `brewing_fuel`: numbers, or
-/// `context_int_provider` ids (`brewing/uses_default`: 20); a speed provider id other than
-/// `brewing/speed_default` counts as 1.
+/// `context_int_provider` and `context_float_provider` ids (`brewing/uses_default`: 20).
 fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32) {
     use vanillite_protocol::components::ids::BREWING_FUEL;
     let item::Patched::Value(v) = item::patched(stack, BREWING_FUEL) else {
@@ -118,8 +117,12 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
         Some(n) => n.as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0),
         None => 0,
     };
-    #[allow(clippy::cast_possible_truncation)]
-    let speed = speed.and_then(|s| s.as_f64()).map_or(1.0, |s| s as f32);
+    let speed = match (speed, crate::player::play::game_data()) {
+        (Some(s), Some(d)) => d.recipes.resolve_float(&s),
+        #[allow(clippy::cast_possible_truncation)]
+        (Some(s), None) => s.as_f64().map_or(1.0, |s| s as f32),
+        (None, _) => 1.0,
+    };
     (uses, speed)
 }
 
@@ -262,6 +265,15 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         stand.speed = speed;
         stand.items[4].shrink(1);
         changed = true;
+        // The fuel's crafting remainder replaces a used-up fuel, else it drops.
+        let rest = crate::recipe::crafting_remainder(fuel.item).map(|r| ItemStack::new(r, 1));
+        if let Some(r) = rest {
+            if stand.items[4].is_empty() {
+                stand.items[4] = r;
+            } else {
+                super::container::drop_item_stack(level, pos, r);
+            }
+        }
     }
     let Some(BlockEntity::BrewingStand(stand)) = level.block_entity_mut(pos) else {
         return;

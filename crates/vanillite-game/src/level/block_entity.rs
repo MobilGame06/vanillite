@@ -1396,6 +1396,12 @@ pub fn update_tag(entity: &BlockEntity, state: BlockState) -> Option<Compound> {
             Some(nbt)
         }
         BlockEntity::CopperGolemStatue(_) => Some(Compound::new()),
+        // `saveCustomOnly`: the creaking's UUID.
+        BlockEntity::CreakingHeart(h) => {
+            let mut nbt = Compound::new();
+            h.save(&mut nbt);
+            Some(nbt)
+        }
         // `saveCustomOnly`: the age for the beam and the exit.
         BlockEntity::EndGateway(gateway) => {
             let mut nbt = Compound::new();

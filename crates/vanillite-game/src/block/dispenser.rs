@@ -210,6 +210,8 @@ pub enum Behaviour {
     Chest,
     /// `EquipmentDispenseItemBehavior` (items with `equippable`).
     Equipment,
+    /// `SulfurCubeBlockDispenseItemBehavior` (`#sulfur_cube_swallowable`).
+    SulfurCube,
     /// `MinecartDispenseItemBehavior`.
     Minecart,
     /// `BoatDispenseItemBehavior`.
@@ -228,11 +230,12 @@ pub fn behaviour_of(stack: &ItemStack) -> Behaviour {
         Behaviour::ShulkerBox
     } else if item::equippable_slot(stack).is_some() {
         Behaviour::Equipment
+    } else if crate::mob::fam::undead::cubes::swallowable(stack) {
+        Behaviour::SulfurCube
     } else if name.ends_with("_spawn_egg") {
         // `SpawnEggItemBehavior` (spawn eggs carry `entity_data`).
         Behaviour::SpawnEgg
     } else {
-        // `#minecraft:sulfur_cube_swallowable` items find no sulfur cube and drop.
         Behaviour::Default
     }
 }
@@ -519,6 +522,10 @@ fn execute(
                 *success = false;
                 return stack;
             }
+            // `SulfurCubeBlockDispenseItemBehavior.dispenseBlock`: a sulfur cube swallows it.
+            if crate::mob::fam::undead::cubes::dispense_swallow(level, target, &mut stack) {
+                return stack;
+            }
             let at = Vec3::new(
                 f64::from(target.x) + 0.5,
                 f64::from(target.y),
@@ -576,6 +583,13 @@ fn execute(
                 *success = dispense_equipment(level, source, &mut stack);
             }
             stack
+        }
+        B::SulfurCube => {
+            if crate::mob::fam::undead::cubes::dispense_swallow(level, target, &mut stack) {
+                stack
+            } else {
+                default_execute(level, source, stack)
+            }
         }
         B::Equipment => {
             if dispense_equipment(level, source, &mut stack) {
@@ -1044,8 +1058,9 @@ pub(crate) fn pickup_block(level: &mut Level, pos: BlockPos, creative: bool) -> 
 
 /// `FlintAndSteelDispenseItemBehavior.execute` without the durability: whether it succeeded.
 fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bool {
-    // `tryIgniteExplosiveEntities`: sulfur cubes have no explosion data here (their swallowed
-    // block archetypes are not simulated), so none can explode.
+    if crate::mob::fam::undead::cubes::dispense_ignite(level, target) {
+        return true;
+    }
     let state = level.block(target);
     let fire = super::place::base_fire_state(level, target);
     // `BaseFireBlock.canBePlacedAt`.

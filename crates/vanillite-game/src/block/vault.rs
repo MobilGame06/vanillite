@@ -7,6 +7,7 @@ use vanillite_base::random::RandomSource;
 use vanillite_base::{BlockPos, Vec3};
 use vanillite_data::block::BlockState;
 use vanillite_nbt::{Compound, List, Tag};
+use vanillite_world::entity::EntityId;
 
 use super::sound_id;
 use super::trial_spawner::{Detected, detect_players, spawn_item_up, uuid_list, uuid_list_tag};
@@ -119,22 +120,6 @@ fn qualify(id: &str) -> String {
     }
 }
 
-/// A stack as the client reads it from the shared data (`ItemStack.CODEC`, without
-/// components).
-fn display_stack_nbt(stack: &ItemStack) -> Compound {
-    let mut c = Compound::new();
-    c.insert(
-        "id",
-        vanillite_data::registry::ITEM
-            .name(stack.item)
-            .unwrap_or("minecraft:air"),
-    );
-    if stack.count != 1 {
-        c.insert("count", stack.count);
-    }
-    c
-}
-
 impl Vault {
     /// `VaultBlockEntity.loadAdditional`.
     pub fn load(nbt: &Compound) -> Vault {
@@ -206,7 +191,7 @@ impl Vault {
             config.insert("override_loot_table_to_display", Tag::String(t.clone()));
         }
         out.insert("config", config);
-        out.insert("shared_data", self.shared_data(false));
+        out.insert("shared_data", self.shared_data());
         let mut server = Compound::new();
         if !self.rewarded_players.is_empty() {
             server.insert(
@@ -234,16 +219,13 @@ impl Vault {
         out.insert("server_data", server);
     }
 
-    /// `VaultSharedData.CODEC`; `client` writes the display item as the client reads it.
-    fn shared_data(&self, client: bool) -> Compound {
+    /// `VaultSharedData.CODEC` (saved and in the update tag).
+    fn shared_data(&self) -> Compound {
         let mut c = Compound::new();
         if !self.display_item.is_empty() {
-            let item = if client {
-                display_stack_nbt(&self.display_item)
-            } else {
-                stack_to_nbt(&self.display_item)
-            };
-            c.insert("display_item", item);
+            // `ItemStack.CODEC` with its components for the client too (glint, potion
+            // colour, patterns of the displayed reward).
+            c.insert("display_item", stack_to_nbt(&self.display_item));
         }
         if !self.connected_players.is_empty() {
             c.insert(
@@ -260,7 +242,7 @@ impl Vault {
     /// `getUpdateTag`: the shared data.
     pub fn update_tag(&self) -> Compound {
         let mut c = Compound::new();
-        c.insert("shared_data", self.shared_data(true));
+        c.insert("shared_data", self.shared_data());
         c
     }
 
@@ -525,6 +507,8 @@ pub fn use_item_on(
     level: &mut Level,
     pos: BlockPos,
     player: u128,
+    entity: Option<EntityId>,
+    luck: f32,
     stack: &ItemStack,
 ) -> Option<bool> {
     let block = level.block(pos);
@@ -555,22 +539,14 @@ pub fn use_item_on(
     }
     let table = v.loot_table.clone();
     let deactivation = v.deactivation_range;
-    let Some(data) = crate::player::play::game_data() else {
-        return Some(false);
-    };
-    let mut items = Vec::new();
     let origin = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    // `resolveItemsToEject`: `getRandomItems(params)` draws from the table's random sequence.
-    match data.loot.random_sequence(&table) {
-        Some(key) => level.with_random_sequence(key, |r| {
-            data.random_items(&table, Some(origin), r, &mut items);
-        }),
-        None => data.random_items(&table, Some(origin), level.random(), &mut items),
-    }
+    // `resolveItemsToEject`: `getRandomItems(params)` (the table's random sequence, else the
+    // level random) with the player's luck, the player as `this_entity` and the key as `tool`.
+    let items = super::chest_loot::roll(level, &table, 0, origin, luck, entity, Some(stack));
     if items.is_empty() {
         return Some(false);
     }

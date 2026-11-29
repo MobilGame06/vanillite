@@ -186,8 +186,10 @@ pub struct MinecartData {
     /// `LootTable` and `LootTableSeed` until the loot is rolled
     /// ([`crate::block::chest_loot::unpack_entity`]).
     pub loot_table: Option<(String, i64)>,
-    /// Hopper minecart: `enabled` (off on a powered activator rail).
+    /// Hopper minecart: `enabled` (off on a powered activator rail) and
+    /// `consumedItemThisFrame`.
     pub enabled: bool,
+    pub consumed_item: bool,
     /// Furnace minecart: `fuel` ticks, `push` and `DATA_ID_FUEL`.
     pub fuel: i32,
     pub push: Vec3,
@@ -245,6 +247,7 @@ impl MinecartData {
             items: vec![ItemStack::EMPTY; kind.container_size()],
             loot_table: None,
             enabled: true,
+            consumed_item: false,
             fuel: 0,
             push: Vec3::ZERO,
             has_fuel: false,
@@ -356,6 +359,7 @@ pub fn tick(
         return;
     };
     m.tick_count += 1;
+    m.consumed_item = false;
     let kind = m.kind;
     let mut dirty = false;
     if m.hurt_time > 0 {
@@ -407,7 +411,8 @@ pub fn tick(
         MinecartKind::Hopper
             if ents.minecart(id).is_some_and(|m| m.enabled) && !cx.discarded.contains(&id) =>
         {
-            cx.actions.push(WorldAction::HopperMinecart(id));
+            let pos = ents.store.get(id).map_or(Vec3::ZERO, |e| e.pos());
+            cx.actions.push(WorldAction::HopperMinecart(id, pos));
         }
         MinecartKind::Spawner if !cx.discarded.contains(&id) => {
             cx.actions.push(WorldAction::SpawnerMinecart(id));
@@ -1153,20 +1158,30 @@ pub fn container_signal(m: &MinecartData) -> i32 {
     crate::menu::redstone_signal(&m.items, crate::menu::CONTAINER_MAX)
 }
 
-/// A hopper minecart takes in one item (`MinecartHopper.tryConsumeItems`, run after its
-/// tick with the whole level): from the container above, else from item entities above and
-/// around it.
-pub fn hopper_suck(level: &mut Level, id: EntityId) {
+/// A hopper minecart takes in one item (`MinecartHopper.tryConsumeItems`, queued after each
+/// step along a track and after its tick with the position it had then, run with the whole
+/// level): from the container above, else from item entities above and around it. At most
+/// one item per tick (`consumedItemThisFrame`).
+pub fn hopper_suck(level: &mut Level, id: EntityId, pos: Vec3) {
     let Some(e) = level.entities.store.get(id) else {
         return;
     };
-    let (pos, aabb) = (e.pos(), e.aabb());
-    if !level.entities.minecart(id).is_some_and(|m| m.enabled) {
+    let d = pos - e.pos();
+    let aabb = e.aabb().offset(d.x, d.y, d.z);
+    if level.entities.minecart(id).is_none_or(|m| m.consumed_item) {
         return;
     }
+    if hopper_take(level, id, pos, aabb)
+        && let Some(m) = level.entities.minecart_mut(id)
+    {
+        m.consumed_item = true;
+    }
+}
+
+fn hopper_take(level: &mut Level, id: EntityId, pos: Vec3, aabb: vanillite_base::Aabb) -> bool {
     let level_y = pos.y + 0.5;
     if crate::block::hopper::suck_into_entity(level, id, Vec3::new(pos.x, level_y, pos.z)) {
-        return;
+        return true;
     }
     // `getEntitiesOfClass(ItemEntity, box.inflate(0.25, 0, 0.25))`.
     let area = aabb.inflate(0.25, 0.0, 0.25);
@@ -1178,9 +1193,10 @@ pub fn hopper_suck(level: &mut Level, id: EntityId) {
     let into = crate::block::container::ContainerRef::Entity(id);
     for o in found {
         if crate::block::hopper::add_item_entity(level, into, o) {
-            return;
+            return true;
         }
     }
+    false
 }
 
 /// `causeFallDamage` of a TNT minecart: a fall of 3 or more blocks sets it off.

@@ -501,6 +501,12 @@ impl GameWorld {
                 own_mining: vanillite_game::player::play::own_mining(
                     &player.survival.effects.modifiers,
                 ),
+                #[allow(clippy::cast_possible_truncation)]
+                luck: player
+                    .survival
+                    .effects
+                    .attribute(vanillite_game::effect::attribute::Attribute::LUCK, 0.0)
+                    as f32,
             };
             let mut effects = vanillite_server::LevelEffects::default();
             let spectators = vanillite_base::hash::FxHashSet::default();
@@ -2242,6 +2248,7 @@ fn apply_rules(
                 | "tnt_explosion_drop_decay"
                 | "players_sleeping_percentage"
                 | "natural_health_regeneration"
+                | "max_minecart_speed"
         );
         let rule = Rule::by_name(name)
             .filter(|_| supported)

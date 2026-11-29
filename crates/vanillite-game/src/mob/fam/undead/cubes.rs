@@ -475,7 +475,7 @@ pub fn register_goals(m: &mut MobData) {
                 calm_down: 0,
             }),
         );
-        g.add(3, goal(Goal::SulfurSearchItems { item: None }));
+        g.add(3, goal(Goal::SulfurCubeSearchForItems { item: None }));
     } else {
         g.add(2, goal(Goal::CubeAttack { grow_tired: 0 }));
         tg.add(
@@ -907,7 +907,7 @@ pub fn sulfur_is_food(item: u16) -> bool {
 }
 
 /// `isSwallowableItem`.
-fn swallowable(s: &ItemStack) -> bool {
+pub(crate) fn swallowable(s: &ItemStack) -> bool {
     !s.is_empty() && in_tag(s.item, "minecraft:sulfur_cube_swallowable")
 }
 
@@ -1017,6 +1017,90 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         return bucket(ix, pos);
     }
     Interaction::Pass
+}
+
+/// The sulfur cubes in the block at `pos` (`getEntitiesOfClass(SulfurCube, new AABB(pos))`).
+fn cubes_in(level: &Level, pos: BlockPos) -> Vec<EntityId> {
+    let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+    let area = Aabb::new(x, y, z, x + 1.0, y + 1.0, z + 1.0);
+    let mut found = Vec::new();
+    level.entities.store.for_each_in(&area, false, |id| {
+        if level
+            .entities
+            .mob(id)
+            .is_some_and(|m| m.kind == Kind::SulfurCube)
+        {
+            found.push(id);
+        }
+    });
+    found
+}
+
+/// `SulfurCubeBlockDispenseItemBehavior.dispenseBlock`: the first sulfur cube in the block at
+/// `pos` that swallows one of `stack` (`equipItem`: not a baby, not the block it already
+/// holds, which pops out) takes it.
+pub fn dispense_swallow(level: &mut Level, pos: BlockPos, stack: &mut ItemStack) -> bool {
+    let found = cubes_in(level, pos);
+    if found.is_empty() {
+        return false;
+    }
+    let swallowed = crate::level::mob_env::with_mob_env(level, |_, ents, env, _| {
+        for id in found {
+            let Some(m) = ents.mob(id) else {
+                continue;
+            };
+            if m.baby || has_body_item(m) && m.equipment.get(EquipmentSlot::Body).item == stack.item
+            {
+                continue;
+            }
+            let Some((pos, height)) = ents
+                .store
+                .get(id)
+                .map(|e| (e.pos(), f64::from(e.dims().height)))
+            else {
+                continue;
+            };
+            let old = m.equipment.get(EquipmentSlot::Body).clone();
+            super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), old);
+            if let Some(m) = ents.mob_mut(id) {
+                m.equipment.set(EquipmentSlot::Body, stack.with_count(1));
+                m.equipment.set_guaranteed_drop(EquipmentSlot::Body);
+            }
+            let seed = crate::survival::sound_seed();
+            crate::survival::play_sound(
+                env.out,
+                None,
+                pos,
+                "minecraft:entity.sulfur_cube.absorb",
+                vanillite_protocol::packets::play::clientbound::SoundSource::Neutral,
+                1.0,
+                1.0,
+                seed,
+            );
+            return true;
+        }
+        false
+    });
+    if swallowed {
+        stack.shrink(1);
+    }
+    swallowed
+}
+
+/// `FlintAndSteelDispenseItemBehavior.tryIgniteExplosiveEntities`: the first sulfur cube in the
+/// block at `pos` that can explode lights its fuse.
+pub fn dispense_ignite(level: &mut Level, pos: BlockPos) -> bool {
+    let found: Vec<EntityId> = cubes_in(level, pos)
+        .into_iter()
+        .filter(|&id| level.entities.mob(id).is_some_and(can_explode))
+        .collect();
+    let Some(&first) = found.first() else {
+        return false;
+    };
+    crate::level::mob_env::with_mob_env(level, |level, ents, env, _| {
+        prime(level, ents, env, first, false);
+    });
+    true
 }
 
 /// `SulfurCube.shear`: the swallowed block pops out at the passenger point, then the eject
@@ -1752,7 +1836,7 @@ pub fn goal_flags(g: &Goal) -> u8 {
         Goal::CubeAttack { .. }
         | Goal::CubeRandomDirection { .. }
         | Goal::SulfurTempt { .. }
-        | Goal::SulfurSearchItems { .. } => flag::LOOK,
+        | Goal::SulfurCubeSearchForItems { .. } => flag::LOOK,
         _ => 0,
     }
 }
@@ -1835,7 +1919,7 @@ pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             *player = tempting_player(t);
             player.is_some()
         }
-        Goal::SulfurSearchItems { item } => {
+        Goal::SulfurCubeSearchForItems { item } => {
             let m = t.mob_ref();
             if m.baby || cs(m).is_some_and(|c| c.pickup_timer > 0) {
                 return false;
@@ -1969,7 +2053,7 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 set_direction(t.mob(), yaw, true);
             }
         }
-        Goal::SulfurSearchItems { item: Some(id) } => {
+        Goal::SulfurCubeSearchForItems { item: Some(id) } => {
             let id = *id;
             look_at(t, id);
             let yaw = t.core().rot().y_rot;

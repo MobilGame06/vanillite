@@ -415,6 +415,67 @@ pub fn create_mob(_level: &mut Level, data: &SpawnData, pos: Vec3) -> Option<(Mo
     Some((loaded.data, loaded.pos))
 }
 
+/// `BaseSpawner.serverTick` for an entity that is not a mob (primed TNT, items, minecarts, …):
+/// created from the spawn data at `at` (its constructor takes the next entity seed and a
+/// UUID), refused when `max_nearby` entities of its type are around the spawner, turned to a
+/// random yaw (level random) and added. `None`: the caller delays the spawner and stops.
+fn spawn_other(
+    level: &mut Level,
+    data: &SpawnData,
+    type_id: EntityTypeId,
+    at: Vec3,
+    pos: BlockPos,
+    spawn_range: i32,
+    max_nearby: i32,
+) -> Option<EntityId> {
+    let mut tag = data.entity()?.clone();
+    let (uuid, seed) = level.new_uuid_and_seed();
+    let range = f64::from(spawn_range);
+    let area = Aabb::new(
+        f64::from(pos.x) - range,
+        f64::from(pos.y) - range,
+        f64::from(pos.z) - range,
+        f64::from(pos.x + 1) + range,
+        f64::from(pos.y + 1) + range,
+        f64::from(pos.z + 1) + range,
+    );
+    let mut nearby = 0;
+    level.entities.store.for_each_in(&area, false, |id| {
+        if level
+            .entities
+            .store
+            .get(id)
+            .is_some_and(|e| e.kind() == type_id)
+        {
+            nearby += 1;
+        }
+    });
+    if nearby >= max_nearby {
+        return None;
+    }
+    let y_rot = level.random().next_float() * 360.0;
+    tag.insert(
+        "Pos",
+        List(vec![
+            Tag::Double(at.x),
+            Tag::Double(at.y),
+            Tag::Double(at.z),
+        ]),
+    );
+    tag.insert("Rotation", List(vec![Tag::Float(y_rot), Tag::Float(0.0)]));
+    let words = [
+        (uuid >> 96) as u32,
+        (uuid >> 64) as u32,
+        (uuid >> 32) as u32,
+        uuid as u32,
+    ];
+    tag.insert(
+        "UUID",
+        Tag::IntArray(words.iter().map(|w| w.cast_signed()).collect()),
+    );
+    level.add_fresh_entity(tag, seed, vanillite_abi::spawn_reason::SPAWNER)
+}
+
 /// `Mob.checkSpawnRules(level, SPAWNER)` (the walk target value is not negative) and
 /// `checkSpawnObstruction` (no liquid and no entity that blocks building in the box, with the
 /// kinds' overrides).
@@ -518,6 +579,17 @@ impl MobSpawner {
     /// `BaseSpawner.setEntityId` (a spawn egg used on the spawner): the next spawn data,
     /// drawn from the potentials if there is none, spawns `name`.
     pub fn set_entity_id(&mut self, name: &str, random: &mut impl RandomSource) {
+        self.set_entity_data(name, &Compound::new(), random);
+    }
+
+    /// `setEntityData` (`TypedEntityData.loadInto(spawnData)`): the next spawn data's entity
+    /// gets the type `name` and `extra` merged in (an operator's spawn egg with entity data).
+    pub fn set_entity_data(
+        &mut self,
+        name: &str,
+        extra: &Compound,
+        random: &mut impl RandomSource,
+    ) {
         let mut data = match self.next_spawn_data.take() {
             Some(data) => data,
             None => self
@@ -528,6 +600,7 @@ impl MobSpawner {
         };
         if let Some(Tag::Compound(entity)) = data.0.get_mut("entity") {
             entity.insert("id", Tag::String(name.to_owned()));
+            crate::decoration::stand::merge(entity, extra);
         }
         self.next_spawn_data = Some(data);
     }
@@ -700,6 +773,26 @@ fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
         } else if let Some(kind) = kind
             && !spawner_spawn_rules(level, kind, block, false)
         {
+            continue;
+        }
+        if kind.is_none() {
+            // Entities besides mobs (`EntityType.loadEntityRecursive`): no mob checks, no
+            // finalizeSpawn, no spawn animation.
+            let Some(id) = spawn_other(
+                level,
+                &data,
+                type_id,
+                spawn_pos,
+                pos,
+                spawn_range,
+                max_nearby,
+            ) else {
+                delay(level, holder);
+                return;
+            };
+            level.level_event(None, 2004, pos, 0);
+            entity_place_event(level, id, block);
+            delayed = true;
             continue;
         }
         let Some((mob, at)) = create_mob(level, &data, spawn_pos) else {
