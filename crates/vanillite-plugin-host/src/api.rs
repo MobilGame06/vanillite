@@ -4,6 +4,7 @@
 //! checks its pointers. Thread-safe functions resolve the calling plugin from its id;
 //! owner-bound functions read the [`CallCtx`] the host passed to the current callback.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
@@ -246,15 +247,58 @@ impl<'w, 'p> CallCtx<'w, 'p> {
     }
 }
 
-/// The context of the current callback.
+thread_local! {
+    /// The contexts host functions of this thread hold right now ([`ctx`]).
+    static IN_USE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A context a host function holds; [`ctx`] refuses it to others until dropped.
+pub(crate) struct CtxRef<'a> {
+    ctx: &'a mut CallCtx<'a, 'a>,
+}
+
+impl<'a> std::ops::Deref for CtxRef<'a> {
+    type Target = CallCtx<'a, 'a>;
+
+    fn deref(&self) -> &Self::Target {
+        self.ctx
+    }
+}
+
+impl std::ops::DerefMut for CtxRef<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.ctx
+    }
+}
+
+impl Drop for CtxRef<'_> {
+    fn drop(&mut self) {
+        let addr = std::ptr::from_mut(&mut *self.ctx).addr();
+        IN_USE.with_borrow_mut(|held| {
+            if let Some(i) = held.iter().rposition(|&a| a == addr) {
+                held.swap_remove(i);
+            }
+        });
+    }
+}
+
+/// The context of the current callback; `None` for null and for a context a host function
+/// of this thread holds already (an outer call's context used inside a nested handler, see
+/// [`abi::subscribe_flag::NESTED`]): that would be a second mutable borrow of its world.
 ///
 /// # Safety
 ///
 /// `raw` must be null or come from [`CallCtx::as_raw`] of a context that is still borrowed by
-/// the running callback.
-unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<&'a mut CallCtx<'a, 'a>> {
-    // SAFETY: guaranteed by the caller.
-    unsafe { raw.cast::<CallCtx<'a, 'a>>().as_mut() }
+/// a running callback of this thread.
+unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
+    let addr = raw.addr();
+    if raw.is_null() || IN_USE.with_borrow(|held| held.contains(&addr)) {
+        return None;
+    }
+    // SAFETY: guaranteed by the caller; no host function of this thread holds it.
+    let ctx = unsafe { raw.cast::<CallCtx<'a, 'a>>().as_mut() }?;
+    IN_USE.with_borrow_mut(|held| held.push(addr));
+    Some(CtxRef { ctx })
 }
 
 /// Reborrows an optional world for one call.
@@ -1035,7 +1079,7 @@ fn with_owned(
     f: impl FnOnce(&mut dyn WorldAccess) -> Status,
 ) -> Status {
     // SAFETY: the plugin passes the context of the running callback.
-    let Some(ctx) = (unsafe { ctx(raw) }) else {
+    let Some(mut ctx) = (unsafe { ctx(raw) }) else {
         return status::INVALID_ARGUMENT;
     };
     if let Some(w) = ctx.world.as_deref_mut()
@@ -1548,7 +1592,8 @@ unsafe extern "C" fn event_fire(
             return status::INVALID_ARGUMENT;
         };
         // SAFETY: the plugin passes the context of its running callback, or null.
-        let world = unsafe { ctx(raw) }.and_then(|c| reborrow(&mut c.world));
+        let mut held = unsafe { ctx(raw) };
+        let world = held.as_mut().and_then(|c| reborrow(&mut c.world));
         match inner.fire_custom(kind, (plugin.local, plugin.id()), data, world, false) {
             Ok(_) if cancelled.is_null() => status::OK,
             Ok(c) => write(cancelled, u32::from(c)),

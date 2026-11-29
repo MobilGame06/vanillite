@@ -59,7 +59,7 @@ impl Drop for Listener {
     /// Runs once the listener is removed and the last dispatch that saw it has finished.
     fn drop(&mut self) {
         if let Some(drop) = self.drop {
-            let _entered = crash::enter(self.tag);
+            let _entered = crash::enter(self.tag, true);
             // SAFETY: the plugin's drop function for its own user data, called once; no call
             // of the listener is running any more.
             unsafe { drop(self.user.0) };

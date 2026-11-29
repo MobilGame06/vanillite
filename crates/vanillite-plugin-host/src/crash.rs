@@ -7,12 +7,14 @@
 //! library is the same build (same SHA-256).
 
 use std::cell::Cell;
+
 use std::ffi::CString;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::ptr;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
+use vanillite_abi as abi;
 
 /// The crash file in the plugin folder.
 pub(crate) const CRASH_FILE: &str = ".crashed";
@@ -77,20 +79,48 @@ pub(crate) struct Entered {
 impl Drop for Entered {
     fn drop(&mut self) {
         self.slot.plugin.store(self.previous, Ordering::Release);
+        DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
     }
 }
 
-/// Enters a plugin on this thread. `None` when this thread is already inside it: a host
-/// function of the plugin led back into it, which the host does not allow (re-entrancy rule).
-pub(crate) fn enter(tag: &'static Tag) -> Option<Entered> {
+thread_local! {
+    /// How many plugin calls are running on this thread, nested.
+    static DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Why [`enter`] refused a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refused {
+    /// The thread is directly inside the plugin and the call may not nest.
+    Reentered,
+    /// [`abi::limits::MAX_CALL_DEPTH`] calls are nested already.
+    TooDeep,
+}
+
+/// Enters a plugin on this thread. Refused when the thread is directly inside it already (a
+/// host function of the plugin led back into it) unless `nested` allows that
+/// ([`abi::subscribe_flag::NESTED`]), and beyond [`abi::limits::MAX_CALL_DEPTH`] nested calls.
+pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused> {
     let slot = slot();
     let tag = ptr::from_ref(tag).cast_mut();
     let previous = slot.plugin.load(Ordering::Acquire);
-    if previous == tag {
-        return None;
+    if previous == tag && !nested {
+        return Err(Refused::Reentered);
     }
+    DEPTH.with(|d| {
+        if d.get() >= abi::limits::MAX_CALL_DEPTH {
+            return Err(Refused::TooDeep);
+        }
+        d.set(d.get().saturating_add(1));
+        Ok(())
+    })?;
     slot.plugin.store(tag, Ordering::Release);
-    Some(Entered { slot, previous })
+    Ok(Entered { slot, previous })
+}
+
+/// A token of the current thread, unique among live threads (for re-entrant locks).
+pub(crate) fn thread_token() -> usize {
+    ptr::from_ref(slot()).addr()
 }
 
 /// The plugin the current thread is in, if any.

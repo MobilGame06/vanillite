@@ -14,7 +14,8 @@
 //! The server is reached through two narrow traits it implements: [`ServerAccess`]
 //! (thread-safe, server-wide) and [`WorldAccess`] (one world, borrowed by its owner for a
 //! call). Everything that crosses into plugin code goes through one guard: the plugin
-//! is recorded for crash reports, serialized plugins are locked, re-entrant calls are refused,
+//! is recorded for crash reports, serialized plugins are locked, re-entrant calls are refused unless
+//! the handler allows nesting (to a limited depth),
 //! and a contained panic disables the plugin.
 
 mod api;
@@ -1132,6 +1133,49 @@ impl std::fmt::Debug for ServerJar {
     }
 }
 
+/// The lock of a serialized plugin, re-entrant for the thread holding it (nested calls).
+#[derive(Debug, Default)]
+pub(crate) struct SerialLock {
+    lock: Mutex<()>,
+    /// [`crash::thread_token`] of the holding thread, 0 when free.
+    holder: std::sync::atomic::AtomicUsize,
+}
+
+/// A held [`SerialLock`]; `None` inside for a nested call of the holding thread.
+pub(crate) struct SerialGuard<'a> {
+    lock: &'a SerialLock,
+    guard: Option<std::sync::MutexGuard<'a, ()>>,
+}
+
+impl SerialLock {
+    fn lock(&self) -> SerialGuard<'_> {
+        let me = crash::thread_token();
+        // Only this thread stores its own token, so equality cannot race.
+        if self.holder.load(Ordering::Acquire) == me {
+            return SerialGuard {
+                lock: self,
+                guard: None,
+            };
+        }
+        let guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        self.holder.store(me, Ordering::Release);
+        SerialGuard {
+            lock: self,
+            guard: Some(guard),
+        }
+    }
+}
+
+impl Drop for SerialGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(guard) = self.guard.take() {
+            // Cleared before the unlock, so the next holder's token is never overwritten.
+            self.lock.holder.store(0, Ordering::Release);
+            drop(guard);
+        }
+    }
+}
+
 const LOADING: u8 = 0;
 const RUNNING: u8 = 1;
 
@@ -1153,7 +1197,7 @@ pub(crate) struct Plugin {
     pub(crate) sha256: String,
     pub(crate) info: abi::PluginInfo,
     pub(crate) tag: &'static crash::Tag,
-    serialized: Option<Mutex<()>>,
+    serialized: Option<SerialLock>,
     pub(crate) enabled: AtomicBool,
     pub(crate) config: Mutex<Option<toml::Table>>,
 }
@@ -1182,25 +1226,43 @@ impl Plugin {
     /// Calls into the plugin: records it for crash reports, holds its lock in serialized mode,
     /// refuses re-entrant calls and disables it when it panicked. `what` names the call in logs.
     pub(crate) fn call(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
+        self.call_as(what, false, f)
+    }
+
+    /// [`Plugin::call`] that may nest into a call of the plugin running on this thread
+    /// (an event handler subscribed with [`abi::subscribe_flag::NESTED`]).
+    pub(crate) fn call_as(&self, what: &str, nested: bool, f: impl FnOnce() -> Status) -> Status {
         if !self.enabled.load(Ordering::Acquire) {
             return status::DISABLED;
         }
-        self.call_always(what, f)
+        self.enter(what, nested, f)
     }
 
     /// [`Plugin::call`] also for a disabled plugin (cleanup: `disable`, dropping user data).
     pub(crate) fn call_always(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
-        let Some(_entered) = crash::enter(self.tag) else {
-            log::warn!(
-                "Plugin {} was called again while in a call ({what}); the call is dropped",
-                self.id()
-            );
-            return status::WRONG_PHASE;
+        self.enter(what, false, f)
+    }
+
+    fn enter(&self, what: &str, nested: bool, f: impl FnOnce() -> Status) -> Status {
+        let _entered = match crash::enter(self.tag, nested) {
+            Ok(entered) => entered,
+            Err(crash::Refused::Reentered) => {
+                log::warn!(
+                    "Plugin {} was called again while in a call ({what}); the call is dropped",
+                    self.id()
+                );
+                return status::WRONG_PHASE;
+            }
+            Err(crash::Refused::TooDeep) => {
+                log::warn!(
+                    "Plugin {} was called {} calls deep ({what}); the call is dropped",
+                    self.id(),
+                    abi::limits::MAX_CALL_DEPTH
+                );
+                return status::WRONG_PHASE;
+            }
         };
-        let _lock = self
-            .serialized
-            .as_ref()
-            .map(|m| m.lock().unwrap_or_else(PoisonError::into_inner));
+        let _lock = self.serialized.as_ref().map(SerialLock::lock);
         let result = f();
         if result == status::PANICKED && self.enabled.swap(false, Ordering::AcqRel) {
             log::error!(
@@ -1214,7 +1276,7 @@ impl Plugin {
     /// Calls a provider of the plugin: attributed like any call, but without the plugin lock
     /// (providers are thread-safe by contract) and regardless of the enabled flag.
     pub(crate) fn call_provider(&self, f: impl FnOnce() -> Status) -> Status {
-        let _entered = crash::enter(self.tag);
+        let _entered = crash::enter(self.tag, true);
         f()
     }
 }
@@ -1502,7 +1564,7 @@ impl PluginHost {
                 sha256: package.sha256.clone(),
                 info,
                 tag: crash::Tag::new(&manifest.id, &package.sha256),
-                serialized: (manifest.threading == Threading::Serialized).then(|| Mutex::new(())),
+                serialized: (manifest.threading == Threading::Serialized).then(SerialLock::default),
                 enabled: AtomicBool::new(true),
                 config: Mutex::new(None),
             }));
@@ -1707,7 +1769,7 @@ impl PluginHost {
             info,
             tag: crash::Tag::new(id, &package.sha256),
             serialized: (package.manifest.threading == Threading::Serialized)
-                .then(|| Mutex::new(())),
+                .then(SerialLock::default),
             enabled: AtomicBool::new(true),
             config: Mutex::new(None),
         });
@@ -1967,6 +2029,55 @@ mod tests {
         assert_eq!(names(&host), ["C"]);
         inner.forget(1);
         assert!(host.list().is_empty());
+    }
+
+    #[test]
+    fn nested_calls_need_the_flag_and_stop_at_the_depth_limit() {
+        let a = crash::Tag::new("a", "0");
+        let b = crash::Tag::new("b", "0");
+        let outer = crash::enter(a, false).ok();
+        assert!(outer.is_some());
+        // Directly inside `a`: only a nesting handler may run.
+        assert_eq!(
+            crash::enter(a, false).err(),
+            Some(crash::Refused::Reentered)
+        );
+        let mut held = vec![crash::enter(b, false).ok()];
+        held.push(crash::enter(a, true).ok());
+        assert_eq!(crash::current_plugin().as_deref(), Some("a"));
+        assert!(held.iter().all(Option::is_some));
+        while held.len() + 2 < usize::try_from(abi::limits::MAX_CALL_DEPTH).unwrap_or(0) {
+            held.push(crash::enter(a, true).ok());
+        }
+        held.push(crash::enter(b, true).ok());
+        assert!(held.iter().all(Option::is_some));
+        assert_eq!(crash::enter(b, true).err(), Some(crash::Refused::TooDeep));
+        held.clear();
+        assert_eq!(crash::current_plugin().as_deref(), Some("a"));
+        drop(outer);
+        assert_eq!(crash::current_plugin(), None);
+        assert!(crash::enter(a, false).is_ok());
+    }
+
+    #[test]
+    fn the_serial_lock_reenters_only_on_its_thread() {
+        let lock = Arc::new(SerialLock::default());
+        let outer = lock.lock();
+        // A nested call of the holding thread does not deadlock.
+        drop(lock.lock());
+        let other = Arc::clone(&lock);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let _held = other.lock();
+            let _ = tx.send(());
+        });
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_millis(100))
+                .is_err()
+        );
+        drop(outer);
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok());
+        assert!(thread.join().is_ok());
     }
 
     #[test]
