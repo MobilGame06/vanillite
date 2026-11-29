@@ -45,6 +45,13 @@ minutes_left() {
 }
 started_at=$(date +%s)
 
+# /tmp on vanillite-test2 is a tmpfs: the recorders' world copies there take RAM next to the
+# JVMs, and a killed run leaves them behind (#347). Temporary files go to the disk instead.
+export TMPDIR=$HOME/tmp
+rm -rf "$TMPDIR"
+mkdir -p "$TMPDIR"
+export JDK_JAVA_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
+
 rustup toolchain install --profile minimal > /dev/null 2>&1
 step build 30 bash -c 'cargo build --locked -q -p xtask -p vanillite-test --bins &&
     cargo build --locked -q --profile release-fast -p vanillite-test --bin parity_soak --bin parity_fuzz &&
@@ -62,7 +69,7 @@ step worldgen-sweep 30 cargo xtask worldgen sweep --seed "$(($(date -u +%s) / 86
 # Complex real-world worlds (#244): the corpus of crates/vanillite-test/parity-worlds.toml
 # (downloads and upgraded copies cached in ~/.cache/vanillite/parity-worlds/, Vanilla's runs in
 # the bulk store), every world tick by tick against Vanilla. Results next to the sweep's.
-step parity-worlds 40 cargo xtask parity worlds --jobs 3 --minutes 25
+step parity-worlds 40 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 25
 [ -f target/parity-worlds/summary.md ] && cp target/parity-worlds/summary.md "$out/parity-worlds.md"
 [ -d target/parity-worlds ] && cp -r target/parity-worlds "$out/parity-worlds"
 
