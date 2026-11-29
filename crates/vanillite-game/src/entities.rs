@@ -17,6 +17,29 @@ use crate::mob::projectile::ArrowData;
 use crate::player::PlayerData;
 
 /// The kind data of a `falling_block` (`FallingBlockEntity`).
+/// A leash knot (`LeashFenceKnotEntity`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KnotData {
+    /// The fence block (`BlockAttachedEntity.pos`).
+    pub pos: BlockPos,
+    /// Whether a lead was ever tied to it: only then does losing its last lead discard it
+    /// (`notifyLeasheeRemoved`); a summoned knot stays.
+    pub held: bool,
+    /// `ticksSinceLastCheck`.
+    pub since_check: i32,
+}
+
+impl KnotData {
+    /// A new knot on the fence at `pos`.
+    pub fn new(pos: BlockPos) -> KnotData {
+        KnotData {
+            pos,
+            held: false,
+            since_check: 0,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FallingBlockData {
     /// The falling block.
@@ -161,8 +184,8 @@ pub struct Entities {
     departed: FxHashMap<EntityId, (u128, i64)>,
     /// Boat kind data (every type of [`crate::vehicle::BoatKind`]).
     pub boats: Dense<crate::vehicle::BoatData>,
-    /// Leash knot kind data (their position block).
-    pub knots: Dense<BlockPos>,
+    /// Leash knot kind data.
+    pub knots: Dense<KnotData>,
     /// Projectile kind data besides arrows (every type of [`crate::mob::missile::MissileKind`]).
     pub missiles: Dense<crate::mob::missile::MissileData>,
     /// Minecart kind data (every type of [`crate::minecart::MinecartKind`]).

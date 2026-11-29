@@ -142,6 +142,8 @@ pub(crate) struct WorldMobs {
     trader_data: Option<Arc<TraderSavedData>>,
     /// Reused buffers of the item entities' tick.
     item_scratch: crate::blocks::ItemScratch,
+    /// The entity walk's step stack, reused (`tickNonPassenger`/`tickPassenger`).
+    ride_walk: riding::TickWalk,
     /// World changes entity ticks queued and that were applied after their tick, since the
     /// world started.
     deferred_actions: u64,
@@ -175,6 +177,7 @@ impl WorldMobs {
             fight: None,
             fight_data: None,
             item_scratch: crate::blocks::ItemScratch::default(),
+            ride_walk: riding::TickWalk::default(),
             deferred_actions: 0,
             cx: MobContext::default(),
             spawner: Spawner::default(),
@@ -895,7 +898,19 @@ impl WorldMobs {
         } else {
             None
         };
-        while let Some(id) = ents.store.next_to_tick(&mut cursor) {
+        // Passengers tick right after their vehicle ([`riding::TickWalk`]); they belong to the
+        // tile of their root vehicle.
+        let mut walk = std::mem::take(&mut self.ride_walk);
+        while let Some(step) = walk.next(&mut ents, &mut cursor) {
+            let id = match step {
+                riding::Walk::Tick { id, .. } => id,
+                riding::Walk::StopRiding(id) => {
+                    stop_riding_in_walk(
+                        level, survival, global, dimension, &rules, &hooks, &mut ents, id,
+                    );
+                    continue;
+                }
+            };
             let Some(mut entity) = ents.store.get_mut(id) else {
                 continue;
             };
@@ -1131,6 +1146,7 @@ impl WorldMobs {
                 ents.despawn(d);
             }
         }
+        self.ride_walk = walk;
         self.cx.ai_throttled = false;
         // The parallel path phase: the searches queued by the entities' tick run against the
         // world as it is now; each mob takes its path at its next tick.
@@ -1171,10 +1187,7 @@ impl WorldMobs {
                 &names,
                 &teams,
             );
-            // `rideTick`: sneaking players get off, passengers follow their vehicles; leads of
-            // knots and loaded mobs.
-            riding::stop_riding_sneaking_players(&mut ents, &mut env);
-            riding::ride_tick(&mut ents);
+            // Leads of knots and loaded mobs.
             let mut discarded = Vec::new();
             tame::tick_leashes(level, &mut ents, &mut env, &mut discarded);
             for d in discarded {
@@ -2200,7 +2213,46 @@ pub fn player_vehicle_input(
         riding::riding_jump(ents, env, player, strength);
     }
     // Sneaking gets a player off its vehicle in its `rideTick` after the vehicles ticked
-    // (`riding::stop_riding_sneaking_players`).
+    // ([`riding::TickWalk`]).
+}
+
+/// `stopRiding` asked for by the entity walk ([`riding::TickWalk`]): rare, so out of the
+/// walk's loop.
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn stop_riding_in_walk(
+    level: &mut Level,
+    survival: &mut WorldSurvival,
+    global: &Global,
+    dimension: &str,
+    rules: &vanillite_game::survival::rules::GameRules,
+    hooks: &crate::plugins::Hooks<'_>,
+    ents: &mut Entities,
+    id: EntityId,
+) {
+    let mut random = level.lend_random();
+    {
+        let blocks = WorldBlocks(&level.chunks);
+        let raining = |_| false;
+        let mut no_gateway = |_| false;
+        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
+        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+        let mut env = survival.env(
+            &mut random,
+            &global.level,
+            rules,
+            &blocks,
+            &raining,
+            dimension,
+            &mut no_gateway,
+            hooks,
+            &names,
+            &teams,
+        );
+        riding::stop_riding(ents, &mut env, id);
+    }
+    level.restore_random(random);
 }
 
 /// The entity (or dragon part) with `network_id` other than `player` and its box: a dragon

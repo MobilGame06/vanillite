@@ -363,9 +363,13 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
     }
     let entity = level.entities.store.get(id)?;
     let (pos, aabb) = (entity.pos(), entity.aabb());
-    // `applyGravity` and `move(SELF, deltaMovement)`.
+    // `applyGravity` (none with `NoGravity`) and `move(SELF, deltaMovement)`.
     // Added as a vector: a -0.0 of x or z becomes 0.0 like in Java.
-    let mut velocity = entity.velocity() + Vec3::new(0.0, -0.04, 0.0);
+    let mut velocity = if entity.flags().contains(EntityFlags::NO_GRAVITY) {
+        entity.velocity()
+    } else {
+        entity.velocity() + Vec3::new(0.0, -0.04, 0.0)
+    };
     let mut delta = velocity;
     if data.stuck.length_sqr() > 1.0e-7 {
         // `stuckSpeedMultiplier`: the slowed move, then the block stands still.

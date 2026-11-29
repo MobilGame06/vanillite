@@ -12,13 +12,11 @@ use vanillite_data::block::ids;
 use vanillite_nbt::Compound;
 use vanillite_world::entity::{EntityFlags, EntityId};
 
-use super::super::super::kinds::Kind;
 use super::super::super::missile::{MissileData, MissileKind, MissileTick};
 use super::super::super::physics::{self, Blocks};
 use super::super::super::projectile::{lerp_rotation, segment_box};
 use super::super::super::{ExplosionRequest, WorldAction, atan2_deg, combat, is_water};
 use super::potion::{self, Potion};
-use super::{is_illager, st};
 use crate::effect as effects;
 use crate::effect::{EffectInstance, MobEffect};
 use crate::entities::Entities;
@@ -729,7 +727,6 @@ fn fangs_bite(t: &mut MissileTick<'_, '_>, d: &MissileData) {
     ids.clear();
     t.ents.store.for_each_in(&area, false, |id| ids.push(id));
     let owner_id = owner(t.ents, d);
-    let owner_kind = owner_id.and_then(|o| t.ents.mob(o)).map(|m| m.kind);
     for &target in &ids {
         if Some(target) == owner_id || target == me {
             continue;
@@ -741,24 +738,17 @@ fn fangs_bite(t: &mut MissileTick<'_, '_>, d: &MissileData) {
             || t.ents.player(target).is_some_and(|p| {
                 !p.survival.is_dead_or_dying() && p.game_mode != GameMode::Spectator
             });
-        if !alive {
+        if !alive || crate::mob::entity_nbt::is_invulnerable(t.ents, target) {
             continue;
         }
-        let src = if owner_id.is_none() {
-            DamageSource::of(t.env.types.magic)
-        } else {
-            // `isAlliedTo`: illagers spare illagers and the evoker's own vexes.
-            if let Some(ok) = owner_kind
-                && is_illager(ok)
-                && let Some(m) = t.ents.mob(target)
-                && (is_illager(m.kind)
-                    || (m.kind == Kind::Vex
-                        && st(m).owner.is_some()
-                        && st(m).owner == d.owner_uuid))
-            {
-                continue;
+        let src = match owner_id {
+            None => DamageSource::of(t.env.types.magic),
+            Some(o) => {
+                if crate::mob::attack::is_allied(t.ents, t.env, o, target) {
+                    continue;
+                }
+                source(t.ents, t.env.types.indirect_magic, me, d)
             }
-            source(t.ents, t.env.types.indirect_magic, me, d)
         };
         if combat::hurt(t.level, t.ents, t.env, t.cx, target, src, 6.0) && src.cause.is_some() {
             crate::mob::attack::post_attack_effects(t.level, t.ents, t.env, t.cx, target, &src);

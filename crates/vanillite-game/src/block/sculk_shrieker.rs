@@ -325,6 +325,7 @@ pub fn try_respond(level: &mut Level, pos: BlockPos, state: BlockState) {
     }
     crate::mob::boss::warden::apply_darkness_around(
         &mut level.entities,
+        None,
         center(pos),
         None,
         DARKNESS_RADIUS,

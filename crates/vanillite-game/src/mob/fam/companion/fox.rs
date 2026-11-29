@@ -1236,8 +1236,9 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             stroll_through_village_tick(t, w);
         }
         Goal::Float => {
+            // `FloatGoal.tick`: `getJumpControl().jump()`.
             if t.mob().random.next_float() < 0.8 {
-                t.mob().jumping = true;
+                t.mob().jump = true;
             }
         }
         Goal::Faceplant { countdown } => *countdown -= 1,

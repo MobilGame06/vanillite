@@ -107,6 +107,9 @@ pub struct State {
     pub roll_counter: i32,
     /// `rollDelta` (x, z).
     pub roll_delta: (f64, f64),
+    /// `gotBamboo`, `didBite`: the hurt-by goal lets go of the target.
+    pub got_bamboo: bool,
+    pub did_bite: bool,
     // --- Polar bear ---
     pub standing: bool,
     pub warning_sound_ticks: i32,
