@@ -609,7 +609,7 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         out.insert(
             "abilities",
             Tag::Compound(abilities_nbt(
-                p.game_mode,
+                &p.survival.abilities,
                 p.survival.flying,
                 Compound::new(),
             )),
@@ -660,33 +660,12 @@ fn game_type(mode: GameMode) -> i32 {
     }
 }
 
-/// `Abilities.Packed.CODEC` of a player in `mode` with the flying state over `out` (the saved
-/// compound): the speeds the server does not change stay as saved.
-pub fn abilities_nbt(mode: GameMode, flying: bool, mut out: Compound) -> Compound {
-    let creative = mode == GameMode::Creative;
-    let spectator = mode == GameMode::Spectator;
-    out.insert("invulnerable", Tag::Byte(i8::from(creative || spectator)));
-    out.insert("flying", Tag::Byte(i8::from(flying)));
-    out.insert(
-        "mayfly",
-        Tag::Byte(i8::from(
-            crate::survival::player::Abilities::of(mode).mayfly,
-        )),
-    );
-    out.insert("instabuild", Tag::Byte(i8::from(creative)));
-    // `isBlockPlacingRestricted`.
-    out.insert(
-        "mayBuild",
-        Tag::Byte(i8::from(matches!(
-            mode,
-            GameMode::Survival | GameMode::Creative
-        ))),
-    );
-    if !matches!(out.get("flySpeed"), Some(Tag::Float(_))) {
-        out.insert("flySpeed", Tag::Float(0.05));
-    }
-    if !matches!(out.get("walkSpeed"), Some(Tag::Float(_))) {
-        out.insert("walkSpeed", Tag::Float(0.1));
-    }
-    out
+/// `Abilities.Packed.CODEC` of a player's abilities with the flying state over `out` (the
+/// saved compound keeps its unknown keys).
+pub fn abilities_nbt(
+    abilities: &crate::survival::player::Abilities,
+    flying: bool,
+    out: Compound,
+) -> Compound {
+    abilities.save(flying, out)
 }

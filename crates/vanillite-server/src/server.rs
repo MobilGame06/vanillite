@@ -1766,6 +1766,8 @@ impl Server {
             bedrock: arrival.virtual_connection && !arrival.memory_connection,
             debug_subscriptions: 0,
             presence: Arc::default(),
+            own_time: None,
+            own_weather: None,
         });
         let global = Arc::clone(&self.global);
         self.run_in_world(

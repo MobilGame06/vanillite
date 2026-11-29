@@ -446,15 +446,28 @@ impl WorldSurvival {
             self.weather
                 .advance(None, advance, random, &mut self.weather_out);
         }
+        let own_weather = if self.weather_out.is_empty() {
+            None
+        } else {
+            global.players.own_weather_players()
+        };
         for packet in self.weather_out.drain(..) {
             match packet {
                 WeatherPacket::World(event) => {
                     let shared = SharedPacket::of(&event);
-                    for (_, p) in entities.players.iter() {
+                    for (id, p) in entities.players.iter() {
+                        if let Some(own) = &own_weather
+                            && entities
+                                .store
+                                .get(id)
+                                .is_some_and(|e| own.contains(&crate::player_list::Uuid(e.uuid())))
+                        {
+                            continue;
+                        }
                         p.connection.sink.send_shared(&shared);
                     }
                 }
-                WeatherPacket::All(event) => global.players.broadcast(&event, None),
+                WeatherPacket::All(event) => global.players.broadcast_weather(&event),
             }
         }
         if self.ticks_time {
@@ -1613,6 +1626,47 @@ fn spawn_drops(
 /// Sends `packet` to every player of the server (`broadcastAll`).
 pub(crate) fn broadcast_all<P: vanillite_protocol::Packet>(global: &Global, packet: &P) {
     global.players.broadcast(packet, None);
+}
+
+/// Sends a clock packet to all players, with their own time to those that have one.
+pub(crate) fn broadcast_time(global: &Global, packet: &SetTime) {
+    global
+        .players
+        .broadcast_time(packet, |world| global.dimensions.default_clock(world));
+}
+
+/// The clock packet for a player in `world`, with its own time if it has one.
+pub(crate) fn time_for(global: &Global, uuid: u128, world: crate::world::WorldId) -> SetTime {
+    let packet = full_time_sync(&global.level);
+    match global.players.own_view(crate::player_list::Uuid(uuid)) {
+        Some((Some(time), _)) => time.apply(&packet, global.dimensions.default_clock(world)),
+        _ => packet,
+    }
+}
+
+/// The weather packets of a player entering a world with `world` (the world's own), or its
+/// own weather.
+pub(crate) fn weather_for(global: &Global, uuid: u128, world: Vec<GameEvent>) -> Vec<GameEvent> {
+    match global.players.own_view(crate::player_list::Uuid(uuid)) {
+        Some((_, Some(downfall))) => own_weather_packets(downfall),
+        _ => world,
+    }
+}
+
+/// The weather a player with its own weather sees (CraftBukkit's `setPlayerWeather`, without
+/// the fade): rain or clear at once, no thunder.
+pub(crate) fn own_weather_packets(downfall: bool) -> Vec<GameEvent> {
+    use vanillite_game::survival::weather::event;
+    let ev = |event, param| GameEvent { event, param };
+    vec![
+        if downfall {
+            ev(event::START_RAINING, 0.0)
+        } else {
+            ev(event::STOP_RAINING, 0.0)
+        },
+        ev(event::RAIN_LEVEL_CHANGE, if downfall { 1.0 } else { 0.0 }),
+        ev(event::THUNDER_LEVEL_CHANGE, 0.0),
+    ]
 }
 
 /// The `weather` code of a world's weather for plugins (thunder needs rain).

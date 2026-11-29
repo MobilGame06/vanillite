@@ -7,7 +7,9 @@ use vanillite_game::player::PacketSink;
 use vanillite_game::player::chat::{ChatInbox, ChatMessage};
 use vanillite_game::player::join::InfoEntry;
 use vanillite_protocol::chat::ChatTypeBound;
-use vanillite_protocol::packets::play::clientbound::SystemChat;
+use vanillite_protocol::packets::play::clientbound::{GameEvent, SetTime, SystemChat};
+
+pub use vanillite_game::survival::player::PlayerTime;
 use vanillite_protocol::text::Component;
 use vanillite_protocol::{Packet, SharedPacket};
 
@@ -59,6 +61,10 @@ pub struct PlayerEntry {
     pub debug_subscriptions: u32,
     /// Where the player is, as its world publishes it for the others.
     pub presence: Arc<vanillite_game::presence::Presence>,
+    /// A plugin's own time of the player (Bukkit's `setPlayerTime`).
+    pub own_time: Option<PlayerTime>,
+    /// A plugin's own weather of the player (Bukkit's `setPlayerWeather`): downfall or clear.
+    pub own_weather: Option<bool>,
 }
 
 /// A player's connection with its chat inbox.
@@ -87,6 +93,9 @@ pub struct PlayerList {
     /// Some player may have requested debug subscriptions (cleared by
     /// [`PlayerList::debug_subscribers`] when none has).
     debug_requested: std::sync::atomic::AtomicBool,
+    /// Some player may have its own time or weather: the time and weather packets look at
+    /// the players one by one.
+    own_views: std::sync::atomic::AtomicBool,
 }
 
 impl PlayerList {
@@ -96,6 +105,110 @@ impl PlayerList {
             max_players,
             players: Mutex::new(Vec::new()),
             debug_requested: std::sync::atomic::AtomicBool::new(false),
+            own_views: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    fn has_own_views(&self) -> bool {
+        self.own_views.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// A player's own time and weather.
+    pub fn own_view(&self, uuid: Uuid) -> Option<(Option<PlayerTime>, Option<bool>)> {
+        self.lock()
+            .iter()
+            .find(|p| p.uuid == uuid)
+            .map(|p| (p.own_time, p.own_weather))
+    }
+
+    /// Sets a player's own time; returns its connection and world when it changed.
+    pub fn set_own_time(
+        &self,
+        uuid: Uuid,
+        time: Option<PlayerTime>,
+    ) -> Option<(Arc<dyn PacketSink>, WorldId)> {
+        let mut players = self.lock();
+        let p = players.iter_mut().find(|p| p.uuid == uuid)?;
+        if p.own_time == time {
+            return None;
+        }
+        p.own_time = time;
+        self.own_views
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        Some((Arc::clone(&p.sink), p.world))
+    }
+
+    /// Sets a player's own weather; returns its connection and world when it changed.
+    pub fn set_own_weather(
+        &self,
+        uuid: Uuid,
+        weather: Option<bool>,
+    ) -> Option<(Arc<dyn PacketSink>, WorldId)> {
+        let mut players = self.lock();
+        let p = players.iter_mut().find(|p| p.uuid == uuid)?;
+        if p.own_weather == weather {
+            return None;
+        }
+        p.own_weather = weather;
+        self.own_views
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        Some((Arc::clone(&p.sink), p.world))
+    }
+
+    /// The players with their own weather, while any may have one.
+    pub fn own_weather_players(&self) -> Option<Vec<Uuid>> {
+        if !self.has_own_views() {
+            return None;
+        }
+        Some(
+            self.lock()
+                .iter()
+                .filter(|p| p.own_weather.is_some())
+                .map(|p| p.uuid)
+                .collect(),
+        )
+    }
+
+    /// Sends a clock packet to every player; players with their own time get it with their
+    /// time on their world's default clock (`clock_of`).
+    pub fn broadcast_time(&self, packet: &SetTime, clock_of: impl Fn(WorldId) -> Option<usize>) {
+        if !self.has_own_views() {
+            self.broadcast(packet, None);
+            return;
+        }
+        let shared = SharedPacket::of(packet);
+        let sinks: Vec<_> = self
+            .lock()
+            .iter()
+            .map(|p| (Arc::clone(&p.sink), p.own_time.map(|t| (t, p.world))))
+            .collect();
+        for (sink, own) in sinks {
+            match own {
+                None => {
+                    sink.send_shared(&shared);
+                }
+                Some((t, world)) => {
+                    sink.send(&t.apply(packet, clock_of(world)));
+                }
+            }
+        }
+    }
+
+    /// Sends a weather game event to every player without its own weather.
+    pub fn broadcast_weather(&self, event: &GameEvent) {
+        if !self.has_own_views() {
+            self.broadcast(event, None);
+            return;
+        }
+        let shared = SharedPacket::of(event);
+        let sinks: Vec<_> = self
+            .lock()
+            .iter()
+            .filter(|p| p.own_weather.is_none())
+            .map(|p| Arc::clone(&p.sink))
+            .collect();
+        for sink in sinks {
+            sink.send_shared(&shared);
         }
     }
 

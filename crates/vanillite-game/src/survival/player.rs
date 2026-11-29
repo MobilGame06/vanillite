@@ -64,34 +64,131 @@ pub mod entity_event {
     pub const HONEY_SLIDE: i8 = 54;
 }
 
-/// A player's abilities as its game mode sets them (`GameType.updatePlayerAbilities`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A player's `Abilities`: the flags its game mode sets (`GameType.updatePlayerAbilities`)
+/// and the speeds only plugins change. `flying` lives in [`Survival::flying`].
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Abilities {
     pub invulnerable: bool,
     pub mayfly: bool,
     pub instabuild: bool,
+    /// `mayBuild`.
+    pub may_build: bool,
+    /// `flyingSpeed`.
+    pub flying_speed: f32,
+    /// `walkingSpeed`.
+    pub walking_speed: f32,
+}
+
+impl Default for Abilities {
+    fn default() -> Self {
+        Abilities {
+            invulnerable: false,
+            mayfly: false,
+            instabuild: false,
+            may_build: true,
+            flying_speed: 0.05,
+            walking_speed: 0.1,
+        }
+    }
 }
 
 impl Abilities {
-    /// The abilities of a game mode.
+    /// The default abilities of a game mode.
     pub fn of(mode: GameMode) -> Abilities {
-        match mode {
-            GameMode::Creative => Abilities {
-                invulnerable: true,
-                mayfly: true,
-                instabuild: true,
+        let mut a = Abilities::default();
+        a.update_for(mode);
+        a
+    }
+
+    /// `GameType.updatePlayerAbilities` without the flying state: the flags of `mode`, the
+    /// speeds stay.
+    pub fn update_for(&mut self, mode: GameMode) {
+        let (invulnerable, mayfly, instabuild) = match mode {
+            GameMode::Creative => (true, true, true),
+            GameMode::Spectator => (true, true, false),
+            GameMode::Survival | GameMode::Adventure => (false, false, false),
+        };
+        self.invulnerable = invulnerable;
+        self.mayfly = mayfly;
+        self.instabuild = instabuild;
+        // `isBlockPlacingRestricted`.
+        self.may_build = matches!(mode, GameMode::Survival | GameMode::Creative);
+    }
+
+    /// `Abilities.Packed.CODEC` over `out` (the saved compound keeps its unknown keys).
+    pub fn save(&self, flying: bool, mut out: Compound) -> Compound {
+        out.insert("invulnerable", Tag::Byte(i8::from(self.invulnerable)));
+        out.insert("flying", Tag::Byte(i8::from(flying)));
+        out.insert("mayfly", Tag::Byte(i8::from(self.mayfly)));
+        out.insert("instabuild", Tag::Byte(i8::from(self.instabuild)));
+        out.insert("mayBuild", Tag::Byte(i8::from(self.may_build)));
+        out.insert("flySpeed", Tag::Float(self.flying_speed));
+        out.insert("walkSpeed", Tag::Float(self.walking_speed));
+        out
+    }
+
+    /// `Abilities.apply` of a saved `abilities` compound, with the flying state.
+    pub fn load(tag: &Compound) -> (Abilities, bool) {
+        let d = Abilities::default();
+        let flag = |key: &str, default: bool| match tag.get(key) {
+            Some(Tag::Byte(b)) => *b != 0,
+            _ => default,
+        };
+        let speed = |key: &str, default: f32| match tag.get(key) {
+            Some(Tag::Float(v)) => *v,
+            _ => default,
+        };
+        (
+            Abilities {
+                invulnerable: flag("invulnerable", d.invulnerable),
+                mayfly: flag("mayfly", d.mayfly),
+                instabuild: flag("instabuild", d.instabuild),
+                may_build: flag("mayBuild", d.may_build),
+                flying_speed: speed("flySpeed", d.flying_speed),
+                walking_speed: speed("walkSpeed", d.walking_speed),
             },
-            GameMode::Spectator => Abilities {
-                invulnerable: true,
-                mayfly: true,
-                instabuild: false,
-            },
-            GameMode::Survival | GameMode::Adventure => Abilities {
-                invulnerable: false,
-                mayfly: false,
-                instabuild: false,
-            },
+            flag("flying", false),
+        )
+    }
+}
+
+/// A player's own time (CraftBukkit's `timeOffset` and `relativeTime`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerTime {
+    /// Added to the world's time, or to the start of its day when not relative.
+    pub offset: i64,
+    /// Runs on with the world's time.
+    pub relative: bool,
+}
+
+impl PlayerTime {
+    /// `getPlayerTime` over the ticks of the world's clock.
+    pub fn ticks(self, clock: i64) -> i64 {
+        if self.relative {
+            clock.wrapping_add(self.offset)
+        } else {
+            clock
+                .wrapping_sub(clock.rem_euclid(24_000))
+                .wrapping_add(self.offset)
         }
+    }
+
+    /// `packet` with this time on the world's default clock `clock`: a fixed time stands still.
+    pub fn apply(
+        self,
+        packet: &vanillite_protocol::packets::play::clientbound::SetTime,
+        clock: Option<usize>,
+    ) -> vanillite_protocol::packets::play::clientbound::SetTime {
+        let mut out = packet.clone();
+        for c in &mut out.clocks {
+            if usize::try_from(c.clock).ok() == clock {
+                c.total_ticks = self.ticks(c.total_ticks);
+                if !self.relative {
+                    c.rate = 0.0;
+                }
+            }
+        }
+        out
     }
 }
 
@@ -310,6 +407,13 @@ pub struct Survival {
     pub last_main_hand_item: u16,
     /// `Abilities.flying`: the player flies (creative or spectator flight).
     pub flying: bool,
+    /// The other `Abilities`.
+    pub abilities: Abilities,
+    /// A plugin's own time of the player (Bukkit's `setPlayerTime`; the server's player list
+    /// sends it).
+    pub own_time: Option<PlayerTime>,
+    /// A plugin's own weather of the player (Bukkit's `setPlayerWeather`): downfall or clear.
+    pub own_weather: Option<bool>,
     /// `raidOmenPosition` and what the omen effects see of villages and raids.
     pub raid_omen: crate::raid::PlayerOmen,
     /// The server moves the player itself (`canSimulateMovement` for a player no client
@@ -432,6 +536,9 @@ impl Default for Survival {
             carried_maps: Vec::new(),
             last_main_hand_item: 0,
             flying: false,
+            abilities: Abilities::default(),
+            own_time: None,
+            own_weather: None,
             raid_omen: crate::raid::PlayerOmen::default(),
             simulate_movement: false,
             y_body_rot: 0.0,
@@ -652,7 +759,9 @@ impl Survival {
         };
         s.score = int(data, "Score").unwrap_or(0);
         if let Some(Tag::Compound(abilities)) = data.get("abilities") {
-            s.flying = matches!(abilities.get("flying"), Some(Tag::Byte(b)) if *b != 0);
+            (s.abilities, s.flying) = Abilities::load(abilities);
+            // `Player.readAdditionalSaveData`: the walking speed is the movement speed base.
+            s.set_movement_speed_base(s.abilities.walking_speed);
         }
         s.warden_spawn_tracker = crate::block::sculk_shrieker::WardenSpawnTracker::load(
             data.get("warden_spawn_tracker"),
@@ -768,6 +877,8 @@ impl Survival {
             portal: self.portal.clone(),
             shoulders: self.shoulders.clone(),
             tracking: self.tracking.respawned(),
+            own_time: self.own_time,
+            own_weather: self.own_weather,
             ..Survival::default()
         };
         if keep_inventory {
@@ -786,6 +897,35 @@ impl Survival {
         s.effects.modifiers.take_dirty();
         s.health = s.max_health();
         s
+    }
+
+    /// `GameType.updatePlayerAbilities`: the abilities and the flying state of `mode`.
+    pub fn update_abilities(&mut self, mode: GameMode) {
+        self.abilities.update_for(mode);
+        match mode {
+            GameMode::Spectator => self.flying = true,
+            GameMode::Survival | GameMode::Adventure => self.flying = false,
+            GameMode::Creative => {}
+        }
+    }
+
+    /// `getAttribute(MOVEMENT_SPEED).setBaseValue(speed)` of a loaded player.
+    fn set_movement_speed_base(&mut self, speed: f32) {
+        use crate::effect::attribute::Attribute;
+        use vanillite_data::entity::ids;
+        let a = Attribute::MOVEMENT_SPEED;
+        let base = a.sanitize(f64::from(speed));
+        let default = base.to_bits() == a.base_of(ids::PLAYER).to_bits();
+        if default {
+            self.effects.modifiers.clear_base(a);
+        } else {
+            self.effects.modifiers.set_base(a, base);
+        }
+        match self.attributes.0.iter_mut().find(|e| e.attribute == a) {
+            Some(e) => e.base = base,
+            None if !default => self.attributes.entry(a, base).base = base,
+            None => {}
+        }
     }
 
     /// `AttributeMap.apply` of a player's `attributes` list: base values and permanent
@@ -1021,7 +1161,7 @@ pub fn heal(entity: &mut EntityMut<'_>, player: &mut PlayerData, amount: f32) {
 
 /// `causeFoodExhaustion`.
 pub fn cause_food_exhaustion(player: &mut PlayerData, amount: f32) {
-    if !Abilities::of(player.game_mode).invulnerable {
+    if !player.survival.abilities.invulnerable {
         player.survival.food.add_exhaustion(amount);
     }
 }
@@ -1123,9 +1263,7 @@ pub fn hurt_with(
     if is_invulnerable_to(player, env, kind) || immune_to_damage(entity, player, env, &source) {
         return false;
     }
-    if Abilities::of(player.game_mode).invulnerable
-        && !types.is(kind, tag::BYPASSES_INVULNERABILITY)
-    {
+    if player.survival.abilities.invulnerable && !types.is(kind, tag::BYPASSES_INVULNERABILITY) {
         return false;
     }
     if player.survival.is_dead_or_dying() {
@@ -2131,7 +2269,7 @@ pub fn do_tick_base(
     env: &mut Env<'_>,
 ) -> std::ops::ControlFlow<TickResult, TickResult> {
     use std::ops::ControlFlow::{Break, Continue};
-    let abilities = Abilities::of(player.game_mode);
+    let abilities = player.survival.abilities;
     if player.survival.portal.won_game {
         // Removed from the world while the credits roll.
         return Break(TickResult::Alive);
@@ -2172,7 +2310,7 @@ pub fn base_tick_after_portal(
     env: &mut Env<'_>,
 ) -> TickResult {
     let spectator = player.game_mode == GameMode::Spectator;
-    let abilities = Abilities::of(player.game_mode);
+    let abilities = player.survival.abilities;
     let mut result = TickResult::Alive;
     let id = entity.as_ref().id();
     player.survival.in_powder_snow = false;
@@ -2862,7 +3000,7 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     }
     if inside.wither_rose
         && env.difficulty != Difficulty::Peaceful
-        && !Abilities::of(player.game_mode).invulnerable
+        && !player.survival.abilities.invulnerable
         && !is_invulnerable_to(player, env, env.types.wither)
     {
         // `WitherRoseBlock.entityInside`.
@@ -3585,7 +3723,7 @@ fn cause_fall_damage(
     multiplier: f32,
     kind: DamageKind,
 ) -> bool {
-    if Abilities::of(player.game_mode).mayfly {
+    if player.survival.abilities.mayfly {
         return false;
     }
     // `LivingEntity.causeFallDamage`: a fall after an impulse counts from its impact point.
