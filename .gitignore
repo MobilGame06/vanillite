@@ -16,3 +16,4 @@ bedrock-identity.key
 
 # Python bytecode
 __pycache__/
+.scratch/

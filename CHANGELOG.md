@@ -65,13 +65,14 @@ Minecraft Java Edition 26.3.
 
 ### Server and plugins
 
-- Paper and Spigot plugins: the Bukkit layer 0.1.7 supports FastAsyncWorldEdit (block
-  entities) and Citizens, and GrimAC now detects reach and hitbox cheats like on Paper.
-- Plugin ABI 1.27 to 1.29: an anti-cheat API (connection latency through timed transactions,
+- Paper and Spigot plugins: the Bukkit layer 0.1.8 supports FastAsyncWorldEdit (block
+  entities) and Citizens, GrimAC now detects reach and hitbox cheats like on Paper, and
+  plugins can end a player's item use (`clearActiveItem`).
+- Plugin ABI 1.27 to 1.30: an anti-cheat API (connection latency through timed transactions,
   client edition, version and brand, the server's own collision queries, player state),
   plugin NPCs (mobs and player NPCs a plugin controls) and packet listeners that run
-  concurrently, outside the plugin's lock. The example plugin `examples/anticheat-plugin`
-  shows the anti-cheat API.
+  concurrently, outside the plugin's lock, and ending a player's item use (1.30). The example
+  plugin `examples/anticheat-plugin` shows the anti-cheat API.
 - Packet limits sized like Paper's (500 packets per second averaged over 7 s, a queue of 4096
   inbound packets per connection); new keys `security.max-packet-rate`,
   `security.packet-rate-interval` and `security.max-inbound-packets`. A kick for too many
