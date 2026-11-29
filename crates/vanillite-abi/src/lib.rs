@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 26;
+pub const ABI_MINOR: u16 = 27;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -1323,6 +1323,30 @@ abi! {
             /// The height of its bounding box in blocks, for its current pose and size (read
             /// only). Since ABI 1.24.
             HEIGHT = 24,
+            /// Its yaw (`yRot`) in degrees; setting it turns it in place without a teleport.
+            /// Since ABI 1.27.
+            YAW = 25,
+            /// Its pitch (`xRot`) in degrees, -90 to 90. Since ABI 1.27.
+            PITCH = 26,
+            /// The yaw of its head (`yHeadRot`) in degrees. Since ABI 1.27.
+            HEAD_YAW = 27,
+            /// The yaw of a living entity's body (`yBodyRot`) in degrees. Since ABI 1.27.
+            BODY_YAW = 28,
+            /// Its pose (`Pose` in protocol order: 0 standing, 1 fall flying, 2 sleeping, 3
+            /// swimming, 5 crouching, ...); set only for an NPC ([`HostApi::npc_spawn`]) or a
+            /// mannequin. Since ABI 1.27.
+            POSE = 29,
+            /// An NPC's Vanilla AI (its goals, target selection and kind-specific AI); its
+            /// navigation and movement run either way. `INVALID_ARGUMENT` for an entity that
+            /// is no NPC. Since ABI 1.27.
+            NPC_AI = 30,
+            /// Whether a mob follows a path of its navigation (read only). Since ABI 1.27.
+            NAVIGATING = 31,
+            /// Setting it to 1 makes a mob jump with its next AI tick (`JumpControl.jump`);
+            /// reads 0. Since ABI 1.27.
+            JUMP = 32,
+            /// Whether a player NPC is shown in the tab list. Since ABI 1.27.
+            NPC_LISTED = 33,
         }
         /// Attribute modifier operations (`entity_attribute_modifier`), as `/attribute`.
         /// Since ABI 1.6.
@@ -1493,6 +1517,14 @@ abi! {
         pub mod packet_limits: u32 {
             /// The longest packet body in bytes (Vanilla's limit of an uncompressed packet).
             MAX_BODY = 1 << 23,
+        }
+        /// What an NPC starts with ([`NpcSpec::flags`]). Since ABI 1.27.
+        pub mod npc_flag: u32 {
+            /// A player NPC is shown in the tab list.
+            LISTED = 1,
+            /// The NPC's Vanilla AI runs (goals, target selection); without it only its
+            /// navigation and movement do.
+            AI = 2,
         }
         /// How `block_set_id` and `blocks_set` change blocks. Since ABI 1.2.
         pub mod set_mode: u32 {
@@ -2630,6 +2662,30 @@ abi! {
             /// Since ABI 1.16.
             pub address: Str,
         }
+        /// An NPC to spawn ([`HostApi::npc_spawn`]): an entity a plugin controls, which is
+        /// never saved and never despawns. Since ABI 1.27.
+        pub struct NpcSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The entity type: `minecraft:player` for a player NPC (clients see a player with
+            /// the profile below; the server keeps a mannequin), else a living entity's type.
+            pub entity_type: Str,
+            /// Where it spawns.
+            pub pos: Vec3,
+            /// Yaw (also of its head and body) in degrees.
+            pub yaw: f32,
+            /// Pitch in degrees.
+            pub pitch: f32,
+            /// Its UUID; [`Uuid::NIL`] for a random one.
+            pub uuid: Uuid,
+            /// A player NPC's profile name (1 to 16 characters).
+            pub name: Str,
+            /// A player NPC's profile properties as a JSON array of `{"name", "value",
+            /// "signature"}` (`textures` carries the skin); empty for none.
+            pub properties: Str,
+            /// Bits of [`npc_flag`].
+            pub flags: u32,
+        }
         /// The host's functions for plugins.
         pub struct HostApi {
             /// Size of this record in bytes.
@@ -3349,6 +3405,29 @@ abi! {
             /// index out of range or a section outside the world's height; nothing is written
             /// then. Since ABI 1.26.
             pub chunk_write: unsafe extern "C" fn(PluginId, *mut Context, u32, *mut ChunkData) -> Status,
+            /// Spawns an NPC ([`NpcSpec`]) in the owned world and writes its UUID: a mob, or a
+            /// player NPC that clients see as a player with the spec's profile and tab list
+            /// entry. It moves with Vanillite's physics; `mob_navigate`, `mob_move_to`,
+            /// `entity_set` ([`entity_prop::YAW`], [`entity_prop::NPC_AI`], ...),
+            /// `entity_item_set` and `entity_attack` control it, and the usual events report
+            /// what happens to it. It is never saved and never despawns; `entity_remove` removes
+            /// it. [`status::INVALID_ARGUMENT`] for an unknown or non-living type, a bad name or
+            /// properties, a UUID in use. Since ABI 1.27.
+            pub npc_spawn:
+                unsafe extern "C" fn(*mut Context, u32, *const NpcSpec, *mut Uuid) -> Status,
+            /// Changes a player NPC's profile (name and properties as in [`NpcSpec`]): its
+            /// viewers get the player again. [`status::INVALID_ARGUMENT`] for an entity that is
+            /// no player NPC. Since ABI 1.27.
+            pub npc_set_profile: unsafe extern "C" fn(*mut Context, u32, Uuid, Str, Str) -> Status,
+            /// Makes a mob walk straight towards a point at a speed modifier
+            /// (`MoveControl.setWantedPosition`), for one AI tick, without pathfinding; a plugin
+            /// that finds its own paths calls it every tick. Since ABI 1.27.
+            pub mob_move_to: unsafe extern "C" fn(*mut Context, u32, Uuid, Vec3, f64) -> Status,
+            /// A mob's melee attack on an entity of the owned world (`Mob.doHurtTarget`: its
+            /// attack damage with its weapon, knockback and enchantments, the attack event), with
+            /// the swing of its arm; writes 1 when it hit. Since ABI 1.27.
+            pub entity_attack:
+                unsafe extern "C" fn(*mut Context, u32, Uuid, Uuid, *mut u32) -> Status,
         }
     }
 }

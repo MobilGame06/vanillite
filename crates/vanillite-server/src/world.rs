@@ -1091,6 +1091,15 @@ impl ServerWorld {
             lap!(self, Entities);
             self.level.tick_block_entities();
             crate::scoreboard::entities_destroyed(ctx.global, &mut self.level.entities);
+            // Removed player NPCs leave the clients' player infos.
+            if self.level.entities.has_npcs_gone() {
+                for uuid in self.level.entities.take_npcs_gone() {
+                    crate::border::broadcast_world(
+                        self.level.entities.players.iter(),
+                        &vanillite_game::player::join::player_info_remove(uuid),
+                    );
+                }
+            }
             lap!(self, BlockEntities);
             // `GameTestTicker.tick` for this world's tests.
             crate::commands::gametest::tick(&mut crate::commands::Env {

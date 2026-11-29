@@ -17,8 +17,10 @@ use vanillite_nbt::Tag;
 mod batch;
 mod v16;
 mod v18;
+mod v27;
 use v16::*;
 use v18::*;
+use v27::*;
 
 use crate::{
     AccessOp, BlockBox, BossBarOp, GlobalWorlds, Inner, Location, Particles, Plugin, ScoreReply,
@@ -221,6 +223,10 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     chunk_capture_nbt,
     chunk_read: batch::chunk_read,
     chunk_write: batch::chunk_write,
+    npc_spawn,
+    npc_set_profile,
+    mob_move_to,
+    entity_attack,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs
