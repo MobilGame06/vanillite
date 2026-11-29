@@ -449,9 +449,10 @@ Setting it up, once:
 4. Environment secrets > Add environment secret, twice:
    - `CERTUM_SIMPLYSIGN_USER`: the e-mail address of the SimplySign account (the "ID" of the
      SimplySign Desktop login).
-   - `CERTUM_TOTP_URI`: the whole `otpauth://totp/...` line from step 1 (a bare Base32
-     secret also works, but then SHA-1, 6 digits and 30 s are assumed; the URI carries
-     Certum's real parameters).
+   - `CERTUM_TOTP_URI`: the whole `otpauth://totp/...` line from step 1, preferred because
+     it carries the TOTP parameters. Only the value after `secret=` (with or without the
+     trailing `=`) also works; then Certum's parameters are assumed: HMAC-SHA256, 6 digits,
+     30 s.
 5. Optional: Environment variables > Add environment variable `CERTUM_CERT_THUMBPRINT` with the
    certificate's SHA-1 thumbprint (shown in the job log), if more than one certificate whose
    subject contains "Open Source Developer" is in the account.

@@ -33,7 +33,7 @@ function ConvertFrom-Base32([string] $Text) {
 
 # Reads an otpauth://totp/...?secret=...&algorithm=...&digits=...&period=... URI or a bare
 # Base32 secret into @{ Key; Algorithm; Digits; Period }. A bare secret, or a URI without
-# them, gets the defaults of the Key Uri Format: SHA1, 6 digits, 30 seconds.
+# them, gets the parameters of Certum's SimplySign QR code: SHA256, 6 digits, 30 seconds.
 function ConvertFrom-OtpAuthUri([string] $Value) {
     $Value = $Value.Trim()
     $params = @{}
@@ -52,7 +52,7 @@ function ConvertFrom-OtpAuthUri([string] $Value) {
     else {
         $secret = $Value
     }
-    $algorithm = if ($params['algorithm']) { $params['algorithm'].ToUpperInvariant() -replace '-', '' } else { 'SHA1' }
+    $algorithm = if ($params['algorithm']) { $params['algorithm'].ToUpperInvariant() -replace '-', '' } else { 'SHA256' }
     if ($algorithm -notin @('SHA1', 'SHA256', 'SHA512')) { throw "Unsupported TOTP algorithm '$algorithm'." }
     $digits = if ($params['digits']) { [int] $params['digits'] } else { 6 }
     if ($digits -lt 6 -or $digits -gt 10) { throw "Unsupported TOTP length $digits." }

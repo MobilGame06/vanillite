@@ -65,10 +65,16 @@ Assert-Equal 'SHA256' $uri.Algorithm 'URI algorithm'
 Assert-Equal 8 $uri.Digits 'URI digits'
 Assert-Equal 30 $uri.Period 'URI period'
 Assert-Equal '91819424' (Get-Totp -Key $uri.Key -Algorithm $uri.Algorithm -Digits $uri.Digits -Period $uri.Period -UnixTime 1234567890) 'URI code'
-$bare = ConvertFrom-OtpAuthUri ((ConvertTo-Base32 $seeds.SHA1) + '====')
-Assert-Equal 'SHA1' $bare.Algorithm 'bare secret algorithm'
-Assert-Equal 6 $bare.Digits 'bare secret digits'
-Assert-Equal '287082' (Get-Totp -Key $bare.Key -UnixTime 59) 'bare secret code (6 digits)'
+# Certum's form: SHA256, 6 digits, a padded secret; bare secrets get the same parameters.
+$padded = (ConvertTo-Base32 $seeds.SHA256) + '===='
+$certum = ConvertFrom-OtpAuthUri "otpauth://totp/Certum:someone?secret=$padded&issuer=Certum&algorithm=SHA256&digits=6&period=30"
+Assert-Equal '119246' (Get-Totp -Key $certum.Key -Algorithm $certum.Algorithm -Digits $certum.Digits -Period $certum.Period -UnixTime 59) 'Certum URI code'
+foreach ($secret in $padded, $padded.TrimEnd('=')) {
+    $bare = ConvertFrom-OtpAuthUri $secret
+    Assert-Equal 'SHA256' $bare.Algorithm 'bare secret algorithm'
+    Assert-Equal 6 $bare.Digits 'bare secret digits'
+    Assert-Equal '119246' (Get-Totp -Key $bare.Key -Algorithm $bare.Algorithm -UnixTime 59) "bare secret code ($secret)"
+}
 foreach ($bad in 'otpauth://hotp/x?secret=GEZDGNBV', 'otpauth://totp/x?issuer=Certum', 'not base32!', 'otpauth://totp/x?secret=GEZDGNBV&algorithm=MD5') {
     $threw = $false
     try { ConvertFrom-OtpAuthUri $bad | Out-Null } catch { $threw = $true }
