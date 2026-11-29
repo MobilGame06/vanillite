@@ -326,6 +326,7 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
                     crate::level::block_entity::write_state_codec(state),
                 );
             }
+            super::common::save_anger(m, &mut out);
         }
         Kind::Spider => {}
         _ => super::fam::save(m, &mut out),
@@ -566,6 +567,7 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
                 .and_then(crate::level::block_entity::read_state_codec)
                 .filter(|s| !s.is_air());
             super::fam::classic::enderman_mut(m).carried = carried;
+            super::common::load_anger(m, tag, 0);
         }
         Kind::Spider => {}
         _ => super::fam::load(m, tag),

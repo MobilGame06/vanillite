@@ -344,8 +344,11 @@ pub fn equip_item_if_possible(
     stack: &ItemStack,
     rules: &PickupRules,
 ) -> ItemStack {
-    let mut slot = item::equipment_slot(stack);
+    let mut slot = item::mob_equipment_slot(stack);
     let m = t.mob_ref();
+    if !item::is_equippable_in_slot(stack, slot, m.kind.type_id().0) {
+        return ItemStack::default();
+    }
     let mut current = m.equipment.get(slot).clone();
     let mut can_replace =
         can_replace_current_item(m, stack, &current, slot, rules.preferred_weapon);

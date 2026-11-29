@@ -1,0 +1,133 @@
+{
+  "description": "ConversionType.SINGLE and convertCommon (#407, gap I-14): a villager struck by lightning becomes a witch that keeps its lead, tags, team, custom name (visible), absorption, NoAI and persistence; a hurt and tagged mooshroom sheared by a player becomes a cow with full health (health is not copied) that keeps its tags and name.",
+  "tier": "fast",
+  "time": 6000,
+  "difficulty": "normal",
+  "level_rng": true,
+  "weather": "thunder",
+  "rules": {
+    "spawn_monsters": "false",
+    "spawn_mobs": "false",
+    "fire_spread_radius_around_player": "-1"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      20,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 40,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        12.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        -90,
+        0
+      ],
+      "seed": 7
+    },
+    {
+      "name": "mooshroom",
+      "type": "minecraft:mooshroom",
+      "pos": [
+        14.5,
+        -60.0,
+        4.5
+      ],
+      "seed": 9,
+      "finalize": false
+    },
+    {
+      "name": "villager",
+      "type": "minecraft:villager",
+      "pos": [
+        6.5,
+        -60.0,
+        9.5
+      ],
+      "seed": 8,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "team add conv"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:villager,limit=1] {Tags:[\"conv\"],CustomName:\"Bob\",CustomNameVisible:1b,PersistenceRequired:1b,AbsorptionAmount:4f,NoAI:1b,leash:{UUID:[I;1447120457,1,0,7]}}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:mooshroom,limit=1] {Tags:[\"moo\"],CustomName:\"Moo\",CustomNameVisible:1b,Health:4f,NoAI:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "team join conv @e[type=minecraft:villager]"
+    },
+    {
+      "tick": 4,
+      "op": "lightning",
+      "pos": [
+        6,
+        0,
+        9
+      ]
+    },
+    {
+      "tick": 6,
+      "op": "interact",
+      "entity": "steve",
+      "target": "mooshroom",
+      "item": "minecraft:shears",
+      "count": 1
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute as @e[type=minecraft:witch,tag=conv] run setblock 1 -60 1 minecraft:gold_block"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute as @e[type=minecraft:witch,team=conv] run setblock 5 -60 1 minecraft:gold_block"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute as @e[type=minecraft:witch,name=Bob] run setblock 6 -60 1 minecraft:gold_block"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute if entity @e[type=minecraft:witch,nbt={AbsorptionAmount:4.0f,NoAI:1b,PersistenceRequired:1b}] run setblock 2 -60 1 minecraft:gold_block"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute if entity @e[type=minecraft:villager] run setblock 3 -60 1 minecraft:redstone_block"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute if entity @e[type=minecraft:cow,tag=moo,nbt={Health:10.0f}] run setblock 4 -60 1 minecraft:gold_block"
+    }
+  ]
+}

@@ -702,6 +702,12 @@ pub fn apply_knockback(ents: &mut Entities, target: EntityId, power: f64, xd: f6
     if super::boss::dragon::ignores_knockback(ents, target) {
         return;
     }
+    // `Creaking.knockback`: only while it can move.
+    if ents.mob(target).is_some_and(|m| {
+        m.kind == super::Kind::Creaking && !super::fam::mount::creaking::can_move(m)
+    }) {
+        return;
+    }
     let Some(resistance) = ents.mob(target).map(|m| {
         let base = m.attrs.knockback_resistance;
         super::equipment::attribute(m, "minecraft:knockback_resistance", base, 0.0, 1.0)

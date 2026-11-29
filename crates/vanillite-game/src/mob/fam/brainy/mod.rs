@@ -210,50 +210,11 @@ pub fn convert_to(
 ) -> Option<EntityId> {
     let seed = t.mob().random.next_long_seed();
     let mut new = MobData::new(kind, seed);
-    let old = t.mob_ref().clone();
-    if keep_equipment {
-        new.equipment = old.equipment.clone();
-    }
-    new.fall_distance = old.fall_distance;
-    new.last_hurt_by_player_time = old.last_hurt_by_player_time;
-    new.hurt_time = old.hurt_time;
-    new.y_body_rot = old.y_body_rot;
-    new.effects = old.effects.clone();
-    if old.baby {
-        new.baby = true;
-    }
-    if old.kind.ageable() && kind.ageable() {
-        new.age = old.age;
-        new.forced_age = old.forced_age;
-        new.forced_age_timer = old.forced_age_timer;
-    }
-    if let Some(angry) = old
-        .brain
-        .as_deref()
-        .and_then(|b| b.uuid(MemoryType::AngryAt))
-        && let Some(b) = new.brain.as_deref_mut()
-    {
-        b.set(MemoryType::AngryAt, brain::MemValue::Uuid(angry));
-    }
-    if preserve_loot {
-        new.can_pick_up_loot = old.can_pick_up_loot;
-    }
-    new.left_handed = old.left_handed;
-    new.no_ai = old.no_ai;
-    new.persistent = old.persistent;
-    new.fire_ticks = old.fire_ticks;
-    new.silent = old.silent;
-    new.custom_name = old.custom_name.clone();
-    new.damage_cooldown = old.damage_cooldown;
-    let (pos, velocity, rot, on_ground) = {
+    crate::mob::conversion::copy_data(t.mob_ref(), &mut new, keep_equipment, preserve_loot);
+    let flags = crate::mob::conversion::copied_flags(t.core().flags(), t.mob_ref());
+    let (pos, velocity, rot) = {
         let c = t.core();
-        (
-            c.pos(),
-            c.velocity(),
-            c.rot(),
-            c.flags()
-                .contains(vanillite_world::entity::EntityFlags::ON_GROUND),
-        )
+        (c.pos(), c.velocity(), c.rot())
     };
     let uuid = crate::mob::new_uuid();
     if !t.ents.transforming(t.id, kind.type_id(), uuid, reason) {
@@ -269,12 +230,8 @@ pub fn convert_to(
     }
     if let Some(mut e) = t.ents.store.get_mut(id) {
         e.set_velocity(velocity);
-        e.set_flags(vanillite_world::entity::EntityFlags::ON_GROUND, on_ground);
     }
-    if let Some(v) = t.ents.riding.vehicle_of(t.id) {
-        t.ents.riding.remove(t.id);
-        t.ents.riding.add(id, v, false);
-    }
+    crate::mob::conversion::finish(t, id, flags);
     let m = t.mob();
     m.removed = true;
     m.dead = true;

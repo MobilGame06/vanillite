@@ -118,6 +118,13 @@ pub(crate) fn local(entities: &Entities, world: WorldId, id: EntityId) -> Option
         Some(p) => (p.profile.name.clone(), p.game_mode),
         None => (type_name(kind), vanillite_config::GameMode::Survival),
     };
+    let custom = if entities.player(id).is_some() {
+        None
+    } else {
+        vanillite_game::mob::combat::custom_name_of(entities, id).map(Box::new)
+    };
+    // `getName`: the custom name before the type's name.
+    let name = custom.as_ref().map_or(name, |c| c.plain());
     Some(Target {
         uuid: e.uuid(),
         name,
@@ -126,11 +133,7 @@ pub(crate) fn local(entities: &Entities, world: WorldId, id: EntityId) -> Option
         place: Some((e.pos(), e.rot().y_rot, e.rot().x_rot)),
         game_mode,
         kind,
-        custom: if entities.player(id).is_some() {
-            None
-        } else {
-            vanillite_game::mob::combat::custom_name_of(entities, id).map(Box::new)
-        },
+        custom,
     })
 }
 

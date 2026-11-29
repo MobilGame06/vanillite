@@ -33,8 +33,11 @@ use crate::survival::player::Env;
 
 /// `Warden.VibrationUser.GAME_EVENT_LISTENER_RANGE`.
 const LISTENER_RANGE: i32 = 16;
-/// The warden's eye height (`EntityPositionSource(warden, getEyeHeight())` at creation).
-const EYE_HEIGHT: f64 = 2.55;
+/// The warden's eye height (`EntityPositionSource(warden, getEyeHeight())` at creation: the
+/// type's eye height).
+fn eye_height() -> f64 {
+    f64::from(vanillite_data::entity::ids::WARDEN.info().eye_height)
+}
 /// `Warden.DARKNESS_DURATION`.
 const DARKNESS_DURATION: i32 = 260;
 /// `Warden.DARKNESS_DISPLAY_LIMIT`.
@@ -179,7 +182,7 @@ pub fn register_goals(m: &mut MobData) {
 
 /// Eye height of a warden listener (`None` if `id` is not a warden).
 pub fn listener_eye_height(level: &Level, id: EntityId) -> Option<f64> {
-    (level.entities.mob(id)?.kind == Kind::Warden).then_some(EYE_HEIGHT)
+    (level.entities.mob(id)?.kind == Kind::Warden).then(eye_height)
 }
 
 /// `isDiggingOrEmerging`.
@@ -426,7 +429,7 @@ fn tick_vibrations(t: &mut Tick<'_, '_>) {
     // `receiveVibration` (no adjacent chunk requirement for wardens).
     let origin = containing(vibration.pos);
     let p = t.pos();
-    let destination = BlockPos::containing(p.x, p.y + EYE_HEIGHT, p.z);
+    let destination = BlockPos::containing(p.x, p.y + eye_height(), p.z);
     let source = vibration.source.filter(|&e| t.ents.store.get(e).is_some());
     let owner = vibration
         .projectile_owner
@@ -557,7 +560,7 @@ pub(crate) fn handle_game_event(
 /// After the warden's tick: its listener follows it into the section of its eyes.
 pub fn after_tick(t: &mut Tick<'_, '_>) {
     let p = t.pos();
-    let section = BlockPos::containing(p.x, p.y + EYE_HEIGHT, p.z).section();
+    let section = BlockPos::containing(p.x, p.y + eye_height(), p.z).section();
     let id = t.id;
     let Some(s) = t.mob().boss.warden_mut() else {
         return;

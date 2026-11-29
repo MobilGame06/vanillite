@@ -241,6 +241,7 @@ impl Level {
             }
             // `Raider.readAdditionalSaveData`: back into its raid.
             crate::raid::rejoin_loaded(&mut self.entities, id);
+            crate::mob::common::target_anger_on_load(&mut self.entities, id);
             return Some(Some(id));
         }
         if let Some((kind, pos, velocity, rot, uuid, data)) =

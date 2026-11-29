@@ -186,6 +186,22 @@ pub fn equipment_slot(stack: &ItemStack) -> EquipmentSlot {
         .unwrap_or(EquipmentSlot::MainHand)
 }
 
+/// `LivingEntity.getEquipmentSlotForItem` of a mob that can use every slot (all loot
+/// pickers): the `equippable` slot, body and saddle included, else the main hand.
+pub fn mob_equipment_slot(stack: &ItemStack) -> EquipmentSlot {
+    equippable(stack).map_or(EquipmentSlot::MainHand, |e| e.slot)
+}
+
+/// `LivingEntity.isEquippableInSlot` of a mob of type `entity_type` that can use every slot:
+/// items without `equippable` go in the main hand only, the others in their slot when the
+/// component allows the type.
+pub fn is_equippable_in_slot(stack: &ItemStack, slot: EquipmentSlot, entity_type: u16) -> bool {
+    match equippable(stack) {
+        None => slot == EquipmentSlot::MainHand,
+        Some(e) => e.slot == slot && e.can_be_equipped_by(entity_type),
+    }
+}
+
 /// Where a component of a stack comes from.
 #[derive(Debug, Clone, Copy)]
 pub enum Patched<'a> {

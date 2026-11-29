@@ -1304,6 +1304,9 @@ impl WorldMobs {
                 WorldAction::LevelEvent(event, pos, data) => {
                     level.level_event(None, event, pos, data);
                 }
+                WorldAction::ConvertTeam { from, to } => {
+                    crate::scoreboard::convert_team(global, from, to)
+                }
                 WorldAction::SetDoorOpen(pos, open, source) => {
                     vanillite_game::block::redstone::set_door_open(level, pos, open, source);
                 }
@@ -1611,6 +1614,10 @@ impl WorldMobs {
             level.restore_random(random);
             level.entities = ents;
             self.finish_removals(level);
+            // What the hits queued (a conversion's level event and team).
+            if !self.cx.actions.is_empty() {
+                self.apply_actions(level, survival, global, dimension);
+            }
             survival.deliver(level, global);
         }
         self.bolt_hits = hits;

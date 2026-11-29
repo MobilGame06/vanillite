@@ -468,6 +468,22 @@ pub(crate) fn entities_destroyed(
     }
 }
 
+/// `convertCommon`'s team: the converted mob (UUID `to`) joins the team of the mob it was
+/// (`from`), which leaves it.
+pub fn convert_team(global: &Global, from: u128, to: u128) {
+    let from = vanillite_protocol::types::Uuid(from).to_string();
+    let Some(team) = entity_team(global, &from).map(|t| t.name) else {
+        return;
+    };
+    let to = vanillite_protocol::types::Uuid(to).to_string();
+    {
+        let mut board = global.systems.scoreboard();
+        board.join_team(&to, &team);
+        board.leave_team(&from);
+    }
+    flush(global);
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

@@ -132,6 +132,43 @@ fn stand_if_possible(m: &mut MobData) {
     }
 }
 
+/// `PlayerRideableJumping.handleStartJump` of a horse that `canJump` (saddled): it rears
+/// where it can (`standIfPossible`) and plays its jump sound (`playJumpSound`).
+pub fn handle_start_jump(
+    ents: &mut crate::entities::Entities,
+    env: &mut crate::survival::player::Env<'_>,
+    id: EntityId,
+) {
+    let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
+        return;
+    };
+    let Some(m) = ents.mob_mut(id) else {
+        return;
+    };
+    if !is_saddled(m) {
+        return;
+    }
+    // `standIfPossible` from a packet, before the horse's tick: Vanilla counts the 20 down at
+    // the end of this tick already, [`before_tick`] only at the start of the next one.
+    if can_rear(m.kind) {
+        set_standing(m, 21);
+    }
+    let sound = match m.kind {
+        Kind::Donkey => "minecraft:entity.donkey.jump",
+        Kind::Mule => "minecraft:entity.mule.jump",
+        Kind::SkeletonHorse if m.fluids.in_water() => "minecraft:entity.skeleton_horse.jump_water",
+        _ => "minecraft:entity.horse.jump",
+    };
+    let (silent, source) = (m.silent, m.sound_source());
+    if let Some(mut e) = ents.store.get_mut(id) {
+        e.mark_data_dirty();
+    }
+    if !silent {
+        let seed = crate::survival::sound_seed();
+        crate::survival::play_sound(env.out, None, pos, sound, source, 0.4, 1.0, seed);
+    }
+}
+
 /// `registerGoals` and `addBehaviourGoals` of the horses (not the llamas).
 pub fn register_goals(m: &mut MobData) {
     let kind = m.kind;

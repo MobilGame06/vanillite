@@ -52,6 +52,7 @@ block_tags!(
     enchantment_power_transmitter,
     enables_bubble_column_drag_down,
     enables_bubble_column_push_up,
+    fall_damage_resetting,
     fences,
     fire,
     flowers,

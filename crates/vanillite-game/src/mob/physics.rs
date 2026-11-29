@@ -989,12 +989,22 @@ pub fn clip_source_fluids(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<(
     clip_with(blocks, from, to, Fluids::Source, Shapes::Collider)
 }
 
+/// `Level.clip` with `ClipContext.Block.FALLDAMAGE_RESETTING` and `Fluid.WATER` (the fast fall
+/// check of `Entity.move`): a full block for `#fall_damage_resetting`, the surface of water.
+pub fn clip_fall_resetting(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<(BlockPos, Vec3)> {
+    clip_with(blocks, from, to, Fluids::Water, Shapes::FallResetting)
+}
+
+/// `Shapes.block()`.
+const FULL_BLOCK: &[[f64; 6]] = &[[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]];
+
 /// `ClipContext.Fluid`.
 #[derive(Clone, Copy, PartialEq)]
 enum Fluids {
     None,
     Source,
     Any,
+    Water,
 }
 
 /// `Level.clip` with `ClipContext.Block.COLLIDER` and `Fluid.ANY`: also stops at fluid
@@ -1016,6 +1026,8 @@ enum Shapes {
     Entity(f64),
     Visual,
     Outline,
+    /// A full block for `#fall_damage_resetting`, else nothing.
+    FallResetting,
 }
 
 fn clip_with(
@@ -1045,6 +1057,16 @@ fn clip_with(
             Shapes::Outline => state.outline_shape(),
             Shapes::Collider => state.collision_shape(),
             Shapes::Entity(bottom) => context_shape(state, f64::from(pos.y), Some(bottom)),
+            Shapes::FallResetting => {
+                if crate::block::block_tags()
+                    .fall_damage_resetting
+                    .contains(state)
+                {
+                    FULL_BLOCK
+                } else {
+                    &[]
+                }
+            }
         };
         let block = shape_clip(from, to, pos, shape);
         let fluid = state.fluid_state();
@@ -1052,6 +1074,7 @@ fn clip_with(
             Fluids::None => false,
             Fluids::Any => !fluid.is_empty(),
             Fluids::Source => !fluid.is_empty() && fluid.info().source,
+            Fluids::Water => super::is_water(state),
         };
         let liquid = if takes {
             let above = blocks
