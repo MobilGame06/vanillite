@@ -4664,8 +4664,12 @@ impl crate::mob::physics::Blocks for MoveBlocks<'_> {
         self.1
     }
 
-    fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        self.0.moving_piston_boxes(pos, out);
+    fn moving_piston_boxes(
+        &self,
+        pos: BlockPos,
+        out: &mut Vec<[f64; 6]>,
+    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
+        self.0.moving_piston_boxes(pos, out)
     }
 }
 

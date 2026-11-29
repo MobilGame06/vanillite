@@ -16,8 +16,15 @@ pub trait BlockAccess {
         None
     }
     /// The collision boxes (relative to `pos`) of the moving piston at `pos`, from its block
-    /// entity; none without one or without access to block entities.
-    fn moving_piston_boxes(&self, _pos: BlockPos, _out: &mut Vec<[f64; 6]>) {}
+    /// entity; none without one or without access to block entities. Returns their cell grid
+    /// (see [`crate::block::piston::collision_grid`]).
+    fn moving_piston_boxes(
+        &self,
+        _pos: BlockPos,
+        _out: &mut Vec<[f64; 6]>,
+    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
+        None
+    }
     /// [`BlockAccess::block_state`] of every position in the box from `min` to `max`
     /// (inclusive) in X, then Z, then Y order (Y varies fastest).
     fn block_states_in(&self, min: BlockPos, max: BlockPos, f: &mut dyn FnMut(Option<BlockState>)) {

@@ -38,8 +38,15 @@ pub trait Blocks {
     }
     /// The collision boxes of the `moving_piston` or shulker box at `pos` relative to it
     /// (`getCollisionShape` from its block entity, see [`dynamic_boxes`]); none without access
-    /// to block entities.
-    fn moving_piston_boxes(&self, _pos: BlockPos, _out: &mut Vec<[f64; 6]>) {}
+    /// to block entities. Returns the cell grid they collide with when it has more lines than
+    /// the boxes (see [`crate::block::piston::collision_grid`]).
+    fn moving_piston_boxes(
+        &self,
+        _pos: BlockPos,
+        _out: &mut Vec<[f64; 6]>,
+    ) -> Option<&'static CollisionGrid> {
+        None
+    }
     /// Whether no block of the section at section coordinates (`x`, `y`, `z`) has a special
     /// collision shape (large, dynamic like a moving piston, or neither empty nor a full cube),
     /// so the ring and edge cells of [`block_boxes`] there add nothing. `false` = unknown.
@@ -89,12 +96,13 @@ pub fn dynamic_boxes(
     state: BlockState,
     pos: BlockPos,
     out: &mut Vec<[f64; 6]>,
-) {
+) -> Option<&'static CollisionGrid> {
     let start = out.len();
-    blocks.moving_piston_boxes(pos, out);
+    let grid = blocks.moving_piston_boxes(pos, out);
     if out.len() == start && state.block() != ids::MOVING_PISTON {
         out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
     }
+    grid
 }
 
 /// What the blocks looked like for a collision ([`Blocks::stamp`]): the chunks' change epoch
@@ -142,13 +150,12 @@ impl Blocks for Level {
         Some(&self.border)
     }
 
-    fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        crate::block::piston::collision_boxes_at(
-            &self.block_entities,
-            pos,
-            || self.block(pos),
-            out,
-        );
+    fn moving_piston_boxes(
+        &self,
+        pos: BlockPos,
+        out: &mut Vec<[f64; 6]>,
+    ) -> Option<&'static CollisionGrid> {
+        crate::block::piston::collision_boxes_at(&self.block_entities, pos, || self.block(pos), out)
     }
 
     /// Moving pistons and shulker box lids change their boxes without a block change: none
@@ -430,7 +437,11 @@ fn block_boxes_each(
                 }
                 if has_dynamic_boxes(state) {
                     let mut moving = Vec::new();
-                    dynamic_boxes(blocks, state, pos, &mut moving);
+                    let grid = dynamic_boxes(blocks, state, pos, &mut moving).map(|grid| GridAt {
+                        grid,
+                        offset: [0.0; 3],
+                        pos: [ox, oy, oz],
+                    });
                     for b in moving {
                         let shape = Aabb {
                             min_x: ox + b[0],
@@ -441,7 +452,7 @@ fn block_boxes_each(
                             max_z: oz + b[5],
                         };
                         if shape.intersects(area) {
-                            each(pos, shape, None);
+                            each(pos, shape, grid);
                         }
                     }
                     continue;

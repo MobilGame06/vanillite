@@ -2,7 +2,7 @@
 //! entities it pushes.
 
 use vanillite_base::{Aabb, BlockPos, Direction, Vec3};
-use vanillite_data::block::{BlockState, ids};
+use vanillite_data::block::{BlockState, CollisionGrid, ids};
 use vanillite_data::entity::ids as entity_ids;
 use vanillite_world::entity::{EntityFlags, EntityId};
 use vanillite_worldgen::behaviour::{self as shared, StateExt};
@@ -173,21 +173,54 @@ fn fills_block(boxes: &[[f64; 6]]) -> bool {
     })
 }
 
-/// The collision boxes of the moving block at `pos`, if the block entity is there.
+/// The cell grid of [`collision_boxes`] as Vanilla's `VoxelShape` has it (the extended base
+/// alone, else `Shapes.or(base, moved)` optimized); `None` = its boxes alone collide alike.
+pub fn collision_grid(m: &MovingPiston) -> Option<&'static CollisionGrid> {
+    let base = (!m.extending && m.source && is_piston_base(m.moved_state))
+        .then(|| m.moved_state.set_flag("extended", true));
+    if m.progress < 1.0 && NOCLIP.get() == Some(m.movement_direction()) {
+        return base.and_then(BlockState::collision_grid);
+    }
+    let moved = if m.source {
+        ids::PISTON_HEAD
+            .default_state()
+            .set_direction("facing", m.direction)
+            .set_flag("short", m.extending != (1.0 - m.progress < 0.25))
+    } else {
+        m.moved_state
+    };
+    let progress = f64::from(m.extended_progress(m.progress));
+    let offset = m
+        .direction
+        .normal()
+        .map(|s| (f64::from(s) * progress).to_bits());
+    super::shape::joined(super::shape::Key {
+        base,
+        moved,
+        offset,
+    })
+}
+
+/// The collision boxes of the moving block at `pos`, if the block entity is there, and the
+/// cell grid they collide with ([`collision_grid`]).
 pub fn collision_boxes_at(
     block_entities: &crate::level::block_entity::BlockEntities,
     pos: BlockPos,
     state: impl FnOnce() -> BlockState,
     out: &mut Vec<[f64; 6]>,
-) {
+) -> Option<&'static CollisionGrid> {
     match block_entities.get(pos) {
-        Some(BlockEntity::MovingPiston(m)) => collision_boxes(m, out),
+        Some(BlockEntity::MovingPiston(m)) => {
+            collision_boxes(m, out);
+            collision_grid(m)
+        }
         Some(BlockEntity::Container(c)) => {
             if let Some(lid) = &c.lid {
                 out.push(crate::block::container::shulker_box_shape(state(), lid));
             }
+            None
         }
-        _ => {}
+        _ => None,
     }
 }
 

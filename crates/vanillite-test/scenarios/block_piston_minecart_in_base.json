@@ -1,0 +1,16 @@
+{
+  "description": "A retracting sticky piston pulls its head up through a minecart that sticks in its base (#440): the extended base shape box(0,4,0,16,16,16) is a 4-cell voxel grid, so the pushed minecart stops at the cell line 0.75 above the block bottom, and fixEntityWithinPistonBase moves it back onto its support.",
+  "tier": "fast",
+  "region": [[0, -61, 0], [4, -57, 4]],
+  "ticks": 10,
+  "setup": [
+    {"op": "set", "pos": [1, -60, 2], "block": "minecraft:stone"},
+    {"op": "set", "pos": [3, -59, 2], "block": "minecraft:redstone_block"},
+    {"op": "set", "pos": [2, -59, 2], "block": "minecraft:sticky_piston[extended=true,facing=down]"},
+    {"op": "set", "pos": [2, -60, 2], "block": "minecraft:piston_head[facing=down,type=sticky,short=false]"}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:minecart 2.0 -59.0 2.5"},
+    {"tick": 3, "op": "place", "pos": [3, -59, 2], "block": "minecraft:air"}
+  ]
+}

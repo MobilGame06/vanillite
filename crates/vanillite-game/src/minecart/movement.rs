@@ -681,9 +681,15 @@ impl physics::Blocks for Ignoring<'_> {
         self.inner.border()
     }
 
-    fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        if !self.ignored(pos) {
-            self.inner.moving_piston_boxes(pos, out);
+    fn moving_piston_boxes(
+        &self,
+        pos: BlockPos,
+        out: &mut Vec<[f64; 6]>,
+    ) -> Option<&'static vanillite_data::block::CollisionGrid> {
+        if self.ignored(pos) {
+            None
+        } else {
+            self.inner.moving_piston_boxes(pos, out)
         }
     }
 }
