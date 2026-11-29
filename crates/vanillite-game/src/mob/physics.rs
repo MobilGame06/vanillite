@@ -84,7 +84,12 @@ pub fn has_dynamic_boxes(state: BlockState) -> bool {
 /// The collision boxes relative to `pos` of the block `state` there with a
 /// [`has_dynamic_boxes`] shape: a moving piston's from its block entity; a shulker box's lid
 /// box (`ShulkerBoxBlock.getShape`), the whole block without its block entity.
-pub fn dynamic_boxes(blocks: &dyn Blocks, state: BlockState, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
+pub fn dynamic_boxes(
+    blocks: &dyn Blocks,
+    state: BlockState,
+    pos: BlockPos,
+    out: &mut Vec<[f64; 6]>,
+) {
     let start = out.len();
     blocks.moving_piston_boxes(pos, out);
     if out.len() == start && state.block() != ids::MOVING_PISTON {
@@ -138,7 +143,12 @@ impl Blocks for Level {
     }
 
     fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        crate::block::piston::collision_boxes_at(&self.block_entities, pos, || self.block(pos), out);
+        crate::block::piston::collision_boxes_at(
+            &self.block_entities,
+            pos,
+            || self.block(pos),
+            out,
+        );
     }
 
     /// Moving pistons and shulker box lids change their boxes without a block change: none

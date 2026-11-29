@@ -444,10 +444,17 @@ pub fn shulker_box_shape(state: BlockState, lid: &ShulkerLid) -> [f64; 6] {
 fn move_collided_entities(level: &mut Level, pos: BlockPos, state: BlockState, old: f32, now: f32) {
     use vanillite_data::entity::ids as entity_ids;
     let facing = state.direction("facing").unwrap_or(Direction::Up);
-    let at = Vec3::new(f64::from(pos.x) + 0.5, f64::from(pos.y), f64::from(pos.z) + 0.5);
+    let at = Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y),
+        f64::from(pos.z) + 0.5,
+    );
     let area = progress_delta_aabb(facing, old, now, at);
     let mut ids = Vec::new();
-    level.entities.store.for_each_in(&area, false, |id| ids.push(id));
+    level
+        .entities
+        .store
+        .for_each_in(&area, false, |id| ids.push(id));
     if ids.is_empty() {
         return;
     }

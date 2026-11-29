@@ -1,19 +1,72 @@
 {
   "description": "NoteBlock.triggerEvent with a player head above sends the head's note_block_sound as a direct variable range sound event (Holder.direct(SoundEvent.createVariableRangeEvent(id))), also for a sound only a resource pack knows (A1-11).",
   "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_effects": true,
   "level_rng": true,
-  "rules": {"spawn_monsters": "false"},
-  "region": [[-16, -61, -16], [31, -57, 31]],
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -57,
+      31
+    ]
+  ],
   "ticks": 12,
   "entities": [
-    {"name": "alex", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 2.5], "rot": [0, 30]}
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ]
+    }
   ],
   "actions": [
-    {"tick": 1, "op": "command", "command": "setblock 4 -60 4 minecraft:note_block"},
-    {"tick": 1, "op": "command", "command": "setblock 4 -59 4 minecraft:player_head{note_block_sound:\"minecraft:entity.pig.ambient\"}"},
-    {"tick": 1, "op": "command", "command": "setblock 8 -60 4 minecraft:note_block"},
-    {"tick": 1, "op": "command", "command": "setblock 8 -59 4 minecraft:player_head{note_block_sound:\"mypack:custom.bell\"}"},
-    {"tick": 4, "op": "command", "command": "setblock 5 -60 4 minecraft:redstone_block"},
-    {"tick": 6, "op": "command", "command": "setblock 9 -60 4 minecraft:redstone_block"}
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 4 -60 4 minecraft:note_block"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 4 -59 4 minecraft:player_head{note_block_sound:\"minecraft:entity.pig.ambient\"}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -60 4 minecraft:note_block"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -59 4 minecraft:player_head{note_block_sound:\"mypack:custom.bell\"}"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 5 -60 4 minecraft:redstone_block"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "setblock 9 -60 4 minecraft:redstone_block"
+    }
   ]
 }

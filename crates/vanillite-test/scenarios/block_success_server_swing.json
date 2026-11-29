@@ -1,26 +1,156 @@
 {
   "description": "Uses whose result is SUCCESS_SERVER (bone meal growing a crop, food put on a campfire, a bed clicked by day) swing the player's arm on the server only, so the player gets its own swing animation too (swingAndResetAttackStrength with sendToSwingingEntity, B1-26/B2-30).",
   "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_effects": true,
   "level_rng": true,
   "time": 6000,
-  "rules": {"spawn_monsters": "false"},
-  "region": [[-16, -61, -16], [31, -57, 31]],
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -57,
+      31
+    ]
+  ],
   "ticks": 20,
   "setup": [
-    {"op": "set", "pos": [4, -61, 2], "block": "minecraft:farmland[moisture=7]"},
-    {"op": "set", "pos": [4, -60, 2], "block": "minecraft:wheat[age=0]"},
-    {"op": "set", "pos": [4, -60, 6], "block": "minecraft:campfire[lit=true,facing=north]"},
-    {"op": "set", "pos": [4, -60, 10], "block": "minecraft:red_bed[part=foot,facing=east]"},
-    {"op": "set", "pos": [5, -60, 10], "block": "minecraft:red_bed[part=head,facing=east]"}
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -61,
+        2
+      ],
+      "block": "minecraft:farmland[moisture=7]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        2
+      ],
+      "block": "minecraft:wheat[age=0]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        6
+      ],
+      "block": "minecraft:campfire[lit=true,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        10
+      ],
+      "block": "minecraft:red_bed[part=foot,facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -60,
+        10
+      ],
+      "block": "minecraft:red_bed[part=head,facing=east]"
+    }
   ],
   "entities": [
-    {"name": "alex", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 2.5], "rot": [0, 30], "inventory": [[0, "minecraft:bone_meal", 4]]},
-    {"name": "bob", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 6.5], "rot": [0, 30], "inventory": [[0, "minecraft:beef", 2]]},
-    {"name": "carl", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 10.5], "rot": [0, 30]}
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:bone_meal",
+          4
+        ]
+      ]
+    },
+    {
+      "name": "bob",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        6.5
+      ],
+      "rot": [
+        0,
+        30
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:beef",
+          2
+        ]
+      ]
+    },
+    {
+      "name": "carl",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        10.5
+      ],
+      "rot": [
+        0,
+        30
+      ]
+    }
   ],
   "actions": [
-    {"tick": 4, "op": "packet", "entity": "alex", "packet": "use_item_on", "data": "000000010000002fc4013f0000003f8000003f000000000001", "what": "UseItemOn { hand 0, 4 -60 2, up, hit (0.5, 1.0, 0.5) }"},
-    {"tick": 5, "op": "packet", "entity": "bob", "packet": "use_item_on", "data": "000000010000006fc4013f0000003f8000003f000000000001", "what": "UseItemOn { hand 0, 4 -60 6, up, hit (0.5, 1.0, 0.5) }"},
-    {"tick": 6, "op": "packet", "entity": "carl", "packet": "use_item_on", "data": "00000001000000afc4013f0000003f8000003f000000000001", "what": "UseItemOn { hand 0, 4 -60 10, up, hit (0.5, 1.0, 0.5) }"}
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000010000002fc4013f0000003f8000003f000000000001",
+      "what": "UseItemOn { hand 0, 4 -60 2, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "bob",
+      "packet": "use_item_on",
+      "data": "000000010000006fc4013f0000003f8000003f000000000001",
+      "what": "UseItemOn { hand 0, 4 -60 6, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "carl",
+      "packet": "use_item_on",
+      "data": "00000001000000afc4013f0000003f8000003f000000000001",
+      "what": "UseItemOn { hand 0, 4 -60 10, up, hit (0.5, 1.0, 0.5) }"
+    }
   ]
 }

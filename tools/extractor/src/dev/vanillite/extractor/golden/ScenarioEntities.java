@@ -101,6 +101,12 @@ final class ScenarioEntities {
   /** Also records the combat packets ({@code "client_combat"}). */
   boolean clientCombat;
 
+  /** Also records the sound and hand swing packets ({@code "client_effects"}). */
+  boolean clientEffects;
+
+  private static final java.util.Set<String> EFFECT_PACKETS =
+      java.util.Set.of("sound", "swing_animation");
+
   private static final java.util.Set<String> COMBAT_PACKETS =
       java.util.Set.of(
           "set_entity_motion",
@@ -597,7 +603,8 @@ final class ScenarioEntities {
         String path = packet.type().id().getPath();
         if (!VIEW_PACKETS.contains(path)
             && !(clientAttributes && path.equals("update_attributes"))
-            && !(clientCombat && COMBAT_PACKETS.contains(path))) {
+            && !(clientCombat && COMBAT_PACKETS.contains(path))
+            && !(clientEffects && EFFECT_PACKETS.contains(path))) {
           continue;
         }
         io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();

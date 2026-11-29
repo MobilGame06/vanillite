@@ -30,6 +30,9 @@
 //!   `animate <entity> <action>`, `teleport <x> <y> <z> <y_rot> <x_rot> <relatives>`
 //!   (`player_position`) and `rotation <y_rot> <relative> <x_rot> <relative>`
 //!   (`player_rotation`); the entity is `self`, the type of another entity, or `-` for none.
+//! - With `client_effects`: `sound <name> <x> <y> <z> <source> <volume> <pitch>` (`sound`,
+//!   registered or direct, the position in eighths, without the seed) and `swing <entity>
+//!   <hand>` (`swing_animation`).
 //!
 //! Entity ids, packet order and batching within a tick, chunk data, light, keep-alives and
 //! everything else are left out. So is the game mode the player joins in: the Java recorder
@@ -58,6 +61,8 @@ pub struct ClientView {
     with_attributes: bool,
     /// Whether the combat packets count (`client_combat`).
     with_combat: bool,
+    /// Whether the sound and hand swing packets count (`client_effects`).
+    with_effects: bool,
     /// The dimension of the client's level (`login`, `respawn`).
     dimension: Option<String>,
     /// The player's own network id (`login`).
@@ -303,6 +308,28 @@ impl ClientView {
                     self.who(p.source_direct_id)
                 ));
             }
+            cb::Sound::ID if self.with_effects => {
+                let direct = r.clone().varint().is_ok_and(|holder| holder == 0);
+                let (name, source, x, y, z, volume, pitch) = if direct {
+                    let p: cb::SoundDirect = decode(r)?;
+                    let name = p.sound.as_str().to_owned();
+                    (name, p.source, p.x, p.y, p.z, p.volume, p.pitch)
+                } else {
+                    let p: cb::Sound = decode(r)?;
+                    let name = u16::try_from(p.sound.0)
+                        .ok()
+                        .and_then(|id| vanillite_data::registry::SOUND_EVENT.name(id))
+                        .map_or_else(|| format!("#{}", p.sound.0), |n| n.to_owned());
+                    (name, p.source, p.x, p.y, p.z, p.volume, p.pitch)
+                };
+                events.push(format!(
+                    "sound {name} {x} {y} {z} {source:?} {volume} {pitch}"
+                ));
+            }
+            cb::SwingAnimation::ID if self.with_effects => {
+                let p: cb::SwingAnimation = decode(r)?;
+                events.push(format!("swing {} {:?}", self.who(p.entity_id), p.hand));
+            }
             cb::Animate::ID if self.with_combat => {
                 let p: cb::Animate = decode(r)?;
                 events.push(format!("animate {} {}", self.who(p.entity_id), p.action));
@@ -513,13 +540,21 @@ fn state(id: i32) -> String {
 
 /// The client views of a scenario's players, by name.
 #[derive(Clone, Debug, Default)]
-pub struct ClientViews(BTreeMap<String, ClientView>, bool, bool);
+pub struct ClientViews(BTreeMap<String, ClientView>, bool, bool, bool);
 
 impl ClientViews {
     /// Views that also show the players' own attributes (`client_attributes`); a golden holds
     /// `update_attributes` only when its scenario asked for them.
     pub fn with_attributes(attributes: bool) -> Self {
-        Self(BTreeMap::new(), attributes, false)
+        Self(BTreeMap::new(), attributes, false, false)
+    }
+
+    /// Views that also show the sounds and hand swings (`client_effects`); a golden holds
+    /// them only when its scenario asked for them.
+    #[must_use]
+    pub fn with_effects(mut self, effects: bool) -> Self {
+        self.3 = effects;
+        self
     }
 
     /// Views that also show the combat packets (`client_combat`); like the attributes, a
@@ -538,10 +573,11 @@ impl ClientViews {
     ) -> Vec<String> {
         let mut out = Vec::new();
         for (name, packets) in players {
-            let (attributes, combat) = (self.1, self.2);
+            let (attributes, combat, effects) = (self.1, self.2, self.3);
             let view = self.0.entry(name.to_owned()).or_insert_with(|| ClientView {
                 with_attributes: attributes,
                 with_combat: combat,
+                with_effects: effects,
                 ..ClientView::default()
             });
             out.extend(

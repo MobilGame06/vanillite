@@ -300,11 +300,13 @@ pub(crate) fn install_map_explorer(global: &Global) {
 /// The local time zone's offset from UTC at the Unix time `secs` (`localtime_r`), for the
 /// command block output stamps.
 #[cfg(unix)]
-#[allow(clippy::useless_conversion, clippy::unnecessary_fallible_conversions)] // 32-bit targets
+#[allow(
+    clippy::useless_conversion, // `c_long` is `i32` on 32-bit targets
+    clippy::as_conversions,
+    clippy::cast_possible_truncation
+)]
 fn local_offset(secs: i64) -> i64 {
-    let Ok(time) = libc::time_t::try_from(secs) else {
-        return 0;
-    };
+    let time = secs as libc::time_t;
     let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
     // SAFETY: `localtime_r` only reads `time` and writes the broken-down time into `tm`.
     let filled = unsafe { !libc::localtime_r(&raw const time, tm.as_mut_ptr()).is_null() };

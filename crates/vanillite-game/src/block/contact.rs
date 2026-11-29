@@ -347,7 +347,6 @@ pub fn push_entities_up_from(level: &mut Level, gap: Aabb) {
             -1.0
         };
         if e.as_ref().kind() == vanillite_data::entity::ids::PLAYER {
-            drop(e);
             // `ServerPlayer.teleportRelative`: `connection.teleport(..., Relative.ALL)`; later
             // when the player's data is out of the level (its packets are being handled).
             if level.entities.player(id).is_some() {

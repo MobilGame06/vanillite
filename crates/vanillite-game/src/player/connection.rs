@@ -918,7 +918,8 @@ impl Connection {
                     );
                 if swing {
                     // `handlePunch`: the main hand's `attack_animation`.
-                    play.swings.push((Hand::MainHand, crate::player::play::Swing::Attack));
+                    play.swings
+                        .push((Hand::MainHand, crate::player::play::Swing::Attack));
                 }
                 if self.entity_actions.len() < 16 {
                     self.entity_actions.push(EntityAction::Punch);
