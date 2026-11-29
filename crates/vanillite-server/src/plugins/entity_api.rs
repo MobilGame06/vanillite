@@ -597,8 +597,8 @@ fn mob_id(entities: &Entities, uuid: u128) -> Result<EntityId> {
 }
 
 /// `Mob.getTarget` (the attack target memory of brain mobs).
-pub(super) fn mob_target(w: &PluginWorld<'_>, mob: u128) -> Result<Option<u128>> {
-    let entities = w.0.entities();
+pub(super) fn mob_target(w: &impl ReadWorld, mob: u128) -> Result<Option<u128>> {
+    let entities = w.entities()?;
     let id = mob_id(entities, mob)?;
     Ok(plugin::target_of(entities.mob(id))
         .and_then(|t| entities.store.get(t))
