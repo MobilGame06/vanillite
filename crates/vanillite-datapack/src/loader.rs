@@ -55,13 +55,17 @@ impl DynamicRegistry {
     }
 }
 
+/// Registry name → tag id → resolved entry ids.
+pub type Tags = BTreeMap<String, BTreeMap<String, Vec<String>>>;
+
 /// Everything loaded from a set of data packs.
 #[derive(Debug)]
 pub struct LoadedPacks {
     /// Loaded once at start; `/reload` keeps them, like Vanilla.
     registries: Arc<Vec<DynamicRegistry>>,
-    /// Registry name → tag id → resolved entry ids.
-    tags: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    /// Registry name → tag id → resolved entry ids; shared with the game's copy
+    /// ([`LoadedPacks::all_tags`]).
+    tags: Arc<Tags>,
     /// Problems that Vanilla logs and skips (for example tags with missing references).
     pub warnings: Vec<String>,
     /// The pack directories in load order (each contains `data/`), for resources that are read
@@ -114,6 +118,11 @@ impl LoadedPacks {
     /// `TagLoader.loadTagsForExistingRegistries`; the dynamic registries stay as they are).
     pub fn reload(&self, packs: &[OpenedPack]) -> Result<LoadedPacks, Error> {
         with_tags(Arc::clone(&self.registries), packs)
+    }
+
+    /// The tags of all registries that have tags, shared (not copied).
+    pub fn all_tags(&self) -> Arc<Tags> {
+        Arc::clone(&self.tags)
     }
 
     /// All registries that have tags.
@@ -240,9 +249,10 @@ fn with_tags(
     registries: Arc<Vec<DynamicRegistry>>,
     packs: &[OpenedPack],
 ) -> Result<LoadedPacks, Error> {
+    let mut all_tags = Tags::new();
     let mut loaded = LoadedPacks {
         registries,
-        tags: BTreeMap::new(),
+        tags: Arc::default(),
         warnings: Vec::new(),
         roots: packs
             .iter()
@@ -277,8 +287,9 @@ fn with_tags(
                 )),
             }
         }
-        loaded.tags.insert(registry.to_owned(), tags);
+        all_tags.insert(registry.to_owned(), tags);
     }
+    loaded.tags = Arc::new(all_tags);
     Ok(loaded)
 }
 

@@ -122,19 +122,16 @@ fn open(packs: &[Pack], cache: &Path) -> Vec<OpenedPack> {
         .collect()
 }
 
-/// The tags of all registries of `packs` (`GameSystems::set_tags`).
-pub(crate) fn registry_tags(packs: &LoadedPacks) -> TagMap {
-    packs
-        .tagged_registries()
-        .filter_map(|r| Some((r.to_owned(), packs.tags(r)?.clone())))
-        .collect()
+/// The tags of all registries of `packs` (`GameSystems::set_tags`), shared with `packs`.
+pub(crate) fn registry_tags(packs: &LoadedPacks) -> Arc<TagMap> {
+    packs.all_tags()
 }
 
 /// What a reload loaded, ready to be swapped in.
 struct Reloaded {
     /// The pack directories of the structure templates.
     template_roots: Vec<std::path::PathBuf>,
-    tags: Option<(TagMap, Vec<RegistryTags>)>,
+    tags: Option<(Arc<TagMap>, Vec<RegistryTags>)>,
     functions: FunctionLibrary,
     /// Loot tables, predicates, item modifiers, recipes and the item and block data read
     /// from tags.
