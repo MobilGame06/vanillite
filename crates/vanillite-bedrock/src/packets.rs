@@ -47,6 +47,8 @@ pub mod id {
     pub const PLAYER_AUTH_INPUT: u32 = 144;
     pub const CREATIVE_CONTENT: u32 = 145;
     pub const ITEM_REGISTRY: u32 = 162;
+    pub const JIGSAW_STRUCTURE_DATA: u32 = 313;
+    pub const VOXEL_SHAPES: u32 = 337;
     pub const UPDATE_ABILITIES: u32 = 187;
     pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
     pub const SET_TIME: u32 = 10;
@@ -455,6 +457,27 @@ pub struct StartGame<'a> {
 }
 
 /// `start_game`.
+/// `jigsaw_structure_data` without rules, sent before `start_game` as Geyser (MIT) does since
+/// Bedrock 26.50.
+pub fn jigsaw_structure_data() -> Vec<u8> {
+    crate::nbt::Compound::default()
+        .compounds("processors", &[])
+        .compounds("template_pools", &[])
+        .compounds("jigsaws", &[])
+        .compounds("structure_sets", &[])
+        .root()
+}
+
+/// `voxel_shapes` without shapes (no custom blocks), sent before `start_game` as Geyser (MIT)
+/// does since Bedrock 26.20.
+pub fn voxel_shapes() -> Vec<u8> {
+    let mut out = Vec::with_capacity(4);
+    io::write_varu32(&mut out, 0); // shapes
+    io::write_varu32(&mut out, 0); // name map
+    out.extend_from_slice(&0u16.to_le_bytes()); // custom shape count
+    out
+}
+
 pub fn start_game(p: &StartGame<'_>, v: &Version) -> Vec<u8> {
     let properties = v.palette.block_properties;
     let mut out = Vec::with_capacity(properties.len().saturating_add(512));

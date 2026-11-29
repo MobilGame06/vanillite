@@ -6,6 +6,7 @@
 //
 //	go run . -network raknet -addr 127.0.0.1:19132 -duration 60s
 //	go run . -network nethernet -addr http://127.0.0.1:19132
+//	go run . -dump <file>   (a session dump of VANILLITE_BEDROCK_DUMP)
 package main
 
 import (
@@ -211,9 +212,22 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:19132", "server address (nethernet: http://host:port)")
 	duration := flag.Duration("duration", 10*time.Second, "time to walk around at the end of the session")
 	name := flag.String("name", "StrictBot", "player name")
+	dump := flag.String("dump", "", "check a session dump (VANILLITE_BEDROCK_DUMP) instead of joining")
 	flag.Parse()
 
 	p := &problems{}
+	if *dump != "" {
+		if err := checkDump(*dump, p); err != nil {
+			fmt.Println("FAIL:", err)
+			os.Exit(1)
+		}
+		if n := p.count(); n > 0 {
+			fmt.Printf("FAIL: %d problems\n", n)
+			os.Exit(1)
+		}
+		fmt.Println("PASS")
+		return
+	}
 	log := slog.New(logHandler{p: p})
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
