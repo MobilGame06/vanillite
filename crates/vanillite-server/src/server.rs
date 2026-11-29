@@ -566,6 +566,8 @@ impl ServerBuilder {
             min_chunks_per_tick: config.server.storage_autosave.min_chunks_per_tick as usize,
             commit_interval: u64::from(storage_rules.commit_interval) * 20,
             max_backlog: (storage_rules.max_pending_writes as usize) << 20,
+            // Under a memory limit 1/32 of it per dimension (32 MiB at 1 GiB).
+            max_unsaved_unloaded: budget.cache_bytes(1.0 / 32.0, 8 << 20, 64 << 20),
         };
         slot("chunk-storage", &origin);
         let terrains = crate::world_setup::GeneratorsByDimension::default();
