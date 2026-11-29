@@ -2937,10 +2937,11 @@ pub fn do_tick_ai(
             let (step, vertical) = server_step(entity, env);
             player.survival.server_step = step;
             travel_motion(entity, player, env, vertical);
-            // `Entity.move` → `setOnGroundWithMovement(verticalCollisionBelow)`: the server's
-            // own move lands the player until its client's next move says otherwise.
-            if vertical.below && !spectator {
-                entity.set_flags(EntityFlags::ON_GROUND, true);
+            // `Entity.move` → `setOnGroundWithMovement(verticalCollisionBelow)` when it moved
+            // vertically: the server's own move lands the player, or lifts it off the ground,
+            // until its client's next move says otherwise (a spectator has `noPhysics`).
+            if vertical.moved && !spectator {
+                entity.set_flags(EntityFlags::ON_GROUND, vertical.below);
             }
         }
     }
@@ -4315,6 +4316,8 @@ struct VerticalCollision {
     any: bool,
     /// `verticalCollisionBelow`.
     below: bool,
+    /// The move had a vertical part (`movedVertically`): only then does it set `onGround`.
+    moved: bool,
 }
 
 /// The `Entity.move(MoverType.SELF, deltaMovement)` of `Player.travel` for a player its client
@@ -4343,6 +4346,7 @@ fn server_step(entity: &EntityMut<'_>, env: &Env<'_>) -> (Vec3, VerticalCollisio
     let vertical = VerticalCollision {
         any,
         below: any && delta.y < 0.0,
+        moved: delta.y != 0.0,
     };
     let length = movement.length_sqr();
     let step = if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
