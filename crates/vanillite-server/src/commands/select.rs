@@ -222,8 +222,8 @@ fn volume(selector: &EntitySelector, origin: Vec3) -> Option<Aabb> {
 /// What the filters read of the world.
 struct Ctx<'a> {
     entities: &'a Entities,
-    /// The chunks of the entities' level (`location_check` in predicates).
-    chunks: &'a vanillite_world::chunks::Chunks,
+    /// The entities' level (`location_check` and the other conditions of predicates).
+    level: &'a vanillite_game::level::Level,
     global: &'a Global,
     origin: Vec3,
     aabb: Option<Aabb>,
@@ -377,7 +377,7 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
             };
             let passes = super::loot_cmd::test_predicate(
                 ctx.entities,
-                Some(ctx.chunks),
+                Some(ctx.level),
                 ctx.global,
                 target.entity,
                 origin,
@@ -452,7 +452,7 @@ pub(crate) fn select(
     );
     let ctx = Ctx {
         entities,
-        chunks: &env.level.chunks,
+        level: &*env.level,
         global,
         origin,
         aabb: volume(selector, origin),
@@ -513,7 +513,7 @@ pub(crate) fn select(
             for (world, level) in env.other_levels() {
                 let ctx = Ctx {
                     entities: &level.entities,
-                    chunks: &level.chunks,
+                    level,
                     global,
                     origin,
                     aabb: ctx.aabb,

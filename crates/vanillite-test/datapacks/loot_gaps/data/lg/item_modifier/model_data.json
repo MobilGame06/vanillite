@@ -1,0 +1,1 @@
+{"type": "minecraft:set_custom_model_data", "floats": {"values": [1.5, {"type": "minecraft:uniform", "min": 0, "max": 1}], "mode": "replace_all"}, "flags": {"values": [true, false], "mode": "append"}, "strings": {"values": ["x"], "mode": "replace_all"}, "colors": {"values": [16711680, [0.0, 1.0, 0.5]], "mode": "replace_all"}}

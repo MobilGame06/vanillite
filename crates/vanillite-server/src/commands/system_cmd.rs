@@ -205,9 +205,8 @@ fn random(
 }
 
 /// The profile of an online player as `ResolvableProfile` NBT (`id`, `name`, `properties`).
-fn profile_nbt(env: &Env<'_>, uuid: u128) -> Option<Tag> {
-    let entry = env
-        .global
+pub(crate) fn profile_nbt(global: &crate::global::Global, uuid: u128) -> Option<Tag> {
+    let entry = global
         .players
         .snapshot()
         .into_iter()
@@ -301,7 +300,7 @@ fn fetch_profile(
             let found = players
                 .iter()
                 .find(|p| p.name.eq_ignore_ascii_case(name))
-                .and_then(|p| profile_nbt(env, p.uuid.0));
+                .and_then(|p| profile_nbt(env.global, p.uuid.0));
             match found {
                 Some(profile) => {
                     report_profile(
@@ -322,7 +321,7 @@ fn fetch_profile(
         FetchProfileOp::Id => {
             let id = *parsed.args.uuid("id").ok_or_else(|| missing("id"))?;
             let arg = Component::text(vanillite_protocol::types::Uuid(id).to_string());
-            match profile_nbt(env, id) {
+            match profile_nbt(env.global, id) {
                 Some(profile) => {
                     report_profile(
                         source,
@@ -343,7 +342,7 @@ fn fetch_profile(
             let target = single(env, source, parsed, "entity")?;
             let profile = target
                 .is_player()
-                .then(|| profile_nbt(env, target.uuid))
+                .then(|| profile_nbt(env.global, target.uuid))
                 .flatten()
                 .ok_or_else(|| {
                     CommandError::new(
