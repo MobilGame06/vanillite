@@ -402,7 +402,8 @@ To release: set the workspace version (and the `version` of every internal crate
   version of that file (see "Pterodactyl eggs"). A manual run with `release_tag` and `retag`
   builds nothing and only points the moving tags, as the branch's `meta.sh` computes them, at the
   published image of that release (`gh workflow run docker.yml --ref dev -f
-  release_tag=v0.1.0-beta.3+mc26.3 -f retag=true`).
+  release_tag=v0.1.0-beta.3+mc26.3 -f retag=true`). `-f dry_run=true` builds both platforms of
+  the ref and checks the image (`/licenses/`, `license --third-party`) without pushing.
 
 THIRD-PARTY-LICENSES comes from `scripts/release/third-party-licenses.py` (needs cargo-about:
 `cargo install --locked cargo-about --features cli`): the licences of every crate in the
