@@ -96,6 +96,24 @@ pub(super) fn neighbor_changed(
     }
 }
 
+/// [`neighbor_changed`] of the wire `state` at `pos` whose neighbourhood the memo keeps as
+/// `packed` (Vanilla's wire behaviour, reads pure).
+pub(crate) fn neighbor_changed_known(
+    level: &mut Level,
+    state: BlockState,
+    pos: BlockPos,
+    packed: u32,
+) {
+    let n = Neighbourhood::unpack(packed);
+    debug_assert_eq!(n, Neighbourhood::read(level, pos), "{pos:?}");
+    if n.survives {
+        update_power_strength_with(level, pos, state, Some(n));
+    } else {
+        drops::drop_resources(level, pos, state, None);
+        level.remove_block(pos, false);
+    }
+}
+
 /// `useWithoutItem`: a cross becomes a dot and a dot a cross.
 pub(super) fn use_without_item(
     level: &mut Level,
@@ -233,7 +251,12 @@ impl Neighbourhood {
         // Signals of blocks with a block entity (comparators, trapped chests) change without
         // a block change, so a neighbourhood that may read one is not kept.
         if !reads_block_entity(level, pos) {
-            level.redstone_memo.put_wire(key, pos, n.pack());
+            let here = level
+                .chunks
+                .loaded_now_block(pos)
+                .filter(|&state| BlockState(state).is(ids::REDSTONE_WIRE))
+                .unwrap_or(0);
+            level.redstone_memo.put_wire(key, pos, n.pack(), here);
         }
         Some(n)
     }
@@ -284,24 +307,53 @@ impl Neighbourhood {
         }
     }
 
-    /// `calculateTargetStrength` with this neighbourhood: only the wires are read.
-    fn target_strength(self, level: &Level, pos: BlockPos) -> i32 {
+    /// `calculateTargetStrength` with this neighbourhood: only the wires are read, from the
+    /// memo where it keeps their states.
+    fn target_strength(self, level: &mut Level, pos: BlockPos) -> i32 {
         let block_signal = i32::from(self.block_signal);
         if block_signal == 15 {
             return block_signal;
         }
+        // The offsets of the bits of [`Self::wires`].
+        const OFFSETS: [(i32, i32, i32); 12] = {
+            let mut offsets = [(0, 0, 0); 12];
+            let mut i = 0;
+            while i < 12 {
+                let (dx, dz) = match HORIZONTAL[i / 3] {
+                    Direction::North => (0, -1),
+                    Direction::South => (0, 1),
+                    Direction::West => (-1, 0),
+                    _ => (1, 0),
+                };
+                let dy = [0, 1, -1][i % 3];
+                offsets[i] = (dx, dy, dz);
+                i += 1;
+            }
+            offsets
+        };
         let mut wire = 0;
         let mut wires = self.wires;
         while wires != 0 {
             let bit = wires.trailing_zeros() as usize;
             wires &= wires - 1;
-            let neighbour = pos.relative(HORIZONTAL[bit / 3]);
-            let p = match bit % 3 {
-                0 => neighbour,
-                1 => neighbour.above(),
-                _ => neighbour.below(),
+            let (dx, dy, dz) = OFFSETS[bit];
+            let p = pos.offset(dx, dy, dz);
+            debug_assert_eq!(
+                p,
+                [
+                    pos.relative(HORIZONTAL[bit / 3]),
+                    pos.relative(HORIZONTAL[bit / 3]).above(),
+                    pos.relative(HORIZONTAL[bit / 3]).below()
+                ][bit % 3]
+            );
+            let key = level.chunks.view().read_key();
+            let state = match level.redstone_memo.wire_state(key, p) {
+                Some(state) => {
+                    debug_assert_eq!(BlockState(state), level.block(p), "{p:?}");
+                    BlockState(state)
+                }
+                None => level.block(p),
             };
-            let state = level.block(p);
             debug_assert!(state.is(ids::REDSTONE_WIRE), "{p:?}");
             wire = wire.max(i32::from(shared::wire_properties().power.index(state)));
         }

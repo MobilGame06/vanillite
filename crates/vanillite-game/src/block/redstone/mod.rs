@@ -12,7 +12,7 @@ pub mod alternate_current;
 mod components;
 mod diode;
 mod torch;
-mod wire;
+pub(crate) mod wire;
 
 #[cfg(test)]
 mod tests;
