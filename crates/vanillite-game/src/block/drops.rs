@@ -35,21 +35,37 @@ pub fn drop_resources(
             .as_ref()
             .and_then(|e| crate::level::block_entity::collect_component_with(e, kept.as_ref(), id))
     };
-    let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
-    let loot = BlockLootContext {
-        state,
-        tool: &tool,
-        enchantment_level: &|_| 0,
-        item_in_tag: &item_in_tag,
-        explosion_radius: None,
-        this_present: breaker.is_some(),
-        entity: None,
-        block_entity: Some(&components),
+    let block_entity_nbt = || {
+        entity
+            .as_ref()
+            .map(|e| crate::level::block_entity::save_full(e, kept.as_ref(), state, pos))
     };
+    let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     // `LootContext.Builder.create`: the table's random sequence, else the level random.
     let mut random = level.lend_random();
-    data.loot
-        .roll_block(level, pos, &loot, &mut random, &mut stacks);
+    {
+        let world = crate::loot::LevelLootWorld::of(level, &level.entities, breaker);
+        let loot = BlockLootContext {
+            state,
+            tool: &tool,
+            enchantment_level: &|_| 0,
+            item_in_tag: &item_in_tag,
+            explosion_radius: None,
+            this_present: breaker.is_some(),
+            entity: None,
+            block_entity: Some(&components),
+            this_entity: breaker,
+            origin: Some(Vec3::new(
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            )),
+            block_entity_nbt: Some(&block_entity_nbt),
+            world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
+        };
+        data.loot
+            .roll_block(level, pos, &loot, &mut random, &mut stacks);
+    }
     level.restore_random(random);
     if let Some(hooks) = level.hooks_for(vanillite_abi::event::BLOCK_DROP) {
         let player = breaker
@@ -146,19 +162,35 @@ pub fn explosion_loot(
             .as_ref()
             .and_then(|e| super::container::component(e, id))
     };
-    let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
-    let loot = BlockLootContext {
-        state,
-        tool: &tool,
-        enchantment_level: &|_| 0,
-        item_in_tag: &item_in_tag,
-        explosion_radius: radius,
-        this_present: source.is_some(),
-        entity: None,
-        block_entity: Some(&components),
+    let block_entity_nbt = || {
+        entity
+            .as_ref()
+            .map(|e| crate::level::block_entity::save_full(e, None, state, pos))
     };
+    let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let mut random = std::mem::replace(level.random(), LegacyRandom::new(0));
-    data.loot.roll_block(level, pos, &loot, &mut random, out);
+    {
+        let world = crate::loot::LevelLootWorld::of(level, &level.entities, source);
+        let loot = BlockLootContext {
+            state,
+            tool: &tool,
+            enchantment_level: &|_| 0,
+            item_in_tag: &item_in_tag,
+            explosion_radius: radius,
+            this_present: source.is_some(),
+            entity: None,
+            block_entity: Some(&components),
+            this_entity: source,
+            origin: Some(Vec3::new(
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            )),
+            block_entity_nbt: Some(&block_entity_nbt),
+            world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
+        };
+        data.loot.roll_block(level, pos, &loot, &mut random, out);
+    }
     *level.random() = random;
 }
 

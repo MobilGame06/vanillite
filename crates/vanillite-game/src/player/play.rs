@@ -2585,6 +2585,9 @@ fn drop_resources(
         let components = |id: u16| {
             entity.and_then(|e| crate::level::block_entity::collect_component_with(e, kept, id))
         };
+        let block_entity_nbt =
+            || entity.map(|e| crate::level::block_entity::save_full(e, kept, state, pos));
+        let breaker = ctx.actor.entity;
         let loot = BlockLootContext {
             state,
             tool,
@@ -2594,13 +2597,28 @@ fn drop_resources(
             this_present: true,
             entity: None,
             block_entity: Some(&components),
+            this_entity: breaker,
+            origin: Some(vanillite_base::Vec3::new(
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            )),
+            block_entity_nbt: Some(&block_entity_nbt),
+            world: None,
         };
         // `LootContext.Builder.create`: the table's random sequence, else the level random;
         // with the level, `location_check` sees the blocks around.
         if let Some(level) = ctx.level.level_mut() {
             let mut random = level.lend_random();
-            data.loot
-                .roll_block(level, pos, &loot, &mut random, &mut stacks);
+            {
+                let world = crate::loot::LevelLootWorld::of(level, &level.entities, breaker);
+                let loot = BlockLootContext {
+                    world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
+                    ..loot
+                };
+                data.loot
+                    .roll_block(level, pos, &loot, &mut random, &mut stacks);
+            }
             level.restore_random(random);
         } else {
             match (

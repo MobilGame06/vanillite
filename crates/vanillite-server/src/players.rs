@@ -1865,12 +1865,8 @@ impl WorldPlayers {
                 Tag::Double(motion.z),
             ])),
         );
-        let tags = entities.tags_of(id);
-        if !tags.is_empty() {
-            live.insert(
-                "Tags",
-                Tag::List(List(tags.iter().map(|t| Tag::String(t.clone())).collect())),
-            );
+        if let Some(tags) = entities.tags_nbt(id) {
+            live.insert("Tags", tags);
         }
         if let Some(data) = entities.persistent_data(id) {
             live.insert(PERSISTENT_DATA, data.clone());

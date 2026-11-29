@@ -1837,7 +1837,16 @@ fn named_table_loot(
         types: env.types,
         tags: &*data,
         attacker_enchantment_level: &ench_level,
+        ids: crate::loot::LootEntities {
+            attacker: source.cause,
+            direct_attacker: source.direct,
+            attacking_player: m
+                .last_hurt_by_player
+                .filter(|_| m.last_hurt_by_player_time > 0),
+        },
     };
+    let origin = ents.store.get(target).map(|e| e.pos());
+    let world = crate::loot::LevelLootWorld::of(level, &*ents, Some(target));
     let none = |_: &str| 0;
     let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let empty = crate::item::ItemStack::default();
@@ -1850,6 +1859,10 @@ fn named_table_loot(
         this_present: true,
         entity: Some(&entity),
         block_entity: None,
+        this_entity: Some(target),
+        origin,
+        block_entity_nbt: None,
+        world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
     };
     let mut out = Vec::new();
     if seed == 0 {

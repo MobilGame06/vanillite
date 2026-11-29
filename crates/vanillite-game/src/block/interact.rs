@@ -180,6 +180,10 @@ pub(crate) fn interact_loot(level: &mut Level, table: &str, state: BlockState) -
         this_present: false,
         entity: None,
         block_entity: None,
+        this_entity: None,
+        origin: None,
+        block_entity_nbt: None,
+        world: None,
     };
     match data.loot.random_sequence(table) {
         Some(key) => {

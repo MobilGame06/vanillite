@@ -16,21 +16,24 @@
 //!   `random_chance`, `random_chance_with_enchanted_bonus`, `inverted`, `any_of`, `all_of`,
 //!   `entity_properties` and `location_check` (best effort, see below), named predicates;
 //! - modifiers: `set_count`, `apply_bonus`, `explosion_decay`, `limit_count`, `copy_state`,
-//!   `sequence`, `discard`, `copy_components` and `copy_name` from the block entity,
-//!   `enchant_randomly`, `enchant_with_levels`, `set_enchantments`, `set_damage`, `set_name`,
-//!   `set_potion`, `set_stew_effect`, `set_instrument`, `set_ominous_bottle_amplifier`,
-//!   `set_components`, `filtered`, named item modifiers; `copy_custom_data` and
-//!   `enchanted_count_increase` do nothing (no attacking entity); `exploration_map` needs the
-//!   context's level access;
+//!   `sequence`, `discard`, `copy_components`, `copy_name` and `copy_custom_data` (from the
+//!   block entity, the tool, context entities or a storage), `enchant_randomly`,
+//!   `enchant_with_levels`, `set_enchantments`, `set_damage`, `set_name`, `set_potion`,
+//!   `set_stew_effect`, `set_instrument`, `set_ominous_bottle_amplifier`, `set_components`,
+//!   `filtered`, `exploration_map` and the other modifiers data packs use, named item modifiers;
+//! - tags of predicates, item modifiers and loot tables (`#ns:tag`) where Vanilla takes a holder
+//!   set;
 //! - results larger than the item's max stack size are split as `LootTable.createStackSplitter`.
 //!
-//! The context has no level access, so:
+//! The light predicates of this module answer Vanilla's own tables from the context's closures
+//! and facts. Conditions they do not cover (data packs) use Vanilla's full predicates through
+//! [`LootContext::world`]; game loot gets it from the level ([`LevelLootWorld`], built only when
+//! such a condition is tested). Without it:
 //! - `entity_properties` on `this` with an empty predicate holds if the context has a breaker,
-//!   an explosion source, a `this` entity or entity loot parameters (`this_present`); any
-//!   non-empty entity predicate needs entity loot parameters;
+//!   an explosion source, a `this` entity or entity loot parameters (`this_present`);
 //! - `location_check` with only `block`/`fluid` predicates holds (the world is assumed
 //!   consistent, e.g. the other half of a double plant exists); `biomes` asks the context for
-//!   the biome at the origin; other location predicates are unsupported.
+//!   the biome at the origin.
 //!
 //! Unsupported conditions evaluate to false, unsupported modifiers do nothing; each kind is
 //! logged once at load.
@@ -157,6 +160,17 @@ pub struct LootContext<'a> {
     /// The level for the conditions the light predicates here do not cover (data packs);
     /// without it those conditions fail.
     pub world: Option<&'a dyn LootWorld>,
+    /// `attacking_entity`.
+    pub attacker: Option<vanillite_world::entity::EntityId>,
+    /// `direct_attacking_entity`.
+    pub direct_attacker: Option<vanillite_world::entity::EntityId>,
+    /// `last_damage_player`.
+    pub attacking_player: Option<vanillite_world::entity::EntityId>,
+    /// `interacting_entity`.
+    pub interacting_entity: Option<vanillite_world::entity::EntityId>,
+    /// The full data of the block entity (`saveWithFullMetadata`): `match_block` with `nbt`,
+    /// `copy_custom_data` from `block_entity`.
+    pub block_entity_nbt: Option<&'a dyn Fn() -> Option<vanillite_nbt::Compound>>,
 }
 
 /// What data pack conditions and functions read of the level beyond the closures of a
@@ -188,6 +202,224 @@ pub trait LootWorld {
     /// The `minecraft:profile` component (persistent form) of a player entity
     /// (`ResolvableProfile.createResolved(getGameProfile())`); `None` for other entities.
     fn profile(&self, entity: vanillite_world::entity::EntityId) -> Option<vanillite_nbt::Tag>;
+    /// `Entity.get(type)`: the wire value of a component of the entity.
+    fn entity_component(
+        &self,
+        _entity: vanillite_world::entity::EntityId,
+        _component: u16,
+    ) -> Option<Box<[u8]>> {
+        None
+    }
+    /// `NbtPredicate.getEntityTagToCompare`: the entity's data (a player's with its
+    /// `SelectedItem`).
+    fn entity_nbt(
+        &self,
+        _entity: vanillite_world::entity::EntityId,
+    ) -> Option<vanillite_nbt::Compound> {
+        None
+    }
+    /// The command storage `id`.
+    fn storage(&self, _id: &str) -> Option<vanillite_nbt::Compound> {
+        None
+    }
+    /// `NbtPath.get`: the tags `path` selects in `root` (none if it selects nothing).
+    fn nbt_get(
+        &self,
+        _path: &vanillite_command::nbt_path::NbtPath,
+        _root: &vanillite_nbt::Tag,
+    ) -> Vec<vanillite_nbt::Tag> {
+        Vec::new()
+    }
+    /// `CopyCustomDataFunction.MergeStrategy.merge` of `sources` into `target` at `path`
+    /// (a failing path changes nothing).
+    fn nbt_merge(
+        &self,
+        _path: &vanillite_command::nbt_path::NbtPath,
+        _op: NbtMerge,
+        _sources: &[vanillite_nbt::Tag],
+        _target: &mut vanillite_nbt::Tag,
+    ) {
+    }
+    /// The score of an entity in an objective (`entity_scores`, `score` providers).
+    fn score(&self, _entity: vanillite_world::entity::EntityId, _objective: &str) -> Option<i32> {
+        None
+    }
+    /// `BlockPredicate.matchesState` and `matchesBlockEntity` of a block state with the data
+    /// and the components of its block entity (`match_block`).
+    fn block_matches(
+        &self,
+        _predicate: &crate::advancements::predicate::BlockPredicate,
+        _state: BlockState,
+        _nbt: Option<&vanillite_nbt::Compound>,
+        _components: Option<&ComponentList>,
+    ) -> bool {
+        false
+    }
+    /// The value of a discrete environment attribute
+    /// ([`crate::environment::DISCRETE_ATTRIBUTES`]) at a position, or its dimension value.
+    fn environment(
+        &self,
+        _attribute: u16,
+        _at: Option<Vec3>,
+    ) -> Option<crate::environment::Discrete> {
+        None
+    }
+}
+
+/// The level's access to the server's [`LootWorld`] (installed by the server on each level,
+/// like the command runner): game loot (block and mob drops, fishing, containers) reaches the
+/// full predicates of data pack conditions through it.
+pub trait LootAccess: Send + Sync {
+    /// Runs `f` with the level as data pack conditions read it; `entities` are the level's
+    /// (they may be taken out of it meanwhile), `this` the entity the predicates are tested
+    /// for.
+    fn with_world(
+        &self,
+        level: &crate::level::Level,
+        entities: &crate::entities::Entities,
+        this: Option<vanillite_world::entity::EntityId>,
+        f: &mut dyn FnMut(&dyn LootWorld),
+    );
+}
+
+/// A [`LootWorld`] of a level that builds the server's world only when a condition asks it
+/// (Vanilla's own tables never do, so their rolls cost nothing extra).
+#[allow(missing_debug_implementations)]
+pub struct LevelLootWorld<'a> {
+    access: &'a dyn LootAccess,
+    level: &'a crate::level::Level,
+    entities: &'a crate::entities::Entities,
+    this: Option<vanillite_world::entity::EntityId>,
+}
+
+/// The collected components of a block entity: component type ids with their wire values.
+pub type ComponentList = [(u16, Box<[u8]>)];
+
+impl<'a> LevelLootWorld<'a> {
+    /// This world as a [`LootWorld`].
+    pub fn as_dyn(&self) -> &dyn LootWorld {
+        self
+    }
+
+    /// The level's loot world, if the server installed its access.
+    pub fn of(
+        level: &'a crate::level::Level,
+        entities: &'a crate::entities::Entities,
+        this: Option<vanillite_world::entity::EntityId>,
+    ) -> Option<LevelLootWorld<'a>> {
+        Some(LevelLootWorld {
+            access: level.loot_access()?,
+            level,
+            entities,
+            this,
+        })
+    }
+
+    fn with<R: Default>(&self, f: impl FnOnce(&dyn LootWorld) -> R) -> R {
+        let mut f = Some(f);
+        let mut out = R::default();
+        self.access
+            .with_world(self.level, self.entities, self.this, &mut |w| {
+                if let Some(f) = f.take() {
+                    out = f(w);
+                }
+            });
+        out
+    }
+}
+
+impl LootWorld for LevelLootWorld<'_> {
+    fn entity_matches(
+        &self,
+        entity: vanillite_world::entity::EntityId,
+        predicate: &crate::advancements::predicate::EntityPredicate,
+        origin: Option<Vec3>,
+    ) -> bool {
+        self.with(|w| w.entity_matches(entity, predicate, origin))
+    }
+
+    fn location_matches(
+        &self,
+        predicate: &crate::advancements::predicate::LocationPredicate,
+        at: Vec3,
+    ) -> bool {
+        self.with(|w| w.location_matches(predicate, at))
+    }
+
+    fn item_matches(
+        &self,
+        predicate: &crate::advancements::predicate::ItemPredicate,
+        stack: &ItemStack,
+    ) -> bool {
+        self.with(|w| w.item_matches(predicate, stack))
+    }
+
+    fn clock_ticks(&self, clock: &str) -> Option<i64> {
+        self.with(|w| w.clock_ticks(clock))
+    }
+
+    fn profile(&self, entity: vanillite_world::entity::EntityId) -> Option<vanillite_nbt::Tag> {
+        self.with(|w| w.profile(entity))
+    }
+
+    fn entity_component(
+        &self,
+        entity: vanillite_world::entity::EntityId,
+        component: u16,
+    ) -> Option<Box<[u8]>> {
+        crate::mob::item_components::entity_component(self.entities, entity, component)
+    }
+
+    fn entity_nbt(
+        &self,
+        entity: vanillite_world::entity::EntityId,
+    ) -> Option<vanillite_nbt::Compound> {
+        crate::mob::entity_nbt::save_full(self.entities, entity)
+    }
+
+    fn storage(&self, id: &str) -> Option<vanillite_nbt::Compound> {
+        self.with(|w| w.storage(id))
+    }
+
+    fn nbt_get(
+        &self,
+        path: &vanillite_command::nbt_path::NbtPath,
+        root: &vanillite_nbt::Tag,
+    ) -> Vec<vanillite_nbt::Tag> {
+        self.with(|w| w.nbt_get(path, root))
+    }
+
+    fn nbt_merge(
+        &self,
+        path: &vanillite_command::nbt_path::NbtPath,
+        op: NbtMerge,
+        sources: &[vanillite_nbt::Tag],
+        target: &mut vanillite_nbt::Tag,
+    ) {
+        self.with(|w| w.nbt_merge(path, op, sources, target));
+    }
+
+    fn score(&self, entity: vanillite_world::entity::EntityId, objective: &str) -> Option<i32> {
+        self.with(|w| w.score(entity, objective))
+    }
+
+    fn block_matches(
+        &self,
+        predicate: &crate::advancements::predicate::BlockPredicate,
+        state: BlockState,
+        nbt: Option<&vanillite_nbt::Compound>,
+        components: Option<&ComponentList>,
+    ) -> bool {
+        self.with(|w| w.block_matches(predicate, state, nbt, components))
+    }
+
+    fn environment(
+        &self,
+        attribute: u16,
+        at: Option<Vec3>,
+    ) -> Option<crate::environment::Discrete> {
+        self.with(|w| w.environment(attribute, at))
+    }
 }
 
 /// The value of a float environment attribute (see [`LootContext`]).
@@ -274,6 +506,23 @@ impl LootContext<'_> {
             enchantment_param: None,
             environment: None,
             world: None,
+            attacker: None,
+            direct_attacker: None,
+            attacking_player: None,
+            interacting_entity: None,
+            block_entity_nbt: None,
+        }
+    }
+
+    /// The entity of a target (`LootContext.getOptionalParameter(target.param())`).
+    fn entity_of(&self, target: EntityTarget) -> Option<vanillite_world::entity::EntityId> {
+        match target {
+            EntityTarget::This => self.this_entity,
+            EntityTarget::Attacker => self.attacker,
+            EntityTarget::DirectAttacker => self.direct_attacker,
+            EntityTarget::AttackingPlayer => self.attacking_player,
+            EntityTarget::TargetEntity => self.target_entity,
+            EntityTarget::InteractingEntity => self.interacting_entity,
         }
     }
 }
@@ -299,6 +548,14 @@ pub struct BlockLootContext<'a> {
     /// The entity parameters of entity loot (`LootContextParamSets.ENTITY`); `None` for
     /// block loot.
     pub entity: Option<&'a EntityLootContext<'a>>,
+    /// `THIS_ENTITY`: the breaker, the explosion source or the dying entity, if known.
+    pub this_entity: Option<vanillite_world::entity::EntityId>,
+    /// `ORIGIN`: the block's centre or the entity's position.
+    pub origin: Option<Vec3>,
+    /// The full data of the block entity (see [`LootContext::block_entity_nbt`]).
+    pub block_entity_nbt: Option<&'a dyn Fn() -> Option<vanillite_nbt::Compound>>,
+    /// The level for data pack conditions ([`LevelLootWorld`]).
+    pub world: Option<&'a dyn LootWorld>,
 }
 
 impl<'a> BlockLootContext<'a> {
@@ -313,6 +570,13 @@ impl<'a> BlockLootContext<'a> {
             item_in_tag: self.item_in_tag,
             this_present: self.this_present,
             entity: self.entity,
+            this_entity: self.this_entity,
+            origin: self.origin,
+            attacker: self.entity.and_then(|e| e.ids.attacker),
+            direct_attacker: self.entity.and_then(|e| e.ids.direct_attacker),
+            attacking_player: self.entity.and_then(|e| e.ids.attacking_player),
+            block_entity_nbt: self.block_entity_nbt,
+            world: self.world,
             ..LootContext::empty()
         }
     }
@@ -330,6 +594,17 @@ pub struct EntityLootContext<'a> {
     pub tags: &'a dyn crate::predicate::EntityTags,
     /// Enchantment level on the attacker's weapon by enchantment id (Looting).
     pub attacker_enchantment_level: &'a dyn Fn(&str) -> i32,
+    /// The entities of the attacker parameters, if known (the full predicates of data pack
+    /// conditions read them).
+    pub ids: LootEntities,
+}
+
+/// The entities of `ATTACKING_ENTITY`, `DIRECT_ATTACKING_ENTITY` and `LAST_DAMAGE_PLAYER`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LootEntities {
+    pub attacker: Option<vanillite_world::entity::EntityId>,
+    pub direct_attacker: Option<vanillite_world::entity::EntityId>,
+    pub attacking_player: Option<vanillite_world::entity::EntityId>,
 }
 
 impl fmt::Debug for EntityLootContext<'_> {
@@ -381,6 +656,12 @@ pub struct LootTables {
     /// The block tags of the same packs (sorted block ids by tag id), for block predicates
     /// with a tag; `None`: the installed game data's.
     block_tags: Option<std::sync::Arc<HashMap<String, Vec<u16>>>>,
+    /// The tags of predicates, item modifiers and loot tables.
+    tags: LootTags,
+    /// The slot sources (`data/<ns>/slot_source/`) as JSON, parsed where they are used
+    /// (`/item`), and their tags.
+    slot_sources: HashMap<String, Value>,
+    slot_source_tags: HashMap<String, Vec<String>>,
 }
 
 impl LootTables {
@@ -398,7 +679,17 @@ impl LootTables {
         let mut modifier_files = BTreeMap::new();
         let mut int_files = BTreeMap::new();
         let mut float_files = BTreeMap::new();
+        let mut slot_files = BTreeMap::new();
         for root in roots {
+            // `pack.mcmeta`'s filter hides what the packs below have.
+            if let Some(filter) = vanillite_datapack::filter::PackFilter::of(root) {
+                filter.retain(&mut table_files, "loot_table", ".json");
+                filter.retain(&mut predicate_files, "predicate", ".json");
+                filter.retain(&mut modifier_files, "item_modifier", ".json");
+                filter.retain(&mut int_files, "context_int_provider", ".json");
+                filter.retain(&mut float_files, "context_float_provider", ".json");
+                filter.retain(&mut slot_files, "slot_source", ".json");
+            }
             let data = root.join("data");
             let Ok(dir) = std::fs::read_dir(&data) else {
                 log::warn!("loot tables: {} has no data directory", root.display());
@@ -436,15 +727,46 @@ impl LootTables {
                     &format!("{ns}:"),
                     &mut float_files,
                 );
+                collect_json(
+                    &path.join("slot_source"),
+                    &format!("{ns}:"),
+                    &mut slot_files,
+                );
             }
         }
-        let tables = LootTables::from_all(
+        let tag_of = |registry: &str, files: &BTreeMap<String, PathBuf>| {
+            let (tags, warnings) =
+                vanillite_datapack::load_tags_of(roots, registry, |e| files.contains_key(e));
+            for w in warnings {
+                log::warn!("loot tables: {w}");
+            }
+            tags.into_iter().collect::<HashMap<_, _>>()
+        };
+        let tags = LootTags {
+            predicates: tag_of("minecraft:predicate", &predicate_files),
+            modifiers: tag_of("minecraft:item_modifier", &modifier_files),
+            tables: tag_of("minecraft:loot_table", &table_files),
+        };
+        let slot_tags = tag_of("minecraft:slot_source", &slot_files);
+        let mut tables = LootTables::from_all(
             read_files(&table_files),
             read_files(&predicate_files),
             read_files(&modifier_files),
             read_files(&int_files),
             read_files(&float_files),
+            tags,
         );
+        tables.slot_sources = read_files(&slot_files)
+            .into_iter()
+            .filter_map(|(id, json)| match json {
+                Ok(json) => Some((id, json)),
+                Err(e) => {
+                    log::warn!("slot source {id}: {e}; skipped");
+                    None
+                }
+            })
+            .collect();
+        tables.slot_source_tags = slot_tags;
         log::debug!(
             "loot tables: {} tables, {} predicates, {} item modifiers",
             tables.tables.len(),
@@ -680,6 +1002,7 @@ impl LootTables {
             modifiers: &self.modifier_ids,
             ints: &self.int_ids,
             floats: &self.float_ids,
+            tags: &self.tags,
             unsupported: Vec::new(),
         }
     }
@@ -974,7 +1297,14 @@ impl LootTables {
         predicates: Vec<(String, Result<Value, String>)>,
         modifiers: Vec<(String, Result<Value, String>)>,
     ) -> LootTables {
-        Self::from_all(tables, predicates, modifiers, Vec::new(), Vec::new())
+        Self::from_all(
+            tables,
+            predicates,
+            modifiers,
+            Vec::new(),
+            Vec::new(),
+            LootTags::default(),
+        )
     }
 
     fn from_all(
@@ -983,6 +1313,7 @@ impl LootTables {
         modifiers: Vec<(String, Result<Value, String>)>,
         ints: Vec<(String, Result<Value, String>)>,
         floats: Vec<(String, Result<Value, String>)>,
+        tags: LootTags,
     ) -> LootTables {
         let index = |files: &[(String, Result<Value, String>)]| -> HashMap<String, u32> {
             files
@@ -1000,6 +1331,7 @@ impl LootTables {
             modifiers: &modifier_ids,
             ints: &int_ids,
             floats: &float_ids,
+            tags: &tags,
             unsupported: Vec::new(),
         };
         let mut broken = Vec::new();
@@ -1152,7 +1484,20 @@ impl LootTables {
             broken,
             unsupported,
             block_tags: None,
+            tags,
+            slot_sources: HashMap::new(),
+            slot_source_tags: HashMap::new(),
         }
+    }
+
+    /// The JSON of the slot source `id` (`data/<ns>/slot_source/`).
+    pub fn slot_source(&self, id: &str) -> Option<&Value> {
+        self.slot_sources.get(id)
+    }
+
+    /// The slot sources of the tag `tag` (without `#`), in the tag's order.
+    pub fn slot_source_tag(&self, tag: &str) -> Option<&[String]> {
+        self.slot_source_tags.get(tag).map(Vec::as_slice)
     }
 }
 
@@ -1326,12 +1671,21 @@ enum Cond {
     },
     MatchTool(Option<Box<ItemPredicate>>),
     MatchBlock(Box<BlockPredicate>),
-    /// `location_check` with `biomes`: holder set entries (`id` or `#tag`).
-    Biome(Box<[Box<str>]>),
+    /// `location_check` with `biomes`: holder set entries (`id` or `#tag`), and the full
+    /// predicate with its offset for contexts without the biome closure (game loot).
+    Biome(
+        Box<[Box<str>]>,
+        Option<Box<([i32; 3], crate::advancements::predicate::LocationPredicate)>>,
+    ),
     /// `location_check` with a `block` predicate, at a block offset from the origin.
     LocationBlock([i32; 3], Box<BlockPredicate>),
-    /// `entity_properties` with a non-empty predicate (entity loot).
-    Entity(EntityTarget, Box<crate::predicate::EntityPredicate>),
+    /// `entity_properties` with a non-empty predicate: the light predicate on the facts of
+    /// entity loot, else Vanilla's full one through [`LootContext::world`].
+    Entity(
+        EntityTarget,
+        Box<crate::predicate::EntityPredicate>,
+        Option<Box<crate::advancements::predicate::EntityPredicate>>,
+    ),
     /// `entity_properties` on `this` with an empty predicate.
     ThisPresent,
     KilledByPlayer,
@@ -1374,6 +1728,11 @@ enum Cond {
     },
     /// `environment_attribute_check` of a float attribute: its index and value.
     EnvironmentFloat(u16, f32),
+    /// `environment_attribute_check` of a discrete attribute
+    /// ([`crate::environment::DISCRETE_ATTRIBUTES`]): its index and value.
+    EnvironmentDiscrete(u16, crate::environment::Discrete),
+    /// `match_block` with block entity data (`nbt`, `components`, `predicates`).
+    MatchBlockFull(Box<crate::advancements::predicate::BlockPredicate>),
 }
 
 /// `LootContext.EntityTarget`.
@@ -1495,8 +1854,20 @@ enum FuncKind {
     },
     /// `furnace_smelt`: the smelted item (the cooked meats).
     FurnaceSmelt,
-    /// `copy_components` / `copy_name` from the block entity: component type ids.
-    CopyComponents(Box<[u16]>),
+    /// `copy_components`: the source, the component types to copy (all without `include`)
+    /// and those not to copy.
+    CopyComponents {
+        source: CopySource,
+        include: Option<Box<[u16]>>,
+        exclude: Box<[u16]>,
+    },
+    /// `copy_name`.
+    CopyName(CopySource),
+    /// `copy_custom_data`: the tag source and the copy operations.
+    CopyCustomData {
+        source: NbtSource,
+        ops: Box<[CopyOp]>,
+    },
     /// `enchant_randomly`: `options` holder set entries (all enchantments if `None`).
     EnchantRandomly {
         options: Option<Box<[Box<str>]>>,
@@ -1588,6 +1959,39 @@ enum FuncKind {
         on_fail: Option<Box<Func>>,
     },
     Noop,
+}
+
+/// The `source` of `copy_components` and `copy_name` (`LootContextArg`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CopySource {
+    Entity(EntityTarget),
+    BlockEntity,
+    /// `tool` (`copy_components` only).
+    Tool,
+}
+
+/// An `NbtProvider`: the data of a context entity or the block entity, or a command storage.
+#[derive(Debug)]
+enum NbtSource {
+    Entity(EntityTarget),
+    BlockEntity,
+    Storage(Box<str>),
+}
+
+/// `CopyCustomDataFunction.MergeStrategy`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NbtMerge {
+    Replace,
+    Append,
+    Merge,
+}
+
+/// `CopyCustomDataFunction.CopyOperation`.
+#[derive(Debug)]
+struct CopyOp {
+    source: vanillite_command::nbt_path::NbtPath,
+    target: vanillite_command::nbt_path::NbtPath,
+    op: NbtMerge,
 }
 
 /// A modifier of `set_attributes`.
@@ -2044,8 +2448,19 @@ struct Parser<'n> {
     modifiers: &'n HashMap<String, u32>,
     ints: &'n HashMap<String, u32>,
     floats: &'n HashMap<String, u32>,
+    /// The tags of predicates, item modifiers and loot tables.
+    tags: &'n LootTags,
     /// Unsupported features met since the last drain.
     unsupported: Vec<String>,
+}
+
+/// The tags of the reloadable registries loot refers to (`#ns:tag` holder sets): tag id →
+/// entry ids in the tag's order.
+#[derive(Debug, Default)]
+pub struct LootTags {
+    pub predicates: HashMap<String, Vec<String>>,
+    pub modifiers: HashMap<String, Vec<String>>,
+    pub tables: HashMap<String, Vec<String>>,
 }
 
 impl Parser<'_> {
@@ -2165,8 +2580,12 @@ impl Parser<'_> {
     /// `LootTable.LIST_CODEC`: `#tag`, or one or more table ids or inline tables.
     fn table_refs(&mut self, v: &Value) -> Res<Vec<TableRef>> {
         if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
-            self.unsupported(format!("loot table tag #{tag} (drops nothing)"));
-            return Ok(Vec::new());
+            let tags = self.tags;
+            return Ok(self
+                .tag_entries(&tags.tables, "loot table", tag)
+                .iter()
+                .map(|id| TableRef::Named(id.as_str().into()))
+                .collect());
         }
         compact_list(v)
             .into_iter()
@@ -2194,10 +2613,31 @@ impl Parser<'_> {
     /// A holder set of conditions (`terms`).
     fn cond_set(&mut self, v: &Value) -> Res<Box<[Cond]>> {
         if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
-            self.unsupported(format!("predicate tag #{tag} (false)"));
-            return Ok(Box::new([Cond::Const(false)]));
+            let tags = self.tags;
+            let predicates = self.predicates;
+            return Ok(self
+                .tag_entries(&tags.predicates, "predicate", tag)
+                .iter()
+                .filter_map(|id| predicates.get(id).map(|&i| Cond::Ref(i)))
+                .collect());
         }
         compact_list(v).into_iter().map(|c| self.cond(c)).collect()
+    }
+
+    /// The entries of the tag `#tag` of a reloadable registry; an unknown tag is empty.
+    fn tag_entries<'t>(
+        &mut self,
+        tags: &'t HashMap<String, Vec<String>>,
+        what: &str,
+        tag: &str,
+    ) -> &'t [String] {
+        match tags.get(&qualify(tag)) {
+            Some(entries) => entries,
+            None => {
+                self.unsupported(format!("unknown {what} tag #{tag} (empty)"));
+                &[]
+            }
+        }
     }
 
     fn cond_typed(&mut self, o: &Map<String, Value>) -> Res<Cond> {
@@ -2247,6 +2687,15 @@ impl Parser<'_> {
                     }
                 }
             },
+            "minecraft:match_block" if block_entity_parts(o) => {
+                match crate::advancements::predicate::BlockPredicate::parse(o) {
+                    Ok(full) => Cond::MatchBlockFull(Box::new(full)),
+                    Err(e) => {
+                        self.unsupported(format!("match_block ({e}; false)"));
+                        Cond::Const(false)
+                    }
+                }
+            }
             "minecraft:match_block" => match self.block_predicate(o)? {
                 Some(p) => Cond::MatchBlock(Box::new(p)),
                 None => Cond::Const(false),
@@ -2275,9 +2724,9 @@ impl Parser<'_> {
                                 | EntityTarget::DirectAttacker
                                 | EntityTarget::AttackingPlayer
                         );
+                        let full = crate::advancements::predicate::EntityPredicate::parse(p).ok();
                         if (predicate.unsupported || !light)
-                            && let Ok(full) =
-                                crate::advancements::predicate::EntityPredicate::parse(p)
+                            && let Some(full) = full
                         {
                             return Ok(Cond::EntityFull(target, Box::new(full)));
                         }
@@ -2288,7 +2737,7 @@ impl Parser<'_> {
                                 keys.join(", ")
                             ));
                         }
-                        Cond::Entity(target, Box::new(predicate))
+                        Cond::Entity(target, Box::new(predicate), full.map(Box::new))
                     }
                 }
             }
@@ -2301,7 +2750,11 @@ impl Parser<'_> {
                         .map(String::as_str)
                         .filter(|k| !matches!(*k, "block" | "fluid" | "biomes"))
                         .collect();
-                    if other.is_empty() {
+                    let block_entity = p
+                        .get("block")
+                        .and_then(Value::as_object)
+                        .is_some_and(block_entity_parts);
+                    if other.is_empty() && !block_entity {
                         let offset = |k: &str| {
                             o.get(k)
                                 .and_then(Value::as_i64)
@@ -2311,7 +2764,14 @@ impl Parser<'_> {
                         let offset = [offset("offsetX"), offset("offsetY"), offset("offsetZ")];
                         let mut terms = Vec::new();
                         if let Some(b) = p.get("biomes") {
-                            terms.push(Cond::Biome(holder_entries(b)?));
+                            let mut only = Map::new();
+                            only.insert("biomes".to_owned(), b.clone());
+                            let full = crate::advancements::predicate::LocationPredicate::parse(
+                                &Value::Object(only),
+                            )
+                            .ok()
+                            .map(|full| Box::new((offset, full)));
+                            terms.push(Cond::Biome(holder_entries(b)?, full));
                         }
                         // A block predicate this parser does not know holds (the
                         // neighbourhood is assumed to be as Vanilla left it).
@@ -2363,8 +2823,14 @@ impl Parser<'_> {
             "minecraft:enchantment_active_check" => Cond::Const(false),
             "minecraft:environment_attribute_check" => {
                 let attribute = string(field(o, "attribute")?)?;
+                let discrete = crate::environment::discrete_attribute(attribute);
                 match crate::environment::float_attribute(attribute) {
                     Some(index) => Cond::EnvironmentFloat(index, float(field(o, "value")?)?),
+                    None if let Some(index) = discrete => Cond::EnvironmentDiscrete(
+                        index,
+                        crate::environment::Discrete::parse(index, field(o, "value")?)
+                            .ok_or_else(|| format!("invalid value of {attribute}"))?,
+                    ),
                     None => {
                         self.unsupported(format!(
                             "environment_attribute_check of {attribute} (false)"
@@ -2551,8 +3017,18 @@ impl Parser<'_> {
     /// A holder set of typed functions: a list of item modifier names or typed functions.
     fn func_list(&mut self, v: &Value) -> Res<Box<[Func]>> {
         if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
-            self.unsupported(format!("item modifier tag #{tag} (does nothing)"));
-            return Ok(Box::new([]));
+            let tags = self.tags;
+            let modifiers = self.modifiers;
+            return Ok(self
+                .tag_entries(&tags.modifiers, "item modifier", tag)
+                .iter()
+                .filter_map(|id| {
+                    modifiers.get(id).map(|&i| Func {
+                        condition: None,
+                        kind: FuncKind::Ref(i),
+                    })
+                })
+                .collect());
         }
         compact_list(v)
             .into_iter()
@@ -2627,29 +3103,71 @@ impl Parser<'_> {
                 limit: o.get("limit").map(int).transpose()?.unwrap_or(0),
             },
             "minecraft:furnace_smelt" => FuncKind::FurnaceSmelt,
-            "minecraft:copy_components"
-                if o.get("source").and_then(Value::as_str) == Some("block_entity") =>
-            {
-                let include = o
-                    .get("include")
-                    .and_then(Value::as_array)
-                    .map(|list| {
-                        list.iter()
-                            .filter_map(Value::as_str)
-                            .filter_map(|n| {
-                                vanillite_data::registry::DATA_COMPONENT_TYPE.id(&qualify(n))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                FuncKind::CopyComponents(include)
+            "minecraft:copy_components" => {
+                let types = |k: &str| -> Res<Option<Box<[u16]>>> {
+                    o.get(k)
+                        .map(|v| {
+                            list(v)?
+                                .iter()
+                                .map(|n| {
+                                    let name = qualify(string(n)?);
+                                    vanillite_data::registry::DATA_COMPONENT_TYPE
+                                        .id(&name)
+                                        .ok_or_else(|| format!("unknown component {name}"))
+                                })
+                                .collect()
+                        })
+                        .transpose()
+                };
+                FuncKind::CopyComponents {
+                    source: copy_source(string(field(o, "source")?)?, true)?,
+                    include: types("include")?,
+                    exclude: types("exclude")?.unwrap_or_default(),
+                }
             }
-            "minecraft:copy_name"
-                if o.get("source").and_then(Value::as_str) == Some("block_entity") =>
-            {
-                FuncKind::CopyComponents(Box::new([
-                    vanillite_protocol::components::ids::CUSTOM_NAME,
-                ]))
+            "minecraft:copy_name" => {
+                FuncKind::CopyName(copy_source(string(field(o, "source")?)?, false)?)
+            }
+            "minecraft:copy_custom_data" => {
+                let source = match field(o, "source")? {
+                    Value::String(name) => nbt_context(name)?,
+                    other => {
+                        let s = object(other)?;
+                        match type_of(s)?.as_str() {
+                            "minecraft:context" => nbt_context(string(field(s, "target")?)?)?,
+                            "minecraft:storage" => {
+                                NbtSource::Storage(qualify(string(field(s, "source")?)?).into())
+                            }
+                            other => return Err(format!("unknown nbt provider {other}")),
+                        }
+                    }
+                };
+                let path = |v: &Value| -> Res<vanillite_command::nbt_path::NbtPath> {
+                    let text = string(v)?;
+                    let mut reader = vanillite_command::reader::StringReader::new(text);
+                    vanillite_command::nbt_path::parse(
+                        &mut reader,
+                        &vanillite_command::limits::Limits::default(),
+                    )
+                    .map_err(|e| format!("invalid path {text}: {e:?}"))
+                };
+                let ops = list(field(o, "ops")?)?
+                    .iter()
+                    .map(|op| {
+                        let op = object(op)?;
+                        Ok(CopyOp {
+                            source: path(field(op, "source")?)?,
+                            target: path(field(op, "target")?)?,
+                            op: match string(field(op, "op")?)? {
+                                "replace" => NbtMerge::Replace,
+                                "append" => NbtMerge::Append,
+                                "merge" => NbtMerge::Merge,
+                                other => return Err(format!("unknown merge strategy {other}")),
+                            },
+                        })
+                    })
+                    .collect::<Res<Box<[_]>>>()?;
+                FuncKind::CopyCustomData { source, ops }
             }
             "minecraft:enchant_randomly" => FuncKind::EnchantRandomly {
                 options: o.get("options").map(holder_entries).transpose()?,
@@ -2845,9 +3363,6 @@ impl Parser<'_> {
                     lore,
                     mode: ListOperation::parse(o)?,
                 }
-            }
-            "minecraft:copy_components" | "minecraft:copy_name" | "minecraft:copy_custom_data" => {
-                FuncKind::Noop
             }
             "minecraft:set_item" => {
                 FuncKind::SetItem(item_id(&qualify(string(field(o, "item")?)?))?)
@@ -3380,7 +3895,7 @@ fn set_component_nbt(stack: &mut ItemStack, id: u16, value: &vanillite_nbt::Tag)
 
 /// The stacks of a container component (`ContainerComponent.itemCopies`, with the empty
 /// slots of a container); `None` without the component.
-fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemStack>> {
+pub fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemStack>> {
     if component == ids::BUNDLE_CONTENTS {
         return crate::bundle::items(stack);
     }
@@ -3416,7 +3931,7 @@ fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemStack
 }
 
 /// `ContainerComponentManipulator.setContents`: `copyWithContents` of the component.
-fn set_container_contents(stack: &mut ItemStack, component: u16, contents: Vec<ItemStack>) {
+pub fn set_container_contents(stack: &mut ItemStack, component: u16, contents: Vec<ItemStack>) {
     if component == ids::BUNDLE_CONTENTS {
         // `BundleContents.Mutable.tryInsert` of each stack.
         let mut bundle = crate::bundle::Contents::empty();
@@ -3452,6 +3967,38 @@ fn set_container_contents(stack: &mut ItemStack, component: u16, contents: Vec<I
     );
 }
 
+/// The `source` of `copy_components` (`tool` allowed) and `copy_name`.
+fn copy_source(name: &str, tool: bool) -> Res<CopySource> {
+    match name {
+        "block_entity" => Ok(CopySource::BlockEntity),
+        "tool" if tool => Ok(CopySource::Tool),
+        other => entity_target(other).map(CopySource::Entity),
+    }
+}
+
+/// `ContextNbtProvider`'s target: a context entity or `block_entity`.
+fn nbt_context(name: &str) -> Res<NbtSource> {
+    match name {
+        "block_entity" => Ok(NbtSource::BlockEntity),
+        other => entity_target(other).map(NbtSource::Entity),
+    }
+}
+
+/// Whether a block predicate tests the block entity (`willMatchBlockEntity`).
+fn block_entity_parts(o: &Map<String, Value>) -> bool {
+    o.contains_key("nbt")
+        || ["components", "predicates"].iter().any(|k| {
+            o.get(*k)
+                .and_then(Value::as_object)
+                .is_some_and(|m| !m.is_empty())
+        })
+}
+
+/// All component types in registry order.
+fn all_component_types() -> impl Iterator<Item = u16> {
+    0..u16::try_from(vanillite_data::registry::DATA_COMPONENT_TYPE.len()).unwrap_or(u16::MAX)
+}
+
 /// `LootContext.EntityTarget` by name.
 fn entity_target(name: &str) -> Res<EntityTarget> {
     Ok(match name {
@@ -3467,7 +4014,7 @@ fn entity_target(name: &str) -> Res<EntityTarget> {
 
 /// `ContainerComponentManipulators.CODEC`: `container`, `bundle_contents` or
 /// `charged_projectiles`.
-fn container_component(v: &Value) -> Res<u16> {
+pub fn container_component(v: &Value) -> Res<u16> {
     match qualify(string(v)?).as_str() {
         "minecraft:container" => Ok(ids::CONTAINER),
         "minecraft:bundle_contents" => Ok(ids::BUNDLE_CONTENTS),
@@ -4013,19 +4560,36 @@ impl<'t> Eval<'t, '_> {
                 at(*dx, *dy, *dz)
                     .is_some_and(|s| block_matches(p, s, self.tables.block_tags.as_deref()))
             }),
-            Cond::Biome(biomes) => {
-                self.ctx.origin.is_some()
-                    && self
-                        .ctx
-                        .biome
-                        .is_some_and(|biome| biomes.iter().any(|b| biome(b)))
-            }
+            Cond::Biome(biomes, full) => match (self.ctx.origin, self.ctx.biome) {
+                (Some(_), Some(biome)) => biomes.iter().any(|b| biome(b)),
+                (Some(o), None) => match (full, self.ctx.world) {
+                    (Some(full), Some(world)) => {
+                        let ([dx, dy, dz], p) = &**full;
+                        world.location_matches(
+                            p,
+                            Vec3::new(
+                                o.x + f64::from(*dx),
+                                o.y + f64::from(*dy),
+                                o.z + f64::from(*dz),
+                            ),
+                        )
+                    }
+                    _ => false,
+                },
+                (None, _) => false,
+            },
             Cond::ThisPresent => {
                 self.ctx.this_present || self.ctx.this_entity.is_some() || self.ctx.entity.is_some()
             }
-            Cond::Entity(target, p) => {
+            Cond::Entity(target, p, full) => {
                 let Some(e) = self.ctx.entity else {
-                    return false;
+                    // Block loot and the commands: the full predicate on the context's entity.
+                    return match (full, self.ctx.world, self.ctx.entity_of(*target)) {
+                        (Some(full), Some(world), Some(id)) => {
+                            world.entity_matches(id, full, self.ctx.origin)
+                        }
+                        _ => false,
+                    };
                 };
                 let facts = match target {
                     EntityTarget::This => Some(e.this),
@@ -4040,17 +4604,10 @@ impl<'t> Eval<'t, '_> {
                 .ctx
                 .entity
                 .is_some_and(|e| e.last_damage_player.is_some()),
-            Cond::EntityFull(target, p) => {
-                let id = match target {
-                    EntityTarget::This => self.ctx.this_entity,
-                    EntityTarget::TargetEntity => self.ctx.target_entity,
-                    _ => None,
-                };
-                match (self.ctx.world, id) {
-                    (Some(world), Some(id)) => world.entity_matches(id, p, self.ctx.origin),
-                    _ => false,
-                }
-            }
+            Cond::EntityFull(target, p) => match (self.ctx.world, self.ctx.entity_of(*target)) {
+                (Some(world), Some(id)) => world.entity_matches(id, p, self.ctx.origin),
+                _ => false,
+            },
             Cond::LocationFull([dx, dy, dz], p) => match (self.ctx.world, self.ctx.origin) {
                 (Some(world), Some(o)) => world.location_matches(
                     p,
@@ -4081,6 +4638,40 @@ impl<'t> Eval<'t, '_> {
                 let time = time as i32;
                 self.int_range_holds(value, time)
             }
+            Cond::EnvironmentDiscrete(attribute, value) => {
+                let positional = crate::environment::DISCRETE_ATTRIBUTES
+                    .get(usize::from(*attribute))
+                    .is_some_and(|a| a.positional);
+                let at = if positional {
+                    match self.ctx.origin {
+                        Some(o) => Some(o),
+                        None => {
+                            return *value == crate::environment::Discrete::default_of(*attribute);
+                        }
+                    }
+                } else {
+                    None
+                };
+                let actual = self
+                    .ctx
+                    .world
+                    .and_then(|w| w.environment(*attribute, at))
+                    .unwrap_or_else(|| crate::environment::Discrete::default_of(*attribute));
+                actual == *value
+            }
+            Cond::MatchBlockFull(p) => match (self.ctx.world, self.ctx.block_state) {
+                (Some(world), Some(state)) => {
+                    let nbt = self.ctx.block_entity_nbt.and_then(|f| f());
+                    let components: Option<Vec<(u16, Box<[u8]>)>> =
+                        self.ctx.block_entity.map(|f| {
+                            all_component_types()
+                                .filter_map(|t| f(t).map(|v| (t, v)))
+                                .collect()
+                        });
+                    world.block_matches(p, state, nbt.as_ref(), components.as_deref())
+                }
+                _ => false,
+            },
             Cond::EnvironmentFloat(attribute, value) => {
                 let actual = match self.ctx.environment {
                     Some(env) => env(*attribute, self.ctx.origin),
@@ -4112,16 +4703,14 @@ impl<'t> Eval<'t, '_> {
                 }
             },
             Cond::Scores(target, scores) => {
-                let id = match target {
-                    EntityTarget::This => self.ctx.this_entity,
-                    EntityTarget::TargetEntity => self.ctx.target_entity,
-                    _ => None,
-                };
-                let (Some(id), Some(score)) = (id, self.ctx.score) else {
+                let Some(id) = self.ctx.entity_of(*target) else {
                     return false;
                 };
+                if self.ctx.score.is_none() && self.ctx.world.is_none() {
+                    return false;
+                }
                 for (objective, range) in scores.iter() {
-                    let Some(v) = score(id, objective) else {
+                    let Some(v) = self.entity_score(id, objective) else {
                         return false;
                     };
                     if !self.int_range_holds(range, v) {
@@ -4313,15 +4902,37 @@ impl<'t> Eval<'t, '_> {
                     stack.item = cooked;
                 }
             }
-            FuncKind::CopyComponents(include) => {
-                if let Some(source) = self.ctx.block_entity {
-                    for &id in include.iter() {
-                        if let Some(value) = source(id) {
-                            stack.set_component(id, value);
+            FuncKind::CopyComponents {
+                source,
+                include,
+                exclude,
+            } => self.copy_components(stack, *source, include.as_deref(), exclude),
+            FuncKind::CopyName(source) => {
+                let name = ids::CUSTOM_NAME;
+                let value = match source {
+                    CopySource::BlockEntity => match self.ctx.block_entity {
+                        Some(f) => f(name),
+                        None => return,
+                    },
+                    CopySource::Entity(target) => {
+                        match (self.ctx.entity_of(*target), self.ctx.world) {
+                            (Some(id), Some(world)) => world.entity_component(id, name),
+                            _ => return,
+                        }
+                    }
+                    CopySource::Tool => return,
+                };
+                // `set(CUSTOM_NAME, getCustomName())`: no name removes the stack's.
+                match value {
+                    Some(v) => stack.set_component(name, v),
+                    None => {
+                        if stack.component(name).is_some() {
+                            stack.remove_component(name);
                         }
                     }
                 }
             }
+            FuncKind::CopyCustomData { source, ops } => self.copy_custom_data(stack, source, ops),
             FuncKind::EnchantRandomly {
                 options,
                 only_compatible,
@@ -4733,11 +5344,7 @@ impl<'t> Eval<'t, '_> {
                 if stack.item != items::PLAYER_HEAD.0 {
                     return;
                 }
-                let entity = match target {
-                    EntityTarget::This => self.ctx.this_entity,
-                    EntityTarget::TargetEntity => self.ctx.target_entity,
-                    _ => None,
-                };
+                let entity = self.ctx.entity_of(*target);
                 if let Some(profile) = entity.zip(self.ctx.world).and_then(|(e, w)| w.profile(e)) {
                     set_component_nbt(stack, ids::PROFILE, &profile);
                 }
@@ -4748,6 +5355,89 @@ impl<'t> Eval<'t, '_> {
                 edit,
             } => self.edit_component(stack, *component, default, edit),
             FuncKind::Noop => {}
+        }
+    }
+
+    /// `CopyComponentsFunction.run`.
+    fn copy_components(
+        &self,
+        stack: &mut ItemStack,
+        source: CopySource,
+        include: Option<&[u16]>,
+        exclude: &[u16],
+    ) {
+        let get: Box<dyn Fn(u16) -> Option<Box<[u8]>> + '_> = match source {
+            CopySource::BlockEntity => match self.ctx.block_entity {
+                Some(f) => Box::new(f),
+                None => return,
+            },
+            CopySource::Tool => match self.ctx.tool {
+                Some(tool) => Box::new(|t| {
+                    crate::item_nbt::effective_component(tool, t)
+                        .map(|c| c.into_owned().into_boxed_slice())
+                }),
+                None => return,
+            },
+            CopySource::Entity(target) => match (self.ctx.entity_of(target), self.ctx.world) {
+                (Some(id), Some(world)) => Box::new(move |t| world.entity_component(id, t)),
+                _ => return,
+            },
+        };
+        let types: Box<dyn Iterator<Item = u16>> = match include {
+            Some(list) => Box::new(list.iter().copied()),
+            None => Box::new(all_component_types()),
+        };
+        for t in types {
+            if !exclude.contains(&t)
+                && let Some(value) = get(t)
+            {
+                stack.set_component(t, value);
+            }
+        }
+    }
+
+    /// `CopyCustomDataFunction.run`: the operations on a copy of the stack's custom data,
+    /// written back if any changed it (`CustomData.set`: an empty tag removes it).
+    fn copy_custom_data(&self, stack: &mut ItemStack, source: &NbtSource, ops: &[CopyOp]) {
+        let Some(world) = self.ctx.world else {
+            return;
+        };
+        let tag = match source {
+            NbtSource::Entity(target) => self
+                .ctx
+                .entity_of(*target)
+                .and_then(|id| world.entity_nbt(id)),
+            NbtSource::BlockEntity => self.ctx.block_entity_nbt.and_then(|f| f()),
+            // `CommandStorage.get`: an unknown storage is an empty compound.
+            NbtSource::Storage(id) => Some(world.storage(id).unwrap_or_default()),
+        };
+        let Some(tag) = tag.map(vanillite_nbt::Tag::Compound) else {
+            return;
+        };
+        let Some(cid) = vanillite_protocol::components_nbt::type_by_name("minecraft:custom_data")
+        else {
+            return;
+        };
+        let mut target: Option<vanillite_nbt::Tag> = None;
+        for op in ops {
+            let found = world.nbt_get(&op.source, &tag);
+            if found.is_empty() {
+                continue;
+            }
+            let target = target.get_or_insert_with(|| match component_nbt(stack, cid) {
+                Some(t @ vanillite_nbt::Tag::Compound(_)) => t,
+                _ => vanillite_nbt::Tag::Compound(vanillite_nbt::Compound::new()),
+            });
+            world.nbt_merge(&op.target, op.op, &found, target);
+        }
+        match target {
+            Some(vanillite_nbt::Tag::Compound(c)) if c.is_empty() => {
+                if stack.component(cid).is_some() {
+                    stack.remove_component(cid);
+                }
+            }
+            Some(t) => set_component_nbt(stack, cid, &t),
+            None => {}
         }
     }
 
@@ -5322,13 +6012,17 @@ impl<'t> Eval<'t, '_> {
     fn score_of(&self, target: &ScoreTarget, objective: &str) -> Option<i32> {
         match target {
             ScoreTarget::Fixed(name) => (self.ctx.named_score?)(name, objective),
-            ScoreTarget::Entity(EntityTarget::This) => {
-                (self.ctx.score?)(self.ctx.this_entity?, objective)
+            ScoreTarget::Entity(target) => {
+                self.entity_score(self.ctx.entity_of(*target)?, objective)
             }
-            ScoreTarget::Entity(EntityTarget::TargetEntity) => {
-                (self.ctx.score?)(self.ctx.target_entity?, objective)
-            }
-            ScoreTarget::Entity(_) => None,
+        }
+    }
+
+    /// The score of a context entity: the context's scores, else the level's.
+    fn entity_score(&self, id: vanillite_world::entity::EntityId, objective: &str) -> Option<i32> {
+        match self.ctx.score {
+            Some(score) => score(id, objective),
+            None => self.ctx.world?.score(id, objective),
         }
     }
 
@@ -5548,11 +6242,13 @@ fn set_additional_trade_cost(stack: &mut ItemStack, cost: i32) {
 /// A parser for loot parts outside loot tables: named predicates and item modifiers are not
 /// available.
 fn standalone_parser<'n>(names: &'n HashMap<String, u32>) -> Parser<'n> {
+    static NO_TAGS: std::sync::OnceLock<LootTags> = std::sync::OnceLock::new();
     Parser {
         predicates: names,
         modifiers: names,
         ints: names,
         floats: names,
+        tags: NO_TAGS.get_or_init(LootTags::default),
         unsupported: Vec::new(),
     }
 }
@@ -5728,6 +6424,10 @@ mod tests {
             this_present: true,
             entity: None,
             block_entity: None,
+            this_entity: None,
+            origin: None,
+            block_entity_nbt: None,
+            world: None,
         };
         let mut rng = XoroshiroRandom::new(seed);
         let mut out = Vec::new();
@@ -5775,6 +6475,7 @@ mod tests {
             types: &types,
             tags: &NoTags,
             attacker_enchantment_level: &level,
+            ids: LootEntities::default(),
         };
         let none = |_: &str| 0;
         let in_tag = |_: u16, _: &str| false;
@@ -5788,6 +6489,10 @@ mod tests {
             this_present: true,
             entity: Some(&entity),
             block_entity: None,
+            this_entity: None,
+            origin: None,
+            block_entity_nbt: None,
+            world: None,
         };
         let mut rng = XoroshiroRandom::new(seed);
         let mut out = Vec::new();

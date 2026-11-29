@@ -171,6 +171,11 @@ pub fn weight(stack: &ItemStack) -> Fraction {
         .unwrap_or(Fraction::ONE)
 }
 
+/// `BundleContents.Mutable.canInsertNewSlots`: the contents weigh less than one bundle.
+pub fn fits_more(items: &[ItemStack]) -> bool {
+    content_weight(items, 0).is_some_and(|w| !w.is_full())
+}
+
 /// `canItemBeInBundle`: not empty and not a shulker box (`canFitInsideContainerItems`).
 pub fn can_be_in_bundle(stack: &ItemStack) -> bool {
     !stack.is_empty()

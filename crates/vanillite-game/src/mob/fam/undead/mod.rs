@@ -462,6 +462,10 @@ pub fn simple_table_loot(
         this_present: false,
         entity: None,
         block_entity: None,
+        this_entity: None,
+        origin: None,
+        block_entity_nbt: None,
+        world: None,
     };
     data.loot.roll_table(level, table, &ctx, random, &mut out);
     out

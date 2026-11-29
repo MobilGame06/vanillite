@@ -934,7 +934,9 @@ fn fishing_loot(
         types,
         tags: &*data,
         attacker_enchantment_level: &none_level,
+        ids: crate::loot::LootEntities::default(),
     };
+    let world = crate::loot::LevelLootWorld::of(level, ents, Some(bobber));
     let ctx = crate::loot::LootContext {
         origin: Some(origin),
         this_entity: Some(bobber),
@@ -947,6 +949,7 @@ fn fishing_loot(
         biome: Some(&biome_matches),
         this_present: true,
         entity: Some(&entity),
+        world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
         ..crate::loot::LootContext::empty()
     };
     let mut out = Vec::new();

@@ -801,6 +801,160 @@ impl vanillite_game::loot::LootWorld for LootLevel<'_> {
         let uuid = self.entities.store.get(entity)?.uuid();
         crate::commands::system_cmd::profile_nbt(self.world.global, uuid)
     }
+
+    fn entity_component(&self, entity: EntityId, component: u16) -> Option<Box<[u8]>> {
+        vanillite_game::mob::item_components::entity_component(self.entities, entity, component)
+    }
+
+    fn entity_nbt(&self, entity: EntityId) -> Option<vanillite_nbt::Compound> {
+        vanillite_game::mob::entity_nbt::save_full(self.entities, entity)
+    }
+
+    fn storage(&self, id: &str) -> Option<vanillite_nbt::Compound> {
+        self.world.global.systems.storage().get(id).cloned()
+    }
+
+    fn score(&self, entity: EntityId, objective: &str) -> Option<i32> {
+        crate::commands::loot_cmd::score_of(self.world.global, self.entities, entity, objective)
+    }
+
+    fn nbt_get(
+        &self,
+        path: &vanillite_command::nbt_path::NbtPath,
+        root: &vanillite_nbt::Tag,
+    ) -> Vec<vanillite_nbt::Tag> {
+        crate::commands::nbt_ops::get(path, root).unwrap_or_default()
+    }
+
+    fn nbt_merge(
+        &self,
+        path: &vanillite_command::nbt_path::NbtPath,
+        op: vanillite_game::loot::NbtMerge,
+        sources: &[vanillite_nbt::Tag],
+        target: &mut vanillite_nbt::Tag,
+    ) {
+        use crate::commands::nbt_ops;
+        use vanillite_game::loot::NbtMerge;
+        use vanillite_nbt::Tag;
+        // A path that fails changes nothing (`CommandSyntaxException` is ignored).
+        let _ = match op {
+            NbtMerge::Replace => match sources.last() {
+                Some(last) => nbt_ops::set(path, target, last),
+                None => Ok(0),
+            },
+            NbtMerge::Append => nbt_ops::modify_or_create(
+                path,
+                target,
+                &|| Tag::List(vanillite_nbt::List(Vec::new())),
+                &mut |t| {
+                    if matches!(t, Tag::List(_)) {
+                        for s in sources {
+                            nbt_ops::push_element(t, s);
+                        }
+                    }
+                    Ok(0)
+                },
+            ),
+            NbtMerge::Merge => nbt_ops::modify_or_create(
+                path,
+                target,
+                &|| Tag::Compound(vanillite_nbt::Compound::new()),
+                &mut |t| {
+                    if let Tag::Compound(c) = t {
+                        for s in sources {
+                            if let Tag::Compound(from) = s {
+                                merge_compound(c, from);
+                            }
+                        }
+                    }
+                    Ok(0)
+                },
+            ),
+        };
+    }
+
+    fn block_matches(
+        &self,
+        predicate: &vanillite_game::advancements::predicate::BlockPredicate,
+        state: BlockState,
+        nbt: Option<&vanillite_nbt::Compound>,
+        components: Option<&vanillite_game::loot::ComponentList>,
+    ) -> bool {
+        predicate.matches_block(state, nbt, components, &self.world)
+    }
+
+    fn environment(
+        &self,
+        attribute: u16,
+        at: Option<vanillite_base::Vec3>,
+    ) -> Option<vanillite_game::environment::Discrete> {
+        let global = self.world.global;
+        let level = self.world.level;
+        let world = global.dimensions.world(self.world.dimension)?;
+        let dimension_type = global.dimensions.kind(world).unwrap_or_default();
+        let facts = global.dimensions.facts(world);
+        // `EnvironmentAttributeSystem` of the level, as `loot_cmd::with_context` reads it.
+        let can_have_weather = level.settings.has_sky_light
+            && !facts.is_some_and(|f| f.has_ceiling)
+            && global.dimensions.name(world) != Some("minecraft:the_end");
+        let weather = can_have_weather.then(|| {
+            let w = level.weather();
+            (w.rain(), w.thunder())
+        });
+        let biome: Option<String> = at.and_then(|o| {
+            let p = BlockPos::containing(o.x, o.y, o.z);
+            level
+                .climate()
+                .map(|c| c.biomes.get(level.noise_biome(p)).name.clone())
+        });
+        let clocks = global.level.clocks();
+        let clock_ticks = |clock: usize| clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
+        Some(global.game().environment.discrete_value(
+            attribute,
+            &vanillite_game::environment::Sample {
+                dimension_type,
+                biome: biome.as_deref(),
+                clock_ticks: &clock_ticks,
+                weather,
+            },
+        ))
+    }
+}
+
+/// `CompoundTag.merge`: compounds merge, other values replace.
+fn merge_compound(into: &mut vanillite_nbt::Compound, from: &vanillite_nbt::Compound) {
+    for (k, v) in from.iter() {
+        match (into.get_mut(k), v) {
+            (Some(vanillite_nbt::Tag::Compound(a)), vanillite_nbt::Tag::Compound(b)) => {
+                merge_compound(a, b);
+            }
+            _ => into.insert(k, v.clone()),
+        }
+    }
+}
+
+/// The server's [`vanillite_game::loot::LootAccess`] of a level: the level as data pack
+/// loot conditions read it ([`with_loot_world`]).
+pub(crate) struct ServerLootAccess(std::sync::Weak<Global>);
+
+impl ServerLootAccess {
+    pub(crate) fn new(global: &std::sync::Arc<Global>) -> ServerLootAccess {
+        ServerLootAccess(std::sync::Arc::downgrade(global))
+    }
+}
+
+impl vanillite_game::loot::LootAccess for ServerLootAccess {
+    fn with_world(
+        &self,
+        level: &Level,
+        entities: &vanillite_game::entities::Entities,
+        this: Option<EntityId>,
+        f: &mut dyn FnMut(&dyn vanillite_game::loot::LootWorld),
+    ) {
+        if let Some(global) = self.0.upgrade() {
+            with_loot_world(level, entities, &global, this, |w| f(w));
+        }
+    }
 }
 
 /// Runs `f` with the level as data pack loot conditions read it; `this` is the entity the

@@ -421,6 +421,12 @@ impl Recipes {
         let mut int_files = BTreeMap::new();
         let mut float_files = BTreeMap::new();
         for root in roots {
+            // `pack.mcmeta`'s filter hides what the packs below have.
+            if let Some(filter) = vanillite_datapack::filter::PackFilter::of(root) {
+                filter.retain(&mut recipe_files, "recipe", ".json");
+                filter.retain(&mut int_files, "context_int_provider", ".json");
+                filter.retain(&mut float_files, "context_float_provider", ".json");
+            }
             let Ok(dir) = std::fs::read_dir(root.join("data")) else {
                 continue;
             };

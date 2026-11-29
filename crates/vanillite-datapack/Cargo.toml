@@ -21,6 +21,7 @@ vanillite-nbt.workspace = true
 log.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 sha1.workspace = true
+regex.workspace = true
 ureq = { workspace = true, optional = true }
 zip.workspace = true
 
