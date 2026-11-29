@@ -46,8 +46,10 @@
 //! the rest of the segment replays from that state in both (up to N times per segment); what
 //! diverges after a resync says so. One JSON line per replayed scenario goes to
 //! `<out>/sessions.jsonl` (`session`, `scenario`, `segment`, `start`, `end`, `resyncs`,
-//! `result`: equal, diverges, vanilla-error or vanillite-error, `divergence_tick`,
-//! `signature`, `text`).
+//! `result`: equal, diverges, vanilla-error, vanillite-error or bedrock-only, `divergence_tick`,
+//! `signature`, `text`, `bedrock_players`). Bedrock players are not replayed (#434): a session
+//! of Bedrock players alone is not replayed at all (`bedrock-only`), the text of the others
+//! names them.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -605,6 +607,8 @@ struct Segment {
     only: Option<String>,
     /// How many resyncs it starts after.
     resyncs: u32,
+    /// The Bedrock players the replay leaves out (#434).
+    bedrock: Vec<String>,
 }
 
 /// The scenarios of a segment: the whole one and, when its players go too far apart, one per
@@ -860,6 +864,34 @@ fn main() -> std::process::ExitCode {
                     .and_then(|s| s.to_str())
                     .unwrap_or("session");
                 let base = format!("session_{}", slug(stem));
+                let bedrock = vanillite_test::session::bedrock_players(dir);
+                if !bedrock.is_empty() && vanillite_test::session::players(dir).is_empty() {
+                    let text = format!(
+                        "not replayed: only Bedrock players ({}), not compared with Java \
+                         Vanilla",
+                        bedrock.join(", ")
+                    );
+                    println!("{base}: {text}");
+                    results.push_str(
+                        &serde_json::json!({
+                            "session": dir.display().to_string(),
+                            "scenario": base,
+                            "segment": 0,
+                            "start": 0,
+                            "end": null,
+                            "resyncs": 0,
+                            "result": "bedrock-only",
+                            "divergence_tick": null,
+                            "signature": null,
+                            "text": text,
+                            "bedrock_players": bedrock,
+                        })
+                        .to_string(),
+                    );
+                    results.push('\n');
+                    sessions.push((base, text));
+                    continue;
+                }
                 let marks = vanillite_test::session::marks(dir)
                     .into_iter()
                     .map(|(t, note)| {
@@ -905,6 +937,7 @@ fn main() -> std::process::ExitCode {
                         end: bounds.get(index + 1).copied(),
                         only: None,
                         resyncs: 0,
+                        bedrock: bedrock.clone(),
                     };
                     let name = if index == 0 {
                         base.clone()
@@ -1000,6 +1033,12 @@ fn main() -> std::process::ExitCode {
                 if let Some(marks) = marked.get(&name) {
                     result = format!("{result} ({marks})");
                 }
+                if !segment.bedrock.is_empty() {
+                    result = format!(
+                        "{result} (Bedrock players not compared: {})",
+                        segment.bedrock.join(", ")
+                    );
+                }
                 let (kind, tick, signature) = match &outcome {
                     Outcome::Same => ("equal", None, None),
                     Outcome::VanillaError(_) => ("vanilla-error", None, None),
@@ -1020,6 +1059,7 @@ fn main() -> std::process::ExitCode {
                         "divergence_tick": tick,
                         "signature": signature,
                         "text": result,
+                        "bedrock_players": segment.bedrock,
                     })
                     .to_string(),
                 );

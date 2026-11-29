@@ -63,6 +63,7 @@ pub use player_list::{PlayerEntry, PlayerList, Uuid};
 pub use players::player_actor;
 pub use scoreboard::{convert_team, entity_team, swap_scoreboard, team_push};
 pub use server::{GlobalTask, Server, ServerBuilder, ServerHandle, StartError, VANILLA_DIMENSIONS};
+pub use session_recording::bedrock_players;
 pub use slot::{Origin, Slot, SlotError};
 pub use tick_rate::TickRateManager;
 pub use vanillite_net::{VirtualConnection, VirtualOpener};
