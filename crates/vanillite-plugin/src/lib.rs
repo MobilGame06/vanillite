@@ -73,8 +73,8 @@ pub use generator::{
 };
 pub use registrar::{Permission, PermissionDefault, Registrar};
 pub use server::{
-    BossBar, Ctx, Environment, Owner, RayHit, Server, TaskId, WorldBorder, WorldCreator,
-    WorldDetails,
+    Batch, BossBar, ChunkSection, ChunkSnapshot, Ctx, Environment, Owner, RayHit, Server, TaskId,
+    WorldBorder, WorldCreator, WorldDetails,
 };
 pub use types::{
     AccessList, BlockBox, BlockPos, DataValue, Effect, Error, GameMode, Hand, Location, NO_BLOCK,

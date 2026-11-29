@@ -14,6 +14,7 @@ use vanillite_abi::{self as abi, Status, status};
 
 use vanillite_nbt::Tag;
 
+mod batch;
 mod v16;
 mod v18;
 use v16::*;
@@ -218,6 +219,8 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     registry_entry,
     chunk_capture,
     chunk_capture_nbt,
+    chunk_read: batch::chunk_read,
+    chunk_write: batch::chunk_write,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs

@@ -3659,6 +3659,57 @@ impl Chunks {
         Some(old)
     }
 
+    /// [`Self::set_block`] for many blocks of one section of a full chunk, with one chunk
+    /// lookup (batch edits): `new(index)` gives the state for section index
+    /// `(y * 16 + z) * 16 + x` or `None` to keep the block; `changed(pos, old, new)` follows
+    /// every block that changed. `false` if the chunk is not loaded full.
+    pub fn set_section_blocks(
+        &mut self,
+        pos: ChunkPos,
+        section_y: i32,
+        mut new: impl FnMut(usize) -> Option<BlockStateId>,
+        mut changed: impl FnMut(BlockPos, BlockStateId, BlockStateId),
+    ) -> bool {
+        let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
+            return false;
+        };
+        if holder.busy {
+            return false;
+        }
+        let Some(chunk) = holder.chunk.as_mut() else {
+            return false;
+        };
+        if chunk.status != ChunkStatus::Full {
+            return false;
+        }
+        let chunk = &mut Arc::make_mut(chunk).chunk;
+        let mut any = false;
+        for index in 0..4096usize {
+            let Some(state) = new(index) else {
+                continue;
+            };
+            let (x, y, z) = (
+                (index & 15) as u32,
+                (section_y << 4) | (index >> 8) as i32,
+                ((index >> 4) & 15) as u32,
+            );
+            let Some(old) = chunk.set_block(x, y, z, state) else {
+                continue;
+            };
+            let block = BlockPos::new((pos.x << 4) | x as i32, y, (pos.z << 4) | z as i32);
+            self.block_changes.push(block);
+            if self.slots.light.changes_light(old, state) {
+                self.relight.entry(pos).or_default().push(block);
+            }
+            changed(block, old, state);
+            any = true;
+        }
+        if any {
+            holder.touch(pos, &mut self.changed);
+        }
+        true
+    }
+
     /// How many block changes are recorded since the last [`Self::take_block_changes`].
     pub fn block_change_count(&self) -> usize {
         self.block_changes.len()

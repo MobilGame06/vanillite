@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 25;
+pub const ABI_MINOR: u16 = 26;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -1501,6 +1501,20 @@ abi! {
             /// Without neighbour and shape updates (no physics); clients still see the change.
             NO_PHYSICS = 1,
         }
+        /// Options of [`HostApi::chunk_read`] and [`HostApi::chunk_write`] ([`ChunkData::flags`]).
+        /// Since ABI 1.26.
+        pub mod batch_flag: u32 {
+            /// Loads the chunk first when it is not loaded (generating it if needed), as
+            /// `getChunkAt`; without it a chunk that is not loaded fails with
+            /// [`status::NOT_FOUND`].
+            LOAD = 1,
+            /// Writes with Vanilla's updates for every changed block (`setBlock` with neighbour
+            /// and shape updates, `onPlace` and drops), as [`set_mode::UPDATE`]. Without it the
+            /// blocks are set as they are, like a world editor's fast mode: no neighbour or shape
+            /// updates, no `onPlace`, no drops; block entities, points of interest, heightmaps
+            /// and light follow the new blocks either way.
+            UPDATE = 2,
+        }
     }
     structs {
         /// A borrowed UTF-8 string, valid for the call.
@@ -1562,6 +1576,54 @@ abi! {
             pub min: BlockPos,
             /// The highest corner.
             pub max: BlockPos,
+        }
+        /// One 16×16×16 section of a [`ChunkData`]: block states as a palette with 4096
+        /// indices, and the 64 biomes. Since ABI 1.26.
+        pub struct ChunkSection {
+            /// Section Y (block Y >> 4), inside the world's height.
+            pub y: i32,
+            /// Entries of `palette`: written by reads (1 to 4096), given by writes.
+            pub palette_len: u32,
+            /// Numeric block state ids. Reads need room for 4096 entries. In writes an entry of
+            /// [`limits::NO_BLOCK`] keeps the block that is there.
+            pub palette: *mut u32,
+            /// 4096 indices into `palette`, at `(y * 16 + z) * 16 + x` in section coordinates
+            /// (`0..16`). Null in a write that changes only biomes; reads always need it.
+            pub indices: *mut u16,
+            /// 64 numeric biome ids (the line numbers of `registry_entries` for
+            /// `minecraft:worldgen/biome`) at `(y * 4 + z) * 4 + x` in quart coordinates
+            /// (`0..4`); null to skip them. In writes an entry of [`limits::NO_BLOCK`] keeps the
+            /// biome that is there.
+            pub biomes: *mut u32,
+        }
+        /// A batch of whole sections of one chunk for [`HostApi::chunk_read`] and
+        /// [`HostApi::chunk_write`]. Since ABI 1.26.
+        pub struct ChunkData {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Chunk X.
+            pub x: i32,
+            /// Chunk Z.
+            pub z: i32,
+            /// Flags from [`batch_flag`].
+            pub flags: u32,
+            /// The sections, `section_count` records of `section_stride` bytes each.
+            pub sections: *mut ChunkSection,
+            /// Number of sections.
+            pub section_count: u32,
+            /// Size of one section record in bytes.
+            pub section_stride: u32,
+            /// Reads: receives the chunk's block entities as an SNBT list of compounds as
+            /// `/data get block` shows them (with `x`, `y`, `z` and `id`), `[]` without any;
+            /// null to skip them. Unused by writes.
+            pub block_entities_out: *const ByteSink,
+            /// Writes: block entity data as an SNBT list of compounds with absolute `x`, `y`,
+            /// `z`, merged after the blocks are written as `/data merge block` (positions
+            /// without a block entity or outside the chunk are skipped); empty for none. Unused
+            /// by reads.
+            pub block_entities_in: Str,
+            /// Writes: set to the number of blocks that changed.
+            pub changed: u32,
         }
         /// What a plugin library reports about itself before any other of its code runs.
         pub struct PluginInfo {
@@ -3267,6 +3329,25 @@ abi! {
             /// unknown handle. Frees the handle, also on failure. From any thread but a world's
             /// owner: it may wait for storage. Since ABI 1.25.
             pub chunk_capture_nbt: unsafe extern "C" fn(PluginId, u64, *const ByteSink) -> Status,
+            /// Reads whole sections of a chunk ([`ChunkData`]: blocks as palette and indices,
+            /// biomes, block entities). With the context of a callback that owns the world it
+            /// runs at once. With a null context, from a thread that runs no plugin callback
+            /// (the plugin's own threads), it is queued to the world's owner, runs between the
+            /// world's ticks and the call waits for it; [`status::WRONG_OWNER`] from a callback
+            /// that does not own the world (waiting there could deadlock).
+            /// [`status::NOT_FOUND`] for a chunk that is not loaded (see [`batch_flag::LOAD`])
+            /// or an unloaded world, [`status::INVALID_ARGUMENT`] for a section outside the
+            /// world's height. Since ABI 1.26.
+            pub chunk_read: unsafe extern "C" fn(PluginId, *mut Context, u32, *mut ChunkData) -> Status,
+            /// Writes whole sections of a chunk ([`ChunkData`]) on the world's owner, with the
+            /// same threads as `chunk_read`: blocks (in fast mode without
+            /// [`batch_flag::UPDATE`]), biomes and block entity data. Light and heightmaps are
+            /// recomputed; players get each changed section once (one section update, after the
+            /// world's next tick) and changed biomes with one biome update per chunk.
+            /// [`status::INVALID_ARGUMENT`] for an unknown block state or biome id, a palette
+            /// index out of range or a section outside the world's height; nothing is written
+            /// then. Since ABI 1.26.
+            pub chunk_write: unsafe extern "C" fn(PluginId, *mut Context, u32, *mut ChunkData) -> Status,
         }
     }
 }

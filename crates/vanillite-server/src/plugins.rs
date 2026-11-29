@@ -25,6 +25,7 @@ use crate::global::Global;
 use crate::player_list::Uuid;
 use crate::world::ServerWorld;
 
+mod batch_api;
 mod bukkit_setup;
 mod entity_api;
 mod populators;
@@ -367,6 +368,21 @@ impl ServerAccess for Services {
             }
         });
         Ok(())
+    }
+
+    fn run_on_world(&self, world: u32, task: vanillite_plugin_host::WorldTask) -> bool {
+        let Some(global) = self.global.upgrade() else {
+            return false;
+        };
+        let (Ok(id), Some(handle)) = (u16::try_from(world), global.handle.get()) else {
+            return false;
+        };
+        let weak = self.global.clone();
+        handle.run_in_world(crate::world::WorldId(id), move |w| {
+            if let Some(global) = weak.upgrade() {
+                task(&mut PluginWorld(w, &global));
+            }
+        })
     }
 
     fn online_players(&self) -> Vec<u128> {
@@ -1638,6 +1654,14 @@ impl WorldAccess for PluginWorld<'_> {
         z: i32,
     ) -> Result<Box<dyn vanillite_plugin_host::ChunkCaptured>, i32> {
         world16_api::chunk_capture(self, x, z)
+    }
+
+    fn read_chunk(&mut self, read: &mut vanillite_plugin_host::ChunkRead<'_>) -> Result<(), i32> {
+        batch_api::read_chunk(self, read)
+    }
+
+    fn write_chunk(&mut self, write: &vanillite_plugin_host::ChunkWrite<'_>) -> Result<u32, i32> {
+        batch_api::write_chunk(self, write)
     }
 
     fn force_load(&mut self, x: i32, z: i32, on: bool) -> Result<(), i32> {
