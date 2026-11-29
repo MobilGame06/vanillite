@@ -1044,7 +1044,7 @@ fn fuzz_actions(
 
 /// `/forceload add` commands for the chunks `min..=max` and [`PREPARE_MARGIN`] around them,
 /// in squares of at most 256 chunks.
-fn forceload(min: [i32; 2], max: [i32; 2]) -> Vec<String> {
+pub(crate) fn forceload(min: [i32; 2], max: [i32; 2]) -> Vec<String> {
     let (x0, z0) = (min[0] - PREPARE_MARGIN, min[1] - PREPARE_MARGIN);
     let (x1, z1) = (max[0] + PREPARE_MARGIN, max[1] + PREPARE_MARGIN);
     let mut out = Vec::new();
@@ -1074,7 +1074,7 @@ fn properties(port: u16) -> String {
     )
 }
 
-fn free_port() -> Result<u16> {
+pub(crate) fn free_port() -> Result<u16> {
     std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|l| l.local_addr())
         .map(|a| a.port())
@@ -1146,6 +1146,59 @@ fn vanilla_session(
     commands: &[String],
     log: &Path,
 ) -> Result<()> {
+    vanilla_server(work_dir, run_dir, upgrade, log, &mut |exchange| {
+        for c in commands {
+            if c.starts_with("place ") {
+                let mut tries = 0;
+                loop {
+                    let answer = exchange(
+                        Some(c),
+                        &[
+                            "Loaded template",
+                            "not loaded",
+                            "Unknown",
+                            "Failed",
+                            "no template",
+                        ],
+                        // The largest schematics (p16_cpu) take minutes to place.
+                        Duration::from_secs(600),
+                    )?;
+                    if answer.contains("Loaded template") {
+                        break;
+                    }
+                    tries += 1;
+                    if !answer.contains("not loaded") || tries > 60 {
+                        return Err(format!("`{c}`: {answer}; see {}", log.display()));
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            } else if c.starts_with("forceload") {
+                exchange(
+                    Some(c),
+                    &["force loaded", "No chunks"],
+                    Duration::from_secs(60),
+                )?;
+            } else {
+                exchange(Some(c), &[], Duration::ZERO)?;
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Sends a line to the server (if any) and waits up to the time for a line of its output that
+/// holds one of the words (none: no wait); returns that line.
+pub(crate) type Exchange<'a> = dyn FnMut(Option<&str>, &[&str], Duration) -> Result<String> + 'a;
+
+/// Runs the Vanilla dedicated server in `run_dir` (libraries from `work_dir`), runs `script`
+/// once it is up, then saves and stops it. Its output goes to `log`.
+pub(crate) fn vanilla_server(
+    work_dir: &Path,
+    run_dir: &Path,
+    upgrade: bool,
+    log: &Path,
+    script: &mut dyn FnMut(&mut Exchange<'_>) -> Result<()>,
+) -> Result<()> {
     let mut cmd = Command::new(java_tool("java"));
     cmd.current_dir(run_dir)
         .arg(format!("-DbundlerRepoDir={}", work_dir.display()))
@@ -1199,8 +1252,8 @@ fn vanilla_session(
             match rx.recv_timeout(left) {
                 Ok(line) => {
                     let _ = writeln!(log_file, "{line}");
-                    if let Some(w) = what.iter().find(|w| line.contains(**w)) {
-                        return Ok((*w).to_owned());
+                    if what.iter().any(|w| line.contains(*w)) {
+                        return Ok(line);
                     }
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -1217,41 +1270,19 @@ fn vanilla_session(
     };
     let result = (|| -> Result<()> {
         wait_for(&["Done ("], Duration::from_secs(25 * 60))?;
-        let mut send = |line: &str| -> Result<()> {
+        let send = |stdin: &mut std::process::ChildStdin, line: &str| -> Result<()> {
             writeln!(stdin, "{line}").map_err(|e| format!("server stdin: {e}"))
         };
-        for c in commands {
-            if c.starts_with("place ") {
-                let mut tries = 0;
-                loop {
-                    send(c)?;
-                    let answer = wait_for(
-                        &[
-                            "Loaded template",
-                            "not loaded",
-                            "Unknown",
-                            "Failed",
-                            "no template",
-                        ],
-                        // The largest schematics (p16_cpu) take minutes to place.
-                        Duration::from_secs(600),
-                    )?;
-                    if answer == "Loaded template" {
-                        break;
-                    }
-                    tries += 1;
-                    if answer != "not loaded" || tries > 60 {
-                        return Err(format!("`{c}`: {answer}; see {}", log.display()));
-                    }
-                    std::thread::sleep(Duration::from_secs(1));
-                }
-            } else {
-                send(c)?;
-                if c.starts_with("forceload") {
-                    wait_for(&["force loaded", "No chunks"], Duration::from_secs(60))?;
-                }
+        script(&mut |line, what, limit| {
+            if let Some(line) = line {
+                send(&mut stdin, line)?;
             }
-        }
+            if what.is_empty() {
+                return Ok(String::new());
+            }
+            wait_for(what, limit)
+        })?;
+        let mut send = |line: &str| send(&mut stdin, line);
         send("save-all flush")?;
         wait_for(&["Saved the game"], Duration::from_secs(600))?;
         send("stop")?;

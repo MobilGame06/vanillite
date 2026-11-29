@@ -246,6 +246,10 @@ pub struct SaveSettings {
     /// Bytes of saves waiting for IO above which no more saves are queued: chunks stay loaded
     /// and rounds pause (`storage.max-pending-writes`).
     pub max_backlog: usize,
+    /// Bytes of unloaded chunks waiting to be encoded above which their encode jobs run before
+    /// generation: otherwise generation that never catches up (explorers on one core) starves
+    /// them, and every unloaded chunk stays in memory whole (#324).
+    pub max_unsaved_unloaded: usize,
 }
 
 impl Default for SaveSettings {
@@ -256,6 +260,7 @@ impl Default for SaveSettings {
             min_chunks_per_tick: 16,
             commit_interval: 30 * 20,
             max_backlog: 64 << 20,
+            max_unsaved_unloaded: 32 << 20,
         }
     }
 }
@@ -399,6 +404,15 @@ impl Holder {
     fn unsaved(&self) -> bool {
         self.dirty || self.entities_dirty || self.poi_dirty
     }
+}
+
+/// The newest encode job (its token) whose record of each kind a chunk's pending snapshots
+/// submitted: a job that runs after a newer one skips the records that one already wrote.
+#[derive(Default)]
+struct Submitted {
+    blocks: AtomicU64,
+    entities: AtomicU64,
+    poi: AtomicU64,
 }
 
 /// A chunk captured for saving and the records to write.
@@ -645,9 +659,13 @@ pub struct Chunks {
     loads: FxHashMap<Token, PendingLoad>,
     /// Snapshots being encoded; a load of such a chunk takes this version. Once submitted,
     /// the store answers loads from the pending write.
-    encoding: FxHashMap<ChunkPos, Arc<ProtoChunk>>,
+    encoding: FxHashMap<ChunkPos, (Arc<ProtoChunk>, Arc<Submitted>)>,
+    /// Held by encode jobs while they check [`Submitted`] and submit.
+    submit_order: Arc<Mutex<()>>,
     /// Encode jobs whose records are not submitted yet.
     encode_jobs: usize,
+    /// Heap bytes of the unloaded chunks in `encoding` (their only copy).
+    unloaded_encoding_bytes: usize,
     /// Encode jobs of the save round whose records are not submitted yet.
     round_jobs: usize,
     /// Chunks changed since they were last captured, in change order.
@@ -698,6 +716,10 @@ pub struct Chunks {
     sub_tick: i64,
     /// Live chunks with post-processing marks not handled yet.
     post_process: Vec<ChunkPos>,
+    /// Live chunks whose stored ticks wait for the chunk to tick (`startTickingChunk`).
+    unpack_ticks: Vec<ChunkPos>,
+    /// Whether a chunk became full or a level changed since [`Self::unpack_ticks`] was checked.
+    ticking_changed: bool,
     /// Chunks that passed the spawn step since the last [`Self::take_generated`].
     generated: Vec<ChunkPos>,
     /// Chunks that became live since the last [`Chunks::take_promoted`].
@@ -811,7 +833,9 @@ impl Chunks {
             next_token: 0,
             loads: FxHashMap::default(),
             encoding: FxHashMap::default(),
+            submit_order: Arc::default(),
             encode_jobs: 0,
+            unloaded_encoding_bytes: 0,
             round_jobs: 0,
             changed: Vec::new(),
             round: None,
@@ -837,6 +861,8 @@ impl Chunks {
             game_time: 0,
             sub_tick: 0,
             post_process: Vec::new(),
+            unpack_ticks: Vec::new(),
+            ticking_changed: false,
             generated: Vec::new(),
             promoted: Vec::new(),
             generated_full: Vec::new(),
@@ -923,7 +949,8 @@ impl Chunks {
                         .as_ref()
                         .map_or(0, |c| size_of::<ProtoChunk>() + c.chunk.heap_bytes())
             })
-            .sum()
+            .sum::<usize>()
+            + self.unloaded_encoding_bytes
     }
 
     // --- Tickets -------------------------------------------------------------------------
@@ -1139,6 +1166,7 @@ impl Chunks {
         if old == new {
             return;
         }
+        self.ticking_changed = true;
         if visibility_of_level(old) != visibility_of_level(new) {
             self.visibility_check.push(pos);
         }
@@ -1474,6 +1502,7 @@ impl Chunks {
                 break;
             }
         }
+        self.start_ticking();
         // What changed since the last tick ended (tasks between ticks).
         self.start_relights();
         self.unload();
@@ -1546,6 +1575,7 @@ impl Chunks {
     pub fn is_idle(&self) -> bool {
         self.in_flight == 0
             && self.encode_jobs == 0
+            && !(self.ticking_changed && !self.unpack_ticks.is_empty())
             && self.check.is_empty()
             && self.unload_candidates.is_empty()
             && self.visibility_changes.is_empty()
@@ -1898,10 +1928,15 @@ impl Chunks {
                     );
                 }
                 for Snapshot { chunk, .. } in chunks {
+                    if !round {
+                        self.unloaded_encoding_bytes = self
+                            .unloaded_encoding_bytes
+                            .saturating_sub(chunk.chunk.heap_bytes());
+                    }
                     if self
                         .encoding
                         .get(&chunk.pos)
-                        .is_some_and(|encoding| Arc::ptr_eq(encoding, &chunk))
+                        .is_some_and(|(encoding, _)| Arc::ptr_eq(encoding, &chunk))
                     {
                         self.encoding.remove(&chunk.pos);
                     }
@@ -2169,7 +2204,7 @@ impl Chunks {
         };
         if let Some(encoding) = self.encoding.get(&pos) {
             // A save being encoded answers the load.
-            holder.chunk = Some(Arc::clone(encoding));
+            holder.chunk = Some(Arc::clone(&encoding.0));
             holder.sync_full();
             holder.entities_stored = true;
             holder.touch(pos, &mut self.changed);
@@ -2387,14 +2422,39 @@ impl Chunks {
             self.post_process.push(pos);
         }
         self.promoted.push(pos);
-        // Stored ticks hold delays relative to the save; the next save writes them anew from
-        // the game time then, even if nothing else changes (the new `LevelChunk` is unsaved).
+        self.ticking_changed = true;
+        // Stored ticks hold delays relative to the save and stay pending until the chunk ticks;
+        // the next save writes them anew, even if nothing else changes (the new `LevelChunk` is
+        // unsaved).
         let ticks = !blocks.is_empty() || !fluids.is_empty();
-        self.block_ticks.add_container(pos, &blocks, self.game_time);
-        self.fluid_ticks.add_container(pos, &fluids, self.game_time);
+        self.block_ticks.add_container(pos, blocks);
+        self.fluid_ticks.add_container(pos, fluids);
         if ticks {
+            self.unpack_ticks.push(pos);
             self.mark_dirty(pos);
         }
+    }
+
+    /// `ChunkMap.prepareTickingChunk` → `startTickingChunk`: the stored ticks of chunks that
+    /// started ticking join the world's queues at the current game time, in the order the
+    /// chunks became full.
+    fn start_ticking(&mut self) {
+        if !std::mem::take(&mut self.ticking_changed) || self.unpack_ticks.is_empty() {
+            return;
+        }
+        let mut waiting = std::mem::take(&mut self.unpack_ticks);
+        waiting.retain(|&pos| {
+            if !self.block_ticks.has_pending(pos) && !self.fluid_ticks.has_pending(pos) {
+                return false;
+            }
+            if !self.is_ticking_chunk(pos) {
+                return true;
+            }
+            self.block_ticks.unpack(pos, self.game_time);
+            self.fluid_ticks.unpack(pos, self.game_time);
+            false
+        });
+        self.unpack_ticks = waiting;
     }
 
     /// Whether a chunk that became live since the start of the last [`Chunks::tick`] was
@@ -2704,14 +2764,36 @@ impl Chunks {
         if chunks.is_empty() {
             return;
         }
+        // Snapshots of one chunk may be encoded in any order: they share what was submitted.
+        let mut submitted = Vec::with_capacity(chunks.len());
         for snapshot in &chunks {
-            self.encoding
-                .insert(snapshot.chunk.pos, Arc::clone(&snapshot.chunk));
+            let shared = self
+                .encoding
+                .get(&snapshot.chunk.pos)
+                .map_or_else(Arc::default, |(_, s)| Arc::clone(s));
+            self.encoding.insert(
+                snapshot.chunk.pos,
+                (Arc::clone(&snapshot.chunk), Arc::clone(&shared)),
+            );
+            submitted.push(shared);
+            if !round {
+                self.unloaded_encoding_bytes += snapshot.chunk.chunk.heap_bytes();
+            }
         }
+        // Saving is due anyway; above the limit it goes first, so memory stays bounded.
+        let urgent =
+            !round && self.unloaded_encoding_bytes > self.settings.save.max_unsaved_unloaded;
         let per_job = self.slots.codec.chunks_per_job().max(1);
         let dimension = self.settings.save.dimension;
-        for batch in chunks.chunks(per_job) {
+        let priority = if urgent {
+            job_priority(0, 0, 0)
+        } else {
+            job_priority(MAX_LEVEL + 1, MAX_LEVEL + 1, 0)
+        };
+        for (batch, submitted) in chunks.chunks(per_job).zip(submitted.chunks(per_job)) {
             let batch = batch.to_vec();
+            let submitted = submitted.to_vec();
+            let order = Arc::clone(&self.submit_order);
             let codec = Arc::clone(&self.slots.codec);
             let store = Arc::clone(&self.slots.store);
             let tx = self.done_tx.clone();
@@ -2721,44 +2803,50 @@ impl Chunks {
             self.encode_jobs += 1;
             self.round_jobs += usize::from(round);
             self.slots.executor.spawn(
-                job_priority(MAX_LEVEL + 1, MAX_LEVEL + 1, 0),
+                priority,
                 Box::new(move || {
+                    let seq = token.0;
+                    let newer = |written: &AtomicU64| written.load(Ordering::Relaxed) > seq;
                     let mut ops = Vec::with_capacity(batch.len());
                     let mut errors = Vec::new();
-                    for snapshot in &batch {
+                    for (snapshot, written) in batch.iter().zip(&submitted) {
                         let chunk = &snapshot.chunk;
-                        if snapshot.blocks {
+                        if snapshot.blocks && !newer(&written.blocks) {
                             match codec.encode(chunk) {
-                                Ok((meta, bytes)) => ops.push(StoreOp::Put {
-                                    key: RecordKey::chunk(dimension, chunk.pos),
-                                    meta,
-                                    bytes,
-                                }),
+                                Ok((meta, bytes)) => ops.push((
+                                    &written.blocks,
+                                    StoreOp::Put {
+                                        key: RecordKey::chunk(dimension, chunk.pos),
+                                        meta,
+                                        bytes,
+                                    },
+                                )),
                                 Err(e) => errors.push((chunk.pos, e)),
                             }
                         }
-                        if snapshot.entities {
+                        if snapshot.entities && !newer(&written.entities) {
                             let key = RecordKey::entities(dimension, chunk.pos);
                             if chunk.entities.is_empty() {
                                 // `EntityStorage.storeEntities`: no entities, no record.
-                                ops.push(StoreOp::Delete(key));
+                                ops.push((&written.entities, StoreOp::Delete(key)));
                             } else {
                                 match codec.encode_entities(chunk) {
-                                    Ok((meta, bytes)) => {
-                                        ops.push(StoreOp::Put { key, meta, bytes });
-                                    }
+                                    Ok((meta, bytes)) => ops.push((
+                                        &written.entities,
+                                        StoreOp::Put { key, meta, bytes },
+                                    )),
                                     Err(e) => errors.push((chunk.pos, e)),
                                 }
                             }
                         }
-                        if snapshot.poi {
+                        if snapshot.poi && !newer(&written.poi) {
                             let key = RecordKey::poi(dimension, chunk.pos);
                             if chunk.poi.is_none() {
-                                ops.push(StoreOp::Delete(key));
+                                ops.push((&written.poi, StoreOp::Delete(key)));
                             } else {
                                 match codec.encode_poi(chunk) {
                                     Ok((meta, bytes)) => {
-                                        ops.push(StoreOp::Put { key, meta, bytes });
+                                        ops.push((&written.poi, StoreOp::Put { key, meta, bytes }))
                                     }
                                     Err(e) => errors.push((chunk.pos, e)),
                                 }
@@ -2766,7 +2854,20 @@ impl Chunks {
                         }
                     }
                     if !ops.is_empty() {
-                        store.submit(token, ops, Priority::Background, inbox);
+                        // A newer snapshot's job may have run first (it went first above the
+                        // limit, or ran on another worker): its records stay.
+                        let _order = order.lock().unwrap_or_else(PoisonError::into_inner);
+                        let ops: Vec<StoreOp> = ops
+                            .into_iter()
+                            .filter(|(written, _)| !newer(written))
+                            .map(|(written, op)| {
+                                written.store(seq, Ordering::Relaxed);
+                                op
+                            })
+                            .collect();
+                        if !ops.is_empty() {
+                            store.submit(token, ops, Priority::Background, inbox);
+                        }
                     }
                     tx.send(Done::Encoded {
                         round,

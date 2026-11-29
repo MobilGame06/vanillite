@@ -1153,6 +1153,14 @@ impl WorldAccess for LevelView<'_> {
         entity_api::vehicle(self, entity)
     }
 
+    fn mob_target(&self, mob: u128) -> Result<Option<u128>, i32> {
+        entity_api::mob_target(self, mob)
+    }
+
+    fn set_mob_target(&mut self, _mob: u128, _target: Option<u128>) -> Result<(), i32> {
+        Err(vanillite_abi::status::WRONG_OWNER)
+    }
+
     fn navigate(&mut self, _mob: u128, _to: [f64; 3], _speed: f64) -> Result<(), i32> {
         Err(vanillite_abi::status::WRONG_OWNER)
     }

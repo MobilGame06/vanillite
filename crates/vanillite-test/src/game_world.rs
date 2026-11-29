@@ -2103,6 +2103,7 @@ fn open_level(
     let chunks = Chunks::new(info, ChunkSettings::default(), slots);
     let mut settings = LevelSettings::default();
     apply_rules(&mut settings, &mut GameRules::default(), &spec.rules)?;
+    apply_profile(&mut settings, &spec.profile)?;
     let network_ids = Arc::new(NetworkIds::new());
     let mut level = Level::new(
         chunks,
@@ -2149,6 +2150,24 @@ fn weather_data(spec: &WorldSpec) -> WeatherData {
         _ => {}
     }
     data
+}
+
+/// The world simulation rules of a profile other than `vanilla` (budgets, exploits, hoppers,
+/// items, explosions; Vanilla's `max-chained-neighbor-updates`): the fluid fuzzer (#372) runs
+/// its Vanilla recordings in the `paper` and `performance` profiles too. Everything else of
+/// the game world stays Vanilla's.
+fn apply_profile(settings: &mut LevelSettings, profile: &str) -> Result<(), String> {
+    use vanillite_config::{Profile, RuleSet, WorldRules};
+    let profile = Profile::parse(profile).ok_or_else(|| format!("unknown profile `{profile}`"))?;
+    if profile != Profile::Vanilla {
+        let max_chained = settings.max_chained_neighbor_updates;
+        vanillite_server::apply_simulation_rules(
+            settings,
+            &WorldRules::for_profile(profile),
+            max_chained,
+        );
+    }
+    Ok(())
 }
 
 fn apply_rules(
