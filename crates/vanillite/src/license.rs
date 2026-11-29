@@ -1,6 +1,6 @@
-//! The licence files of the release archives, embedded: `vanillite --license` prints them, and
-//! on Windows, where the server is also downloaded as a bare `vanillite.exe`, the start writes
-//! the missing ones into the server folder.
+//! The licence files of the release archives, embedded: the server is also downloaded as a bare
+//! binary, so `vanillite --license` prints them and the start writes the missing ones into the
+//! server folder.
 
 use std::path::Path;
 

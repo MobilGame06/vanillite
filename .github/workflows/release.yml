@@ -5,7 +5,8 @@ name: Release
 # "Releases"). Pre-release versions become GitHub pre-releases. A manual run is a dry run: it
 # builds and uploads the archives as workflow artifacts and publishes nothing. Docker Hub
 # images come from docker.yml on the same tag. On a tag, vanillite.exe is code-signed before the
-# release is published (in the zip and as the bare vanillite-<version>-mc<mc>-windows-x86_64.exe) when the release-signing environment holds the signing secrets
+# release is published (in the zip and as the bare vanillite-<version>-mc<mc>-windows-x86_64.exe;
+# every platform also gets its bare binary next to its archive) when the release-signing environment holds the signing secrets
 # (docs/development.md, "Signing the Windows build"); without them it is published unsigned.
 on:
   push:
@@ -252,7 +253,7 @@ jobs:
             else
               signature="\`vanillite.exe\` code signature follows shortly (publisher: Open Source Developer Hannes Thöne); until then Windows SmartScreen may warn on the first start."
             fi
-            echo "Download the archive for your system, unpack it and start \`vanillite\` (\`vanillite.exe\` on Windows); the README.txt inside explains the first start. Windows: or download \`${NAME}-windows-x86_64.exe\` alone, put it into its own folder and start it; the first start writes LICENSE, NOTICE and README.txt next to it, and \`--license\` prints the licence. Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/vanillite:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS. $signature"
+            echo "Download the archive for your system, unpack it and start \`vanillite\` (\`vanillite.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE and README.txt next to it, and \`--license\` prints the licence. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`vanillite-gnu\`). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/vanillite:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS. $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then

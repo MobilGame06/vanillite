@@ -372,7 +372,7 @@ written by hand. `vanillite --version` and the first log line show both and the 
 |---|---|---|
 | Git tag, GitHub release | `v<version>+mc<minecraft>` | `v0.1.0-beta.1+mc26.3` |
 | Release archive | `vanillite-<version>-mc<minecraft>-<os>-<arch>.<tar.gz\|zip>` | `vanillite-0.1.0-beta.1-mc26.3-windows-x86_64.zip` |
-| Windows executable without archive | `vanillite-<version>-mc<minecraft>-windows-<arch>.exe` | `vanillite-0.1.0-beta.1-mc26.3-windows-x86_64.exe` |
+| Bare server binary (without archive) | `vanillite-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `vanillite-0.1.0-beta.1-mc26.3-linux-x86_64`, `vanillite-0.1.0-beta.1-mc26.3-windows-x86_64.exe` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.3` |
 | Docker tag, newest of a channel for a Minecraft version | `mc<minecraft>-<channel>`, stable: `mc<minecraft>` | `mc26.3-beta`, `mc26.3` |
 | Docker tag, newest of a channel | `<channel>` | `beta` |

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packs a release archive: the server binary, LICENSE, NOTICE and README.txt in a folder named
-# like the archive. Windows gets a .zip, the others a .tar.gz; Windows also gets the bare
-# executable as <out dir>/vanillite-<version>-mc<minecraft>-windows-<arch>.exe, which carries the
+# like the archive. Windows gets a .zip, the others a .tar.gz. The bare server binary also goes
+# into <out dir>, named like the archive (<stem>.exe on Windows, <stem> elsewhere); it carries the
 # licence files itself (vanillite --license, written into the server folder on the first start).
 #
 #   scripts/release/package.sh <binary> <os> <arch> <out dir> [<extra binary>...]
@@ -48,8 +48,6 @@ if [[ "$os" == windows ]]; then
     archive="$out/$stem.zip"
     rm -f "$archive"
     (cd "$stage" && 7z a -tzip -bso0 "$archive" "$stem")
-    cp "$stage/$stem/$exe" "$out/$stem.exe"
-    echo "$out/$stem.exe"
 else
     archive="$out/$stem.tar.gz"
     owner=()
@@ -57,3 +55,7 @@ else
     tar -C "$stage" ${owner[@]+"${owner[@]}"} -czf "$archive" "$stem"
 fi
 echo "$archive"
+bare="$out/$stem"
+[[ "$os" == windows ]] && bare="$out/$stem.exe"
+install -m 755 "$binary" "$bare"
+echo "$bare"

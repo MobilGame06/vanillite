@@ -225,9 +225,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     let baseline = cpu::dispatch();
     let runtime = runtime::dispatch(&dir, &version());
     logger::init();
-    if cfg!(windows) {
-        license::write_missing(&dir);
-    }
+    license::write_missing(&dir);
     runtime.log();
     match baseline {
         Some(why) => log::info!("CPU build: {} ({why})", cpu::level()),
