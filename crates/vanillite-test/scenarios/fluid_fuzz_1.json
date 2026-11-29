@@ -1,0 +1,473 @@
+{
+  "actions": [
+    {
+      "block": "minecraft:water[level=6]",
+      "op": "place",
+      "pos": [
+        23,
+        -58,
+        6
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=6]",
+      "op": "place",
+      "pos": [
+        19,
+        -49,
+        6
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:oak_leaves[distance=1,persistent=true,waterlogged=true]",
+      "op": "place",
+      "pos": [
+        22,
+        -57,
+        12
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        20,
+        -56,
+        6
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        20,
+        -53,
+        4
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        12,
+        -57,
+        5
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=3]",
+      "op": "place",
+      "pos": [
+        25,
+        -55,
+        4
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        26,
+        -58,
+        12
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        24,
+        -60,
+        10
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        18,
+        -60,
+        11
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=7]",
+      "op": "place",
+      "pos": [
+        17,
+        -54,
+        6
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        16,
+        -56,
+        10
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        18,
+        -55,
+        12
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=9]",
+      "op": "place",
+      "pos": [
+        20,
+        -57,
+        4
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        13,
+        -51,
+        4
+      ],
+      "tick": 1
+    },
+    {
+      "block": "minecraft:water[level=10]",
+      "op": "place",
+      "pos": [
+        15,
+        -54,
+        6
+      ],
+      "tick": 1
+    },
+    {
+      "chunks": [
+        [
+          1,
+          -1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          -1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "op": "unforce",
+      "tick": 1
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        15,
+        -57,
+        10
+      ],
+      "tick": 12
+    },
+    {
+      "block": "minecraft:water[level=4]",
+      "op": "place",
+      "pos": [
+        15,
+        -53,
+        9
+      ],
+      "tick": 13
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        19,
+        -59,
+        6
+      ],
+      "tick": 28
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        23,
+        -60,
+        4
+      ],
+      "tick": 40
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        14,
+        -60,
+        9
+      ],
+      "tick": 52
+    },
+    {
+      "chunks": [
+        [
+          1,
+          -1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          -1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "op": "force",
+      "tick": 52
+    },
+    {
+      "block": "minecraft:mangrove_roots[waterlogged=true]",
+      "op": "place",
+      "pos": [
+        26,
+        -60,
+        3
+      ],
+      "tick": 74
+    },
+    {
+      "block": "minecraft:lava[level=0]",
+      "op": "place",
+      "pos": [
+        16,
+        -51,
+        7
+      ],
+      "tick": 78
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        23,
+        -59,
+        3
+      ],
+      "tick": 90
+    },
+    {
+      "block": "minecraft:water[level=0]",
+      "op": "place",
+      "pos": [
+        22,
+        -56,
+        11
+      ],
+      "tick": 98
+    }
+  ],
+  "description": "Fluid fuzz (#372) seed 1: flat flat (known terrain), 25 fluid changes.",
+  "region": [
+    [
+      11,
+      -63,
+      3
+    ],
+    [
+      26,
+      -49,
+      13
+    ]
+  ],
+  "setup": [
+    {
+      "block": "minecraft:cobblestone",
+      "from": [
+        20,
+        -60,
+        11
+      ],
+      "op": "fill",
+      "to": [
+        20,
+        -59,
+        14
+      ]
+    },
+    {
+      "block": "minecraft:cobblestone",
+      "from": [
+        21,
+        -60,
+        11
+      ],
+      "op": "fill",
+      "to": [
+        21,
+        -60,
+        14
+      ]
+    },
+    {
+      "block": "minecraft:air",
+      "from": [
+        11,
+        -61,
+        9
+      ],
+      "op": "fill",
+      "to": [
+        12,
+        -61,
+        10
+      ]
+    },
+    {
+      "block": "minecraft:oak_planks",
+      "from": [
+        22,
+        -60,
+        6
+      ],
+      "op": "fill",
+      "to": [
+        25,
+        -59,
+        6
+      ]
+    },
+    {
+      "block": "minecraft:oak_planks",
+      "from": [
+        22,
+        -60,
+        7
+      ],
+      "op": "fill",
+      "to": [
+        25,
+        -60,
+        7
+      ]
+    },
+    {
+      "block": "minecraft:sponge",
+      "from": [
+        19,
+        -60,
+        12
+      ],
+      "op": "fill",
+      "to": [
+        23,
+        -58,
+        12
+      ]
+    },
+    {
+      "block": "minecraft:air",
+      "op": "set",
+      "pos": [
+        19,
+        -60,
+        12
+      ]
+    },
+    {
+      "block": "minecraft:glass",
+      "from": [
+        11,
+        -60,
+        7
+      ],
+      "op": "fill",
+      "to": [
+        12,
+        -60,
+        11
+      ]
+    },
+    {
+      "block": "minecraft:sand",
+      "from": [
+        13,
+        -60,
+        9
+      ],
+      "op": "fill",
+      "to": [
+        13,
+        -57,
+        12
+      ]
+    },
+    {
+      "block": "minecraft:mangrove_roots[waterlogged=false]",
+      "op": "set",
+      "pos": [
+        26,
+        -60,
+        3
+      ]
+    },
+    {
+      "block": "minecraft:oak_leaves[distance=1,persistent=true,waterlogged=false]",
+      "op": "set",
+      "pos": [
+        22,
+        -57,
+        12
+      ]
+    }
+  ],
+  "ticks": 200,
+  "tier": "fast",
+  "world": {
+    "seed": 0
+  }
+}

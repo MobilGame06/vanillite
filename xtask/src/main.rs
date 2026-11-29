@@ -47,6 +47,7 @@ mod golden;
 mod loadtest;
 mod merge;
 mod parity;
+mod parity_fluids;
 mod parity_worlds;
 mod version;
 mod weak;
@@ -139,6 +140,20 @@ pub const USAGE: &str = "usage:
       ~/.cache/vanillite/parity-worlds/ (SHA-256 checked), upgraded or pasted by the pinned
       Vanilla server, then run like soak scenarios (blocks, ticks, entities and block entities
       per tick). Writes target/parity-worlds/summary.md and <world>.md. Runs nightly.
+  cargo xtask parity fluids [--synthetic] [--worlds N] [--seed N] [--count N] [--minutes N]
+                            [--jobs N] [--ticks N] [--profiles a,b] [--adopt N]
+      The fluid fuzzer (#372): random air becomes water or lava (sources, flowing and falling
+      levels), waterloggable blocks become waterlogged, at once and over the first ticks, in
+      real terrain (village, ocean edge, slopes, river, caves of --worlds world seeds, default
+      2, generated and saved once by the pinned Vanilla into ~/.cache/vanillite/
+      parity-fluids/; a fresh place both servers generate during the run) and synthetic
+      terrain (flat overworld, flat Nether); regions cross chunk borders, some runs unload
+      and reload the chunks on one side. Vanilla records each scenario (--ticks, default
+      300), Vanillite runs it in the profiles vanilla, paper and performance (--profiles) and
+      every tick is compared; divergences are shrunk into target/parity-fluids/found/
+      (summary.md). --synthetic skips the Vanilla preparation. --adopt N makes the first N
+      equal synthetic scenarios fast parity scenarios (scenarios/fluid_fuzz_<seed>.json)
+      with their goldens. Runs nightly on vanillite-test2.
   cargo xtask parity coverage [--jobs N] [--heap SIZE] [--fuzz-minutes N] [--report-only]
                               [--history FILE] [<scenario>...]
   cargo xtask parity coverage --trend [FILE]
@@ -351,6 +366,7 @@ fn main() -> ExitCode {
         ["parity", "soak", rest @ ..] => parity::soak(&repo_root(), rest),
         ["parity", "quick"] => parity::quick(&repo_root()),
         ["parity", "worlds", rest @ ..] => parity_worlds::worlds(&repo_root(), rest),
+        ["parity", "fluids", rest @ ..] => parity_fluids::fluids(&repo_root(), rest),
         ["parity", "coverage", rest @ ..] => coverage::run_coverage(&repo_root(), rest),
         ["worldgen", "sweep", rest @ ..] => worldgen::sweep(&repo_root(), rest),
         ["light", "sweep", rest @ ..] => worldgen::light_sweep(&repo_root(), rest),
