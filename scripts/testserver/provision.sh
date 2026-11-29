@@ -34,8 +34,10 @@
 #   added and removed with `vanillite-plugin 30040 add|remove|list`. No other instance has the layer.
 # - Vanillite 30100: public test server for friends (#375; own world, survival, difficulty normal,
 #   no whitelist, profile vanilla, session recording; drop-in public.conf with tighter memory and
-#   CPU limits, no forced creative mode; vanillite-join-notice@30100 tells every player who joins
-#   that the gameplay is recorded anonymously).
+#   CPU limits, no forced creative mode; daily world reset at 05:00 Europe/Berlin).
+# - Join info on 30001, 30002, 30030, 30040 and 30100 (vanillite-join-notice@<port>): links,
+#   version and dev commit, profile, hardware share, distances, daily reset, recording notice and
+#   how to report bugs, in chat for every player who joins.
 # - Session recording on Vanillite 30001 and 30100 (drop-ins session-recording.conf and
 #   public.conf, #152): every player session goes to /opt/vanillite/<port>/recordings/<start>/ for
 #   `cargo xtask parity replay <port>:latest`; vanillite-recordings-prune (at every start and
@@ -2041,41 +2043,8 @@ fi
 if [ ! -d /opt/vanillite/30100/cache ] && [ -d /opt/vanillite/30001/cache ]; then
     cp -a /opt/vanillite/30001/cache /opt/vanillite/30100/cache
 fi
-# Every player who joins is told that the session is recorded (follows the instance's journal).
-install -d /etc/vanillite-test/join-notice
-write_if_changed /etc/vanillite-test/join-notice/30100.json <<'EOF'
-{"text":"This is a Vanillite test server. Your gameplay is recorded anonymously to compare Vanillite with Vanilla: no chat, no names, no UUIDs or addresses are stored.","color":"gray"}
-EOF
-write_if_changed /usr/local/bin/vanillite-join-notice 755 <<'EOF'
-#!/usr/bin/env bash
-# Usage: vanillite-join-notice <port> (vanillite-join-notice@<port>.service)
-# Sends /etc/vanillite-test/join-notice/<port>.json (a text component) with tellraw to every
-# player who logs in to Vanillite instance <port>. Installed by scripts/testserver/provision.sh.
-set -uo pipefail
-port=${1:?usage: vanillite-join-notice <port>}
-notice=/etc/vanillite-test/join-notice/$port.json
-journalctl -q -f -n 0 -o cat -u "vanillite@$port" | while read -r line; do
-    [[ "$line" =~ \]:\ ([.A-Za-z0-9_]{1,17})\[[^]]*\]\ logged\ in\ with\ entity\ id ]] || continue
-    name=${BASH_REMATCH[1]}
-    # The client shows chat once it has loaded the world.
-    (sleep 3; vanillite-console "$port" "tellraw $name $(tr -d '\n' < "$notice")") &
-done
-EOF
-write_if_changed /etc/systemd/system/vanillite-join-notice@.service <<'EOF'
-[Unit]
-Description=Tell players who join Vanillite instance %i that sessions are recorded
-After=systemd-journald.service
-[Service]
-ExecStart=/usr/local/bin/vanillite-join-notice %i
-Restart=always
-RestartSec=10
-MemoryMax=64M
-[Install]
-WantedBy=multi-user.target
-EOF
-systemctl daemon-reload
-systemctl enable --quiet vanillite-join-notice@30100.service
-systemctl restart vanillite-join-notice@30100.service
+# Every player who joins gets a short info in chat (vanillite-join-notice@<port>, see below).
+rm -rf /etc/vanillite-test/join-notice
 
 echo "== daily world reset of the public server (Vanillite 30100, 05:00 Europe/Berlin)"
 # Warns in chat 10 min, 1 min and 10 s ahead, stops the server, archives the world as tar.zst in
@@ -2162,6 +2131,126 @@ WantedBy=timers.target
 EOF
 systemctl daemon-reload
 systemctl enable --quiet --now vanillite-world-reset@30100.timer
+
+echo "== join info (vanillite-join-notice@<port>: info in chat for every player who joins)"
+# Vanillite has no join message setting yet: a watcher follows the instance's journal and sends
+# the info with tellraw through the console. Links, version and dev commit with its deploy time,
+# profile, the instance's hardware share, distances, the daily reset, the recording notice and
+# how to report bugs; all read when the player joins, so it is never stale.
+write_if_changed /usr/local/bin/vanillite-join-notice 755 <<'EOF'
+#!/usr/bin/env python3
+"""Usage: vanillite-join-notice <port> (vanillite-join-notice@<port>.service)
+
+Sends a short info (tellraw) to every player who logs in to Vanillite instance <port>.
+Installed by scripts/testserver/provision.sh."""
+import json, os, re, subprocess, sys, threading
+
+port = sys.argv[1]
+unit = f"vanillite@{port}.service"
+LOGIN = re.compile(r"\]: ([.A-Za-z0-9_]{1,17})\[[^\]]*\] logged in with entity id ")
+GRAY, DARK, VALUE, GOLD = "gray", "dark_gray", "white", "gold"
+
+
+def show(prop):
+    return subprocess.run(["systemctl", "show", unit, "-p", prop, "--value"],
+                          capture_output=True, text=True).stdout.strip()
+
+
+def props():
+    out = {}
+    try:
+        for line in open(f"/opt/vanillite/{port}/server.properties"):
+            k, _, v = line.strip().partition("=")
+            out[k] = v
+    except OSError:
+        pass
+    return out
+
+
+def t(text, color=GRAY, **extra):
+    return {"text": text, "color": color, **extra}
+
+
+def link(url):
+    return t(url, "aqua", underlined=True, click_event={"action": "open_url", "url": "https://" + url})
+
+
+def info():
+    started = subprocess.run(["journalctl", "-q", "-u", unit, "-n", "3000", "-o", "cat"],
+                             capture_output=True, text=True).stdout
+    m = re.findall(r"Starting Vanillite (\S+) \(Minecraft ([^,]+), (\w+)\)", started)
+    version, mc, sha = m[-1] if m else ("?", "?", "?")
+    try:
+        deployed = subprocess.run(["date", "-u", "-r", f"/opt/vanillite/{port}/vanillite",
+                                   "+%Y-%m-%d %H:%M UTC"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        deployed = "?"
+    env = show("Environment")
+    profile = (re.findall(r"VANILLITE_PROFILE=(\S+)", env) or ["paper"])[-1]
+    cpu = "CPU"
+    for line in open("/proc/cpuinfo"):
+        if line.startswith("model name"):
+            cpu = re.sub(r"\s+\d+-Core Processor$", "", line.split(":", 1)[1].strip())
+            break
+    quota = show("CPUQuotaPerSecUSec")
+    cores = float(quota[:-1]) if quota.endswith("s") and quota[:-1].replace(".", "").isdigit() else os.cpu_count()
+    mem = show("MemoryMax")
+    ram = f"{int(mem) / 2**30:g} GiB RAM" if mem.isdigit() else "no RAM limit"
+    p = props()
+    sep = t(" · ", DARK)
+    lines = [
+        [t("✦ Vanillite ", GOLD, bold=True), t("test server  "), link("vanillite.org"), sep, link("docs.vanillite.org")],
+        [t("Version "), t(version, VALUE), t(f" (Minecraft {mc})"), sep, t("dev "), t(sha, "yellow"), t(f", deployed {deployed}")],
+        [t("Profile "), t(profile, VALUE), sep, t("view "), t(p.get("view-distance", "10"), VALUE),
+         t(" / simulation "), t(p.get("simulation-distance", "10"), VALUE), t(" chunks")],
+        [t("Hardware "), t(cpu, VALUE), sep, t(f"{cores:g} cores", VALUE), sep, t(ram, VALUE)],
+    ]
+    if subprocess.run(["systemctl", "is-enabled", "--quiet", f"vanillite-world-reset@{port}.timer"]).returncode == 0:
+        lines.append([t("The world resets daily at 05:00 (Berlin time) with a new seed.", GOLD)])
+    if "VANILLITE_DEBUG__SESSION_RECORDING=true" in env:
+        lines.append([t("Gameplay is recorded anonymously to compare Vanillite with Vanilla "
+                        "(no chat, names, UUIDs or addresses).", GRAY, italic=True)])
+    lines.append([t("Found a bug? Tell the admin what happened, when and where.")])
+    message = [""]
+    for i, line in enumerate(lines):
+        message += ([t("\n")] if i else []) + line
+    return json.dumps(message, ensure_ascii=False)
+
+
+def send(name):
+    try:
+        message = info()
+    except Exception as e:  # never stop the watcher
+        print(f"join info for {name}: {e}", file=sys.stderr)
+        return
+    subprocess.run(["vanillite-console", port, f"tellraw {name} {message}"], capture_output=True)
+
+
+journal = subprocess.Popen(["journalctl", "-q", "-f", "-n", "0", "-o", "cat", "-u", unit],
+                           stdout=subprocess.PIPE, text=True)
+for line in journal.stdout:
+    m = LOGIN.search(line)
+    if m:
+        # The client shows chat once it has loaded the world.
+        threading.Timer(3, send, (m.group(1),)).start()
+EOF
+write_if_changed /etc/systemd/system/vanillite-join-notice@.service <<'EOF'
+[Unit]
+Description=Info in chat for players who join Vanillite instance %i
+After=systemd-journald.service
+[Service]
+ExecStart=/usr/local/bin/vanillite-join-notice %i
+Restart=always
+RestartSec=10
+MemoryMax=64M
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+for port in 30001 30002 30030 30040 30100; do
+    systemctl enable --quiet "vanillite-join-notice@$port.service"
+    systemctl restart "vanillite-join-notice@$port.service"
+done
 
 echo "== server icon (the Vanillite logo, 64x64, on every Vanillite test instance)"
 # Read at start: an instance shows it after its next restart (deploy). Not on the benchmark
