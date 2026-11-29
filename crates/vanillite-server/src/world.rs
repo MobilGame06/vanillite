@@ -1301,6 +1301,35 @@ impl ServerWorld {
         );
     }
 
+    /// Starts the once-a-minute report of the world access rules ([`ServerWorld::report_rules`])
+    /// when the world starts ticking: the loads before it (the spawn search, `prepareLevels`)
+    /// waited for no tick, like Vanilla's spawn preparation before "Done".
+    pub(crate) fn start_reports(&mut self) {
+        let before = self.level.chunks.sync_loads();
+        if before.count > 0 {
+            log::debug!(
+                "{}: prepared with {} chunk loads in {} ms before ticking",
+                self.dimension,
+                before.count,
+                before.waited.as_millis()
+            );
+        }
+        self.reported.sync_loads = before;
+    }
+
+    /// The synchronous loads so far and how many of them the next report counts.
+    #[cfg(test)]
+    pub(crate) fn sync_loads_to_report(&self) -> (u64, u64) {
+        let count = self.level.chunks.sync_loads().count;
+        (count, count - self.reported.sync_loads.count)
+    }
+
+    /// Whether this world is prepared on its own thread while the others tick
+    /// ([`vanillite_world::chunks::Chunks::set_off_tick`]).
+    pub(crate) fn set_off_tick(&mut self, off_tick: bool) {
+        self.level.chunks.set_off_tick(off_tick);
+    }
+
     /// Once a minute: how often the two world access rules applied
     /// (`docs/architecture/world-access.md`). Synchronous chunk loads block the tick and are
     /// logged; deferred entity world changes only at debug level.

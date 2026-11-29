@@ -157,6 +157,7 @@ fn attach_world(
     watch: &WatchState,
 ) -> Result<(), StartError> {
     let id = world.id();
+    world.start_reports();
     let route = match worlds {
         Worlds::Parallel(threads) => {
             let heartbeat = Arc::new(Heartbeat::new(format!("World {}", world.dimension())));
@@ -889,6 +890,7 @@ impl ServerBuilder {
             player_store,
             factory,
             extra_locks: vanillite_base::hash::FxHashMap::default(),
+            preparing: vanillite_base::hash::FxHashMap::default(),
             world_gen,
             next_backup: Instant::now(),
             backup: None,
@@ -1205,6 +1207,9 @@ pub struct Server {
     factory: crate::worlds::WorldFactory,
     /// The `session.lock` of each loaded extra world's folder.
     extra_locks: vanillite_base::hash::FxHashMap<WorldId, File>,
+    /// The extra worlds being prepared on their own threads, by dimension key
+    /// ([`Server::open_world_in_background`]).
+    preparing: vanillite_base::hash::FxHashMap<String, WorldId>,
     /// The default world's generator settings (extra worlds may take a dimension's generator).
     world_gen: crate::world_setup::WorldGen,
     /// When the next automatic backup is due.
@@ -2299,8 +2304,8 @@ impl Server {
     }
 
     /// Loads the extra world of `spec` from its folder; with `create` a missing world is created
-    /// from `spec` (an existing one keeps its seed and generator). Blocks the server thread
-    /// while the world opens, like Bukkit's `createWorld`.
+    /// from `spec` (an existing one keeps its seed and generator). Blocks the calling thread
+    /// while the world opens and prepares (before the server ticks: `[extra-worlds]`).
     pub(crate) fn open_world(
         &mut self,
         spec: &crate::worlds::WorldSpec,
@@ -2325,8 +2330,42 @@ impl Server {
         spec: &crate::worlds::WorldSpec,
         create: bool,
     ) -> Result<WorldId, StartError> {
+        self.open_world_with(spec, create, false)
+    }
+
+    /// [`Server::open_world`] while the server runs (plugins' `world_create`/`world_load`): a
+    /// world that still searches its spawn or loads the chunks of its saved tickets does that
+    /// on its own thread and is attached (and announced) in a later global phase, so the server
+    /// thread and the ticking worlds never wait for its chunks.
+    pub(crate) fn open_world_in_background(
+        &mut self,
+        spec: &crate::worlds::WorldSpec,
+        create: bool,
+    ) -> Result<WorldId, StartError> {
+        let key = crate::worlds::dimension_key(&spec.name).map_err(StartError::Io)?;
+        if let Some(id) = self.global.dimensions.world(&key)
+            && self.global.dimensions.is_loaded(id)
+        {
+            return Ok(id);
+        }
+        let id = self.open_world_with(spec, create, true)?;
+        if self.global.dimensions.is_loaded(id) {
+            self.announce_world(id);
+        }
+        Ok(id)
+    }
+
+    fn open_world_with(
+        &mut self,
+        spec: &crate::worlds::WorldSpec,
+        create: bool,
+        background: bool,
+    ) -> Result<WorldId, StartError> {
         let name = spec.name.as_str();
         let key = crate::worlds::dimension_key(name).map_err(StartError::Io)?;
+        if let Some(&id) = self.preparing.get(&key) {
+            return Ok(id);
+        }
         let level_name = &self.config.properties.level_name;
         let dims = &self.global.dimensions;
         if let Some(id) = dims.world(&key)
@@ -2408,14 +2447,62 @@ impl Server {
             &world_gen,
             (&spec.generator, new_world),
         );
-        let world = match built {
+        let (mut world, prep) = match built {
+            Ok(built) => built,
+            Err(e) => return self.finish_open(id, &key, lock, Err(e)),
+        };
+        if !background || !prep.has_work(&world) {
+            let prepared = prep.run(&mut world).map(|()| world);
+            return self.finish_open(id, &key, lock, prepared);
+        }
+        world.set_off_tick(true);
+        self.preparing.insert(key.clone(), id);
+        let preparing = key.clone();
+        let handle = self.handle();
+        let spawned = std::thread::Builder::new()
+            .name(format!("Prepare world {name}"))
+            .spawn(move || {
+                let prepared = prep.run(&mut world).map(|()| {
+                    world.set_off_tick(false);
+                    world
+                });
+                handle.run_global(move |server| {
+                    match server.finish_open(id, &key, lock, prepared) {
+                        Ok(id) => server.announce_world(id),
+                        Err(e) => log::error!("Cannot load the world {key}: {e}"),
+                    }
+                });
+            });
+        if let Err(e) = spawned {
+            self.preparing.remove(&preparing);
+            self.factory
+                .extra_gens
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&preparing);
+            return Err(StartError::Io(format!("cannot prepare world {name}: {e}")));
+        }
+        Ok(id)
+    }
+
+    /// Attaches the opened extra world `id` (`key`) once it is prepared, holding its folder's
+    /// `lock`; a world that failed drops its generator choice.
+    fn finish_open(
+        &mut self,
+        id: WorldId,
+        key: &str,
+        lock: File,
+        prepared: Result<ServerWorld, StartError>,
+    ) -> Result<WorldId, StartError> {
+        self.preparing.remove(key);
+        let world = match prepared {
             Ok(world) => world,
             Err(e) => {
                 self.factory
                     .extra_gens
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&key);
+                    .remove(key);
                 return Err(e);
             }
         };
@@ -2431,6 +2518,7 @@ impl Server {
         )?;
         self.global.dimensions.set_loaded(id, true);
         self.extra_locks.insert(id, lock);
+        let name = self.global.dimensions.folder(id).unwrap_or(key).to_owned();
         log::info!("Loaded world {name} ({key})");
         Ok(id)
     }
@@ -2450,8 +2538,8 @@ impl Server {
     }
 
     /// Builds the extra world `id` stored in `place` (chunks in the folder of the dimension
-    /// `files`), with its spawn and its generator choice (`generator` of its spec, whether it
-    /// is new).
+    /// `files`) with its generator choice (`generator` of its spec, whether it is new), and
+    /// what it still prepares before it ticks.
     fn build_extra(
         &mut self,
         id: WorldId,
@@ -2460,7 +2548,7 @@ impl Server {
         files: &str,
         world_gen: &crate::world_setup::WorldGen,
         (generator, new_world): (&str, bool),
-    ) -> Result<ServerWorld, StartError> {
+    ) -> Result<(ServerWorld, WorldPrep), StartError> {
         let folder = place.path.as_path();
         let name = folder
             .file_name()
@@ -2569,32 +2657,19 @@ impl Server {
             name: &name,
             generator,
         };
-        let mut world =
+        let world =
             self.factory
                 .build(&self.global, &self.config, id, (key, kind), &place, players)?;
-        if saved_spawn.is_none() {
-            let pos = world.search_initial_spawn(world_gen.flat_spawn_height_of(key));
-            world.players.level.spawn = (
-                vanillite_base::Vec3::new(
-                    f64::from(pos.x) + 0.5,
-                    f64::from(pos.y),
-                    f64::from(pos.z) + 0.5,
-                ),
-                0.0,
-            );
-            let data = level_data
-                .get_or_insert_with(|| vanillite_storage::level_dat::LevelData::new(&name));
-            data.spawn = Some(vanillite_storage::level_dat::Spawn {
-                dimension: key.to_owned(),
-                pos: [pos.x, pos.y, pos.z],
-                yaw: 0.0,
-                pitch: 0.0,
-            });
-            data.add_brand("vanillite", true);
-            data.write(folder).map_err(|e| StartError::io(folder, e))?;
-        }
-        prepare_levels(std::slice::from_mut(&mut world));
-        Ok(world)
+        let prep = WorldPrep {
+            spawn: saved_spawn.is_none().then(|| NewSpawn {
+                flat_height: world_gen.flat_spawn_height_of(key),
+                key: key.to_owned(),
+                level_data: level_data
+                    .unwrap_or_else(|| vanillite_storage::level_dat::LevelData::new(&name)),
+                folder: folder.to_owned(),
+            }),
+        };
+        Ok((world, prep))
     }
 
     /// Unloads the extra world `id`, its chunks saved first with `save` (Bukkit's
@@ -2825,6 +2900,57 @@ fn open_tick_log() -> Option<io::BufWriter<File>> {
             );
             None
         }
+    }
+}
+
+/// What a built extra world still does before it ticks: a new world searches its spawn
+/// (`MinecraftServer.setInitialSpawn`) and writes it to `level.dat`, then the chunks of the
+/// saved tickets load (`prepareLevels`).
+struct WorldPrep {
+    spawn: Option<NewSpawn>,
+}
+
+/// The spawn search of a new extra world.
+struct NewSpawn {
+    /// The flat layers' height (`getSpawnHeight`).
+    flat_height: Option<i32>,
+    /// The dimension key the spawn is stored for.
+    key: String,
+    /// Its `level.dat`, written with the spawn into `folder`.
+    level_data: vanillite_storage::level_dat::LevelData,
+    folder: PathBuf,
+}
+
+impl WorldPrep {
+    /// Whether preparing `world` loads chunks.
+    fn has_work(&self, world: &ServerWorld) -> bool {
+        self.spawn.is_some() || world.has_saved_tickets()
+    }
+
+    fn run(self, world: &mut ServerWorld) -> Result<(), StartError> {
+        if let Some(new) = self.spawn {
+            let pos = world.search_initial_spawn(new.flat_height);
+            world.players.level.spawn = (
+                vanillite_base::Vec3::new(
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y),
+                    f64::from(pos.z) + 0.5,
+                ),
+                0.0,
+            );
+            let mut data = new.level_data;
+            data.spawn = Some(vanillite_storage::level_dat::Spawn {
+                dimension: new.key,
+                pos: [pos.x, pos.y, pos.z],
+                yaw: 0.0,
+                pitch: 0.0,
+            });
+            data.add_brand("vanillite", true);
+            data.write(&new.folder)
+                .map_err(|e| StartError::io(&new.folder, e))?;
+        }
+        prepare_levels(std::slice::from_mut(world));
+        Ok(())
     }
 }
 

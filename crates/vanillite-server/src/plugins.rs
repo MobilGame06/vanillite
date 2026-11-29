@@ -215,7 +215,7 @@ impl Services {
             })?;
         let handle = global.handle.get().ok_or(status::WRONG_PHASE)?;
         handle.run_global(move |server| {
-            if let Err(e) = server.open_world(&spec, create) {
+            if let Err(e) = server.open_world_in_background(&spec, create) {
                 log::error!("Cannot load the world {}: {e}", spec.name);
             }
         });

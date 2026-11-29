@@ -722,6 +722,8 @@ pub struct Chunks {
     chunk_cache: ChunkCache,
     /// Synchronous loads that blocked the tick ([`Chunks::load_now`]).
     sync_loads: SyncLoads,
+    /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
+    off_tick: bool,
 }
 
 /// Synchronous chunk loads that blocked the world thread (`getChunk(x, z, FULL, true)` of a
@@ -845,6 +847,7 @@ impl Chunks {
             unknown: FxHashMap::default(),
             chunk_cache: ChunkCache::default(),
             sync_loads: SyncLoads::default(),
+            off_tick: false,
         }
     }
 
@@ -1351,6 +1354,13 @@ impl Chunks {
         self.sync_loads
     }
 
+    /// Whether this world is prepared on its own thread while the others tick (a world created
+    /// at runtime searching its spawn): its waits for loads no longer tell the executor that a
+    /// tick waits, so on scarce CPUs its jobs keep running between ticks only.
+    pub fn set_off_tick(&mut self, off_tick: bool) {
+        self.off_tick = off_tick;
+    }
+
     #[cold]
     fn load_blocking(&mut self, pos: ChunkPos) {
         match self.unknown.get(&pos) {
@@ -1383,7 +1393,10 @@ impl Chunks {
         for at in std::mem::take(&mut self.due_next_tick) {
             self.enqueue(at);
         }
-        self.slots.executor.blocked(true);
+        let tell = !self.off_tick;
+        if tell {
+            self.slots.executor.blocked(true);
+        }
         let done = loop {
             let mut progress = self.drain_done();
             self.apply_level_changes();
@@ -1409,7 +1422,9 @@ impl Chunks {
                 Err(RecvTimeoutError::Disconnected) => break false,
             }
         };
-        self.slots.executor.blocked(false);
+        if tell {
+            self.slots.executor.blocked(false);
+        }
         self.check_visibility();
         // The tickets changed levels, which cleared the cache.
         self.chunk_cache.clear();
