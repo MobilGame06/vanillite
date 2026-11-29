@@ -133,10 +133,10 @@ function Find-SignTool([string] $SignTool) {
 
 function Find-Certificate([string] $CertificateSubject, [string] $Thumbprint) {
     $codeSigning = '1.3.6.1.5.5.7.3.3'
-    $all = @(Get-ChildItem Cert:\CurrentUser\My) | Where-Object {
+    $all = @(Get-ChildItem Cert:\CurrentUser\My | Where-Object {
         $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date) -and
         ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq $codeSigning })
-    }
+    })
     if ($Thumbprint) {
         $wanted = ($Thumbprint -replace '\s', '').ToUpperInvariant()
         $match = @($all | Where-Object { $_.Thumbprint -eq $wanted })
