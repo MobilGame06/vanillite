@@ -1,0 +1,146 @@
+{
+ "description": "Warden.canTargetEntity (#428, gap G-26): an indirect hit (a marker as the direct entity) caused by a zombie more than 5 blocks away only angers a warden (Warden.hurtServer, increaseAngerAt); the zombie in the first warden's team is no valid suspect (isAlliedTo), so that warden stays calm; the other warden gets angry at its zombie, roars and goes for it (cut before the kill: gap T-10). The zombies are NoAI.",
+ "tier": "fast",
+ "time": 18000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   30,
+   -50,
+   12
+  ]
+ ],
+ "ticks": 114,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    30,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    12
+   ],
+   "to": [
+    30,
+    -57,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    30,
+    -60,
+    0
+   ],
+   "to": [
+    30,
+    -57,
+    12
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    15,
+    -60,
+    1
+   ],
+   "to": [
+    15,
+    -57,
+    11
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team add wt"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 10.5 -60 6.5 {UUID:[I;1,4,2,2],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 25.5 -60 6.5 {UUID:[I;1,4,2,4],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:warden 3.5 -60 6.5 {UUID:[I;1,4,2,1],Brain:{memories:{\"minecraft:dig_cooldown\":{value:{},ttl:1200L}}}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:warden 18.5 -60 6.5 {UUID:[I;1,4,2,3],Brain:{memories:{\"minecraft:dig_cooldown\":{value:{},ttl:1200L}}}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:marker 3.5 -58 2.5 {UUID:[I;1,4,2,11]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join wt 00000001-0000-0004-0000-000200000001"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join wt 00000001-0000-0004-0000-000200000002"
+  },
+  {
+   "tick": 5,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000001 1 minecraft:mob_projectile by 00000001-0000-0004-0000-00020000000b from 00000001-0000-0004-0000-000200000002"
+  },
+  {
+   "tick": 5,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-000200000003 1 minecraft:mob_projectile by 00000001-0000-0004-0000-00020000000b from 00000001-0000-0004-0000-000200000004"
+  }
+ ]
+}

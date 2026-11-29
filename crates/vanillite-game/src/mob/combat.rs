@@ -943,6 +943,10 @@ fn actually_hurt(
             damage = crate::survival::combat::damage_after_magic_absorb(damage, protection);
         }
     }
+    // `Witch.getDamageAfterMagicAbsorb`: nothing of what it caused itself (its own potions).
+    if m.kind == super::Kind::Witch && source.cause == Some(target) {
+        damage = 0.0;
+    }
     damage = super::fam::absorb(m, &source, env, damage);
     // Absorption takes the damage first.
     let remaining = (damage - m.absorption).max(0.0);

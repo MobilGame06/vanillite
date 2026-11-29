@@ -325,7 +325,44 @@ fn considers_ally(ents: &Entities, env: &Env<'_>, id: EntityId, other: EntityId)
         {
             return true;
         }
+        if super::fam::illager::is_illager(m.kind) {
+            if m.kind == Kind::Evoker && other == id {
+                return true;
+            }
+            if illager_considers_ally(ents, env, id, other) {
+                return true;
+            }
+            // `Evoker.considersEntityAsAlly`: the vexes of this evoker or of an ally.
+            if m.kind == Kind::Evoker
+                && let Some(v) = ents.mob(other)
+                && v.kind == Kind::Vex
+                && let Some(root) = super::fam::illager::st(v)
+                    .owner
+                    .and_then(|u| ents.store.by_uuid(u))
+            {
+                return root == id || illager_considers_ally(ents, env, id, root);
+            }
+            return false;
+        }
     }
+    same_team(ents, env, id, other)
+}
+
+/// `AbstractIllager.considersEntityAsAlly`: the same team, or `#illager_friends` when neither
+/// has a team.
+fn illager_considers_ally(ents: &Entities, env: &Env<'_>, id: EntityId, other: EntityId) -> bool {
+    if same_team(ents, env, id, other) {
+        return true;
+    }
+    let friend = ents.mob(other).is_some_and(|o| {
+        crate::entity_tags::has(o.kind.type_id(), crate::entity_tags::bit::ILLAGER_FRIENDS)
+            .unwrap_or_else(|| super::fam::illager::is_illager(o.kind))
+    });
+    friend && team_of(ents, env, id).is_none() && team_of(ents, env, other).is_none()
+}
+
+/// `isAlliedTo(other.getTeam())`: both in the same team.
+fn same_team(ents: &Entities, env: &Env<'_>, id: EntityId, other: EntityId) -> bool {
     team_of(ents, env, id)
         .is_some_and(|t| team_of(ents, env, other).is_some_and(|o| o.name == t.name))
 }

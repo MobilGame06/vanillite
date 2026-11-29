@@ -1351,13 +1351,10 @@ fn long_jump_can_run(t: &mut Tick<'_, '_>) -> bool {
     let Some(pos) = snap_to_surface(t, behind) else {
         return false;
     };
+    // `getType().isBlockDangerous` of the block below.
     let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    if !crate::mob::spawn::valid_empty_spawn_block(below, t.core().kind()) && !below.is_air() {
-        // `isBlockDangerous` of the block below.
-        let name = below.block().name();
-        if name.contains("fire") || name == "minecraft:magma_block" || name == "minecraft:cactus" {
-            return false;
-        }
+    if crate::block::bed::is_dangerous(below) {
+        return false;
     }
     let center = crate::mob::randompos::bottom_center(pos) + Vec3::new(0.0, 0.5, 0.0);
     let above = Vec3::new(center.x, center.y + 4.0, center.z);

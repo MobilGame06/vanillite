@@ -1522,6 +1522,13 @@ pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
                     a.owner = Some(id);
                     a.pickup = 0;
                 }
+                // Potions and wind charges belong to the spawner too (gone right after, so
+                // `getOwner` finds nobody, but the UUID stays).
+                let uuid = level.entities.store.get(id).map(|e| e.uuid());
+                if let Some(m) = shot.and_then(|s| level.entities.missile_mut(s)) {
+                    m.owner = Some(id);
+                    m.owner_uuid = uuid;
+                }
                 shot
             }
             // `new ItemEntity(level, x, y, z, item)`: its motion from its own random.

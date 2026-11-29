@@ -1,0 +1,92 @@
+{
+ "description": "GoatAi.RAM_TARGET_CONDITIONS (#428, gaps A-30/I-29): without mobGriefing a goat does not take an armor stand as its ram target; its ram cooldown is over at once (Brain memory).",
+ "tier": "fast",
+ "time": 6000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   16,
+   -50,
+   16
+  ]
+ ],
+ "ticks": 80,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    16
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    16,
+    -60,
+    0
+   ],
+   "to": [
+    16,
+    -57,
+    16
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:goat 4.5 -60 8.5 {PersistenceRequired:1b,Brain:{memories:{\"minecraft:ram_cooldown_ticks\":{value:1}}}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:armor_stand 11.5 -60 8.5"
+  }
+ ]
+}

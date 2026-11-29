@@ -402,13 +402,23 @@ fn time_between_jumps(jumper: Jumper) -> (i32, i32) {
     }
 }
 
-/// `RAM_TARGET_CONDITIONS`: combat targets except goats (armor stands are no living
-/// entities here).
+/// `RAM_TARGET_CONDITIONS`: combat targets except goats, armor stands only with
+/// `mobGriefing`, inside the world border.
 fn ram_targetable(t: &mut Tick<'_, '_>, id: EntityId) -> bool {
-    if t.ents.mob(id).is_some_and(|m| m.kind == Kind::Goat) {
+    let kind = t.ents.mob(id).map(|m| m.kind);
+    if kind == Some(Kind::Goat)
+        || kind == Some(Kind::ArmorStand)
+            && !t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING)
+    {
         return false;
     }
-    sensing::test(t, id, true, -1.0, true, true)
+    let inside = t.ents.store.get(id).is_some_and(|e| {
+        let b = e.aabb();
+        t.env
+            .border
+            .is_none_or(|w| w.is_box_within_bounds(b.min_x, b.min_z, b.max_x, b.max_z))
+    });
+    inside && sensing::test(t, id, true, -1.0, true, true)
 }
 
 pub fn check(b: &mut Behavior, t: &mut Tick<'_, '_>) -> bool {

@@ -1,0 +1,89 @@
+{
+ "description": "/summon of a leash knot and a falling block (#428, gap T-06): a summoned knot sits on the block of its position (LeashFenceKnotEntity.setPos) and stays without leads (only notifyLeasheeRemoved discards a knot); an arrow breaks one of two knots on a fence; a knot whose fence is gone breaks at the next 100 tick check (BlockAttachedEntity.tick), not at once; a falling block with NoGravity floats (applyGravity).",
+ "tier": "fast",
+ "time": 6000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   15,
+   -50,
+   15
+  ]
+ ],
+ "ticks": 115,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    3,
+    -60,
+    3
+   ],
+   "to": [
+    3,
+    -58,
+    3
+   ],
+   "block": "minecraft:oak_fence"
+  },
+  {
+   "op": "fill",
+   "from": [
+    7,
+    -60,
+    3
+   ],
+   "to": [
+    7,
+    -60,
+    3
+   ],
+   "block": "minecraft:oak_fence"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:falling_block 8.5 -55 8.5 {NoGravity:1b,BlockState:\"minecraft:red_sand\"}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:falling_block 10.5 -55 8.5 {BlockState:\"minecraft:red_sand\",Time:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:leash_knot 3.5 -58.5 3.5"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:leash_knot 3 -59 3"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:leash_knot 7.5 -60 3.5"
+  },
+  {
+   "tick": 5,
+   "op": "command",
+   "command": "summon minecraft:arrow 3.5 -58.3 6.5 {Motion:[0.0,0.0,-1.5]}"
+  },
+  {
+   "tick": 10,
+   "op": "command",
+   "command": "setblock 7 -60 3 minecraft:air"
+  }
+ ]
+}

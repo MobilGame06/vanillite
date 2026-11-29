@@ -802,6 +802,9 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         let dx = t.env.random.next_int_between_inclusive(-8, 8);
         let dz = t.env.random.next_int_between_inclusive(-8, 8);
         let mut pos = start.offset(dx, 6, dz);
+        if t.env.border.is_some_and(|b| !b.is_block_within_bounds(pos)) {
+            continue;
+        }
         let mut above = t.level.block(pos);
         let mut found = false;
         for _ in (-6..=6).rev() {

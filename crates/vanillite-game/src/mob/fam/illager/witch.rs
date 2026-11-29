@@ -154,7 +154,7 @@ pub fn ai_step_start(t: &mut Tick<'_, '_>) {
 
 /// `Witch.getDamageAfterMagicAbsorb`: its own potions do nothing, magic 15 %.
 pub fn absorb(source: &DamageSource, types: &DamageTypes, damage: f32) -> f32 {
-    // `source.getEntity() == this` (its own potions) is skipped where the potion splashes.
+    // `source.getEntity() == this` (its own potions) is checked where the damage is dealt.
     let mut damage = damage;
     if types.is(
         source.kind,

@@ -367,11 +367,9 @@ fn update_fluids(t: &mut Tick<'_, '_>) {
         r.in_water = contact.in_water();
     }
     if contact.in_water() {
-        // `updateInWaterStateAndDoWaterCurrentPushing`: water ends the fall and the fire.
+        // `updateFluidInteraction`: water ends the fall (the fire goes out inside the
+        // blocks after the move, `EXTINGUISH`).
         m.fall_distance = 0.0;
-        if m.fire_ticks > 0 {
-            m.fire_ticks = 0;
-        }
         if !was_in_water && !first_tick {
             water_splash_effect(t);
         }

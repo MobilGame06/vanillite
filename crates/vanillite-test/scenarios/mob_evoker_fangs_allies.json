@@ -1,0 +1,79 @@
+{
+ "description": "EvokerFangs.dealDamageTo and Evoker/AbstractIllager.considersEntityAsAlly (#428, gap E-07): fangs of an evoker spare a vindicator (#illager_friends, no teams) and the evoker's own vex, but bite a pillager in another team and a zombie; all NoAI.",
+ "tier": "fast",
+ "time": 6000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   24,
+   -50,
+   10
+  ]
+ ],
+ "ticks": 30,
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team add pt"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:evoker 2.5 -60 8.5 {UUID:[I;1,4,2,7],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:vindicator 4.5 -60 4.5 {NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:pillager 9.5 -60 4.5 {UUID:[I;1,4,2,8],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 14.5 -60 4.5 {NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:vex 19.5 -60 4.5 {NoAI:1b,PersistenceRequired:1b,owner:[I;1,4,2,7]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "team join pt 00000001-0000-0004-0000-000200000008"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "summon minecraft:evoker_fangs 4.5 -60 4.5 {Owner:[I;1,4,2,7],Warmup:0}"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "summon minecraft:evoker_fangs 9.5 -60 4.5 {Owner:[I;1,4,2,7],Warmup:0}"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "summon minecraft:evoker_fangs 14.5 -60 4.5 {Owner:[I;1,4,2,7],Warmup:0}"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "summon minecraft:evoker_fangs 19.5 -60 4.5 {Owner:[I;1,4,2,7],Warmup:0}"
+  }
+ ]
+}

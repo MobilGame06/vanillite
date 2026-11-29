@@ -7,7 +7,7 @@ use vanillite_base::{Aabb, BlockPos, Vec3};
 use vanillite_protocol::SharedPacket;
 use vanillite_protocol::packets::play::clientbound::{MoveVehicleBack, SetPassengers};
 use vanillite_protocol::types::VarIntList;
-use vanillite_world::entity::{EntityFlags, EntityId, Pose, Rotation};
+use vanillite_world::entity::{EntityFlags, EntityId, Pose, Rotation, TickCursor};
 
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::entities::Entities;
@@ -18,7 +18,7 @@ use crate::survival::player::Env;
 
 /// `getVehicleAttachmentPoint` height of a passenger (`Avatar.DEFAULT_VEHICLE_ATTACHMENT`,
 /// `ridingOffset`).
-fn vehicle_attachment(ents: &Entities, passenger: EntityId) -> f64 {
+fn vehicle_attachment(ents: &Entities, passenger: EntityId, vehicle_width: f32) -> f64 {
     // The attachments scale with the dimensions (`EntityDimensions.scale`).
     if let Some(p) = ents.player(passenger) {
         let scale = crate::effect::attribute_map::scale_of(&p.survival.effects.modifiers);
@@ -32,6 +32,20 @@ fn vehicle_attachment(ents: &Entities, passenger: EntityId) -> f64 {
     let Some(m) = ents.mob(passenger) else {
         return 0.0;
     };
+    // `Spider`/`CaveSpider.getVehicleAttachmentPoint`: on a vehicle no wider than itself it
+    // sits higher (times its scale).
+    let own_width = ents.store.get(passenger).map_or(0.0, |e| e.dims().width);
+    let spider = match m.kind {
+        Kind::Spider => Some(0.3125),
+        Kind::CaveSpider => Some(0.21875),
+        _ => None,
+    };
+    if let Some(y) = spider
+        && vehicle_width <= own_width
+    {
+        let scale = crate::effect::attribute_map::scale_of(&m.effects.modifiers);
+        return y * scale;
+    }
     let attachment = unscaled_vehicle_attachment(m);
     let scale = crate::effect::attribute_map::scale_of(&m.effects.modifiers);
     if scale == 1.0 {
@@ -197,6 +211,10 @@ fn can_add_passenger(ents: &Entities, vehicle: EntityId) -> bool {
         return count < b.kind.max_passengers();
     }
     if let Some(m) = ents.mob(vehicle) {
+        // `Strider.canAddPassenger`: not with its eyes in lava.
+        if m.kind == Kind::Strider && m.fluids.eye_in_lava {
+            return false;
+        }
         return count < crate::mob::fam::max_passengers(m);
     }
     count == 0
@@ -301,7 +319,11 @@ pub fn start_riding(
     if ents.mob(passenger).is_some() {
         crate::mob::tame::drop_leash(ents, env, passenger, true);
     }
-    position_riders_of(ents, vehicle);
+    // `ServerPlayer.startRiding` places the player at once (`positionRider`); other
+    // passengers wait for their `rideTick`.
+    if ents.player(passenger).is_some() {
+        position_rider(ents, vehicle, passenger);
+    }
     send_passengers(ents, env, vehicle);
     // `Mob.startRiding`: a leashed mob drops its lead.
     if ents.mob(passenger).is_some() && ents.leashes.contains_key(&passenger) {
@@ -652,6 +674,9 @@ fn dismount_location(
     }) {
         return Some(horse_dismount(ents, level, vehicle, passenger).unwrap_or(vpos));
     }
+    if ents.mob(vehicle).is_some_and(|m| m.kind == Kind::Strider) {
+        return Some(strider_dismount(ents, level, vehicle, passenger).unwrap_or(fallback));
+    }
     // `LivingEntity.getDismountLocationForPassenger`: the blocks around the vehicle in
     // `DismountHelper.offsetsForDirection(getMotionDirection())` order.
     let yaw = f64::from(v.rot().y_rot);
@@ -741,6 +766,70 @@ fn horse_dismount(
                 if f64::from(pos.y) < limit {
                     break;
                 }
+            }
+        }
+    }
+    None
+}
+
+/// `Strider.getDismountLocationForPassenger`: the blocks from the strider's top down to half a
+/// block below it, towards the rider's yaw and 22.5 and 45 degrees to each side, that hold
+/// no lava, for each pose the passenger can take; `None` falls back to the strider's top.
+fn strider_dismount(
+    ents: &Entities,
+    level: &dyn physics::Blocks,
+    vehicle: EntityId,
+    passenger: EntityId,
+) -> Option<Vec3> {
+    let v = ents.store.get(vehicle)?;
+    let p = ents.store.get(passenger)?;
+    let (vw, pw) = (v.dims().width, p.dims().width);
+    let (vpos, aabb, y_rot) = (v.pos(), v.aabb(), p.rot().y_rot);
+    let (top, bottom) = (aabb.max_y, aabb.min_y - 0.5);
+    let mut targets: Vec<BlockPos> = Vec::new();
+    for offset in [0.0_f32, -22.5, 22.5, -45.0, 45.0] {
+        // `getCollisionHorizontalEscapeVector(width, passengerWidth, yRot)`.
+        let distance = (f64::from(vw) + f64::from(pw) + f64::from(1.0e-5_f32)) / 2.0;
+        let a = f64::from((y_rot + offset) * (std::f32::consts::PI / 180.0));
+        let (xd, zd) = (-vanillite_base::math::sin(a), vanillite_base::math::cos(a));
+        let scale = xd.abs().max(zd.abs());
+        let mut pos = BlockPos::containing(
+            vpos.x + f64::from(xd) * distance / f64::from(scale),
+            top,
+            vpos.z + f64::from(zd) * distance / f64::from(scale),
+        );
+        let mut y = top;
+        while y > bottom {
+            if !targets.contains(&pos) {
+                targets.push(pos);
+            }
+            pos = BlockPos::new(pos.x, pos.y - 1, pos.z);
+            y -= 1.0;
+        }
+    }
+    // `getDismountPoses` with their box sizes.
+    let poses: Vec<(f64, f64)> = if ents.player(passenger).is_some() {
+        vec![(0.6, 1.8), (0.6, 1.5), (0.6, 0.6)]
+    } else {
+        vec![(f64::from(pw), f64::from(p.dims().height))]
+    };
+    let mut scratch = Vec::new();
+    for pos in targets {
+        if crate::mob::is_lava(physics::Blocks::state(level, pos)) {
+            continue;
+        }
+        let h = block_floor_height(level, pos);
+        if !floor_valid(h) {
+            continue;
+        }
+        let t = Vec3::new(
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + h,
+            f64::from(pos.z) + 0.5,
+        );
+        for &(width, height) in &poses {
+            if can_dismount_to(level, width, height, t, &mut scratch) {
+                return Some(t);
             }
         }
     }
@@ -859,6 +948,16 @@ fn is_animal(kind: vanillite_data::entity::EntityTypeId) -> bool {
 
 /// `positionRider` of every passenger of `vehicle`.
 pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
+    position_riders(ents, vehicle, None);
+}
+
+/// `vehicle.positionRider(passenger)` of one passenger (`Entity.rideTick`).
+pub fn position_rider(ents: &mut Entities, vehicle: EntityId, passenger: EntityId) {
+    position_riders(ents, vehicle, Some(passenger));
+}
+
+/// `positionRider` of the passengers of `vehicle` (only `only` when given).
+fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId>) {
     let list: Vec<EntityId> = ents.riding.passengers_of(vehicle).to_vec();
     let Some(v) = ents.store.get(vehicle) else {
         return;
@@ -866,6 +965,7 @@ pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
     let vpos = v.pos();
     let y_rot = v.rot().y_rot;
     let height = v.dims().height;
+    let v_width = v.dims().width;
     let count = list.len();
     // `AbstractHorse.positionRider`: living passengers turn their body with the horse.
     let horse_body_rot = ents
@@ -875,6 +975,9 @@ pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
         .boat(vehicle)
         .map(|b| (b.delta_rotation, b.kind.max_passengers()));
     for (i, &p) in list.iter().enumerate() {
+        if only.is_some_and(|o| o != p) {
+            continue;
+        }
         let attach = if let Some(b) = ents.boat(vehicle) {
             let animal = ents.store.get(p).is_some_and(|e| is_animal(e.kind()));
             crate::vehicle::passenger_offset(b, y_rot, count, i, animal)
@@ -915,7 +1018,7 @@ pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
         } else {
             Vec3::new(0.0, f64::from(height), 0.0)
         };
-        let target = vpos + attach - Vec3::new(0.0, vehicle_attachment(ents, p), 0.0);
+        let target = vpos + attach - Vec3::new(0.0, vehicle_attachment(ents, p, v_width), 0.0);
         if let Some(mut e) = ents.store.get_mut(p) {
             e.set_pos(target);
         }
@@ -990,56 +1093,145 @@ pub fn position_all_riders(ents: &mut Entities) {
     }
 }
 
-/// `Player.rideTick`'s `wantsToStopRiding`: a player who holds sneak (its last `player_input`)
-/// gets off its vehicle after the vehicles ticked, before the passengers are placed.
-pub fn stop_riding_sneaking_players(ents: &mut Entities, env: &mut Env<'_>) {
-    if ents.riding.is_empty() {
-        return;
-    }
-    let sneaking: Vec<EntityId> = ents
-        .players
-        .iter()
-        .filter(|(id, p)| p.connection.vehicle.input.shift && ents.riding.vehicle_of(*id).is_some())
-        .map(|(id, _)| id)
-        .collect();
-    for player in sneaking {
-        stop_riding(ents, env, player);
+/// What the entity tick walk asks the world loop to do next ([`TickWalk::next`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Walk {
+    /// Tick this entity: on its own (`tickNonPassenger`) or as a passenger (`rideTick`, its
+    /// vehicle places it right after).
+    Tick { id: EntityId, passenger: bool },
+    /// `stopRiding` of this entity, then go on.
+    StopRiding(EntityId),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    /// An entity of the tick order.
+    Root(EntityId),
+    /// A root whose vehicle is gone: it ticks on its own after `stopRiding`.
+    Alone(EntityId),
+    /// `tickPassenger(vehicle, id)`.
+    Passenger { id: EntityId, vehicle: EntityId },
+    /// After the passenger's tick: `getVehicle().positionRider(this)`, from `before` for the
+    /// riding statistics of a player.
+    Position { id: EntityId, before: Vec3 },
+    /// `for (Entity passenger : entity.getPassengers())`: the list after the entity ticked.
+    Passengers(EntityId),
+}
+
+/// `ServerLevel`'s entity walk: `entityTickList.forEach` over the tick order skips the
+/// passengers of a vehicle that is there (one whose vehicle is gone gets off and ticks on its
+/// own); after each entity its passengers tick (`tickPassenger`, recursively: the leave
+/// check, only players and entities of the tick list, `rideTick`, then `positionRider`).
+/// So an entity that boards a vehicle later in the list ticks twice in that tick.
+/// Passengers belong to the tile of their root vehicle. The steps live in one reused stack.
+#[derive(Debug, Default)]
+pub struct TickWalk {
+    stack: Vec<Step>,
+}
+
+impl TickWalk {
+    /// The next thing to do, `None` when the walk is through.
+    pub fn next(&mut self, ents: &mut Entities, cursor: &mut TickCursor) -> Option<Walk> {
+        loop {
+            let step = match self.stack.pop() {
+                Some(s) => s,
+                None => Step::Root(ents.store.next_to_tick(cursor)?),
+            };
+            match step {
+                Step::Root(id) => {
+                    // While nobody rides there is no lookup (the entity may still take a
+                    // passenger in its tick).
+                    if !ents.riding.is_empty()
+                        && let Some(v) = ents.riding.vehicle_of(id)
+                    {
+                        if ents.store.contains(v) {
+                            continue;
+                        }
+                        self.stack.push(Step::Alone(id));
+                        return Some(Walk::StopRiding(id));
+                    }
+                    self.stack.push(Step::Passengers(id));
+                    return Some(Walk::Tick {
+                        id,
+                        passenger: false,
+                    });
+                }
+                Step::Alone(id) => {
+                    self.stack.push(Step::Passengers(id));
+                    return Some(Walk::Tick {
+                        id,
+                        passenger: false,
+                    });
+                }
+                Step::Passenger { id, vehicle } => {
+                    if !ents.store.contains(id) {
+                        continue;
+                    }
+                    if ents.riding.vehicle_of(id) != Some(vehicle) {
+                        if ents.riding.vehicle_of(id).is_some() {
+                            return Some(Walk::StopRiding(id));
+                        }
+                        continue;
+                    }
+                    let player = ents.player(id);
+                    if player.is_none() && !ents.store.is_ticking(id) {
+                        continue;
+                    }
+                    // `Player.rideTick`: `wantsToStopRiding` (sneak held) gets off instead.
+                    if player.is_some_and(|p| p.connection.vehicle.input.shift) {
+                        self.stack.push(Step::Passengers(id));
+                        return Some(Walk::StopRiding(id));
+                    }
+                    let before = ents.store.get(id).map_or(Vec3::ZERO, |e| e.pos());
+                    self.stack.push(Step::Passengers(id));
+                    self.stack.push(Step::Position { id, before });
+                    return Some(Walk::Tick {
+                        id,
+                        passenger: true,
+                    });
+                }
+                Step::Position { id, before } => {
+                    if let Some(v) = ents.riding.vehicle_of(id) {
+                        position_rider(ents, v, id);
+                        if ents.player(id).is_some() {
+                            riding_statistics(ents, id, v, before);
+                        }
+                    }
+                }
+                Step::Passengers(v) => {
+                    if ents.riding.is_empty() {
+                        continue;
+                    }
+                    self.stack.extend(
+                        ents.riding
+                            .passengers_of(v)
+                            .iter()
+                            .rev()
+                            .map(|&id| Step::Passenger { id, vehicle: v }),
+                    );
+                }
+            }
+        }
     }
 }
 
-/// `rideTick` of every passenger: [`position_all_riders`] with the riding statistics of the
-/// players (`ServerPlayer.checkRidingStatistics`).
-pub fn ride_tick(ents: &mut Entities) {
-    if ents.riding.is_empty() {
+/// `ServerPlayer.checkRidingStatistics` of a player that rode `vehicle` from `before`.
+fn riding_statistics(ents: &mut Entities, id: EntityId, vehicle: EntityId, before: Vec3) {
+    let Some(after) = ents.store.get(id).map(|e| e.pos()) else {
+        return;
+    };
+    let (dx, dy, dz) = (after.x - before.x, after.y - before.y, after.z - before.z);
+    // `didNotMove`.
+    if dx == 0.0 && dy == 0.0 && dz == 0.0 {
         return;
     }
-    let riders: Vec<(EntityId, EntityId, Vec3)> = ents
-        .players
-        .iter()
-        .filter_map(|(id, _)| {
-            let vehicle = ents.riding.vehicle_of(id)?;
-            Some((id, vehicle, ents.store.get(id)?.pos()))
-        })
-        .collect();
-    position_all_riders(ents);
-    for (id, vehicle, before) in riders {
-        let Some(after) = ents.store.get(id).map(|e| e.pos()) else {
-            continue;
-        };
-        let (dx, dy, dz) = (after.x - before.x, after.y - before.y, after.z - before.z);
-        // `didNotMove`.
-        if dx == 0.0 && dy == 0.0 && dz == 0.0 {
-            continue;
-        }
-        let stat = riding_stat(ents, vehicle);
-        if let Some(stat) = stat
-            && let Some(p) = ents.player_mut(id)
-        {
-            // `Math.round((float)Math.sqrt(...) * 100.0F)`.
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
-            let cm = (((dx * dx + dy * dy + dz * dz).sqrt() as f32) * 100.0).round() as i32;
-            p.stats.award(stat, cm);
-        }
+    if let Some(stat) = riding_stat(ents, vehicle)
+        && let Some(p) = ents.player_mut(id)
+    {
+        // `Math.round((float)Math.sqrt(...) * 100.0F)`.
+        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+        let cm = (((dx * dx + dy * dy + dz * dz).sqrt() as f32) * 100.0).round() as i32;
+        p.stats.award(stat, cm);
     }
 }
 

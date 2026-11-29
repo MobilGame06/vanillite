@@ -1472,6 +1472,12 @@ pub(crate) fn can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         // `BeeAttackGoal`: only an angry bee that has not stung yet.
         return can_continue_goal(t, g) && super::fam::wildlife::bee::can_attack(t);
     }
+    if matches!(g, Goal::HurtBy { .. })
+        && t.mob_ref().kind == Kind::Panda
+        && let Some(r) = super::fam::companion::panda::hurt_by_can_continue(t)
+    {
+        return r;
+    }
     if matches!(g, Goal::LookAtPlayer { .. }) && t.mob_ref().kind == Kind::Fox {
         // `FoxLookAtPlayerGoal.canContinueToUse`.
         return can_continue_goal(t, g) && super::fam::companion::fox::can_look(t.mob_ref());

@@ -1,0 +1,140 @@
+{
+ "description": "ServerLevel.tickNonPassenger/tickPassenger (#428, gap T-01): passengers tick right after their vehicle and are placed at once (rideTick, positionRider), the walk over the entity list skips them. A zombie earlier in the list that a boat picks up ticks twice in that tick (on its own, then as the boat's passenger); one later in the list ticks once. A spider jockey (NoAI, its AI is gap D-22) rides a boat: nested passengers placed vehicle first, the spider higher on a vehicle no wider than itself (Spider.getVehicleAttachmentPoint); a zombie in a minecart gets off mid-tick on a powered activator rail and ticks at its own place in the list.",
+ "tier": "fast",
+ "time": 6000,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "region": [
+  [
+   0,
+   -62,
+   0
+  ],
+  [
+   20,
+   -50,
+   20
+  ]
+ ],
+ "ticks": 40,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    20,
+    -57,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    20
+   ],
+   "to": [
+    20,
+    -57,
+    20
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -57,
+    20
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    20,
+    -60,
+    0
+   ],
+   "to": [
+    20,
+    -57,
+    20
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    3,
+    -61,
+    14
+   ],
+   "to": [
+    8,
+    -61,
+    14
+   ],
+   "block": "minecraft:redstone_block"
+  },
+  {
+   "op": "fill",
+   "from": [
+    3,
+    -60,
+    14
+   ],
+   "to": [
+    8,
+    -60,
+    14
+   ],
+   "block": "minecraft:activator_rail[shape=east_west]"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 4.5 -60 4.5 {PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 4.5 -60 5.4 {Rotation:[90f,0f]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 14.5 -60 4.5 {Rotation:[90f,0f]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:husk 14.5 -60 5.4 {PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 10.5 -60 10.5 {Passengers:[{id:\"minecraft:spider\",NoAI:1b,PersistenceRequired:1b,Passengers:[{id:\"minecraft:skeleton\",NoAI:1b,PersistenceRequired:1b}]}]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:minecart 3.5 -60 14.5 {Passengers:[{id:\"minecraft:zombie\",PersistenceRequired:1b}],Motion:[0.3,0.0,0.0]}"
+  }
+ ]
+}

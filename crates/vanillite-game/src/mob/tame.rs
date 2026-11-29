@@ -390,6 +390,15 @@ pub fn link_pairing_packet(ents: &Entities, mob: EntityId) -> Option<SetEntityLi
 /// `setLeashedTo(holder, true)`.
 pub fn set_leashed_to(ents: &mut Entities, env: &mut Env<'_>, mob: EntityId, holder: EntityId) {
     ents.leashes.insert(mob, holder);
+    if let Some(row) = ents
+        .store
+        .get(holder)
+        .filter(|e| e.kind() == vanillite_data::entity::ids::LEASH_KNOT)
+        .map(|e| e.kind_row())
+        && let Some(k) = ents.knots.get_mut(row)
+    {
+        k.held = true;
+    }
     // A new `LeashData` starts without angular momentum; a changed holder keeps it.
     ents.leash_momentum.entry(mob).or_insert(0.0);
     // Leading is not persistence (`requiresCustomPersistence` while leashed).
@@ -746,11 +755,6 @@ pub fn knot_at(
     pos: BlockPos,
     uuid: u128,
 ) -> EntityId {
-    let center = Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.375,
-        f64::from(pos.z) + 0.5,
-    );
     let area = Aabb::of_block(pos).inflate(0.1, 0.1, 0.1);
     let mut found = None;
     ents.store.for_each_in(&area, false, |id| {
@@ -765,6 +769,22 @@ pub fn knot_at(
     if let Some(id) = found {
         return id;
     }
+    new_knot(ents, network_ids, pos, uuid)
+}
+
+/// A new knot on the block at `pos` (`LeashFenceKnotEntity.setPos`: the block's centre, 0.375
+/// up), whatever the block is.
+pub fn new_knot(
+    ents: &mut Entities,
+    network_ids: &NetworkIds,
+    pos: BlockPos,
+    uuid: u128,
+) -> EntityId {
+    let center = Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.375,
+        f64::from(pos.z) + 0.5,
+    );
     let new = NewEntity::new(
         vanillite_data::entity::ids::LEASH_KNOT,
         network_ids.next(),
@@ -773,7 +793,9 @@ pub fn knot_at(
     );
     let network_id = new.network_id.0;
     let knots = &mut ents.knots;
-    let id = ents.store.spawn(new, |id| knots.push(id, pos));
+    let id = ents.store.spawn(new, |id| {
+        knots.push(id, crate::entities::KnotData::new(pos))
+    });
     ents.by_network_id.insert(network_id, id);
     id
 }
@@ -1008,12 +1030,18 @@ pub fn tick_leashes(
     discarded: &mut Vec<EntityId>,
 ) {
     if !ents.knots.is_empty() {
-        let gone: Vec<EntityId> = ents
-            .knots
-            .iter()
-            .filter(|(_, pos)| level.is_loaded(**pos) && !is_knot_block(level.block(**pos)))
-            .map(|(id, _)| id)
-            .collect();
+        // `BlockAttachedEntity.tick`: every 101st tick a knot whose fence is gone breaks
+        // (`survives`, `dropItem`).
+        let mut gone = Vec::new();
+        for (id, k) in ents.knots.iter_mut() {
+            k.since_check += 1;
+            if k.since_check > 100 {
+                k.since_check = 0;
+                if level.is_loaded(k.pos) && !is_knot_block(level.block(k.pos)) {
+                    gone.push(id);
+                }
+            }
+        }
         for k in gone {
             break_knot(ents, env, k, discarded);
         }
@@ -1035,12 +1063,13 @@ pub fn tick_leashes(
     }
     // `LeashFenceKnotEntity.notifyLeasheeRemoved`: knots whose last lead was dropped go.
     if !ents.knots.is_empty() {
-        let empty: Vec<EntityId> = ents
-            .knots
-            .iter()
-            .map(|(id, _)| id)
-            .filter(|k| !ents.leashes.values().any(|h| h == k) && !discarded.contains(k))
-            .collect();
+        let mut empty = Vec::new();
+        let holders: std::collections::HashSet<EntityId> = ents.leashes.values().copied().collect();
+        for (id, k) in ents.knots.iter() {
+            if k.held && !holders.contains(&id) && !discarded.contains(&id) {
+                empty.push(id);
+            }
+        }
         discarded.extend(empty);
     }
 }

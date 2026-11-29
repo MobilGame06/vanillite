@@ -62,9 +62,9 @@ pub fn sensor_tick(t: &mut Tick<'_, '_>, _s: Sensor) {
     crate::mob::brain::sensor::tick(t, SensorKind::NearestLivingEntities);
     let list = brain_ref(t).entities(M::NearestLivingEntities).to_vec();
     let pick = |player: bool| {
-        list.iter()
-            .copied()
-            .find(|&e| can_target_entity(t.ents, Some(e)) && t.ents.player(e).is_some() == player)
+        list.iter().copied().find(|&e| {
+            can_target_entity(t.ents, t.env, t.id, Some(e)) && t.ents.player(e).is_some() == player
+        })
     };
     let nearest = pick(true).or_else(|| pick(false));
     brain(t).set_opt(M::NearestAttackable, nearest.map(MemValue::Entity));
@@ -406,7 +406,7 @@ pub fn behavior_stop(t: &mut Tick<'_, '_>, b: &mut Behavior, _now: i64) {
             }
             brain(t).erase(M::IsSniffing);
             if let Some(e) = brain_ref(t).entity(M::NearestAttackable)
-                && can_target_entity(t.ents, Some(e))
+                && can_target_entity(t.ents, t.env, t.id, Some(e))
             {
                 if closer_than(t, e, 6.0, 20.0) {
                     with_mem(t, |t, mem| {
@@ -417,7 +417,9 @@ pub fn behavior_stop(t: &mut Tick<'_, '_>, b: &mut Behavior, _now: i64) {
                 if !brain_ref(t).has(M::DisturbanceLocation)
                     && let Some(p) = block_pos_of(t, e)
                 {
-                    with_mem(t, |t, mem| set_disturbance_location(t.ents, id, mem, p));
+                    with_mem(t, |t, mem| {
+                        set_disturbance_location(t.ents, t.env, id, mem, p)
+                    });
                 }
             }
         }
@@ -443,8 +445,8 @@ pub fn behavior_trigger(t: &mut Tick<'_, '_>, b: &mut Behavior, _now: i64) -> bo
             }
         }
         Behavior::SetRoarTarget => {
-            let angry = with_mem(t, |t, mem| entity_angry_at(t.ents, id, mem));
-            match angry.filter(|&e| can_target_entity(t.ents, Some(e))) {
+            let angry = with_mem(t, |t, mem| entity_angry_at(t.ents, t.env, id, mem));
+            match angry.filter(|&e| can_target_entity(t.ents, t.env, t.id, Some(e))) {
                 Some(e) => {
                     let br = brain(t);
                     br.set(M::RoarTarget, MemValue::Entity(e));
@@ -471,7 +473,7 @@ pub fn behavior_trigger(t: &mut Tick<'_, '_>, b: &mut Behavior, _now: i64) -> bo
             let Some(target) = brain_ref(t).entity(M::AttackTarget) else {
                 return false;
             };
-            let valid = can_target_entity(t.ents, Some(target));
+            let valid = can_target_entity(t.ents, t.env, t.id, Some(target));
             let angry = with_mem(t, |t, mem| super::anger_level(t.ents, id, mem).is_angry());
             if valid && angry {
                 return true;
@@ -595,7 +597,8 @@ fn sonic_boom_tick(t: &mut Tick<'_, '_>) {
         MemValue::Unit,
         i64::from(SONIC_BOOM_DURATION) - SONIC_BOOM_SOUND_DELAY,
     );
-    if !can_target_entity(t.ents, Some(target)) || !closer_than(t, target, 15.0, 20.0) {
+    if !can_target_entity(t.ents, t.env, t.id, Some(target)) || !closer_than(t, target, 15.0, 20.0)
+    {
         return;
     }
     let Some(o) = t.other(target) else { return };
