@@ -88,6 +88,35 @@ pub fn vibration_to_block(
     }
 }
 
+/// `VibrationParticleOption(EntityPositionSource(entity, yOffset), arrivalInTicks)`: a
+/// vibration travelling to the listening entity (wardens and allays, at their eyes).
+pub fn vibration_to_entity(network_id: i32, y_offset: f32, arrival_in_ticks: i32) -> Particle {
+    let mut options = Vec::with_capacity(14);
+    // `PositionSourceType.ENTITY`, then the entity id and the offset.
+    write_varint(&mut options, 1);
+    write_varint(&mut options, network_id);
+    options.extend_from_slice(&y_offset.to_be_bytes());
+    write_varint(&mut options, arrival_in_ticks);
+    Particle {
+        kind: kind("minecraft:vibration"),
+        options,
+    }
+}
+
+/// Whether `ServerLevel.sendParticles` reaches a player: one within 32 blocks of the particle
+/// (`BlockPos.closerToCenterThan` of the player's block).
+pub fn reaches_a_player(entities: &crate::entities::Entities, pos: Vec3) -> bool {
+    entities.players.iter().any(|(id, _)| {
+        entities.store.get(id).is_some_and(|e| {
+            let p = e.pos();
+            let dx = p.x.floor() + 0.5 - pos.x;
+            let dy = p.y.floor() + 0.5 - pos.y;
+            let dz = p.z.floor() + 0.5 - pos.z;
+            dx * dx + dy * dy + dz * dz < 32.0 * 32.0
+        })
+    })
+}
+
 /// The packet of `sendParticles(particle, false, false, x, y, z, count, xDist, yDist, zDist,
 /// speed)`.
 #[allow(clippy::cast_possible_truncation)]

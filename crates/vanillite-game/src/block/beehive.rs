@@ -691,7 +691,7 @@ fn use_item_on(
                 1.0,
                 1.0,
             );
-            super::hurt_item(level, stack, 1, ctx.player, ctx.hand_slot());
+            super::hurt_used_item(level, stack, 1, ctx.player, ctx.hand_slot(), ctx.infinite);
             emptied = true;
             level.game_event_at(Some(ctx.player), events().shear, pos);
         } else if item == items::GLASS_BOTTLE {
@@ -738,7 +738,8 @@ fn use_item_on(
             ReleaseStatus::Emergency,
         );
     }
-    ItemInteraction::Done(Interaction::Success)
+    // `itemStack.shrink(1)` also for creative players.
+    ItemInteraction::DoneWithStack(Interaction::Success)
 }
 
 /// `BeehiveBlock.playerDestroy` after the drops: without Silk Touch (`#prevents_bee_spawns_

@@ -63,6 +63,13 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
     };
     let mut golem = MobData::new(Kind::CopperGolem, crate::mob::new_entity_seed());
     golem.y_body_rot = y_rot;
+    // `setCustomName(components().get(CUSTOM_NAME))`.
+    golem.custom_name = level.block_entity(pos).and_then(|e| {
+        crate::level::block_entity::collect_component(
+            e,
+            vanillite_protocol::components::ids::CUSTOM_NAME,
+        )
+    });
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),
@@ -250,7 +257,7 @@ fn pumpkin_use_item_on(
         .set_direction("facing", direction);
     level.set_block(pos, carved, update::ALL_IMMEDIATE);
     if !ctx.infinite {
-        super::hurt_item(level, stack, 1, ctx.player, ctx.hand_slot());
+        super::hurt_used_item(level, stack, 1, ctx.player, ctx.hand_slot(), ctx.infinite);
     }
     level.game_event_at(Some(ctx.player), events().shear, pos);
     level.award_stat(ctx.player, Stat::of(StatType::Used, items::SHEARS.0), 1);
@@ -406,7 +413,7 @@ fn statue_use_item_on(
     if is_axe {
         if weathering && state.is(ids::COPPER_GOLEM_STATUE) {
             revive_statue(level, state, pos);
-            super::hurt_item(level, stack, 1, ctx.player, ctx.hand_slot());
+            super::hurt_used_item(level, stack, 1, ctx.player, ctx.hand_slot(), ctx.infinite);
             level.remove_block(pos, false);
             return ItemInteraction::Done(Interaction::Success);
         }

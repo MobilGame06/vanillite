@@ -231,6 +231,19 @@ pub trait CommandRunner: Send + Sync {
     /// Runs `run` on `level` (a new execution) and reports its results.
     fn run(&self, level: &mut Level, run: &CommandRun<'_>) -> CommandOutcome;
 
+    /// `ComponentUtils.resolve` of `component` with a block's command source (a sign's
+    /// `createCommandSourceStack(null, level, pos)`: "Sign" at `pos`, game master
+    /// permissions, no entity); `None` when it fails.
+    fn resolve(
+        &self,
+        level: &mut Level,
+        component: &vanillite_protocol::text::Component,
+        pos: Vec3,
+    ) -> Option<vanillite_protocol::text::Component> {
+        let _ = (level, component, pos);
+        None
+    }
+
     /// `ServerFunctionManager.execute` of the function `id` as the enchantment effect
     /// `run_function` runs it: the server at game master level with suppressed output, as
     /// `entity` at `pos` with the rotation `rot` (yaw, pitch). Returns `false` for an unknown

@@ -844,6 +844,9 @@ fn summon_one(
             .get("CancelDrop")
             .and_then(Tag::as_i64)
             .is_some_and(|v| v != 0);
+        if let Some(Tag::Compound(c)) = nbt.get("TileEntityData") {
+            data.block_data = Some(Box::new(c.clone()));
+        }
         entities.spawn_falling_block(new, data)
     } else if kind == ids::TNT {
         let power = match nbt.get("explosion_power") {

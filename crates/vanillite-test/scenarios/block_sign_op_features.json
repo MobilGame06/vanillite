@@ -1,0 +1,82 @@
+{
+  "description": "Signs with allow_op_features (B2-05): data loaded into the world resolves the lines (ComponentUtils.resolve as the sign: a selector becomes the player's name; SignText.Mutable takes the plain lines as the filtered ones, so the back side's filtered_messages give way), a click runs the run_command click event as the player at the sign's centre, and a dye applied to the sign runs the commands again (SignBlock.useItemOn).",
+  "tier": "fast",
+  "dimensions": true,
+  "player_state": true,
+  "block_entities": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -57,
+      31
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "setblock 4 -60 2 minecraft:oak_wall_sign[facing=west]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "data merge block 4 -60 2 {allow_op_features:1b,front_text:{messages:[{text:\"Run\",click_event:{action:\"run_command\",command:\"setblock ~ ~2 ~ minecraft:gold_block\"}},{selector:\"@p\"},\"\",\"\"]},back_text:{messages:[\"a\",\"b\",\"c\",\"d\"],filtered_messages:[\"w\",\"x\",\"y\",\"z\"]}}"
+    },
+    {
+      "tick": 4,
+      "op": "use",
+      "entity": "alex",
+      "pos": [
+        4,
+        -60,
+        2
+      ],
+      "face": "west",
+      "item": "minecraft:air",
+      "count": 1
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "setblock 4 -58 2 minecraft:air"
+    },
+    {
+      "tick": 8,
+      "op": "use",
+      "entity": "alex",
+      "pos": [
+        4,
+        -60,
+        2
+      ],
+      "face": "west",
+      "item": "minecraft:red_dye",
+      "count": 1
+    }
+  ]
+}

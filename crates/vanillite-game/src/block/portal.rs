@@ -107,22 +107,20 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
     }
 }
 
-/// `ServerLevel.anyPlayerCloseEnoughForSpawning(chunk)`: a player within 5 chunks, or within 8
-/// chunks and 128 blocks of the chunk's centre (spectators do not count).
-fn any_player_close_enough_for_spawning(level: &Level, chunk: ChunkPos) -> bool {
+/// `ServerLevel.anyPlayerCloseEnoughForSpawning(chunk)`: `DistanceManager.hasPlayersNearby`
+/// first (the natural spawn counter of the players' chunks, spectators included with
+/// `spectators_generate_chunks`), between 5 and 8 chunks a non-spectator within 128 blocks
+/// of the chunk's centre.
+fn any_player_close_enough_for_spawning(level: &mut Level, chunk: ChunkPos) -> bool {
+    if let Some(near) = level.chunks.has_players_nearby(chunk) {
+        return near;
+    }
     level.entities.players.iter().any(|(id, p)| {
-        if p.game_mode == vanillite_config::GameMode::Spectator {
-            return false;
-        }
-        let Some(pos) = level.entities.store.get(id).map(|e| e.pos()) else {
-            return false;
-        };
-        let own = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
-        let d = (own.x - chunk.x).abs().max((own.z - chunk.z).abs());
-        d <= 5
-            || (d <= crate::mob::nearby::RADIUS
-                && crate::mob::nearby::chunk_center_distance_sqr(chunk, pos)
-                    < crate::mob::nearby::SPAWN_DISTANCE_SQR)
+        p.game_mode != vanillite_config::GameMode::Spectator
+            && level.entities.store.get(id).is_some_and(|e| {
+                crate::mob::nearby::chunk_center_distance_sqr(chunk, e.pos())
+                    < crate::mob::nearby::SPAWN_DISTANCE_SQR
+            })
     })
 }
 
@@ -230,37 +228,64 @@ pub fn lights_portal_any(level: &mut Level, pos: BlockPos, forward: Direction) -
 
 // --- End portal frames -------------------------------------------------------------------
 
-/// `EndPortalFrameBlock.getOrCreatePortalShape().find(level, pos)`: the 3 × 3 inside of a
-/// complete frame of twelve frame blocks with eyes facing inwards around the frame at `pos`,
-/// as its north-west corner.
+/// `EndPortalFrameBlock.getOrCreatePortalShape().find(level, pos)` (`BlockPattern.find`):
+/// the first match of the 5 × 5 × 1 ring pattern with its front top left at a test position
+/// in `pos ..= pos + (4, 4, 4)` (x fastest, then y, then z), in any of the 24 orientations
+/// (`Direction.values()` for forwards, then up). Returns the portal's north-west corner,
+/// `getFrontTopLeft().offset(-3, 0, -3)`, for any orientation.
 pub fn find_end_portal(level: &Level, pos: BlockPos) -> Option<BlockPos> {
-    // The frame at `pos` is one of the twelve; try every inside that it can border.
-    for dx in -4..=4 {
-        for dz in -4..=4 {
-            let corner = pos.offset(dx, 0, dz);
-            if is_complete_end_frame(level, corner) {
-                return Some(corner);
-            }
-        }
-    }
-    None
-}
-
-/// Whether the 3 × 3 area with north-west corner `corner` is surrounded by frames with eyes,
-/// each facing into the area (the corners of the 5 × 5 ring stay free).
-fn is_complete_end_frame(level: &Level, corner: BlockPos) -> bool {
-    let frame = |pos: BlockPos, facing: Direction| {
-        let state = level.block(pos);
+    // The aisle `"?vvv?", ">???<", ">???<", ">???<", "?^^^?"`: rows top to bottom.
+    const ROWS: [&[u8; 5]; 5] = [b"?vvv?", b">???<", b">???<", b">???<", b"?^^^?"];
+    let test = |c: u8, at: BlockPos| {
+        let facing = match c {
+            b'^' => Direction::South,
+            b'>' => Direction::West,
+            b'v' => Direction::North,
+            b'<' => Direction::East,
+            _ => return true,
+        };
+        let state = level.block(at);
         state.is(ids::END_PORTAL_FRAME)
             && state.flag("eye")
             && state.direction("facing") == Some(facing)
     };
-    (0..3).all(|i| {
-        frame(corner.offset(i, 0, -1), Direction::South)
-            && frame(corner.offset(i, 0, 3), Direction::North)
-            && frame(corner.offset(-1, 0, i), Direction::East)
-            && frame(corner.offset(3, 0, i), Direction::West)
-    })
+    for dz in 0..5 {
+        for dy in 0..5 {
+            for dx in 0..5 {
+                let origin = pos.offset(dx, dy, dz);
+                for forwards in Direction::ALL {
+                    for up in Direction::ALL {
+                        if up == forwards || up == forwards.opposite() {
+                            continue;
+                        }
+                        let f = forwards.normal();
+                        let u = up.normal();
+                        // `forwards.cross(up)`.
+                        let r = [
+                            f[1] * u[2] - f[2] * u[1],
+                            f[2] * u[0] - f[0] * u[2],
+                            f[0] * u[1] - f[1] * u[0],
+                        ];
+                        // `translateAndRotate(origin, forwards, up, x, y, 0)`.
+                        let matches = (0..5).all(|x| {
+                            (0..5).all(|y| {
+                                let at = origin.offset(
+                                    -u[0] * y + r[0] * x,
+                                    -u[1] * y + r[1] * x,
+                                    -u[2] * y + r[2] * x,
+                                );
+                                test(ROWS[y as usize][x as usize], at)
+                            })
+                        });
+                        if matches {
+                            return Some(origin.offset(-3, 0, -3));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 /// The end portal of `EnderEyeItem.useOn` after a frame got its eye: the 3 × 3 portal blocks

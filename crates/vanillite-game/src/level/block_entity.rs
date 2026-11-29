@@ -879,6 +879,7 @@ fn load(state: BlockState, nbt: &Compound) -> Option<BlockEntity> {
             sensor.last_vibration_frequency = int("last_vibration_frequency").unwrap_or(0);
             if let Some(Tag::Compound(l)) = nbt.get("listener") {
                 sensor.vibration = crate::block::sculk_vibration::VibrationData::load(l, |_| None);
+                sensor.loaded = crate::block::sculk_vibration::LoadedUuids::of(l);
             }
         }
         BlockEntity::SculkShrieker(shrieker) => shrieker.load(nbt),
@@ -984,7 +985,14 @@ fn save(entity: &BlockEntity, state: BlockState, pos: BlockPos) -> Compound {
                 "last_vibration_frequency",
                 Tag::Int(sensor.last_vibration_frequency),
             );
-            nbt.insert("listener", Tag::Compound(sensor.vibration.save(|_| None)));
+            nbt.insert(
+                "listener",
+                Tag::Compound(crate::block::sculk_vibration::save_block_listener(
+                    &sensor.vibration,
+                    sensor.loaded.as_deref(),
+                    |_| None,
+                )),
+            );
         }
         BlockEntity::SculkShrieker(shrieker) => shrieker.save(&mut nbt),
         BlockEntity::SculkCatalyst(catalyst) => catalyst.save(&mut nbt),
@@ -1127,6 +1135,24 @@ pub fn write_state_codec(state: BlockState) -> Tag {
 }
 
 impl Level {
+    /// The `listener` of a saved sculk sensor or shrieker with the UUIDs of its vibrations'
+    /// live entities (`VibrationInfo.CODEC`).
+    fn listener_uuids(&self, entity: &BlockEntity, nbt: &mut Compound) {
+        let uuid = |id| self.entities.store.get(id).map(|e| e.uuid());
+        match entity {
+            BlockEntity::SculkSensor(sensor) => nbt.insert(
+                "listener",
+                Tag::Compound(crate::block::sculk_vibration::save_block_listener(
+                    &sensor.vibration,
+                    sensor.loaded.as_deref(),
+                    uuid,
+                )),
+            ),
+            BlockEntity::SculkShrieker(shrieker) => shrieker.save_with(nbt, uuid),
+            _ => {}
+        }
+    }
+
     /// `BlockEntity.saveWithFullMetadata` of the block entity at `pos` (`id`, `x`, `y`, `z`
     /// and its data): the live one, else the stored data of a kind the world does not model
     /// yet. `None` when the block has no block entity.
@@ -1134,6 +1160,7 @@ impl Level {
         let state = self.block(pos);
         if let Some(entity) = self.block_entities.get(pos) {
             let mut nbt = save(entity, state, pos);
+            self.listener_uuids(entity, &mut nbt);
             self.block_entities.add_kept(pos, &mut nbt);
             return Some(nbt);
         }
@@ -1177,9 +1204,13 @@ impl Level {
             return false;
         }
         if modelled(state) {
-            let Some(entity) = load(state, nbt) else {
+            let Some(mut entity) = load(state, nbt) else {
                 return false;
             };
+            // `SignBlockEntity.loadAdditional` in a level: `resolveLines`.
+            if let BlockEntity::Sign(sign) = &mut entity {
+                crate::block::sign::resolve_lines(self, pos, sign);
+            }
             let previous_auto = match self.block_entities.get(pos) {
                 Some(BlockEntity::CommandBlock(c)) => Some(c.auto),
                 _ => None,
@@ -1284,6 +1315,7 @@ impl Level {
         for (pos, entity) in self.block_entities.in_chunk(chunk) {
             let state = self.block(pos);
             let mut nbt = save(entity, state, pos);
+            self.listener_uuids(entity, &mut nbt);
             self.block_entities.add_kept(pos, &mut nbt);
             let mut bytes = Vec::new();
             if vanillite_nbt::write::write_network_compound(&nbt, &mut bytes).is_err() {
@@ -1590,6 +1622,11 @@ pub fn collect_component(entity: &BlockEntity, id: u16) -> Option<Box<[u8]>> {
             }
         }
         BlockEntity::Beehive(hive) => hive.component(id),
+        // `components()` of a statue: what it kept from the placed item or the golem's name.
+        BlockEntity::CopperGolemStatue(kept) => {
+            let name = crate::item_nbt::component_type_name(id)?;
+            crate::item_nbt::component_from_nbt(id, kept.as_deref()?.get(name)?)
+        }
         BlockEntity::Sign(sign) => match id {
             components::SIGN_TEXT_FRONT => sign.front.component(id),
             components::SIGN_TEXT_BACK => sign.back.component(id),
@@ -1755,6 +1792,20 @@ fn apply_item_components(level: &mut Level, pos: BlockPos, stack: &ItemStack) {
         }
         Some(BlockEntity::EnchantingTable(name)) => {
             *name = decode_name(stack).map(Box::new);
+        }
+        // `BlockEntity.applyComponents` of a statue (no implicit components of its own): it
+        // keeps the patch without `block_entity_data` and `block_state`.
+        Some(BlockEntity::CopperGolemStatue(kept)) => {
+            *kept = stack.patch().and_then(|patch| {
+                // `split().added()`.
+                let mut patch = patch.clone();
+                patch.removed.clear();
+                for id in [components::BLOCK_ENTITY_DATA, components::BLOCK_STATE] {
+                    patch.unset(id);
+                }
+                let (nbt, _) = crate::item_nbt::patch_to_nbt(&patch);
+                (!nbt.is_empty()).then(|| Box::new(nbt))
+            });
         }
         // `SignBlockEntity.applyImplicitComponents`: both texts (`SignText.EMPTY` without
         // them) and `waxed`.

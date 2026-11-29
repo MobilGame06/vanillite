@@ -854,6 +854,45 @@ impl vanillite_game::block::technical::command_block::CommandRunner for BlockCom
         }
     }
 
+    fn resolve(
+        &self,
+        level: &mut vanillite_game::level::Level,
+        component: &vanillite_protocol::text::Component,
+        pos: vanillite_base::Vec3,
+    ) -> Option<vanillite_protocol::text::Component> {
+        let global = self.global.upgrade()?;
+        let name = vanillite_protocol::text::Component::text("Sign");
+        let source = CommandSource::new(
+            Arc::clone(&global),
+            SourceKind::CommandBlock(Arc::new(source::BlockOutput::new(false, name))),
+            vanillite_game::commands::level::GAMEMASTERS,
+            self.world,
+            pos,
+            (0.0, 0.0),
+            None,
+        );
+        let lent = self.lent.hold();
+        let env = Env {
+            level,
+            global: &global,
+            world: self.world,
+            others: lent
+                .iter()
+                .flat_map(|slot| slot.iter())
+                .map(|l| {
+                    // SAFETY: as in `run`: the slot holds a level only inside
+                    // `LentLevels::with`, which has the exclusive borrow of it and empties the
+                    // slot under the lock before it returns; `env` is dropped before `lent`.
+                    l.as_ref().map(|l| unsafe { &mut *l.0.as_ptr() })
+                })
+                .collect(),
+        };
+        let resolved = text::resolve(&env, &source, component, None).ok();
+        drop(env);
+        drop(lent);
+        resolved
+    }
+
     fn run_function(
         &self,
         level: &mut vanillite_game::level::Level,
