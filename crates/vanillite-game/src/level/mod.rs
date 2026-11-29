@@ -1450,7 +1450,7 @@ impl Level {
         let after = self.chunks.view().read_key();
         let wire = vanillite_data::block::ids::REDSTONE_WIRE;
         if old.is(wire) && state.is(wire) {
-            self.redstone_memo.wire_changed(before, after);
+            self.redstone_memo.wire_changed(before, after, pos, state.0);
         } else {
             self.redstone_memo.block_changed(before, after, pos);
         }
@@ -1651,17 +1651,11 @@ impl Level {
                 continue;
             }
             let side = pos.relative(direction);
-            if self
-                .block(side)
-                .is(vanillite_data::block::ids::REDSTONE_WIRE)
-            {
+            if self.is_wire_at(side) {
                 continue;
             }
             for wire in [side.offset(0, -1, 0), side.offset(0, 1, 0)] {
-                if self
-                    .block(wire)
-                    .is(vanillite_data::block::ids::REDSTONE_WIRE)
-                {
+                if self.is_wire_at(wire) {
                     let neighbour = wire.relative(direction.opposite());
                     let neighbour_state = self.block(neighbour);
                     self.neighbor_shape_changed(

@@ -239,6 +239,8 @@ pub struct BlockBehaviour {
 #[derive(Debug)]
 pub struct Behaviours {
     blocks: Box<[BlockBehaviour]>,
+    /// Redstone wire has Vanilla's behaviour (no plugin or rule replaced it).
+    vanilla_wire: bool,
 }
 
 impl Behaviours {
@@ -247,7 +249,10 @@ impl Behaviours {
         let blocks = (0..BLOCK_COUNT)
             .map(|id| vanilla_behaviour(BlockId(id as u16)))
             .collect();
-        Behaviours { blocks }
+        Behaviours {
+            blocks,
+            vanilla_wire: true,
+        }
     }
 
     /// The behaviour of a block.
@@ -258,7 +263,15 @@ impl Behaviours {
 
     /// Replaces the behaviour of a block (plugins, before the world starts).
     pub fn set(&mut self, block: BlockId, behaviour: BlockBehaviour) {
+        self.vanilla_wire &= block != ids::REDSTONE_WIRE;
         self.blocks[usize::from(block.0)] = behaviour;
+    }
+
+    /// Whether redstone wire has Vanilla's behaviour: its neighbour updates may take the
+    /// shortcut of [`redstone::wire::neighbor_changed_known`].
+    #[inline]
+    pub(crate) fn vanilla_wire(&self) -> bool {
+        self.vanilla_wire
     }
 }
 
