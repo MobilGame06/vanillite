@@ -16,6 +16,9 @@ state=${1:?$usage}
 minutes=${2:?$usage}
 end=${3:?$usage}
 export VANILLITE_PARITY_PROFILE=release-fast
+# One Vanilla recorder and one Vanillite run at a time: two of each with a session's large
+# region (shrinking a divergence) went over the service's 5 GiB.
+export REPLAY_JOBS=${REPLAY_JOBS:-1} SHRINK_ROUNDS=${SHRINK_ROUNDS:-6}
 mkdir -p "$state/state/runs"
 
 rustup toolchain install --profile minimal > /dev/null 2>&1
