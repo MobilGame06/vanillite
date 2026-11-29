@@ -105,6 +105,17 @@ fn main() -> std::process::ExitCode {
     let _ = std::fs::create_dir_all(&args.out);
     let started = Instant::now();
     let deadline = args.minutes.map(|m| started + Duration::from_secs(m * 60));
+    // With a time limit the scenarios start at another one every day, so the ones a short
+    // budget leaves out (fresh Vanilla recordings after a recorder change) are others each
+    // night instead of always the last ones by name (#439).
+    let first = if deadline.is_some() {
+        let days = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() / 86_400);
+        usize::try_from(days).unwrap_or(0) % todo.len()
+    } else {
+        0
+    };
     let next = Mutex::new(0usize);
     let reports: Mutex<Vec<(usize, Report)>> = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
@@ -118,7 +129,11 @@ fn main() -> std::process::ExitCode {
                         *n += 1;
                         *n - 1
                     };
-                    let Some(s) = todo.get(i) else { return };
+                    if i >= todo.len() {
+                        return;
+                    }
+                    let i = (i + first) % todo.len();
+                    let s = &todo[i];
                     let file = dir.join(format!("{}.json", s.name));
                     println!("{}: {} ticks", s.name, s.ticks);
                     let report = soak::run(s, &file, &args.java, &args.out, deadline);
