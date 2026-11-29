@@ -1057,8 +1057,10 @@ fn aggregate(
             "rss_mib": round(Some(rss_kib as f64 / 1024.0)),
             "rss_per_player_kib": round((players > 0).then(|| rss_kib as f64 / players as f64)),
             "cpu_percent": round(rate(1, 100.0 / d.clock_ticks as f64)),
-            "net_rx_mbps": round(rate(2, 1e-6)),
-            "net_tx_mbps": round(rate(3, 1e-6)),
+            // The bots connect over loopback, which the host counters (`S` lines) leave
+            // out: the server's traffic is what the bots received and sent.
+            "net_rx_mbps": round(bot_rate("bytes_out", false).map(|v| v / 1e6)),
+            "net_tx_mbps": round(bot_rate("bytes_in", false).map(|v| v / 1e6)),
             "read_syscalls_per_s": round(rate(4, 1.0)),
             "read_syscalls_per_s_per_player": round(per_player(rate(4, 1.0))),
             "disk_read_mbps": round(rate(5, 1e-6)),
@@ -1083,6 +1085,11 @@ fn aggregate(
             "chunks_per_s_per_bot": round(bot_rate("chunks", true)),
             "chunks_forgotten_per_s": round(bot_rate("chunks_forgotten", false)),
             "teleports": delta("teleports"),
+            // Chunks that entered a bot's view and left it again before they arrived.
+            "chunks_missed_percent": round({
+                let entered = delta("view_entered");
+                (entered > 0).then(|| delta("view_missed") as f64 * 100.0 / entered as f64)
+            }),
             "near_missing_percent": round({
                 let checked = delta("near_checked");
                 (checked > 0).then(|| delta("near_missing") as f64 * 100.0 / checked as f64)

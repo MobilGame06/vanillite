@@ -931,6 +931,14 @@ rcon_of() {
     esac
 }
 now() { date +%s.%N; }
+# Stops a unit; Pumpkin with its console socket, whose next write (the monitor's tick query)
+# would start it again.
+stop_unit() {
+    case $1 in
+        pumpkin-loadtest.service) systemctl stop pumpkin-loadtest-console.socket "$1" 2> /dev/null || true ;;
+        *) systemctl stop "$1" 2> /dev/null || true ;;
+    esac
+}
 since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.3f", b - a }'; }
 
 props() {
@@ -1075,7 +1083,14 @@ case $cmd in
         esac
         ;;
     reset)
-        systemctl stop "$(unit_of "$target")" 2> /dev/null || true
+        # The references take turns on 30900: one left running would answer the status ping of
+        # the next one, which then cannot bind the port.
+        if [ "$(port_of "$target")" = 30900 ]; then
+            for other in paper vanilla pumpkin velocity vanillite-proxy; do
+                stop_unit "$(unit_of "$other")"
+            done
+        fi
+        stop_unit "$(unit_of "$target")"
         if [ -e "/run/systemd/system/$(unit_of "$target").d/zz-bench-limit.conf" ]; then
             rm -f "/run/systemd/system/$(unit_of "$target").d/zz-bench-limit.conf"
             systemctl daemon-reload
@@ -1200,7 +1215,7 @@ print(json.dumps({
         ;;
     stop)
         t0=$(now)
-        systemctl stop "$(unit_of "$target")"
+        stop_unit "$(unit_of "$target")"
         jq -n -c --argjson s "$(since "$t0")" '{stop_s: $s}'
         ;;
     cmds)

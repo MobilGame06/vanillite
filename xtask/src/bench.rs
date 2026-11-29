@@ -297,17 +297,23 @@ const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "flight",
         title: "Flying players: chunk delivery",
-        what: "Bots fly straight at y 300 in random directions, first 50 with elytra speed \
-               (33.5 blocks/s), then 100 at boat speed (72.7 blocks/s): new terrain is \
+        what: "Bots fly straight at y 300 in random directions, first 50 at creative flight \
+               speed (sprinting, 21.6 blocks/s), then with elytra speed (33.5 blocks/s), then \
+               100 at boat speed (72.7 blocks/s): new terrain is \
                generated and sent all the time; the movement check game rule is off on every \
                server. Holes: chunks within 2 chunks of a bot that it does not have, sampled \
                every 5 s. Full view: from connecting until every chunk within the view distance \
-               (circle) is there. Server CPU per chunk: CPU time of the server process divided \
-               by the chunks the bots received.",
+               (circle) is there. Chunk wait: from a chunk entering a bot's view until it \
+               arrived; missed: chunks that left the view again unsent. Server CPU per chunk: \
+               CPU time of the server process divided by the chunks the bots received.",
         servers: WORLD_SERVERS,
         headline: ("holes near players at 100 boats", "%", Better::Lower),
         kind: Kind::Players {
-            steps: &[(50, "straight:elytra", None), (100, "straight:boat", None)],
+            steps: &[
+                (50, "straight:21.6", None),
+                (50, "straight:elytra", None),
+                (100, "straight:boat", None),
+            ],
             settle: 10,
             hold: 50,
         },
@@ -915,6 +921,7 @@ fn compact_step(step: &Value) -> Value {
         "full_view_ms_p95": pick(&["bots", "full_view_ms_p95"]),
         "chunk_ms_p50": pick(&["bots", "chunk_ms_p50"]),
         "chunk_ms_p95": pick(&["bots", "chunk_ms_p95"]),
+        "chunks_missed_percent": pick(&["bots", "chunks_missed_percent"]),
         "teleports": pick(&["bots", "teleports"]),
         // Server CPU per chunk the bots received: steadier than wall time on a busy machine.
         "cpu_ms_per_chunk": match (step["server"]["cpu_percent"].as_f64(), step["bots"]["chunks_per_s"].as_f64()) {
@@ -2532,7 +2539,7 @@ fn details(name: &str, sc: &Value) -> String {
                     let steps = r["steps"].as_array().cloned().unwrap_or_default();
                     if steps.is_empty() {
                         let mut row = vec![format!("{}{}", display(id), status(r))];
-                        row.extend(std::iter::repeat_n("–".to_owned(), 16));
+                        row.extend(std::iter::repeat_n("–".to_owned(), 18));
                         return vec![row];
                     }
                     steps
@@ -2559,6 +2566,12 @@ fn details(name: &str, sc: &Value) -> String {
                                 num(&st["chunks_per_s_per_bot"]),
                                 num(&st["cpu_ms_per_chunk"]),
                                 num(&st["full_view_ms_p95"]),
+                                format!(
+                                    "{} / {}",
+                                    num(&st["chunk_ms_p50"]),
+                                    num(&st["chunk_ms_p95"])
+                                ),
+                                num(&st["chunks_missed_percent"]),
                                 num(&st["near_missing_percent"]),
                                 num(&st["teleports"]),
                             ]
@@ -2583,6 +2596,8 @@ fn details(name: &str, sc: &Value) -> String {
                     "Chunks/s per bot",
                     "Server CPU ms per chunk",
                     "Full view p95 ms",
+                    "Chunk wait p50 / p95 ms",
+                    "Chunks missed %",
                     "Holes near players %",
                     "Teleports",
                 ],

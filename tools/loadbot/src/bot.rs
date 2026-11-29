@@ -394,15 +394,14 @@ impl Bot {
                             let (dx, dz) = (p.0 - c.0, p.1 - c.1);
                             dx * dx + dz * dz <= view * view
                         };
-                        // Chunks that left the view unsent count as waited until now.
+                        // Chunks that left the view unsent were missed.
                         let now = Instant::now();
-                        wanted.retain(|&p, since| {
-                            let keep = inside(center, p);
-                            if !keep && let Ok(mut v) = self.metrics.chunk_ms.lock() {
-                                v.push(now.duration_since(*since).as_secs_f64() * 1e3);
-                            }
-                            keep
-                        });
+                        let before = wanted.len();
+                        wanted.retain(|&p, _| inside(center, p));
+                        self.metrics
+                            .view_missed
+                            .fetch_add((before - wanted.len()) as u64, Ordering::Relaxed);
+                        let before = wanted.len();
                         for dz in -view..=view {
                             for dx in -view..=view {
                                 let p = (center.0 + dx, center.1 + dz);
@@ -414,6 +413,9 @@ impl Bot {
                                 }
                             }
                         }
+                        self.metrics
+                            .view_entered
+                            .fetch_add((wanted.len() - before) as u64, Ordering::Relaxed);
                         wanted_center = Some(center);
                     }
                     if self.movement.has_changed().unwrap_or(false) {
