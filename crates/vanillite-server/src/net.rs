@@ -42,7 +42,7 @@ pub(crate) struct Prepared {
     /// Seed and generators of the world.
     pub(crate) world_gen: crate::world_setup::WorldGen,
     /// Vanilla's English translations (empty without the Vanilla pack).
-    pub(crate) language: std::collections::HashMap<String, String>,
+    pub(crate) language: vanillite_protocol::text::Language,
     /// `level.dat` has a spawn; else the server searches one (`setInitialSpawn`).
     pub(crate) spawn_known: bool,
 }
@@ -297,7 +297,7 @@ pub(crate) fn prepare(
 
 /// Vanilla's `en_us.json` (`Language.loadDefault`), for texts of the console and RCON. Without
 /// it, translation keys are shown.
-fn load_language(root: &Path, pack: &VanillaPack) -> std::collections::HashMap<String, String> {
+fn load_language(root: &Path, pack: &VanillaPack) -> vanillite_protocol::text::Language {
     let jar = match pack {
         VanillaPack::Jar(jar) => Some(jar.as_path()),
         VanillaPack::Download | VanillaPack::None => None,
@@ -305,12 +305,14 @@ fn load_language(root: &Path, pack: &VanillaPack) -> std::collections::HashMap<S
     let text = vanillite_datapack::vanilla::ensure_language(root, jar)
         .map_err(|e| e.to_string())
         .and_then(|path| std::fs::read_to_string(&path).map_err(|e| e.to_string()))
-        .and_then(|text| serde_json::from_str(&text).map_err(|e| e.to_string()));
+        .and_then(|text| {
+            vanillite_protocol::text::Language::from_json(&text).map_err(|e| e.to_string())
+        });
     match text {
         Ok(language) => language,
         Err(e) => {
             log::warn!("English translations unavailable, showing translation keys: {e}");
-            std::collections::HashMap::new()
+            vanillite_protocol::text::Language::default()
         }
     }
 }
@@ -339,7 +341,7 @@ impl NetState {
         configuration: ConfigurationData,
         listen: bool,
         enforces_secure_chat: bool,
-        language: Arc<std::collections::HashMap<String, String>>,
+        language: Arc<vanillite_protocol::text::Language>,
         tap: Arc<vanillite_protocol::tap::PacketTap>,
         io_threads: usize,
         on_idle: Option<vanillite_net::IdleHook>,
@@ -482,7 +484,7 @@ fn start_bedrock(
     network: &Network,
     ip: std::net::IpAddr,
     listen: bool,
-    language: Arc<std::collections::HashMap<String, String>>,
+    language: Arc<vanillite_protocol::text::Language>,
 ) -> Result<(vanillite_bedrock::Frontend, Arc<vanillite_bedrock::Status>), StartError> {
     let b = &config.server.bedrock;
     let p = &config.properties;

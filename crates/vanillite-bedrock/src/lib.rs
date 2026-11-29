@@ -104,7 +104,7 @@ pub struct BedrockConfig {
     /// key every start).
     pub identity_file: Option<std::path::PathBuf>,
     /// The Java server's English translations, to show its texts (empty: translation keys).
-    pub language: Arc<std::collections::HashMap<String, String>>,
+    pub language: Arc<vanillite_protocol::text::Language>,
     /// Directory for a debug dump of every session's packets (default: `VANILLITE_BEDROCK_DUMP`,
     /// unset = no dump).
     pub packet_dump: Option<std::path::PathBuf>,

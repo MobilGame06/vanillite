@@ -12,13 +12,19 @@ use serde_json::Value;
 use vanillite_base::BlockPos;
 use vanillite_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
 
-use super::element::{EMPTY_ID, PoolElement, shuffle};
+use super::element::{self, EMPTY_ID, Jigsaw, PoolElement, shuffle};
 use crate::Error;
 use crate::blocks::qualify;
 use crate::carver::providers::WeightedList;
 use crate::feature::{field, int_field};
 use crate::structure::StructureParser;
-use crate::template::Rotation;
+use crate::structure::pool::Projection;
+use crate::template::{ProcessorList, Rotation, StructureProcessor};
+
+/// Per palette of a template: its jigsaw blocks.
+type PaletteJigsaws = Arc<[Box<[Jigsaw]>]>;
+/// A processor list and the element processors built from it.
+type SharedProcessors = (Arc<ProcessorList>, Arc<[StructureProcessor]>);
 
 const TEMPLATE_POOL_REGISTRY: &str = "minecraft:worldgen/template_pool";
 
@@ -139,6 +145,11 @@ pub struct PoolsBuilder {
     /// Pools that must have a registry entry (fallbacks and start pools are bound holders).
     required: Vec<PoolId>,
     empty: PoolId,
+    /// Per template: its size and jigsaw blocks, shared by the elements that use it.
+    templates: FxHashMap<String, (BlockPos, PaletteJigsaws)>,
+    /// The `getSettings` processors per processor list (kept alive here, so its address is
+    /// not reused), legacy flag and terrain matching, shared by the elements that use them.
+    processors: FxHashMap<(usize, bool, bool), SharedProcessors>,
 }
 
 impl Default for PoolsBuilder {
@@ -157,6 +168,8 @@ impl PoolsBuilder {
             pending: Vec::new(),
             required: Vec::new(),
             empty: PoolId(0),
+            templates: FxHashMap::default(),
+            processors: FxHashMap::default(),
         };
         builder.empty = builder.named(EMPTY_ID);
         builder
@@ -181,6 +194,44 @@ impl PoolsBuilder {
         self.by_name.insert(name, id);
         self.pending.push(id);
         id
+    }
+
+    /// The size and per-palette jigsaw blocks of the template `location`
+    /// ([`StructureParser::template_outline`]), read once per builder.
+    pub(super) fn template_jigsaws(
+        &mut self,
+        location: &str,
+        parser: &mut StructureParser<'_>,
+    ) -> Result<(BlockPos, PaletteJigsaws), Error> {
+        if let Some((size, jigsaws)) = self.templates.get(location) {
+            return Ok((*size, Arc::clone(jigsaws)));
+        }
+        let template = parser.template_outline(location)?;
+        let jigsaws = element::template_jigsaws(location, &template, self)?;
+        let size = template.size();
+        self.templates
+            .insert(location.to_owned(), (size, Arc::clone(&jigsaws)));
+        Ok((size, jigsaws))
+    }
+
+    /// The `getSettings` processors of a single element with the processor list `list`
+    /// ([`element::element_processors`]), built once per builder.
+    pub(super) fn element_processors(
+        &mut self,
+        list: Arc<ProcessorList>,
+        legacy: bool,
+        projection: Projection,
+    ) -> Arc<[StructureProcessor]> {
+        let key = (
+            Arc::as_ptr(&list) as usize,
+            legacy,
+            projection == Projection::TerrainMatching,
+        );
+        let (_, processors) = self.processors.entry(key).or_insert_with(|| {
+            let processors = element::element_processors(&list.processors, legacy, projection);
+            (list, processors)
+        });
+        Arc::clone(processors)
     }
 
     /// An interned identifier.

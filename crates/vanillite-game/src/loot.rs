@@ -1217,7 +1217,7 @@ pub(crate) fn read_files(
 #[derive(Debug)]
 struct Table {
     pools: Vec<Pool>,
-    modifier: Option<Func>,
+    modifier: Option<Box<Func>>,
     /// `random_sequence`: the named random the rolls draw from.
     sequence: Option<Box<str>>,
 }
@@ -1225,8 +1225,9 @@ struct Table {
 #[derive(Debug)]
 struct Pool {
     entries: Vec<Entry>,
-    condition: Option<Cond>,
-    modifier: Option<Func>,
+    // Boxed: most pools and entries have neither, and an inline one would triple their size.
+    condition: Option<Box<Cond>>,
+    modifier: Option<Box<Func>>,
     rolls: IntProvider,
     bonus_rolls: FloatProvider,
 }
@@ -1234,8 +1235,8 @@ struct Pool {
 #[derive(Debug)]
 struct Entry {
     kind: EntryKind,
-    condition: Option<Cond>,
-    modifier: Option<Func>,
+    condition: Option<Box<Cond>>,
+    modifier: Option<Box<Func>>,
     weight: i32,
     quality: i32,
 }
@@ -1937,7 +1938,7 @@ impl Parser<'_> {
         };
         let modifier = o
             .get("modifier")
-            .map(|m| self.func(m))
+            .map(|m| self.func(m).map(Box::new))
             .transpose()
             .map_err(|e| format!("modifier: {e}"))?;
         let sequence = o
@@ -1962,8 +1963,8 @@ impl Parser<'_> {
             .collect::<Res<Vec<_>>>()?;
         Ok(Pool {
             entries,
-            condition: self.opt_cond(o)?,
-            modifier: self.opt_func(o)?,
+            condition: self.opt_cond(o)?.map(Box::new),
+            modifier: self.opt_func(o)?.map(Box::new),
             rolls: self.int_provider(field(o, "rolls")?)?,
             bonus_rolls: o
                 .get("bonus_rolls")
@@ -2025,8 +2026,8 @@ impl Parser<'_> {
         };
         Ok(Entry {
             kind,
-            condition: self.opt_cond(o)?,
-            modifier: self.opt_func(o)?,
+            condition: self.opt_cond(o)?.map(Box::new),
+            modifier: self.opt_func(o)?.map(Box::new),
             weight: o.get("weight").map(int).transpose()?.unwrap_or(1),
             quality: o.get("quality").map(int).transpose()?.unwrap_or(0),
         })

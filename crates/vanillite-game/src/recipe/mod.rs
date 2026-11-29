@@ -478,6 +478,7 @@ impl Recipes {
                 info.insert(id, book::RecipeInfo::of(&json));
             }
         }
+        recipes.crafting.shrink_to_fit();
         recipes.book = book::Book::build(&recipes, &info);
         if unsupported > 0 {
             log::warn!("{unsupported} recipes could not be loaded");

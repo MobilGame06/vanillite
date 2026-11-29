@@ -63,7 +63,7 @@ pub struct Global {
     /// Uptime, CPU samples and the profiler of `/vanillite`.
     pub(crate) diagnostics: crate::diagnostics::Diagnostics,
     /// Vanilla's English translations, for texts of the console and RCON.
-    pub(crate) language: Arc<std::collections::HashMap<String, String>>,
+    pub(crate) language: Arc<vanillite_protocol::text::Language>,
     /// `broadcast-console-to-ops`.
     pub(crate) broadcast_console_to_ops: bool,
     /// `broadcast-rcon-to-ops`.
@@ -141,13 +141,13 @@ impl Global {
 
     /// `Component.getString` in English, as the console and RCON show texts.
     pub(crate) fn english(&self, text: &vanillite_protocol::text::Component) -> String {
-        text.to_string_in(&|key| self.language.get(key).cloned())
+        text.to_string_in(&|key| self.language.get(key).map(str::to_owned))
     }
 
     /// [`Self::english`] with colours as `§` codes, for the server console (the logger shows
     /// them as terminal colours or strips them).
     pub(crate) fn console_text(&self, text: &vanillite_protocol::text::Component) -> String {
-        text.to_legacy_in(&|key| self.language.get(key).cloned())
+        text.to_legacy_in(&|key| self.language.get(key).map(str::to_owned))
     }
 
     /// Asks the server to stop after the current tick (`/stop`).
