@@ -360,12 +360,75 @@ pub struct SinglePoolElement {
     /// is placed (`getTemplate(manager)`), so only placed templates take memory.
     size: BlockPos,
     templates: Arc<StructureTemplateManager>,
-    /// The processors of `getSettings` in Vanilla's order: the block ignore processor, jigsaw
-    /// replacement, the element's list, the projection's (`gravity` for terrain matching); a
-    /// legacy element moves the ignore processor (now also ignoring air) to the end.
-    processors: Vec<StructureProcessor>,
-    /// Per palette: its jigsaw blocks (`Palette.jigsaws()`), template relative and unrotated.
-    jigsaws: Vec<Vec<Jigsaw>>,
+    /// The processors of `getSettings` in Vanilla's order (see
+    /// [`element_processors`]), shared by the elements with the same list and kind.
+    processors: Arc<[StructureProcessor]>,
+    /// Per palette: its jigsaw blocks (`Palette.jigsaws()`), template relative and unrotated,
+    /// shared by the elements of the same template.
+    jigsaws: Arc<[Box<[Jigsaw]>]>,
+}
+
+/// The processors of `getSettings` in Vanilla's order: the block ignore processor, jigsaw
+/// replacement, the element's list, the projection's (`gravity` for terrain matching); a legacy
+/// element moves the ignore processor (now also ignoring air) to the end.
+pub(super) fn element_processors(
+    list: &[StructureProcessor],
+    legacy: bool,
+    projection: Projection,
+) -> Arc<[StructureProcessor]> {
+    let mut processors = Vec::with_capacity(list.len() + 3);
+    if !legacy {
+        processors.push(StructureProcessor::BlockIgnore(vec![ids::STRUCTURE_BLOCK]));
+    }
+    processors.push(StructureProcessor::JigsawReplacement);
+    processors.extend(list.iter().cloned());
+    if projection == Projection::TerrainMatching {
+        processors.push(StructureProcessor::Gravity {
+            heightmap: vanillite_chunk::HeightmapKind::WorldSurfaceWg,
+            offset: -1,
+        });
+    }
+    if legacy {
+        processors.push(StructureProcessor::BlockIgnore(vec![
+            ids::AIR,
+            ids::STRUCTURE_BLOCK,
+        ]));
+    }
+    processors.into()
+}
+
+/// Per palette of `template`: its jigsaw blocks, template relative and unrotated.
+pub(super) fn template_jigsaws(
+    location: &str,
+    template: &StructureTemplate,
+    pools: &mut PoolsBuilder,
+) -> Result<Arc<[Box<[Jigsaw]>]>, Error> {
+    template
+        .palettes()
+        .iter()
+        .map(|palette| {
+            palette
+                .jigsaws()
+                .iter()
+                .map(|info| {
+                    let (front, top) = orientation(info.state).ok_or_else(|| {
+                        Error::new(format!("{location}: jigsaw without orientation"))
+                    })?;
+                    Ok(Jigsaw {
+                        pos: info.pos,
+                        front,
+                        top,
+                        rollable: info.joint_type == JointType::Rollable,
+                        name: Some(pools.symbol(&info.name)),
+                        target: pools.symbol(&info.target),
+                        pool: pools.named(&info.pool),
+                        placement_priority: info.placement_priority,
+                        selection_priority: info.selection_priority,
+                    })
+                })
+                .collect::<Result<Box<[_]>, Error>>()
+        })
+        .collect()
 }
 
 impl SinglePoolElement {
@@ -380,7 +443,7 @@ impl SinglePoolElement {
             .as_str()
             .map(qualify)
             .ok_or_else(|| Error::new("pool element location is not a string"))?;
-        let template = parser.template_outline(&location)?;
+        let (size, jigsaws) = pools.template_jigsaws(&location, parser)?;
         let processors_json = field(json, "processors")?;
         let list = parser.processor_list(processors_json)?;
         let override_liquid_settings = match json.get("override_liquid_settings") {
@@ -392,50 +455,7 @@ impl SinglePoolElement {
                     .ok_or_else(|| Error::new(format!("invalid liquid settings {value}")))?,
             ),
         };
-        let mut processors = Vec::with_capacity(list.processors.len() + 3);
-        if !legacy {
-            processors.push(StructureProcessor::BlockIgnore(vec![ids::STRUCTURE_BLOCK]));
-        }
-        processors.push(StructureProcessor::JigsawReplacement);
-        processors.extend(list.processors.iter().cloned());
-        if projection == Projection::TerrainMatching {
-            processors.push(StructureProcessor::Gravity {
-                heightmap: vanillite_chunk::HeightmapKind::WorldSurfaceWg,
-                offset: -1,
-            });
-        }
-        if legacy {
-            processors.push(StructureProcessor::BlockIgnore(vec![
-                ids::AIR,
-                ids::STRUCTURE_BLOCK,
-            ]));
-        }
-        let jigsaws = template
-            .palettes()
-            .iter()
-            .map(|palette| {
-                palette
-                    .jigsaws()
-                    .iter()
-                    .map(|info| {
-                        let (front, top) = orientation(info.state).ok_or_else(|| {
-                            Error::new(format!("{location}: jigsaw without orientation"))
-                        })?;
-                        Ok(Jigsaw {
-                            pos: info.pos,
-                            front,
-                            top,
-                            rollable: info.joint_type == JointType::Rollable,
-                            name: Some(pools.symbol(&info.name)),
-                            target: pools.symbol(&info.target),
-                            pool: pools.named(&info.pool),
-                            placement_priority: info.placement_priority,
-                            selection_priority: info.selection_priority,
-                        })
-                    })
-                    .collect::<Result<Vec<_>, Error>>()
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
+        let processors = pools.element_processors(list, legacy, projection);
         Ok(Self {
             legacy,
             location,
@@ -445,7 +465,7 @@ impl SinglePoolElement {
             },
             projection,
             override_liquid_settings,
-            size: template.size(),
+            size,
             templates: Arc::clone(parser.template_manager()),
             processors,
             jigsaws,

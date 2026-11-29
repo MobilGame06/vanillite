@@ -186,6 +186,15 @@ impl StructureTemplateManager {
         }
     }
 
+    /// Forgets the outlines read for parsing pools ([`Self::outline`]): the parsed elements keep
+    /// what they need, and the next parse reads the files again.
+    pub fn clear_outlines(&self) {
+        *self
+            .outlines
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = FxHashMap::default();
+    }
+
     /// A manager of a world: its `generated` directory first, then the pack directories.
     pub fn for_world(roots: Vec<PathBuf>, generated: PathBuf) -> Self {
         Self {

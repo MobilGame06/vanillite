@@ -357,7 +357,10 @@ impl Advancements {
     /// Parses the advancement files (id → JSON) in id order, builds the tree and lays out the
     /// tabs. Invalid files are logged and left out, like a failed registry entry.
     pub fn load(files: &BTreeMap<String, String>) -> Advancements {
-        let mut set = Advancements::default();
+        let mut set = Advancements {
+            list: Vec::with_capacity(files.len()),
+            ..Advancements::default()
+        };
         for (id, text) in files {
             match parse(id, text) {
                 Ok(a) => {
@@ -368,6 +371,7 @@ impl Advancements {
                 Err(e) => log::error!("Couldn't parse advancement {id}: {e}"),
             }
         }
+        set.list.shrink_to_fit();
         set.build_tree();
         set.reposition();
         log::info!("Loaded {} advancements", set.tree_order.len());

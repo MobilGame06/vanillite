@@ -321,6 +321,7 @@ impl StructureRegistry {
                     .map_err(|e| Error::new(format!("structure set {}: {e}", entry.id)))?;
             }
         }
+        templates.clear_outlines();
         let mut sets: Vec<StructureSet> = parser
             .sets
             .into_iter()

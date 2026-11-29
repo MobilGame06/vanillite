@@ -355,6 +355,7 @@ impl Book {
                 e.trim_pattern = pattern;
             }
         }
+        book.entries.shrink_to_fit();
         book
     }
 

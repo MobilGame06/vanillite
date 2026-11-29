@@ -198,7 +198,12 @@ fn load_registry(packs: &[OpenedPack], name: &'static str) -> Result<DynamicRegi
     let mut index = HashMap::with_capacity(files.len());
     for (id, (path, known)) in files {
         let text = std::fs::read_to_string(&path).map_err(io_err(&path))?;
-        let json = RawValue::from_string(text).map_err(|e| Error::Json(path.clone(), e))?;
+        // Kept without the files' indentation (about 40 % of their size, #403); a broken file
+        // reports the position in its original text.
+        let json = match RawValue::from_string(compact_json(&text)) {
+            Ok(json) => json,
+            Err(_) => RawValue::from_string(text).map_err(|e| Error::Json(path.clone(), e))?,
+        };
         index.insert(id.clone(), entries.len());
         entries.push(Entry { id, json, known });
     }
@@ -207,6 +212,47 @@ fn load_registry(packs: &[OpenedPack], name: &'static str) -> Result<DynamicRegi
         entries,
         index,
     })
+}
+
+/// `text` without the whitespace next to a structural character or string quote. Two other
+/// tokens never merge, so the text parses (or fails) exactly as before, to the same value.
+fn compact_json(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let structural = |b: u8| matches!(b, b'{' | b'}' | b'[' | b']' | b',' | b':' | b'"');
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match b {
+            b'"' => {
+                // Copies the string with its escapes unchanged.
+                let start = i;
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+                i = (i + 1).min(bytes.len());
+                out.extend_from_slice(&bytes[start..i]);
+            }
+            b' ' | b'\t' | b'\n' | b'\r' => {
+                let start = i;
+                while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r') {
+                    i += 1;
+                }
+                let before = out.last().copied();
+                let after = bytes.get(i).copied();
+                if !(before.is_none_or(structural) || after.is_none_or(structural)) {
+                    out.extend_from_slice(&bytes[start..i]);
+                }
+            }
+            _ => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    // Only ASCII whitespace outside strings was removed.
+    String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
 }
 
 /// `f` of every item, in their order, run on up to one thread per core (inline on one core).

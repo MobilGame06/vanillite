@@ -2165,6 +2165,71 @@ impl crate::codec::DecodeLimited for JsonComponent {
     }
 }
 
+/// A language table (`Language`, the server's `en_us`): one text block with the entries
+/// sorted by key, about half the memory of a map of strings.
+#[derive(Debug, Default)]
+pub struct Language {
+    text: Box<str>,
+    /// Per entry: where its key starts in `text`, where its value starts (the key's end) and
+    /// where the value ends.
+    entries: Box<[(u32, u32, u32)]>,
+}
+
+impl Language {
+    /// The table of a language file (a JSON object of keys and texts); a key given twice keeps
+    /// its last text.
+    pub fn from_json(json: &str) -> std::result::Result<Self, serde_json::Error> {
+        let map: std::collections::BTreeMap<String, String> = serde_json::from_str(json)?;
+        Ok(map.into_iter().collect())
+    }
+
+    /// The text of `key`.
+    pub fn get(&self, key: &str) -> Option<&str> {
+        let i = self
+            .entries
+            .binary_search_by(|&(k, v, _)| self.slice(k, v).cmp(key))
+            .ok()?;
+        let &(_, v, end) = self.entries.get(i)?;
+        Some(self.slice(v, end))
+    }
+
+    fn slice(&self, from: u32, to: u32) -> &str {
+        let at = |i: u32| usize::try_from(i).unwrap_or(usize::MAX);
+        self.text.get(at(from)..at(to)).unwrap_or_default()
+    }
+
+    /// The number of keys.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether the table has no key.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+impl FromIterator<(String, String)> for Language {
+    fn from_iter<I: IntoIterator<Item = (String, String)>>(iter: I) -> Self {
+        let map: std::collections::BTreeMap<String, String> = iter.into_iter().collect();
+        let len = map.iter().map(|(k, v)| k.len().saturating_add(v.len()));
+        let mut text = String::with_capacity(len.fold(0, usize::saturating_add));
+        let mut entries = Vec::with_capacity(map.len());
+        for (key, value) in map {
+            let at = |text: &String| u32::try_from(text.len()).unwrap_or(u32::MAX);
+            let start = at(&text);
+            text.push_str(&key);
+            let middle = at(&text);
+            text.push_str(&value);
+            entries.push((start, middle, at(&text)));
+        }
+        Self {
+            text: text.into_boxed_str(),
+            entries: entries.into_boxed_slice(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod string_tests {
     use super::*;

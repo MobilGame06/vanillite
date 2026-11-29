@@ -1,13 +1,11 @@
 //! Java text components as Bedrock text: translatable parts filled in from the server's English
 //! language table, colours and formats as `§` codes that Bedrock understands.
 
-use std::collections::HashMap;
-
 use vanillite_protocol::text::Component;
 
 /// The language table of the Java server (`en_us`; empty without the Vanilla pack: keys are
 /// shown then).
-pub type Language = HashMap<String, String>;
+pub type Language = vanillite_protocol::text::Language;
 
 /// The Java legacy colours `§0`-`§f` as RGB, to map hex colours onto them.
 const COLOURS: [(u8, u32); 16] = [
@@ -31,7 +29,7 @@ const COLOURS: [(u8, u32); 16] = [
 
 /// The Bedrock text of a component.
 pub fn render(c: &Component, language: &Language) -> String {
-    bedrock_codes(&c.to_legacy_in(&|key| language.get(key).cloned()))
+    bedrock_codes(&c.to_legacy_in(&|key| language.get(key).map(str::to_owned)))
 }
 
 /// Java legacy codes as Bedrock codes: Bedrock has no strikethrough or underline (`§m` and `§n`
@@ -83,11 +81,12 @@ mod tests {
 
     #[test]
     fn translates_and_keeps_bedrock_codes() {
-        let mut language = Language::new();
-        language.insert(
-            "multiplayer.player.joined".into(),
-            "%s joined the game".into(),
-        );
+        let language: Language = [(
+            "multiplayer.player.joined".to_owned(),
+            "%s joined the game".to_owned(),
+        )]
+        .into_iter()
+        .collect();
         let c =
             Component::translatable("multiplayer.player.joined", vec![Component::text(".Steve")]);
         assert_eq!(
