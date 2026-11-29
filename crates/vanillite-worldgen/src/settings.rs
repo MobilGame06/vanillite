@@ -103,6 +103,19 @@ impl NoiseGeneratorSettings {
         Self::from_json(&json, &mut DensityParser::new(packs))
     }
 
+    /// The settings a generator's `settings` field holds (`NoiseGeneratorSettings.CODEC`, a
+    /// `RegistryFileCodec`): a `worldgen/noise_settings` id or inline settings, whose density
+    /// functions may again be references or inline.
+    pub fn from_holder(packs: &LoadedPacks, json: &Value) -> Result<Self, Error> {
+        match json {
+            Value::String(id) => Self::load(packs, id),
+            Value::Object(_) => Self::from_json(json, &mut DensityParser::new(packs)),
+            _ => Err(Error::new(format!(
+                "noise settings: expected an id or an object, got {json}"
+            ))),
+        }
+    }
+
     /// Parses inline noise settings.
     pub fn from_json(json: &Value, parser: &mut DensityParser<'_>) -> Result<Self, Error> {
         let noise = field(json, "noise")?;
