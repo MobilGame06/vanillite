@@ -10,6 +10,7 @@ use vanillite_protocol::packets::play::serverbound::{self as psb, DigAction, Han
 use vanillite_protocol::types::BlockPos;
 
 use super::{EYE, Kind, Session, f3, rid};
+use crate::entity;
 use crate::packets::{self as bp, id, meta};
 
 /// Java's default title times (fade in, stay, fade out).
@@ -478,11 +479,14 @@ impl Session {
         } else {
             self.combat.scaled.remove(&java);
         }
+        if self.world.as_ref().is_some_and(|w| w.java_id == java) {
+            self.send_own_box();
+            return;
+        }
         let player = self.world.as_ref().is_some_and(|w| {
-            w.java_id == java
-                || w.entities
-                    .get(&java)
-                    .is_some_and(|e| e.kind == Kind::Player)
+            w.entities
+                .get(&java)
+                .is_some_and(|e| e.kind == Kind::Player)
         });
         let mut m = bp::Metadata::default().float(meta::SCALE, scale);
         if player {
@@ -491,6 +495,31 @@ impl Session {
                 .float(meta::HEIGHT, 1.8 * scale);
         }
         let runtime = self.actor(java);
+        self.send(id::SET_ACTOR_DATA, &bp::set_actor_data(runtime, &m));
+    }
+
+    /// The own player's scale and collision box: the box of its Java pose
+    /// (`Avatar.POSES`). Bedrock moves the own player with the box it was told last and keeps
+    /// the small dying box after a respawn, so a missing box lets it walk into blocks the
+    /// server then rejects.
+    pub(super) fn send_own_box(&mut self) {
+        let Some(w) = &self.world else {
+            return;
+        };
+        let scale = self.combat.scaled.get(&w.java_id).copied().unwrap_or(1.0);
+        let (width, height) = match w.me.pose {
+            entity::POSE_SLEEPING | entity::POSE_DYING => (0.2, 0.2),
+            entity::POSE_FALL_FLYING | entity::POSE_SWIMMING | entity::POSE_SPIN_ATTACK => {
+                (0.6 * scale, 0.6 * scale)
+            }
+            entity::POSE_CROUCHING => (0.6 * scale, 1.5 * scale),
+            _ => (0.6 * scale, 1.8 * scale),
+        };
+        let m = bp::Metadata::default()
+            .float(meta::SCALE, scale)
+            .float(meta::WIDTH, width)
+            .float(meta::HEIGHT, height);
+        let runtime = rid(w.entity_id);
         self.send(id::SET_ACTOR_DATA, &bp::set_actor_data(runtime, &m));
     }
 

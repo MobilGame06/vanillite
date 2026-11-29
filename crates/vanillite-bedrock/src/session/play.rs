@@ -1009,8 +1009,11 @@ impl Session {
             self.own_attribute("minecraft:absorption", a.clamp(0.0, 1024.0), 0.0);
         }
         if own {
-            // The own player: only the flags Bedrock shows to itself.
+            // The own player: only the flags Bedrock shows to itself, and its new box.
             self.send(id::SET_ACTOR_DATA, &bp::set_actor_data(runtime, &m));
+            if next.pose != e.pose {
+                self.send_own_box();
+            }
             return;
         }
         let villager = data.villager.map(entity::villager_variants);
@@ -1639,6 +1642,10 @@ impl Session {
         w.layout = layout;
         let mode_changed = w.game_mode != mode;
         w.game_mode = mode;
+        if w.dead || w.me.pose == entity::POSE_DYING {
+            // The new Java player stands; Java does not send the default pose.
+            w.me.pose = 0;
+        }
         w.dead = false;
         w.breaking = None;
         self.equipment.clear();
@@ -1659,6 +1666,7 @@ impl Session {
             );
             self.send_abilities();
         }
+        self.send_own_box();
     }
 
     /// The dimension switch of [`Self::reset_world`], once the new position is known.
@@ -1680,6 +1688,7 @@ impl Session {
         }
         self.send(id::CHANGE_DIMENSION, &bp::change_dimension(dim, eye, false));
         self.send(id::PLAY_STATUS, &bp::play_status(bp::status::PLAYER_SPAWN));
+        self.send_own_box();
     }
 
     // ---- Java -> Bedrock: packets without a typed decoder -------------------------------
