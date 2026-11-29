@@ -221,7 +221,7 @@ pub enum Goal {
         calm_down: i32,
     },
     /// `SulfurCube.SulfurCubeSearchForItemsGoal`.
-    SulfurSearchItems { item: Option<EntityId> },
+    SulfurCubeSearchForItems { item: Option<EntityId> },
     /// `Phantom.PhantomAttackStrategyGoal`.
     PhantomAttackStrategy { next_sweep: i32 },
     /// `Phantom.PhantomSweepAttackGoal`.
@@ -286,7 +286,7 @@ fn goal_group(g: &Goal) -> Group {
         | Goal::CubeRandomDirection { .. }
         | Goal::CubeKeepOnJumping
         | Goal::SulfurTempt { .. }
-        | Goal::SulfurSearchItems { .. } => Group::Cube,
+        | Goal::SulfurCubeSearchForItems { .. } => Group::Cube,
         Goal::Idle
         | Goal::PhantomAttackStrategy { .. }
         | Goal::PhantomSweep { .. }

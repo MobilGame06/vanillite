@@ -201,6 +201,7 @@ pub fn fill(
         origin,
         luck,
         player,
+        None,
         |data, ctx, rng| {
             data.loot.fill(table, ctx, rng, items);
         },
@@ -208,7 +209,7 @@ pub fn fill(
 }
 
 /// `LootTable.getRandomItems(params, seed)` of the table `table` for a container at `origin`
-/// (brushable blocks).
+/// (brushable blocks; vaults with seed 0 and the key as `tool`).
 pub fn roll(
     level: &mut Level,
     table: &str,
@@ -216,6 +217,7 @@ pub fn roll(
     origin: Vec3,
     luck: f32,
     player: Option<EntityId>,
+    tool: Option<&ItemStack>,
 ) -> Vec<ItemStack> {
     let mut out = Vec::new();
     with_context(
@@ -225,6 +227,7 @@ pub fn roll(
         origin,
         luck,
         player,
+        tool,
         |data, ctx, rng| {
             data.loot.roll(table, ctx, rng, &mut out);
         },
@@ -234,6 +237,7 @@ pub fn roll(
 
 /// Runs `f` with the loot context of a container at `origin` and the roll's random
 /// (`withOptionalRandomSeed(seed)`, else the table's random sequence, else the level random).
+#[allow(clippy::too_many_arguments)]
 fn with_context(
     level: &mut Level,
     table: &str,
@@ -241,6 +245,7 @@ fn with_context(
     origin: Vec3,
     luck: f32,
     player: Option<EntityId>,
+    tool: Option<&ItemStack>,
     f: impl FnOnce(&crate::player::play::GameData, &LootContext<'_>, &mut dyn LootRandom),
 ) {
     let Some(data) = crate::player::play::game_data() else {
@@ -283,6 +288,7 @@ fn with_context(
         let ctx = LootContext {
             origin: Some(origin),
             this_entity: player,
+            tool,
             luck,
             item_in_tag: &item_in_tag,
             enchanting: Some(&data.enchanting),

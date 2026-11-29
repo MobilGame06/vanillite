@@ -1,0 +1,270 @@
+{
+  "description": "Dispensers and sulfur cubes: a dispensed dirt block and TNT are swallowed by the sulfur cube in front (SulfurCubeBlockDispenseItemBehavior, also for the TNT behaviour), a second dirt pops the first out; flint and steel lights the fuse of the cube holding TNT (tryIgniteExplosiveEntities) instead of setting fire.",
+  "tier": "fast",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      8,
+      -56,
+      9
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        2
+      ],
+      "block": "minecraft:dispenser[facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        2
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        1
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        3
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -59,
+        2
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -59,
+        1
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -59,
+        3
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -58,
+        2
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        6
+      ],
+      "block": "minecraft:dispenser[facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        6
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        5
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        7
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -59,
+        6
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -59,
+        5
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -59,
+        7
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -58,
+        6
+      ],
+      "block": "minecraft:glass"
+    }
+  ],
+  "entities": [
+    {
+      "name": "dirt",
+      "type": "minecraft:sulfur_cube",
+      "pos": [
+        3.5,
+        -60,
+        2.5
+      ],
+      "seed": 5
+    },
+    {
+      "name": "tnt",
+      "type": "minecraft:sulfur_cube",
+      "pos": [
+        3.5,
+        -60,
+        6.5
+      ],
+      "seed": 6
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge block 2 -60 2 {Items:[{Slot:0b,id:\"minecraft:dirt\",count:1}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge block 2 -60 6 {Items:[{Slot:0b,id:\"minecraft:tnt\",count:1}]}"
+    },
+    {
+      "tick": 3,
+      "op": "place",
+      "pos": [
+        1,
+        -60,
+        2
+      ],
+      "block": "minecraft:redstone_block"
+    },
+    {
+      "tick": 3,
+      "op": "place",
+      "pos": [
+        1,
+        -60,
+        6
+      ],
+      "block": "minecraft:redstone_block"
+    },
+    {
+      "tick": 8,
+      "op": "place",
+      "pos": [
+        1,
+        -60,
+        2
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "tick": 8,
+      "op": "place",
+      "pos": [
+        1,
+        -60,
+        6
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "tick": 9,
+      "op": "command",
+      "command": "data merge block 2 -60 2 {Items:[{Slot:0b,id:\"minecraft:coarse_dirt\",count:1}]}"
+    },
+    {
+      "tick": 9,
+      "op": "command",
+      "command": "data merge block 2 -60 6 {Items:[{Slot:0b,id:\"minecraft:flint_and_steel\",count:1}]}"
+    },
+    {
+      "tick": 10,
+      "op": "place",
+      "pos": [
+        1,
+        -60,
+        2
+      ],
+      "block": "minecraft:redstone_block"
+    },
+    {
+      "tick": 10,
+      "op": "place",
+      "pos": [
+        1,
+        -60,
+        6
+      ],
+      "block": "minecraft:redstone_block"
+    }
+  ]
+}

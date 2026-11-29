@@ -202,6 +202,23 @@ impl Level {
         loaded
     }
 
+    /// `EntityType.loadEntityRecursive` + `tryAddFreshEntityWithPassengers` of a new entity
+    /// (a spawner's entity besides mobs) whose constructor took `seed` from the entity seed
+    /// stream and whose data has its `UUID`: the plugins' spawn event fires with `reason`.
+    /// Returns the new entity unless it is not modelled or a plugin cancelled it.
+    pub fn add_fresh_entity(&mut self, nbt: Compound, seed: i64, reason: u32) -> Option<EntityId> {
+        let uuid = uuid_of(&nbt, "UUID")?;
+        self.next_entity_seed = Some(seed);
+        let ok = self.load_new_entity(nbt, reason);
+        self.next_entity_seed = None;
+        if !ok {
+            return None;
+        }
+        let columns = self.entities.store.columns();
+        let row = columns.uuid.iter().rposition(|&u| u == uuid)?;
+        columns.id.get(row).copied()
+    }
+
     /// `teleportCrossDimension` into this level of an entity saved in another one, without its
     /// passengers: `EntityType.create` (a new entity: its random takes the next entity seed)
     /// and `restoreFrom` the stored data. Returns the new entity.

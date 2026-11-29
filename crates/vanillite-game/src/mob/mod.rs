@@ -916,7 +916,7 @@ pub enum WorldAction {
     /// with the speed.
     ProjectileHitBlock(BlockPos, Vec3, EntityId, f64),
     /// A hopper minecart takes in an item (`MinecartHopper.tryConsumeItems`).
-    HopperMinecart(EntityId),
+    HopperMinecart(EntityId, Vec3),
     /// A chest minecart or chest boat that still had its loot table was destroyed.
     DestroyLootVehicle(Box<crate::minecart::LootVehicleDrop>),
     /// A spawner minecart ticks its spawner (`MinecartSpawner.tick`).
@@ -1019,7 +1019,7 @@ impl WorldAction {
             WorldAction::ProjectileHitBlock(pos, at, id, speed) => {
                 crate::block::projectile_hit::projectile_hit_block(level, pos, at, id, speed);
             }
-            WorldAction::HopperMinecart(id) => crate::minecart::hopper_suck(level, id),
+            WorldAction::HopperMinecart(id, pos) => crate::minecart::hopper_suck(level, id, pos),
             WorldAction::SpawnerMinecart(id) => crate::block::spawner::tick_minecart(level, id),
             WorldAction::DestroyLootVehicle(ref drop) => {
                 crate::minecart::destroy_with_loot(level, (**drop).clone());

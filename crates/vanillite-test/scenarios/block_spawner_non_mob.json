@@ -1,0 +1,44 @@
+{
+  "description": "BaseSpawner.serverTick for entities that are not mobs: a spawner of primed TNT (long fuse) and one of diamond items spawn their batch (EntityType.loadEntityRecursive at a random position with a random yaw, level event 2004, ENTITY_PLACE) when a player is near.",
+  "tier": "fast",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      23,
+      -52,
+      15
+    ]
+  ],
+  "ticks": 30,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        12.5,
+        -60.0,
+        12.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 5 -60 5 minecraft:spawner{SpawnData:{entity:{id:\"minecraft:tnt\",fuse:400}},Delay:3}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 17 -60 5 minecraft:spawner{SpawnData:{entity:{id:\"minecraft:item\",Item:{id:\"minecraft:diamond\",count:2}}},Delay:6,SpawnCount:3}"
+    }
+  ]
+}

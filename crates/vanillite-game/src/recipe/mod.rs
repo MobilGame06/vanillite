@@ -1021,6 +1021,17 @@ impl Recipes {
         table.get(&stack.item).copied()
     }
 
+    /// `ResolvableFloat.get` of a `brewing_fuel` speed multiplier (a number or a
+    /// `context_float_provider` id).
+    pub fn resolve_float(&self, v: &Value) -> f32 {
+        ProviderContext {
+            ints: &self.providers.0,
+            floats: &self.providers.1,
+            fast: false,
+        }
+        .float(v, 0)
+    }
+
     /// `stack.has(DataComponents.COOKING_FUEL)`: the stack's own or its item's fuel component,
     /// whatever burn time it gives.
     pub fn has_cooking_fuel(&self, stack: &ItemStack) -> bool {

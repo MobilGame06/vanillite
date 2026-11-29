@@ -258,6 +258,8 @@ pub struct Actor {
     /// The player's own (command, plugin, effect) base values and modifiers of the mining
     /// attributes, if any is set ([`own_mining`]).
     pub own_mining: Option<OwnMining>,
+    /// `Player.getLuck()` (the `luck` attribute).
+    pub luck: f32,
 }
 
 /// The mining attributes [`destroy_progress`] reads, in the order of [`OwnMining`].
@@ -1525,8 +1527,14 @@ impl Digging {
         if !suppress_use
             && state.block() == vanillite_data::block::ids::VAULT
             && let Some(level) = ctx.level.level_mut()
-            && let Some(taken) =
-                crate::block::vault::use_item_on(level, pos, ctx.actor.uuid, &stack)
+            && let Some(taken) = crate::block::vault::use_item_on(
+                level,
+                pos,
+                ctx.actor.uuid,
+                ctx.actor.entity,
+                ctx.actor.luck,
+                &stack,
+            )
         {
             if taken {
                 // `VaultBlockEntity.tryInsertKey`: the key counts as used.
@@ -2001,6 +2009,16 @@ impl Digging {
         else {
             return false;
         };
+        // `PathBlock.getStateForPlacement`: a path that cannot survive is dirt and pushes the
+        // entities in its top sixteenth up.
+        if state.block() == vanillite_data::block::ids::DIRT
+            && vanillite_data::item::ItemId(stack.item)
+                .block()
+                .is_some_and(|b| b.info().kind == vanillite_data::block::BlockKind::PathBlock)
+            && let Some(level) = ctx.level.level_mut()
+        {
+            crate::block::contact::push_entities_up(level, place_ctx.pos, 15.0 / 16.0);
+        }
         // `GrowingPlantHeadBlock.getStateForPlacement`: a new head gets a random age.
         {
             use vanillite_data::block::ids;
@@ -2034,6 +2052,18 @@ impl Digging {
         if is_game_master_block(state) && !(ctx.actor.creative() && ctx.actor.permission_level >= 2)
         {
             return false;
+        }
+        // `LecternBlock.getStateForPlacement`: a game master's lectern with a `Book` in its
+        // block entity data is placed with the book.
+        if state.block() == vanillite_data::block::ids::LECTERN
+            && crate::block::technical::can_use_game_master_blocks(
+                ctx.actor.creative(),
+                ctx.actor.permission_level,
+            )
+            && crate::level::block_entity::block_entity_data_contains(stack, "Book")
+            && let Some(with) = state.with("has_book", "true")
+        {
+            state = with;
         }
         if let Some(level) = ctx.level.level_mut() {
             state = crate::block::creaking_heart::placement_state(level, state);
@@ -2252,9 +2282,26 @@ impl Digging {
             );
             return Some(false);
         }
+        // An operator's egg with `entity_data` sets the whole entity data.
+        let extra = (ctx.actor.permission_level > 0)
+            .then(|| {
+                use vanillite_protocol::components::ids;
+                vanillite_protocol::components_nbt::to_nbt(
+                    ids::ENTITY_DATA,
+                    stack.component(ids::ENTITY_DATA)?,
+                    &vanillite_protocol::item::InstalledRegistries,
+                )
+                .ok()
+            })
+            .flatten();
         let mut random = level.random().clone();
         if let Some(crate::level::BlockEntity::Spawner(spawner)) = level.block_entity_mut(pos) {
-            spawner.set_entity_id(entity, &mut random);
+            match &extra {
+                Some(vanillite_nbt::Tag::Compound(data)) => {
+                    spawner.set_entity_data(entity, data, &mut random);
+                }
+                _ => spawner.set_entity_id(entity, &mut random),
+            }
         }
         *level.random() = random;
         if matches!(

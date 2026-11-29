@@ -2161,6 +2161,8 @@ pub fn player_actor(
         leads_mobs: false,
         ranges: vanillite_game::player::play::interaction_ranges(inventory, game_mode),
         own_mining: vanillite_game::player::play::own_mining(&effects.modifiers),
+        #[allow(clippy::cast_possible_truncation)]
+        luck: effects.attribute(vanillite_game::effect::attribute::Attribute::LUCK, 0.0) as f32,
     }
 }
 

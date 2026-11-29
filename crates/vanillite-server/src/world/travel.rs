@@ -347,14 +347,15 @@ impl ServerWorld {
                     .map_or(self.id == END, |e| e == Environment::TheEnd) =>
             {
                 // `ServerPlayer.findRespawnPositionAndUseSpawnBlock`: a player goes to the world
-                // of its respawn position.
+                // of its respawn position; others (and players without one) to the dimension of
+                // the world's respawn data (`findRespawnDimension`).
                 let target = self
                     .level
                     .entities
                     .player(id)
                     .and_then(|p| p.survival.respawn.as_ref())
                     .and_then(|r| global.dimensions.world(&r.dimension))
-                    .unwrap_or(OVERWORLD);
+                    .unwrap_or_else(|| respawn_dimension(global).0);
                 Some((target, Route::Spawn))
             }
             PortalKind::End => Some((END, Route::EndPlatform)),
@@ -525,7 +526,7 @@ impl ServerWorld {
                         f64::from(block.z) + 0.5,
                     ),
                     y_rot: yaw,
-                    x_rot: 0.0,
+                    x_rot: respawn_dimension(global).1,
                     relatives: KEEP_MOTION_AND_ROTATION,
                     sound: true,
                     ticket: Some(containing(spawn)),
@@ -1633,7 +1634,7 @@ impl ServerWorld {
                 Some(Landing {
                     pos,
                     y_rot: yaw,
-                    x_rot: 0.0,
+                    x_rot: respawn_dimension(global).1,
                     relatives: 0,
                     sound: false,
                     ticket: None,
@@ -2182,4 +2183,15 @@ fn arrival_area(route: &Route) -> Option<(ChunkPos, i32)> {
         )),
         Route::Spawn | Route::Respawn { .. } | Route::Back | Route::Pearl(_) => None,
     }
+}
+
+/// `MinecraftServer.findRespawnDimension` and the pitch of the world's respawn data: the
+/// dimension of `/setworldspawn` if it is loaded, else the overworld.
+fn respawn_dimension(global: &Global) -> (WorldId, f32) {
+    global.level.spawn().map_or((OVERWORLD, 0.0), |s| {
+        (
+            global.dimensions.world(&s.dimension).unwrap_or(OVERWORLD),
+            s.pitch,
+        )
+    })
 }

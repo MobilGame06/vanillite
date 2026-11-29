@@ -781,15 +781,23 @@ fn move_stuck_entities(level: &mut Level, pos: BlockPos, new_progress: f32, me: 
         .store
         .for_each_in(&aabb, false, |id| ids.push(id));
     for &id in &ids {
-        // `matchesStickyCritera`: on the ground and above the block (`isSupportedBy` is
-        // approximated by the position test until entities know their supporting block).
+        // `matchesStickyCritera`: on the ground and supported by the block (mobs and items
+        // know their supporting block; players have the position test only) or above it.
+        let supported = level
+            .entities
+            .mob(id)
+            .map(|m| m.supporting)
+            .or_else(|| level.entities.item(id).map(|i| i.supporting))
+            .flatten()
+            == Some(pos);
         let matches = level.entities.store.get(id).is_some_and(|e| {
             let p = e.pos();
             e.flags().contains(EntityFlags::ON_GROUND)
-                && p.x >= aabb.min_x
-                && p.x <= aabb.max_x
-                && p.z >= aabb.min_z
-                && p.z <= aabb.max_z
+                && (supported
+                    || p.x >= aabb.min_x
+                        && p.x <= aabb.max_x
+                        && p.z >= aabb.min_z
+                        && p.z <= aabb.max_z)
         });
         if matches && pushed_by_server(level, id) {
             move_entity(level, id, delta_progress, direction, direction);

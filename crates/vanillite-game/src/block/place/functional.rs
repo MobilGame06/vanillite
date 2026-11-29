@@ -73,7 +73,7 @@ pub(super) fn state_for_placement(
                 )
                 .set_bool("waterlogged", util::is_water_source(level, pos))
         }
-        // The book flag comes from block entity data of game masters' items: not modelled.
+        // The book flag of game masters' items with block entity data: the player's placement.
         K::LecternBlock => default
             .set_dir("facing", ctx.horizontal_direction().opposite())
             .set_bool("has_book", false),
