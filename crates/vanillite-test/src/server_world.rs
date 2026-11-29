@@ -94,8 +94,13 @@ struct ScenarioGenerators {
     overworld: Vec<(String, u32)>,
     /// The flat layers of the scenario data pack's dimensions, by dimension key.
     pack_dimensions: PackDimensions,
-    /// The server's own generators, for the End of `"end": "normal"`.
-    normal_end: Option<Box<dyn ChunkGeneratorProvider>>,
+    /// The server's own generators, for the End of `"end": "normal"` and the overworld of a
+    /// snapshot.
+    built_in: Option<Box<dyn ChunkGeneratorProvider>>,
+    normal_end: bool,
+    /// A snapshot world: its missing chunks come from the normal overworld generator, like the
+    /// recorder's (`world.snapshot`).
+    normal_overworld: bool,
 }
 
 impl std::fmt::Debug for ScenarioGenerators {
@@ -109,8 +114,9 @@ impl std::fmt::Debug for ScenarioGenerators {
 
 impl ChunkGeneratorProvider for ScenarioGenerators {
     fn create(&self, world: &WorldInfo) -> Result<Arc<dyn ChunkGenerator>, String> {
-        if world.dimension == END
-            && let Some(normal) = &self.normal_end
+        if let Some(normal) = &self.built_in
+            && ((self.normal_end && world.dimension == END)
+                || (self.normal_overworld && world.dimension == OVERWORLD))
         {
             return normal.create(world);
         }
@@ -199,18 +205,84 @@ fn install_datapack(world_dir: &Path, name: &str) -> Result<PackDimensions, Stri
     Ok(dimensions)
 }
 
-/// Chunks in memory.
+/// Chunks in memory; the overworld's start with the records of a snapshot around the forced
+/// chunks (`world.snapshot`, with its entities for `world.entities`).
 #[derive(Debug)]
-struct MemoryStores;
+struct MemoryStores {
+    snapshot: Option<(PathBuf, Vec<vanillite_base::ChunkPos>, bool)>,
+}
 
 impl ChunkStoreProvider for MemoryStores {
     fn create(
         &self,
-        _: &WorldInfo,
-        _: vanillite_chunk::store::DimensionId,
+        world: &WorldInfo,
+        dimension: vanillite_chunk::store::DimensionId,
     ) -> std::io::Result<Arc<dyn ChunkStore>> {
-        Ok(Arc::new(MemoryStore::default()))
+        let store = MemoryStore::default();
+        if let Some((dir, forced, entities)) = &self.snapshot
+            && world.dimension == OVERWORLD
+        {
+            crate::game_world::preload_snapshot(&store, dir, forced, *entities, dimension)
+                .map_err(std::io::Error::other)?;
+        }
+        Ok(Arc::new(store))
     }
+}
+
+/// The saved data of a world that command logic keeps (`world.level`, #352): the scoreboard,
+/// the custom boss bars, the game rules, the scheduled functions and the command storage of
+/// every namespace.
+const LEVEL_DATA: &[&str] = &[
+    "scoreboard.dat",
+    "custom_boss_events.dat",
+    "game_rules.dat",
+    "scheduled_events.dat",
+];
+
+/// Copies the data packs and the saved data of command logic of the world folder `level`
+/// into the scenario world `world_dir` (`world.level`, `ScenarioRecorder.installLevel`).
+fn install_level(level: &Path, world_dir: &Path) -> Result<(), String> {
+    fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+        if from.is_dir() {
+            std::fs::create_dir_all(to)?;
+            for entry in std::fs::read_dir(from)? {
+                let entry = entry?;
+                copy(&entry.path(), &to.join(entry.file_name()))?;
+            }
+        } else {
+            std::fs::copy(from, to)?;
+        }
+        Ok(())
+    }
+    let io = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    let packs = level.join("datapacks");
+    if packs.is_dir() {
+        copy(&packs, &world_dir.join("datapacks")).map_err(|e| io(&packs, e))?;
+    }
+    let Ok(namespaces) = std::fs::read_dir(level.join("data")) else {
+        return Ok(());
+    };
+    for namespace in namespaces.flatten() {
+        let name = namespace.file_name();
+        let target = world_dir.join("data").join(&name);
+        let files: Vec<&str> = if name == "minecraft" {
+            LEVEL_DATA
+                .iter()
+                .copied()
+                .chain(["command_storage.dat"])
+                .collect()
+        } else {
+            vec!["command_storage.dat"]
+        };
+        for file in files {
+            let from = namespace.path().join(file);
+            if from.is_file() {
+                std::fs::create_dir_all(&target).map_err(|e| io(&target, e))?;
+                std::fs::copy(&from, target.join(file)).map_err(|e| io(&from, e))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The server of a scenario across dimensions.
@@ -263,6 +335,16 @@ impl std::fmt::Debug for ServerWorld {
     }
 }
 
+/// Whether a score holder is an entity's UUID (`8-4-4-4-12` hex digits).
+fn is_uuid(holder: &str) -> bool {
+    let parts: Vec<&str> = holder.split('-').collect();
+    parts.len() == 5
+        && parts
+            .iter()
+            .zip([8, 4, 4, 4, 12])
+            .all(|(p, n)| p.len() == n && p.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 fn world_id(server: &Server, dimension: &str) -> Result<WorldId, String> {
     server
         .global()
@@ -302,15 +384,25 @@ impl ServerWorld {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let io = |e: std::io::Error| e.to_string();
         std::fs::write(dir.join("eula.txt"), "eula=true\n").map_err(io)?;
-        // Scenarios run the `vanilla` profile, not the default.
-        std::fs::write(dir.join("vanillite.toml"), "profile = \"vanilla\"\n").map_err(io)?;
+        // Scenarios run the `vanilla` profile, not the default; a snapshot's chunks are Anvil
+        // records.
+        std::fs::write(
+            dir.join("vanillite.toml"),
+            if spec.snapshot.is_some() {
+                "profile = \"vanilla\"\n[storage]\nworld-format = \"anvil\"\n"
+            } else {
+                "profile = \"vanilla\"\n"
+            },
+        )
+        .map_err(io)?;
         std::fs::write(
             dir.join("server.properties"),
             format!(
                 "level-seed={}\nview-distance={VIEW_DISTANCE}\nsimulation-distance={VIEW_DISTANCE}\n\
                  online-mode=false\nmax-tick-time=-1\npause-when-empty-seconds=0\n\
-                 spawn-protection=0\ngamemode=survival\n",
-                spec.seed
+                 spawn-protection=0\ngamemode=survival\ngenerate-structures={}\n",
+                spec.seed,
+                spec.snapshot.is_none()
             ),
         )
         .map_err(io)?;
@@ -325,6 +417,9 @@ impl ServerWorld {
             Some(name) => install_datapack(&dir.join("world"), name)?,
             None => Vec::new(),
         };
+        if let Some(level) = &spec.level {
+            install_level(level, &dir.join("world"))?;
+        }
         let mut builder = ServerBuilder::new(&dir);
         builder
             .vanilla_pack(vanillite_server::VanillaPack::Download)
@@ -332,16 +427,26 @@ impl ServerWorld {
             .harness();
         builder
             .scheduler(scheduler)
-            .and_then(|b| b.chunk_storage(Box::new(MemoryStores)))
+            .and_then(|b| {
+                b.chunk_storage(Box::new(MemoryStores {
+                    snapshot: spec
+                        .snapshot
+                        .clone()
+                        .map(|dir| (dir, spec.forced.clone(), spec.snapshot_entities)),
+                }))
+            })
             .map_err(|e| e.to_string())?;
         let overworld = spec.layers.clone();
-        if spec.normal_end {
-            // The built-in generators fill the slot; the scenario's serve all but the End.
+        let (normal_end, normal_overworld) = (spec.normal_end, spec.snapshot.is_some());
+        if normal_end || normal_overworld {
+            // The built-in generators fill the slot; the scenario's serve the other dimensions.
             builder.wrap_chunk_generator(move |built_in| {
                 Box::new(ScenarioGenerators {
                     overworld,
                     pack_dimensions,
-                    normal_end: Some(built_in),
+                    built_in: Some(built_in),
+                    normal_end,
+                    normal_overworld,
                 })
             });
         } else {
@@ -349,7 +454,9 @@ impl ServerWorld {
                 .chunk_generator(Box::new(ScenarioGenerators {
                     overworld,
                     pack_dimensions,
-                    normal_end: None,
+                    built_in: None,
+                    normal_end: false,
+                    normal_overworld: false,
                 }))
                 .map_err(|e| e.to_string())?;
         }
@@ -415,7 +522,17 @@ impl ServerWorld {
         }
         let mut settled = false;
         for _ in 0..SETTLE_LIMIT {
-            world.server.step();
+            if spec.snapshot.is_some() {
+                // A snapshot loads without game ticks (`ScenarioRecorder.settle`): its scheduled
+                // ticks keep their delays, and the data packs' functions first run in tick 1.
+                for (id, _) in &areas {
+                    let level = world.server.world(*id).level_mut();
+                    level.tick_chunk_runtime();
+                    level.tick_entity_manager();
+                }
+            } else {
+                world.server.step();
+            }
             settled = areas.iter().all(|(id, chunks)| {
                 let level = world.server.world_ref(*id).level();
                 chunks.iter().all(|&pos| {
@@ -787,6 +904,22 @@ impl ScenarioWorld for ServerWorld {
             max,
             out,
         );
+    }
+
+    fn scores(&self, out: &mut Vec<String>) {
+        let (scores, storage) = self.server.scores_and_storage();
+        for (objective, holder, value, locked) in scores {
+            let holder = if is_uuid(&holder) { "@uuid" } else { &holder };
+            out.push(format!(
+                "score {objective} {holder} {value}{}",
+                if locked { "" } else { " unlocked" }
+            ));
+        }
+        for (id, contents) in storage {
+            let mut s = format!("storage {id} ");
+            crate::trace::canonical_nbt(&mut s, &vanillite_nbt::Tag::Compound(contents));
+            out.push(s);
+        }
     }
 
     fn block_ticks(&self, min: BlockPos, max: BlockPos, out: &mut Vec<TickObs>) {

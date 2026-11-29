@@ -29,6 +29,22 @@
 #   for schematics), or "none". Default: a world's saved player position, or on a barrier block
 #   next to a schematic's minimum corner (out of the region). Actions use it by that name; the
 #   default trigger also makes it press every button of a schematic.
+# - commands (#352): a command block or data pack world. It runs on the server with all three
+#   dimensions (`dimensions`), starts with the world's data packs and the saved data command
+#   logic keeps (scoreboard, command storage, boss bars, game rules, scheduled functions:
+#   `world.level`), and its frames hold the scoreboard and the command storage (`scores`).
+#   Without a region it observes its command blocks (cut to the 96 x 96 square with the most of
+#   them). summary.md says how many command blocks of the region ran.
+# - format = "datapack" (always commands): a data pack zip (pack_path: the folder with
+#   pack.mcmeta, default the shallowest one) in a void world; the player stands on stone at the
+#   origin, the region is around it.
+# - fuzz (command worlds; default [1, 2]): the activation fuzzer runs the world once per seed as
+#   `<name>_fuzz<seed>`: fuzz_events (default 24) activations at seeded random ticks of what is
+#   near the region (WorldPrep scan): buttons, levers and click signs used, pressure plates
+#   stepped on, impulse and unpowered repeating command blocks powered by a redstone block for a
+#   few ticks, trigger objectives triggered, the player teleported next to command blocks. The
+#   same sequence on both servers; target/parity-worlds/fuzz/<scenario>.md lists it. [] turns
+#   it off.
 # - Every world runs with random ticks (random_tick_speed 3) and mob spawning (spawn_mobs) like a
 #   server, unless rules say otherwise. summary.md flags a world in whose region nothing changes
 #   (no block, block entity or entity count) as inactive.
@@ -724,3 +740,128 @@ sha256 = "7c058aab7f75b0eefb654abb5547277b1ea0bbc5dc861810e06d0c6a47094e5a"
 licence = "none stated (2b2t Library)"
 source = "https://archive.org/details/2b2t-block-game-mecca-lag-machine-2018-05-30-world-download"
 contents = "2018 2b2t lag machine world at x 3066807 (far coordinates), around the saved player"
+
+# Command block and data pack worlds (#352): `commands`, see the top. Their sources state the
+# licence below; nothing of them is in the repository.
+
+[[world]]
+name = "toy_tank_royale"
+group = "commands"
+url = "https://github.com/jarrodmmoore/Toy-Tank-Royale-Dev/archive/2ded374720b47498d18a1589c21f31ab982d019d.zip"
+sha256 = "208219a9882398952c25fbb9ee07544787579834c49afb69f00f9d36723e8ac2"
+licence = "MIT"
+source = "https://github.com/jarrodmmoore/Toy-Tank-Royale-Dev"
+contents = "data pack minigame (26.3): ~2900 functions, tick timers, sidebar, AI tanks, display entities; lobby triggers"
+commands = true
+
+[[world]]
+name = "pillars_of_fortune"
+group = "commands"
+url = "https://github.com/JesKi13567/Pillars-of-Fortune/archive/efc7143972d3c855c33892975d156a6889400647.zip"
+sha256 = "5f3a4333e2b5ab5f5d75aaa09ec6ccc59d43128308f66b7ae03d7fec4678ba54"
+licence = "GPL-3.0"
+source = "https://github.com/JesKi13567/Pillars-of-Fortune"
+contents = "data pack minigame (26.3): load builds the lobby, scheduled loops every tick, macros, storage text, vote trigger"
+commands = true
+
+[[world]]
+name = "infinite_parkour"
+group = "commands"
+url = "https://github.com/Snake-EyE-12/Minecraft-InfiniteParkour/raw/4101382e4f70ba2121e67f6faed7a871fd1602c3/InfiniteParkour.zip"
+sha256 = "dc1439224dc960d88bd88346bcca1c66945b1bc9ba789d7a302a669a09211b17"
+licence = "none stated"
+source = "https://github.com/Snake-EyE-12/Minecraft-InfiniteParkour"
+contents = "parkour generator (1.21.1): data pack load and tick functions, a repeating command block, buttons"
+commands = true
+
+[[world]]
+name = "escape_room"
+group = "commands"
+url = "https://github.com/Snake-EyE-12/Minecraft-EscapeRoom/raw/1ca5126bef0c4a78a1e3d852f3528948a6a37817/Escape.zip"
+sha256 = "104d56688b856182e921fc5130d1a76f7a1183cc12b808dfbdf9038b7ff14c5e"
+licence = "none stated"
+source = "https://github.com/Snake-EyE-12/Minecraft-EscapeRoom"
+contents = "command block escape room (1.21.1): repeating, chain and impulse blocks, levers, buttons, pressure plates"
+commands = true
+
+[[world]]
+name = "giant_boss_ai"
+group = "commands"
+url = "https://github.com/PolarXS-YT/AI-for-Giants/raw/26ba929587396ea71b988203bc44a12f98b4b75d/Boss%20Giant.zip"
+sha256 = "31a90f367f045eca7c51ce9593a3d95d03eb0b189392a1b8bf687565da5af183"
+licence = "none stated"
+source = "https://github.com/PolarXS-YT/AI-for-Giants"
+contents = "command block boss AI (1.19): 43 always-on repeating blocks, chains, boss bar, triggers"
+commands = true
+
+[[world]]
+name = "stone_breakers"
+group = "commands"
+url = "https://github.com/NicolasPicavet/StoneBreakers/archive/1a44642cabbf042888c86e6aacac082cec0d7e12.zip"
+sha256 = "54f44e9ea3a202ea29d8effc75a3272807e138c0da0ecf74c137c04596f92f83"
+licence = "none stated"
+source = "https://github.com/NicolasPicavet/StoneBreakers"
+contents = "command block adventure map (1.15.2): 554 command blocks, buttons, levers, pressure plates"
+commands = true
+
+[[world]]
+name = "dabsu_dialog_spawner"
+group = "datapacks"
+url = "https://cdn.modrinth.com/data/JIIWjQLL/versions/kL0yepYs/DaBsu_With_Quick_Action%20v1.2.1.zip"
+sha256 = "e23e456339573c203fc437436b4035aa736ed4f3c5a736711f2d5781b36a49d1"
+format = "datapack"
+licence = "Apache-2.0"
+source = "https://modrinth.com/datapack/dabsu"
+contents = "data pack (26.3): dialogs, macros, heavy storage, tick loops and task manager"
+
+[[world]]
+name = "mips_emu_mc"
+group = "datapacks"
+url = "https://github.com/CJDevZ/mips-emu-mc/archive/105de0d5f1e1ecc31389a7d8512e2a5d5f5f5001.zip"
+sha256 = "e67746efdb19d0217ebc4f2304bbb664f5f23103ec5fb8eb3773d3f1e920415f"
+format = "datapack"
+licence = "none stated"
+source = "https://github.com/CJDevZ/mips-emu-mc"
+contents = "MIPS32 emulator in functions (26.3): storage memory, macros, predicates, int providers; started by a command"
+actions = [{tick = 10, op = "command", command = "function mips:start_cpu"}]
+
+[[world]]
+name = "gm4_particles_pack"
+group = "datapacks"
+url = "https://cdn.modrinth.com/data/hqLgWYiS/versions/WQ5XRlzd/gm4_particles_pack_26_3.zip"
+sha256 = "b6fcf84841742894f7d2a7a2cbcf95d430a50948334a49544880efea53b7f684"
+format = "datapack"
+licence = "GPL-3.0"
+source = "https://modrinth.com/datapack/gm4-particles-pack"
+contents = "data pack (26.3): scheduled clocks, gm4 base and guidebook (storage NBT), armour stands"
+
+[[world]]
+name = "mchess"
+group = "datapacks"
+url = "https://github.com/hexzeug/mchess-datapack/archive/03e57d3abbde549de099bf24b1e0d0f22aeb379f.zip"
+sha256 = "3959acf25b6af94f7a92fbb4b35a147e3f7b33dfa6caa489b6304bd87784f534"
+format = "datapack"
+pack_path = "mchess-datapack-03e57d3abbde549de099bf24b1e0d0f22aeb379f/pack"
+licence = "none stated"
+source = "https://github.com/hexzeug/mchess-datapack"
+contents = "chess data pack (1.21.x): load (fails on 26.3: an old game rule name), pointer and move tick functions with macros on storage"
+
+[[world]]
+name = "afk_display"
+group = "datapacks"
+url = "https://cdn.modrinth.com/data/qKCUthaY/versions/IVF9URYT/afk-display-26.3-1.0.5.zip"
+sha256 = "cb716a0db516b34809da08db9299e8f18efea98ae2a4b1b1164cca5d3277489b"
+format = "datapack"
+licence = "MIT"
+source = "https://modrinth.com/datapack/afk-display"
+contents = "data pack (26.3): per-player AFK detection every tick, teams, /trigger afk"
+
+[[world]]
+name = "speedrun_timer"
+group = "datapacks"
+url = "https://cdn.modrinth.com/data/u1hviK3z/versions/YahMvkjw/Timer-for-Speedruns-1.2.4.zip"
+sha256 = "e423df810d7143eed0e819ded90e6f38e130cef87728ce607e950caa4b11ab68"
+format = "datapack"
+licence = "MIT"
+source = "https://modrinth.com/datapack/timer-for-speedruns"
+contents = "data pack: per-player scoreboard clock and action bar every tick"

@@ -944,6 +944,7 @@ impl ServerWorld {
             self.entity_travel(ctx);
             lap!(self, Entities);
             self.level.tick_block_entities();
+            crate::scoreboard::entities_destroyed(ctx.global, &mut self.level.entities);
             lap!(self, BlockEntities);
             // `GameTestTicker.tick` for this world's tests.
             crate::commands::gametest::tick(&mut crate::commands::Env {

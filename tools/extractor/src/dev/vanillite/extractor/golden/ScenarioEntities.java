@@ -148,6 +148,17 @@ final class ScenarioEntities {
     }
   }
 
+  /** New entities take the ids after {@code highest} (a snapshot's loaded entities). */
+  void continueIds(int highest) {
+    try {
+      Field f = ServerLevel.class.getDeclaredField("ENTITY_COUNTER");
+      f.setAccessible(true);
+      ((java.util.concurrent.atomic.AtomicInteger) f.get(null)).set(highest);
+    } catch (ReflectiveOperationException ex) {
+      throw new IllegalStateException(ex);
+    }
+  }
+
   /** Whether the scenario has entities (then the frames record the level random too). */
   boolean hasEntities() {
     return !byName.isEmpty();

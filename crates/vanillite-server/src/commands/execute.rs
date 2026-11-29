@@ -18,12 +18,12 @@ use vanillite_nbt::Tag;
 use vanillite_protocol::text::{Arg, Component};
 use vanillite_world::entity::NewEntity;
 
+use super::Env;
 use super::data::{self, DataTarget};
 use super::engine::Callback;
 use super::scores;
 use super::select::{self, Target};
 use super::source::CommandSource;
-use super::{Env, nbt_ops};
 use crate::world::WorldId;
 
 /// Where `execute store` writes the result.
@@ -1013,8 +1013,7 @@ fn test(
         ExecuteCondition::Data(_) => {
             let target = data::target(args, "source", source, env)?;
             let path = args.nbt_path("path").ok_or_else(|| missing("path"))?;
-            let root = Tag::Compound(data::read(&target, env)?);
-            count(nbt_ops::count(path, &root))
+            count(data::read_path(&target, path, env).map_or(0, |found| found.len()))
         }
         // `countItems`: the count of the matching stacks.
         ExecuteCondition::Items(kind) => {
