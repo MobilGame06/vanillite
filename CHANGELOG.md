@@ -3,6 +3,69 @@
 The changes of each Vanillite release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.6
+
+Minecraft Java Edition 26.3.
+
+### Downloads
+
+- Every platform now also gets the bare server binary next to its archive: the Windows `.exe`
+  and the Linux and macOS binaries download and start without unpacking.
+- The Windows `.exe` is code-signed (publisher: Open Source Developer Hannes Thöne).
+- Every release archive, binary and the Docker image (`/licenses/`) carry THIRD-PARTY-LICENSES;
+  `vanillite license --third-party` prints it, and the first start writes `LICENSE`, `NOTICE`,
+  `THIRD-PARTY-LICENSES` and `README.txt` into the server folder.
+
+### Clients
+
+- Java 1.20 to 26.2 clients (default `multiversion.versions = "all"`): every version from
+  1.20.1 to 26.2 was played with the real Minecraft client (walking, building, inventory,
+  chests, chat, teleports, Nether portals, death and respawn). Fixed what they found: 1.20.1
+  command trees, saddled striders disconnecting 1.20.1 clients, menu titles, advancements and
+  entity names on 1.20.1, joins of 1.21.2 to 1.21.10, movement kicks after teleports and
+  decorated pot sherds.
+- Bedrock: end credits (players are no longer stuck in the End), coordinates and immediate
+  respawn from the game rules, firework boosts while gliding, loaded crossbows, unbreakable
+  items, can-place-on/can-break, lodestone compasses, mount speed and jumping, the score under
+  player names, bundles, block tags, enchantment glint, item models, the locator bar and
+  `/tick freeze`.
+
+### Gameplay
+
+- More mob behaviour that aims to match Vanilla 26.3, checked tick by tick against Vanilla:
+  temporary invulnerability after damage, boats pushing mobs and colliding with entities,
+  wardens, shulkers, skeleton traps, camels, allays, endermen, bees, rabbits, parrots on
+  shoulders, happy ghasts, schooling fish, dolphins, pillagers, piglins, the wither and the
+  ender dragon, and more.
+- Data packs and commands: block transformers (axe, shovel, hoe and custom items), Looting's
+  equipment drops, the bow's ammo use and the `minecraft:checkerboard` biome source are read
+  from the data; data pack JSON is read in file order.
+- Hunger: a lagging player whose moves arrive in one batch now pays the swimming exhaustion
+  like on Vanilla.
+- Items inside the base of a moving piston collide with it like on Vanilla.
+
+### Performance
+
+- Much higher throughput with 250 and more players spread over the world: light updates no
+  longer copy the chunks they write.
+
+### Server and plugins
+
+- Paper and Spigot plugins: the Bukkit layer 0.1.7 supports FastAsyncWorldEdit (block
+  entities) and Citizens, and GrimAC now detects reach and hitbox cheats like on Paper.
+- Plugin ABI 1.27 to 1.29: an anti-cheat API (connection latency through timed transactions,
+  client edition, version and brand, the server's own collision queries, player state),
+  plugin NPCs (mobs and player NPCs a plugin controls) and packet listeners that run
+  concurrently, outside the plugin's lock. The example plugin `examples/anticheat-plugin`
+  shows the anti-cheat API.
+- Packet limits sized like Paper's (500 packets per second averaged over 7 s, a queue of 4096
+  inbound packets per connection); new keys `security.max-packet-rate`,
+  `security.packet-rate-interval` and `security.max-inbound-packets`. A kick for too many
+  packets logs which limit it hit.
+- Replay viewer (operator tool): viewers watch in creative mode without touching the world
+  and control the replay from their hotbar and chest menus (play, pause, speed, seek, follow a
+  player, pick a recording).
+
 ## 0.1.0-beta.5
 
 Minecraft Java Edition 26.3.
