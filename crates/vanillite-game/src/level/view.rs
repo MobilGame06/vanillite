@@ -3,9 +3,8 @@
 //! A [`Level`](super::Level) has two read paths:
 //!
 //! - The tick view, [`Level::block`](super::Level::block) and the other `&Level` reads: the
-//!   world thread's `getBlockState`. It goes through Vanilla's chunk cache, which keeps the
-//!   `unknown` ticket of a synchronously loaded chunk alive, so it has a side effect and stays
-//!   on the world thread.
+//!   world thread's `getBlockState`. It keeps the `unknown` ticket of a synchronously loaded
+//!   chunk alive, a side effect that does not depend on the order of the reads.
 //! - The read view, [`LevelView`]: reads without side effects, as Vanilla's collision
 //!   (`getChunkForCollisions`) and path finding (`PathNavigationRegion`, `getChunkNow`) read.
 //!   It is `Copy + Send + Sync`, so phases that only read the world can run on other threads

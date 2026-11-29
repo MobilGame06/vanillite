@@ -2388,7 +2388,7 @@ impl ScenarioWorld for GameWorld {
     }
 
     fn block(&self, pos: BlockPos) -> BlockState {
-        self.level.block(pos)
+        self.level.view().block(pos)
     }
 
     /// The simulation phases of `ServerLevel.tick`: game time, scheduled block then fluid

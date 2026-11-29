@@ -513,7 +513,7 @@ pub fn fluid_currents(
         }
     }
     // Sections without a fluid add nothing: their blocks are not read, only what reading them
-    // does to the chunk cache is kept.
+    // does to `unknown` chunk tickets is kept.
     let view = level.view().chunks();
     let dry = (x0 >> 4..=x1 >> 4).all(|cx| {
         (z0 >> 4..=z1 >> 4).all(|cz| {

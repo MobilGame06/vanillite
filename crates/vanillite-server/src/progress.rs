@@ -266,8 +266,8 @@ pub(crate) fn tick(
         .collect();
     let mut players = std::mem::take(&mut level.entities.players);
     {
-        // Each player's checks read the level and change only that player: in parallel parts
-        // when reads have no side effects (no `unknown` chunk ticket), else on this thread.
+        // Each player's checks read the level and change only that player, in parallel parts
+        // (their reads keep `unknown` chunk tickets from any thread, #427).
         let shared = &*level;
         let ctx = Checks {
             level: shared,
@@ -285,11 +285,7 @@ pub(crate) fn tick(
                 check_player(&ctx, &structures, *id, player);
             }
         };
-        if shared.chunks.reads_are_pure() {
-            compute.parts(&mut rows, PLAYERS_PER_PART, check);
-        } else {
-            check(0, &mut rows);
-        }
+        compute.parts(&mut rows, PLAYERS_PER_PART, check);
     }
     let mut scores = Vec::new();
     let mut order = Vec::new();

@@ -51,7 +51,7 @@ use cold::{Slot, ThawLog};
 use holders::Holders;
 use std::fmt;
 use std::io;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -84,59 +84,6 @@ use crate::ticks::{LevelTicks, ScheduledTick, TickPriority};
 
 /// Most focus points a world orders its chunk work by ([`Chunks::set_focus`]).
 pub const MAX_FOCUS: usize = 16;
-
-/// An empty slot of the chunk cache (`ChunkPos.INVALID_CHUNK_POS`).
-const NO_CHUNK: ChunkPos = ChunkPos::new(i32::MAX, i32::MAX);
-
-/// Vanilla's `ServerChunkCache` cache of the last four chunks read, newest first. Atomics
-/// (plain loads and stores) keep [`Chunks`] shareable between threads for read-only phases;
-/// those only run while no `unknown` ticket exists, so nothing writes here then.
-#[derive(Debug)]
-struct ChunkCache([AtomicU64; 4]);
-
-impl Default for ChunkCache {
-    fn default() -> ChunkCache {
-        ChunkCache(std::array::from_fn(|_| {
-            AtomicU64::new(ChunkCache::key(NO_CHUNK))
-        }))
-    }
-}
-
-impl ChunkCache {
-    #[allow(clippy::cast_sign_loss)]
-    const fn key(pos: ChunkPos) -> u64 {
-        ((pos.x as u32 as u64) << 32) | pos.z as u32 as u64
-    }
-
-    fn clear(&self) {
-        for slot in &self.0 {
-            slot.store(ChunkCache::key(NO_CHUNK), Ordering::Relaxed);
-        }
-    }
-
-    /// Whether the cache holds `pos`; if not, it goes in as the newest entry.
-    #[inline]
-    fn note(&self, pos: ChunkPos) -> bool {
-        let key = ChunkCache::key(pos);
-        // Most reads hit the chunk of the read before.
-        if self.0[0].load(Ordering::Relaxed) == key {
-            return true;
-        }
-        let mut cache = [0u64; 4];
-        for (value, slot) in cache.iter_mut().zip(&self.0) {
-            *value = slot.load(Ordering::Relaxed);
-        }
-        if cache.contains(&key) {
-            return true;
-        }
-        cache.copy_within(0..3, 1);
-        cache[0] = key;
-        for (value, slot) in cache.iter().zip(&self.0) {
-            slot.store(*value, Ordering::Relaxed);
-        }
-        false
-    }
-}
 
 /// Runs background jobs; the server's compute pool, or inline in tests.
 pub trait Executor: Send + Sync {
@@ -821,13 +768,21 @@ pub struct Chunks {
     visibility_check: Vec<ChunkPos>,
     /// Visibility changes since the last [`Chunks::take_visibility_changes`].
     visibility_changes: Vec<VisibilityChange>,
-    /// The `unknown` tickets of synchronous loads ([`Chunks::load_now`]) with their ticks
-    /// left (`TicketType.UNKNOWN`: level 33, timeout 1).
-    unknown: FxHashMap<ChunkPos, (TicketId, AtomicI64)>,
-    /// `ServerChunkCache.lastChunkPos`: the world thread's cache of the last four accessible
-    /// chunks it read, newest first. A read that hits it does not reset an `unknown` ticket.
-    /// Only kept while `unknown` tickets exist: a new one clears it.
-    chunk_cache: ChunkCache,
+    /// The `unknown` tickets of synchronous loads ([`Chunks::load_now`], `TicketType.UNKNOWN`:
+    /// level 33, timeout 1) and whether their chunk was read since the last
+    /// [`Chunks::purge_stale_tickets`] (Vanilla's ticks left: 1 if read, else 0).
+    ///
+    /// Vanilla resets the ticket on a read that misses `ServerChunkCache.lastChunkPos`. That
+    /// cache is cleared at the end of every chunk source tick (right after the purge here) and
+    /// on every ticket level change, and the reads that put a chunk into it without a ticket
+    /// (`getChunkNow`, collisions) are not modelled. So the first read of a chunk after the
+    /// purge always misses, and later reads change nothing: whether a ticket lives on depends
+    /// only on whether its chunk was read in between, not on the order of the reads. Reads may
+    /// therefore run on several threads and in any order while tickets exist (#427).
+    unknown: FxHashMap<ChunkPos, (TicketId, AtomicBool)>,
+    /// How many `unknown` tickets were not read since the last purge. While it is 0 reads have
+    /// no side effects ([`Chunks::reads_are_pure`]).
+    unread: AtomicUsize,
     /// Synchronous loads that blocked the tick ([`Chunks::load_now`]).
     sync_loads: SyncLoads,
     /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
@@ -970,7 +925,7 @@ impl Chunks {
             visibility_check: Vec::new(),
             visibility_changes: Vec::new(),
             unknown: FxHashMap::default(),
-            chunk_cache: ChunkCache::default(),
+            unread: AtomicUsize::new(0),
             sync_loads: SyncLoads::default(),
             off_tick: false,
             cold_queue: VecDeque::new(),
@@ -1042,7 +997,6 @@ impl Chunks {
             return false;
         }
         self.check_visibility();
-        self.chunk_cache.clear();
         true
     }
 
@@ -1275,10 +1229,6 @@ impl Chunks {
     }
 
     fn apply_level_changes(&mut self) {
-        if !self.level_changes.is_empty() {
-            // `runDistanceManagerUpdates` clears the chunk cache after level changes.
-            self.chunk_cache.clear();
-        }
         // Moving a generation ticket reports more changes; apply them too.
         while !self.level_changes.is_empty() {
             let mut changes = std::mem::take(&mut self.level_changes);
@@ -1478,46 +1428,49 @@ impl Chunks {
             .is_some_and(|h| h.level <= FULL_LEVEL && h.status() == Some(ChunkStatus::Full))
     }
 
-    /// A read of an accessible chunk on the world thread (`ServerChunkCache.getChunk`): unless
-    /// the chunk cache holds it, it goes into the cache and `reset` restarts its `unknown`
-    /// ticket. Only tracked while `unknown` tickets exist.
+    /// A read of an accessible chunk on the world thread (`ServerChunkCache.getChunk`): it
+    /// keeps the chunk's `unknown` ticket for the next purge. Free once every ticket was read.
     #[inline]
-    fn note_read(&self, pos: ChunkPos, reset: bool) {
-        if !self.unknown.is_empty() {
-            self.note_tracked_read(pos, reset);
+    fn note_read(&self, pos: ChunkPos) {
+        if !self.reads_are_pure() {
+            self.mark_read(pos);
         }
     }
 
-    /// [`Self::note_read`] while `unknown` tickets exist. Out of line: block reads are hot and
-    /// almost never tracked.
+    /// [`Self::note_read`] while a ticket was not read yet. Out of line: block reads are hot
+    /// and almost never get here. Any thread may call it; the result does not depend on the
+    /// order.
     #[cold]
     #[inline(never)]
-    fn note_tracked_read(&self, pos: ChunkPos, reset: bool) {
-        if self.chunk_cache.note(pos) {
-            return;
-        }
-        if reset && let Some((_, left)) = self.unknown.get(&pos) {
-            left.store(1, Ordering::Relaxed);
+    fn mark_read(&self, pos: ChunkPos) {
+        if let Some((_, read)) = self.unknown.get(&pos)
+            && !read.load(Ordering::Relaxed)
+            && !read.swap(true, Ordering::Relaxed)
+        {
+            self.unread.fetch_sub(1, Ordering::Relaxed);
         }
     }
 
-    /// Whether reads through `&self` are pure right now: no `unknown` ticket of a synchronous
-    /// load exists, so [`Chunks::block`] touches neither the chunk cache nor a ticket. Phases
-    /// that share the chunks between threads (tile region mode) only run then.
+    /// Whether reads through `&self` have no side effects right now: every `unknown` ticket of
+    /// a synchronous load was read since the last purge (or none exists), so another read
+    /// changes nothing. Code that skips reads it knows the answer of (memos, palette checks)
+    /// only does so then. Reads that merely run on other threads or in another order need no
+    /// check: they keep the tickets exactly like the serial reads ([`Chunks::unknown`]).
+    #[inline]
     pub fn reads_are_pure(&self) -> bool {
-        self.unknown.is_empty()
+        // The plain check first: block reads without tickets stay as cheap as before (#427).
+        self.unknown.is_empty() || self.unread.load(Ordering::Relaxed) == 0
     }
 
-    /// What [`Chunks::block`] at every one of `positions`, in their order, does besides
-    /// reading: the chunk cache and the `unknown` tickets (nothing while reads are pure). With
-    /// `accessible_only` only the positions in accessible chunks count, like reads behind an
-    /// `isLoaded` check. A caller that knows what the blocks are (from section palettes) skips
-    /// the reads and keeps their effects (#422).
+    /// What [`Chunks::block`] at every one of `positions` does besides reading: it keeps the
+    /// `unknown` tickets of their chunks (nothing while reads are pure). With `accessible_only`
+    /// only the positions in accessible chunks count, like reads behind an `isLoaded` check. A
+    /// caller that knows what the blocks are (from section palettes) skips the reads and keeps
+    /// their effects (#422).
     pub fn note_reads(&self, positions: impl IntoIterator<Item = BlockPos>, accessible_only: bool) {
-        if self.unknown.is_empty() {
+        if self.reads_are_pure() {
             return;
         }
-        // A read of the chunk of the read before hits the chunk cache: it does nothing.
         let mut last = None;
         for pos in positions {
             let chunk = pos.chunk();
@@ -1533,24 +1486,21 @@ impl Chunks {
                 .get(&chunk)
                 .is_some_and(|h| h.is_full() && h.level <= FULL_LEVEL)
             {
-                self.note_tracked_read(chunk, true);
+                self.mark_read(chunk);
             }
         }
     }
 
-    /// Whether a chunk is accessible as a full chunk, without touching the chunk cache.
+    /// Whether a chunk is accessible as a full chunk, without touching a ticket.
     pub fn is_full(&self, pos: ChunkPos) -> bool {
         self.is_full_at(pos)
     }
 
-    /// `ServerChunkCache.getChunkNow(x, z) != null`: whether the chunk is accessible, which
-    /// puts it into the chunk cache without touching tickets.
+    /// `ServerChunkCache.getChunkNow(x, z) != null`: whether the chunk is accessible. It
+    /// touches no ticket; that it puts the chunk into Vanilla's chunk cache is not modelled
+    /// ([`Chunks::unknown`]).
     pub fn chunk_now(&self, pos: ChunkPos) -> bool {
-        let accessible = self.is_full_at(pos);
-        if accessible {
-            self.note_read(pos, false);
-        }
-        accessible
+        self.is_full_at(pos)
     }
 
     /// `ServerChunkCache.getChunk(x, z, FULL, true)` on the world thread, as `getBlockState`
@@ -1565,7 +1515,7 @@ impl Chunks {
     #[inline]
     pub fn load_now(&mut self, pos: ChunkPos) -> bool {
         if self.is_full_at(pos) {
-            self.note_read(pos, true);
+            self.note_read(pos);
             return false;
         }
         let started = Instant::now();
@@ -1597,12 +1547,12 @@ impl Chunks {
 
     #[cold]
     fn load_blocking(&mut self, pos: ChunkPos) {
-        match self.unknown.get(&pos) {
-            Some((_, left)) => left.store(1, Ordering::Relaxed),
-            None => {
-                let id = self.insert_ticket(pos, FULL_LEVEL);
-                self.unknown.insert(pos, (id, AtomicI64::new(1)));
-            }
+        // A new ticket counts as read (its ticks left start at 1).
+        if self.unknown.contains_key(&pos) {
+            self.mark_read(pos);
+        } else {
+            let id = self.insert_ticket(pos, FULL_LEVEL);
+            self.unknown.insert(pos, (id, AtomicBool::new(true)));
         }
         if !self.run_blocking(|c| c.is_full_at(pos)) {
             log::error!(
@@ -1612,12 +1562,10 @@ impl Chunks {
                 self.info.dimension
             );
         }
-        self.note_read(pos, false);
     }
 
     /// Runs the chunk runtime on this thread until `done` (false if nothing can make progress
-    /// any more), then applies the visibility changes and clears the chunk cache: the tickets
-    /// changed levels.
+    /// any more), then applies the visibility changes.
     #[cold]
     fn run_blocking(&mut self, done: impl Fn(&Self) -> bool) -> bool {
         // What waits for the next tick is wanted now.
@@ -1660,28 +1608,27 @@ impl Chunks {
             self.slots.executor.blocked(false);
         }
         self.check_visibility();
-        // The tickets changed levels, which cleared the cache.
-        self.chunk_cache.clear();
         done
     }
 
     /// `TicketStorage.purgeStaleTickets` for the `unknown` tickets of synchronous loads: each
     /// counts down and goes once below zero, so a ticket lives through two purges. Runs once
     /// per world tick at the start of the chunk source tick while the game runs normally.
+    /// A ticket read since the last purge (ticks left 1) stays, the others go.
     pub fn purge_stale_tickets(&mut self) {
         if self.unknown.is_empty() {
             return;
         }
         let mut expired = Vec::new();
-        self.unknown.retain(|_, (id, left)| {
-            *left.get_mut() -= 1;
-            if *left.get_mut() < 0 {
+        self.unknown.retain(|_, (id, read)| {
+            if std::mem::replace(read.get_mut(), false) {
+                true
+            } else {
                 expired.push(*id);
                 false
-            } else {
-                true
             }
         });
+        *self.unread.get_mut() = self.unknown.len();
         for id in expired {
             self.remove_ticket(id);
         }
@@ -1718,8 +1665,6 @@ impl Chunks {
         self.note_cooled();
         self.run_cold();
         self.trim_when_idle();
-        // `ServerChunkCache.tick` ends with `clearCache`.
-        self.chunk_cache.clear();
     }
 
     /// Frees the job buffers of the generator and the light engine once no job has been in
@@ -3587,48 +3532,37 @@ impl Chunks {
     }
 
     /// The block state at `pos`, `None` outside full chunks and the build height. This is
-    /// the world thread's read (`getBlockState`): it goes through Vanilla's chunk cache and
-    /// keeps a synchronous load's `unknown` ticket alive. Reads that Vanilla does without
-    /// tickets (collisions, path finding) and reads from other threads use [`Chunks::view`].
+    /// the world thread's read (`getBlockState`): it keeps a synchronous load's `unknown`
+    /// ticket alive. Reads that Vanilla does without tickets (collisions, path finding) use
+    /// [`Chunks::view`]. Any thread may read through it ([`Chunks::unknown`]).
     #[inline(always)]
     pub fn block(&self, pos: BlockPos) -> Option<BlockStateId> {
-        if self.unknown.is_empty() {
+        if self.reads_are_pure() {
             return self.holders.full_block(pos).map(|(state, _)| state);
         }
         self.tracked_block(pos)
     }
 
-    /// [`Chunks::block`] while `unknown` tickets exist: every read goes through the chunk
-    /// cache.
+    /// [`Chunks::block`] while a ticket was not read yet: the cached section read of the
+    /// untracked path, then the ticket (a spawn chunk's `unknown` ticket lives on while mobs
+    /// read it, #422). A read outside the build height touches no chunk (`getBlockState`
+    /// returns void air first).
     #[cold]
     #[inline(never)]
     fn tracked_block(&self, pos: BlockPos) -> Option<BlockStateId> {
-        // Inside the build height of a full chunk: the cached section read of the untracked
-        // path, then the chunk cache (a spawn chunk's `unknown` ticket lives on while mobs read
-        // it, so this is the read path of whole servers, #422).
-        if let Some((state, loaded_now)) = self.holders.full_block(pos) {
-            if loaded_now {
-                self.note_tracked_read(pos.chunk(), true);
-            }
-            return Some(state);
+        let (state, loaded_now) = self.holders.full_block(pos)?;
+        if loaded_now {
+            self.mark_read(pos.chunk());
         }
-        let chunk_pos = pos.chunk();
-        let holder = self.holders.get(&chunk_pos)?;
-        let chunk = holder.chunk.as_ref().filter(|_| holder.is_full())?;
-        if holder.level <= FULL_LEVEL {
-            self.note_read(chunk_pos, true);
-        }
-        chunk
-            .chunk
-            .block((pos.x & 15) as u32, pos.y, (pos.z & 15) as u32)
+        Some(state)
     }
 
     /// [`Chunks::load_now`] and [`Chunks::block`] in one read: the block state at `pos` if
-    /// its chunk needs no load (full, level up to full) and no `unknown` ticket exists, so
-    /// both have no side effects; `None` otherwise (also outside the build height).
+    /// its chunk needs no load (full, level up to full) and reads are pure, so both have no
+    /// side effects; `None` otherwise (also outside the build height).
     #[inline]
     pub fn loaded_now_block(&self, pos: BlockPos) -> Option<BlockStateId> {
-        if !self.unknown.is_empty() {
+        if !self.reads_are_pure() {
             return None;
         }
         match self.holders.full_block(pos) {
@@ -3642,7 +3576,7 @@ impl Chunks {
     /// instead of one per block (collisions read boxes of blocks, which span several
     /// sections and chunks).
     pub fn blocks_in(&self, min: BlockPos, max: BlockPos, mut f: impl FnMut(Option<BlockStateId>)) {
-        if !self.unknown.is_empty() {
+        if !self.reads_are_pure() {
             for x in min.x..=max.x {
                 for z in min.z..=max.z {
                     for y in min.y..=max.y {
@@ -3666,7 +3600,7 @@ impl Chunks {
         }
         let chunk = holder.chunk.as_ref().filter(|_| holder.is_full())?;
         if holder.level <= FULL_LEVEL {
-            self.note_read(chunk_pos, true);
+            self.note_read(chunk_pos);
         }
         chunk
             .chunk

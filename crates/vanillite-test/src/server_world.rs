@@ -908,7 +908,7 @@ impl ScenarioWorld for ServerWorld {
     }
 
     fn block(&self, pos: BlockPos) -> BlockState {
-        self.level().block(pos)
+        self.level().view().block(pos)
     }
 
     fn step(&mut self) {

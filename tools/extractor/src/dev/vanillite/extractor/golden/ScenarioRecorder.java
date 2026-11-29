@@ -906,6 +906,30 @@ public final class ScenarioRecorder {
     }
   }
 
+  /** The fields of {@code ServerChunkCache}'s cache of the last chunks read. */
+  private static final String[] CHUNK_CACHE = {"lastChunkPos", "lastChunkStatus", "lastChunk"};
+
+  /** A copy of the chunk cache of {@code source} for {@link #restoreChunkCache}. */
+  private static Object[] saveChunkCache(ServerChunkCache source) throws Exception {
+    Object[] saved = new Object[CHUNK_CACHE.length];
+    for (int i = 0; i < CHUNK_CACHE.length; i++) {
+      Field f = ServerChunkCache.class.getDeclaredField(CHUNK_CACHE[i]);
+      f.setAccessible(true);
+      Object array = f.get(source);
+      saved[i] = array instanceof long[] longs ? longs.clone() : ((Object[]) array).clone();
+    }
+    return saved;
+  }
+
+  /** Puts back the chunk cache {@link #saveChunkCache} copied. */
+  private static void restoreChunkCache(ServerChunkCache source, Object[] saved) throws Exception {
+    for (int i = 0; i < CHUNK_CACHE.length; i++) {
+      Field f = ServerChunkCache.class.getDeclaredField(CHUNK_CACHE[i]);
+      f.setAccessible(true);
+      System.arraycopy(saved[i], 0, f.get(source), 0, java.lang.reflect.Array.getLength(saved[i]));
+    }
+  }
+
   /**
    * Whether every chunk of the area is accessible exactly when its ticket level is full, and
    * every accessible chunk has asked for its entities. A chunk is accessible once its full
@@ -1202,7 +1226,22 @@ public final class ScenarioRecorder {
           });
     }
 
+    /**
+     * Records the frame of {@code tick}. The observation leaves the game as it was: its
+     * {@code getChunkNow} reads put chunks into the chunk cache ({@code lastChunkPos}), which
+     * decides whether a later {@code getBlockState} resets an {@code unknown} ticket, so the
+     * cache is restored afterwards.
+     */
     void frame(ServerLevel level, int tick, boolean full) throws Exception {
+      Object[] cache = saveChunkCache(level.getChunkSource());
+      try {
+        observe(level, tick, full);
+      } finally {
+        restoreChunkCache(level.getChunkSource(), cache);
+      }
+    }
+
+    private void observe(ServerLevel level, int tick, boolean full) throws Exception {
       int sx = max.getX() - min.getX() + 1;
       int sy = max.getY() - min.getY() + 1;
       int sz = max.getZ() - min.getZ() + 1;

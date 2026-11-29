@@ -31,7 +31,9 @@ pub trait ScenarioWorld {
     fn set_block_raw(&mut self, pos: BlockPos, state: BlockState);
     /// Sets a block with neighbour and shape updates (Vanilla `Level#setBlock` flags 3).
     fn place_block(&mut self, pos: BlockPos, state: BlockState);
-    /// The block state at `pos`.
+    /// The block state at `pos`, read like the recorder's `getBlockState` right after
+    /// `getChunkNow` of the chunk ([`ScenarioWorld::is_loaded`]): a chunk cache hit, so it
+    /// touches no ticket.
     fn block(&self, pos: BlockPos) -> BlockState;
     /// Runs one full world tick.
     fn step(&mut self);
