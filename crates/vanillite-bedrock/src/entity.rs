@@ -126,6 +126,18 @@ pub const POSE_SWIMMING: u8 = 3;
 /// `Pose.SLEEPING`.
 pub const POSE_SLEEPING: u8 = 2;
 
+/// `Pose.FALL_FLYING`.
+pub const POSE_FALL_FLYING: u8 = 1;
+
+/// `Pose.SPIN_ATTACK`.
+pub const POSE_SPIN_ATTACK: u8 = 4;
+
+/// `Pose.CROUCHING`.
+pub const POSE_CROUCHING: u8 = 5;
+
+/// `Pose.DYING`.
+pub const POSE_DYING: u8 = 7;
+
 /// Serializer ids (`EntityDataSerializers` registration order of 26.3) read here.
 mod serializer {
     pub const BYTE: i32 = 0;
