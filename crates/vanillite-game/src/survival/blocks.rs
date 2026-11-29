@@ -635,17 +635,58 @@ pub struct InsidePortals {
     pub gateway: Option<BlockPos>,
 }
 
-/// The portal blocks inside `swept`, the box an entity covered on its way this tick.
-pub fn inside_portals(blocks: &dyn BlockAccess, swept: Aabb) -> InsidePortals {
-    use vanillite_data::block::ids;
-    let b = Aabb {
+/// The box [`inside_portals`] reads the blocks of.
+fn portal_box(swept: Aabb) -> Aabb {
+    Aabb {
         min_x: swept.min_x + 1.0e-5,
         min_y: swept.min_y + 1.0e-5,
         min_z: swept.min_z + 1.0e-5,
         max_x: swept.max_x - 1.0e-5,
         max_y: swept.max_y - 1.0e-5,
         max_z: swept.max_z - 1.0e-5,
+    }
+}
+
+/// The blocks [`inside_portals`] reads for `swept`, in its order.
+pub fn portal_cells(swept: Aabb) -> impl Iterator<Item = BlockPos> {
+    cells(portal_box(swept))
+}
+
+/// Whether a portal block ([`inside_portals`]) may be in the sections of `swept`'s blocks
+/// by their palettes; `false` only if none can be there.
+pub fn portal_may_be_in(chunks: &vanillite_world::chunks::ChunkView<'_>, swept: Aabb) -> bool {
+    use vanillite_data::block::ids;
+    let b = portal_box(swept);
+    let (x0, y0, z0) = (
+        floor(b.min_x) >> 4,
+        floor(b.min_y) >> 4,
+        floor(b.min_z) >> 4,
+    );
+    let (x1, y1, z1) = (
+        floor(b.max_x) >> 4,
+        floor(b.max_y) >> 4,
+        floor(b.max_z) >> 4,
+    );
+    let portal = |s: u16| {
+        let block = BlockState(s).block();
+        block == ids::NETHER_PORTAL || block == ids::END_GATEWAY || block == ids::END_PORTAL
     };
+    (x0..=x1).any(|cx| {
+        (z0..=z1).any(|cz| {
+            (y0..=y1).any(|sy| {
+                // Outside full chunks and the build height the reads give (void) air.
+                chunks
+                    .section_may_contain(vanillite_base::ChunkPos::new(cx, cz), sy, portal)
+                    .unwrap_or(false)
+            })
+        })
+    })
+}
+
+/// The portal blocks inside `swept`, the box an entity covered on its way this tick.
+pub fn inside_portals(blocks: &dyn BlockAccess, swept: Aabb) -> InsidePortals {
+    use vanillite_data::block::ids;
+    let b = portal_box(swept);
     let mut out = InsidePortals::default();
     for pos in cells(b) {
         let Some(state) = blocks.block_state(pos) else {

@@ -12,7 +12,7 @@ use vanillite_world::entity::EntityId;
 use super::kinds::Kind;
 use super::living::{self, has_line_of_sight};
 use super::path::{PathType, path_type_static};
-use super::{Tick, combat, kinds, nav, projectile};
+use super::{MobData, Tick, combat, kinds, nav, projectile};
 use crate::survival::damage::tag;
 use crate::survival::rules::{Difficulty, Rule};
 
@@ -488,7 +488,10 @@ fn selector<'a>(t: &'a mut Tick<'_, '_>, which: Which) -> &'a mut GoalSelector {
 }
 
 fn selector_ref<'a>(t: &'a Tick<'_, '_>, which: Which) -> &'a GoalSelector {
-    let m = t.mob_ref();
+    selector_of(t.mob_ref(), which)
+}
+
+fn selector_of(m: &MobData, which: Which) -> &GoalSelector {
     match which {
         Which::Goals => &m.goals,
         Which::Targets => &m.targets,
@@ -556,7 +559,15 @@ fn unit(t: &Tick<'_, '_>, which: Which, n: usize, i: usize) -> Option<Unit> {
     if i >= n {
         return plugin::unit(t, which, i - n);
     }
-    let slot = selector_ref(t, which).slots.get(i)?;
+    unit_in(t, selector_ref(t, which), which, n, i)
+}
+
+/// [`unit`] with the mob's selector `s` at hand.
+fn unit_in(t: &Tick<'_, '_>, s: &GoalSelector, which: Which, n: usize, i: usize) -> Option<Unit> {
+    if i >= n {
+        return plugin::unit(t, which, i - n);
+    }
+    let slot = s.slots.get(i)?;
     Some(Unit {
         running: slot.running,
         flags: slot.goal.flags(),
@@ -564,6 +575,13 @@ fn unit(t: &Tick<'_, '_>, which: Which, n: usize, i: usize) -> Option<Unit> {
         interruptable: slot.goal.interruptable(),
         every_tick: slot.goal.every_tick(),
     })
+}
+
+/// What a step of [`tick_selector`] reads, in one lookup of the mob: `None` once the mob is
+/// gone, else the selector's disabled flags and goal `i` (#422).
+fn step(t: &Tick<'_, '_>, which: Which, n: usize, i: usize) -> Option<(u8, Option<Unit>)> {
+    let s = selector_of(t.ents.mob(t.id)?, which);
+    Some((s.disabled, unit_in(t, s, which, n, i)))
 }
 
 fn unit_can_use(t: &mut Tick<'_, '_>, which: Which, n: usize, i: usize) -> bool {
@@ -640,11 +658,10 @@ pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
     let n = selector_ref(t, which).slots.len();
     let total = n + plugin::count(t, which);
     for i in 0..total {
-        if !t.exists() {
+        let Some((disabled, u)) = step(t, which, n, i) else {
             return;
-        }
-        let disabled = selector_ref(t, which).disabled;
-        let Some(u) = unit(t, which, n, i) else {
+        };
+        let Some(u) = u else {
             continue;
         };
         if u.running {
@@ -664,28 +681,30 @@ pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
         }
     }
     for i in 0..total {
-        if !t.exists() {
+        let Some((disabled, u)) = step(t, which, n, i) else {
             return;
-        }
-        let Some(u) = unit(t, which, n, i) else {
+        };
+        let Some(u) = u else {
             continue;
         };
-        let (disabled, replaceable) = {
+        if u.running || u.flags & disabled != 0 {
+            continue;
+        }
+        let replaceable = {
             let view: &Tick<'_, '_> = t;
             let s = selector_ref(view, which);
-            let replaceable = (0..4).all(|b| {
+            (0..4).all(|b| {
                 if u.flags & (1 << b) == 0 {
                     return true;
                 }
                 let l = s.locked[b];
                 // `canBeReplacedBy`: interruptable and a lower priority.
                 l == NO_SLOT
-                    || unit(view, which, n, usize::from(l))
+                    || unit_in(view, s, which, n, usize::from(l))
                         .is_none_or(|o| o.interruptable && u.priority < o.priority)
-            });
-            (s.disabled, replaceable)
+            })
         };
-        if u.running || u.flags & disabled != 0 || !replaceable {
+        if !replaceable {
             continue;
         }
         if !unit_can_use(t, which, n, i) {
@@ -711,10 +730,13 @@ pub fn tick_running(t: &mut Tick<'_, '_>, which: Which, force: bool) {
     let n = selector_ref(t, which).slots.len();
     let total = n + plugin::count(t, which);
     for i in 0..total {
-        if !t.exists() || t.mob_ref().removed {
+        let Some(m) = t.ents.mob(t.id) else {
+            return;
+        };
+        if m.removed {
             return;
         }
-        let Some(u) = unit(t, which, n, i) else {
+        let Some(u) = unit_in(t, selector_of(m, which), which, n, i) else {
             return;
         };
         if u.running && (force || u.every_tick) {

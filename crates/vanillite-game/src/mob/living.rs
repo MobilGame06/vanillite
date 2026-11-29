@@ -484,32 +484,46 @@ pub fn fluid_currents(
     let ceil = |v: f64| vanillite_base::math::ceil(v);
     let (x0, y0, z0) = (floor(b.min_x), floor(b.min_y), floor(b.min_z));
     let (x1, y1, z1) = (ceil(b.max_x) - 1, ceil(b.max_y) - 1, ceil(b.max_z) - 1);
-    // `hasFluidAndLoaded`: the chunks around the box are loaded.
-    for (x, z) in [
+    // `hasFluidAndLoaded`: the chunks around the box are loaded (corners in one chunk are
+    // looked up once).
+    let mut checked = [None; 4];
+    for (i, (x, z)) in [
         (x0 - 1, z0 - 1),
         (x1 + 1, z1 + 1),
         (x0 - 1, z1 + 1),
         (x1 + 1, z0 - 1),
-    ] {
-        if !level.is_loaded(BlockPos::new(x, y0, z)) {
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let chunk = BlockPos::new(x, y0, z).chunk();
+        if checked[..i].contains(&Some(chunk)) {
+            continue;
+        }
+        checked[i] = Some(chunk);
+        if !level.chunks.is_accessible(chunk) {
             return (contact, currents);
         }
     }
-    // Sections without a fluid add nothing; skipping their blocks only drops reads, which have
-    // no effect while reads are pure.
-    if level.chunks.reads_are_pure() {
-        let view = level.view().chunks();
-        let dry = (x0 >> 4..=x1 >> 4).all(|cx| {
-            (z0 >> 4..=z1 >> 4).all(|cz| {
-                (y0 >> 4..=y1 >> 4).all(|sy| {
-                    view.section_summary(vanillite_base::ChunkPos::new(cx, cz), sy)
-                        .is_none_or(|summary| summary.fluids == 0)
-                })
+    // Sections without a fluid add nothing: their blocks are not read, only what reading them
+    // does to the chunk cache is kept.
+    let view = level.view().chunks();
+    let dry = (x0 >> 4..=x1 >> 4).all(|cx| {
+        (z0 >> 4..=z1 >> 4).all(|cz| {
+            (y0 >> 4..=y1 >> 4).all(|sy| {
+                view.section_summary(vanillite_base::ChunkPos::new(cx, cz), sy)
+                    .is_none_or(|summary| summary.fluids == 0)
             })
-        });
-        if dry {
-            return (contact, currents);
-        }
+        })
+    });
+    if dry {
+        level.chunks.note_reads(
+            (x0..=x1).flat_map(|x| {
+                (y0..=y1).flat_map(move |y| (z0..=z1).map(move |z| BlockPos::new(x, y, z)))
+            }),
+            false,
+        );
+        return (contact, currents);
     }
     let (eye_x, eye_z) = (floor(eye.x), floor(eye.z));
     let (mut water_height, mut lava_height) = (0.0_f64, 0.0_f64);

@@ -761,17 +761,29 @@ pub fn tick(t: &mut Tick<'_, '_>) {
     }
     let now = t.game_time();
     let count = brain_ref(t).by_priority.len();
-    for i in 0..count {
-        if !t.exists() || t.mob_ref().brain.is_none() {
+    let alive = |t: &Tick<'_, '_>| t.ents.mob(t.id).is_some_and(|m| m.brain.is_some());
+    // Only a start changes the mob or its brain: the entries up to the next one to start are
+    // looked at in one borrow (#422).
+    let mut i = 0;
+    while i < count {
+        if !alive(t) {
             return;
         }
-        let (_, activity, node) = brain_ref(t).by_priority[i];
-        let b = brain_ref(t);
-        if b.is_active(activity) && b.nodes[usize::from(node)].status == Status::Stopped {
-            behavior::try_start(t, node, now);
-        }
+        let next = {
+            let b = brain_ref(t);
+            (i..count)
+                .map(|j| (j, b.by_priority[j]))
+                .find(|&(_, (_, activity, node))| {
+                    b.is_active(activity) && b.nodes[usize::from(node)].status == Status::Stopped
+                })
+        };
+        let Some((j, (_, _, node))) = next else {
+            break;
+        };
+        behavior::try_start(t, node, now);
+        i = j + 1;
     }
-    if !t.exists() || t.mob_ref().brain.is_none() {
+    if !alive(t) {
         return;
     }
     // `getRunningBehaviors` in priority order, then `tickOrStop` each.
@@ -786,8 +798,8 @@ pub fn tick(t: &mut Tick<'_, '_>) {
                 .filter(|&n| b.nodes[usize::from(n)].status == Status::Running),
         );
     }
-    for &node in &running {
-        if !t.exists() || t.mob_ref().brain.is_none() {
+    for (k, &node) in running.iter().enumerate() {
+        if k > 0 && !alive(t) {
             return;
         }
         behavior::tick_or_stop(t, node, now);

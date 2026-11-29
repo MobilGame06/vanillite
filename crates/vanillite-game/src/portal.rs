@@ -282,7 +282,16 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
         max_y: now.max_y.max(last.max_y),
         max_z: now.max_z.max(last.max_z),
     };
-    let inside = crate::survival::blocks::inside_portals(&LevelBlocks(level), swept);
+    // No portal block in the sections: the reads are left out, what they do to the chunk
+    // cache is kept (#422).
+    let inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
+        crate::survival::blocks::inside_portals(&LevelBlocks(level), swept)
+    } else {
+        level
+            .chunks
+            .note_reads(crate::survival::blocks::portal_cells(swept), true);
+        crate::survival::blocks::InsidePortals::default()
+    };
     for (kind, pos) in [
         (PortalKind::Nether, inside.nether),
         (PortalKind::End, inside.end),
@@ -318,7 +327,16 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
 /// The nether and end portal part of `applyEffectsFromBlocks(from, to)` after a piston moved
 /// an entity besides players (`moveEntityByPiston`): `swept` is the box it covered.
 pub fn enter_pushed(level: &mut Level, id: EntityId, swept: vanillite_base::Aabb) {
-    let inside = crate::survival::blocks::inside_portals(&LevelBlocks(level), swept);
+    // No portal block in the sections: the reads are left out, what they do to the chunk
+    // cache is kept (#422).
+    let inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
+        crate::survival::blocks::inside_portals(&LevelBlocks(level), swept)
+    } else {
+        level
+            .chunks
+            .note_reads(crate::survival::blocks::portal_cells(swept), true);
+        crate::survival::blocks::InsidePortals::default()
+    };
     for (kind, pos) in [
         (PortalKind::Nether, inside.nether),
         (PortalKind::End, inside.end),
