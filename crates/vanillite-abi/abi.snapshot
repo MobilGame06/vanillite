@@ -1,4 +1,4 @@
-abi 1.22
+abi 1.23
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -936,7 +936,7 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1480 align=8
+struct HostApi size=1496 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1124,3 +1124,5 @@ struct HostApi size=1480 align=8
   entity_attribute_modifiers: unsafeextern"C"fn(*mutContext,u32,Uuid,Str,*mutStrBuf)->Status @1456
   bedrock_player: unsafeextern"C"fn(PluginId,Uuid,*mutStrBuf)->Status @1464
   bedrock_send_form: unsafeextern"C"fn(PluginId,Uuid,Str,*mutu32)->Status @1472
+  player_data_load: unsafeextern"C"fn(PluginId,Uuid,*constByteSink)->Status @1480
+  player_data_save: unsafeextern"C"fn(PluginId,Uuid,Bytes)->Status @1488

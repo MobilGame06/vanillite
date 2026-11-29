@@ -213,6 +213,8 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     entity_attribute_modifiers,
     bedrock_player,
     bedrock_send_form,
+    player_data_load,
+    player_data_save,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs
@@ -1833,6 +1835,39 @@ unsafe extern "C" fn bedrock_player(
         match server!(inner).bedrock_player(player.to_u128()) {
             Some(json) => write_str(out, &json),
             None => status::NOT_FOUND,
+        }
+    })
+}
+
+/// `player_data_load` (ABI 1.23): a player's saved data, upgraded, as NBT.
+unsafe extern "C" fn player_data_load(
+    id: abi::PluginId,
+    player: abi::Uuid,
+    sink: *const abi::ByteSink,
+) -> Status {
+    with(id, |inner, _| {
+        match server!(inner).player_data_load(player.to_u128()) {
+            Ok(Some(nbt)) => write_sink(sink, &nbt),
+            Ok(None) => status::NOT_FOUND,
+            Err(s) => s,
+        }
+    })
+}
+
+/// `player_data_save` (ABI 1.23): merges NBT into an offline player's saved data.
+unsafe extern "C" fn player_data_save(
+    id: abi::PluginId,
+    player: abi::Uuid,
+    nbt: abi::Bytes,
+) -> Status {
+    with(id, |inner, _| {
+        // SAFETY: the plugin passes bytes valid for the call.
+        let Some(nbt) = (unsafe { bytes(nbt) }) else {
+            return status::INVALID_ARGUMENT;
+        };
+        match server!(inner).player_data_save(player.to_u128(), nbt) {
+            Ok(()) => status::OK,
+            Err(s) => s,
         }
     })
 }

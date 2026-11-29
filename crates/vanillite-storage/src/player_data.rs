@@ -8,7 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use vanillite_base::hash::FxHashMap;
+use vanillite_base::hash::{FxHashMap, FxHashSet};
 use vanillite_nbt::{Compound, List, Tag};
 
 use crate::files;
@@ -70,6 +70,25 @@ pub struct PlayerDataStore {
     writer: Option<FileWriter>,
     /// Queued writes per player.
     pending: Arc<Mutex<FxHashMap<u128, u32>>>,
+    /// Players whose join has read or is about to read their data ([`joining`](Self::joining)):
+    /// [`merge_offline`](Self::merge_offline) refuses them.
+    joining: Arc<Mutex<FxHashSet<u128>>>,
+}
+
+/// Marks a player as joining until dropped ([`PlayerDataStore::joining`]).
+#[derive(Debug)]
+pub struct Joining {
+    set: Arc<Mutex<FxHashSet<u128>>>,
+    uuid: u128,
+}
+
+impl Drop for Joining {
+    fn drop(&mut self) {
+        self.set
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.uuid);
+    }
 }
 
 impl PlayerDataStore {
@@ -79,6 +98,7 @@ impl PlayerDataStore {
             dir: level_dir.join("players").join("data"),
             writer: None,
             pending: Arc::default(),
+            joining: Arc::default(),
         }
     }
 
@@ -140,6 +160,53 @@ impl PlayerDataStore {
                 }
             }
         });
+    }
+
+    /// A player's data as its file holds it, in the current format (upgraded like
+    /// [`load`](Self::load)); `Ok(None)` if the player has none.
+    pub fn load_nbt(&self, uuid: u128) -> io::Result<Option<Compound>> {
+        Ok(self.load(uuid)?.map(|data| data.to_nbt()))
+    }
+
+    /// Marks a player as joining while the guard lives: from before its data is read until it
+    /// is online, so [`merge_offline`](Self::merge_offline) cannot write data the join no
+    /// longer reads.
+    pub fn joining(&self, uuid: u128) -> Joining {
+        self.joining
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(uuid);
+        Joining {
+            set: Arc::clone(&self.joining),
+            uuid,
+        }
+    }
+
+    /// Changes the data of an offline player (an editor of offline inventories): the
+    /// top-level keys of `root` (in the current format) replace those of the file, the
+    /// others stay. Queued like [`update`](Self::update). Refused (`false`) while the player
+    /// joins or `online()` says it is online: then its live state is the truth.
+    pub fn merge_offline(
+        &self,
+        uuid: u128,
+        mut root: Compound,
+        online: impl FnOnce() -> bool,
+    ) -> bool {
+        let joining = self.joining.lock().unwrap_or_else(PoisonError::into_inner);
+        if joining.contains(&uuid) || online() {
+            return false;
+        }
+        // What is written is in the current format whatever the caller says.
+        root.remove("DataVersion");
+        self.update(uuid, move |data| {
+            let mut merged = data.to_nbt();
+            for (key, tag) in root.iter() {
+                merged.insert(key, tag.clone());
+            }
+            *data = PlayerData::from_nbt(merged);
+        });
+        drop(joining);
+        true
     }
 
     fn json_path(&self, kind: JsonFile, uuid: u128) -> PathBuf {

@@ -183,6 +183,8 @@ pub(crate) struct Services {
     pub(crate) dir: std::path::PathBuf,
     /// `level-name`.
     pub(crate) level_name: String,
+    /// The player data files (`player_data_load`, `player_data_save`).
+    pub(crate) player_store: vanillite_storage::player_data::PlayerDataStore,
 }
 
 impl Services {
@@ -191,6 +193,7 @@ impl Services {
         compute: &Compute,
         config: &Config,
         dir: &std::path::Path,
+        player_store: &vanillite_storage::player_data::PlayerDataStore,
     ) -> Services {
         let mut rules = HashMap::new();
         let server = &config.server;
@@ -211,6 +214,7 @@ impl Services {
             rules,
             dir: dir.to_owned(),
             level_name: config.properties.level_name.clone(),
+            player_store: player_store.clone(),
         }
     }
 
@@ -716,6 +720,34 @@ impl ServerAccess for Services {
     fn bedrock_player(&self, player: u128) -> Option<String> {
         let global = self.global.upgrade()?;
         Some(global.bedrock.get()?.player(player)?.to_json())
+    }
+
+    fn player_data_load(&self, player: u128) -> Result<Option<Vec<u8>>, Status> {
+        let Some(root) = self.player_store.load_nbt(player).map_err(|e| {
+            log::warn!("Cannot read the data of player {player:032x}: {e}");
+            status::ERROR
+        })?
+        else {
+            return Ok(None);
+        };
+        let mut out = Vec::new();
+        vanillite_nbt::write::write_named("", &root, &mut out).map_err(|_| status::ERROR)?;
+        Ok(Some(out))
+    }
+
+    fn player_data_save(&self, player: u128, mut nbt: &[u8]) -> Result<(), Status> {
+        let root =
+            vanillite_nbt::read::read_named(&mut nbt, &mut vanillite_nbt::read::Budget::file())
+                .map_err(|_| status::INVALID_ARGUMENT)?;
+        let global = self.global.upgrade().ok_or(status::WRONG_PHASE)?;
+        if self
+            .player_store
+            .merge_offline(player, root, || global.players.contains(Uuid(player)))
+        {
+            Ok(())
+        } else {
+            Err(status::WRONG_PHASE)
+        }
     }
 
     fn bedrock_send_form(&self, player: u128, json: &str) -> Result<u32, i32> {

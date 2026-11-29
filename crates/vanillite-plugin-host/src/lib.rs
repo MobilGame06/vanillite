@@ -471,6 +471,16 @@ pub trait ServerAccess: Send + Sync {
     fn bedrock_send_form(&self, _player: u128, _json: &str) -> Result<u32, Status> {
         Err(vanillite_abi::status::NOT_FOUND)
     }
+    /// `player_data_load`: a player's saved data in the current format as uncompressed NBT
+    /// with a named root, `Ok(None)` when it has none.
+    fn player_data_load(&self, _player: u128) -> Result<Option<Vec<u8>>, Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+    /// `player_data_save`: merges the top-level keys of uncompressed named-root NBT into an
+    /// offline player's saved data; `WRONG_PHASE` while the player is online or joining.
+    fn player_data_save(&self, _player: u128, _nbt: &[u8]) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
     /// Changes or reads the Vanilla scoreboard; changes reach the players with the next
     /// scoreboard flush.
     fn scoreboard(&self, _op: ScoreboardOp<'_>) -> Result<ScoreReply, Status> {
