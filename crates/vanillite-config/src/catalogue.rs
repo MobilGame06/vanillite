@@ -647,8 +647,8 @@ rules! {
             /// Path searches of mobs run in parallel on the compute threads after the entities
             /// have ticked, against the world as it is then; each mob gets its path at its next
             /// tick, in the order the mobs asked. Saves most of the path finding time on the
-            /// world thread with many hunting mobs. With one tick thread the searches run
-            /// inline as in Vanilla. The node budget counts each queued search at its node
+            /// world thread with many hunting mobs. On less than two cores or with one tick
+            /// thread the searches run inline as in Vanilla. The node budget counts each queued search at its node
             /// limit; nodes it did not use are added to the next tick's budget. Deviation:
             /// mobs start a new path one tick (50 ms) later, a melee attack starts when its
             /// path is there, and a path move counts as started before its search ran.

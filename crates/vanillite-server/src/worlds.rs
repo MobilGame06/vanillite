@@ -372,7 +372,8 @@ impl WorldFactory {
                 vanillite_game::level::structure_refs::SAVED_DATA
             ),
         }
-        let mobs = crate::mobs::WorldMobs::new(self.spawn_table.clone(), seed, &rules);
+        let mut mobs = crate::mobs::WorldMobs::new(self.spawn_table.clone(), seed, &rules);
+        mobs.scarce = self.scarce;
         let mut world = ServerWorld::new(
             id,
             dimension.to_owned(),
