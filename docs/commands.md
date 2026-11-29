@@ -26,6 +26,7 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale debug <player>` | level 4 | Client edition and version (Java, Java through the multi-version layer, Bedrock), brand, language, ping, address, world, view distance (effective, client, server) and the packet rates over the next second. |
 | `/soulshale session` | level 2 | Whether session recording (`debug.session-recording`) is on, and the running session: its start (UTC, the name of its folder), ticks and marks. Also from the console. |
 | `/soulshale session mark [<note>]` | level 2 | Marks the running session for checking at the current tick: `meta.json` of the recording gets `"marked": true` and the mark with its tick and note (the note is not recorded as a command). The nightly replay replays marked sessions first, at least up to the last mark, names the marks in its report, and the test servers keep them. Also from the console. |
+| `/soulshale tablist <targets> set <header> <footer>` | level 3 | Sets the header and footer of the player list (Tab) for the target players, each a text component like in `/tellraw` (`""` leaves one empty). `/soulshale tablist <targets> clear` empties both. Nothing is stored: players who join later see no header or footer until the command runs again, so a script that keeps them current runs it regularly (for example from the console or RCON with `@a`). Not recorded in session recordings. |
 
 The console also has `soulshale plugins` and, with `plugins.development`, `soulshale plugin
 reload <id>`.

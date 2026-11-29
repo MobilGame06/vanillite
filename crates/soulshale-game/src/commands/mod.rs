@@ -561,12 +561,16 @@ pub enum SoulshaleOp {
     SessionMark,
     /// `soulshale replay [<args>]`: the replay viewer.
     Replay,
+    /// `soulshale tablist <targets> set <header> <footer>`: the player list header and footer.
+    TabListSet,
+    /// `soulshale tablist <targets> clear`.
+    TabListClear,
 }
 
 impl SoulshaleOp {
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 12] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 13] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -637,6 +641,12 @@ impl SoulshaleOp {
             SoulshaleOp::Replay,
             "replay",
             "soulshale.command.replay",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::TabListSet,
+            "tablist",
+            "soulshale.command.tablist",
             level::ADMINS,
         ),
     ];
