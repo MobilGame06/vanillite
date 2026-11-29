@@ -408,14 +408,19 @@ into `cache/` (internet access needed once, no Java).
 ### Signing the Windows build
 
 The release workflow publishes `vanillite.exe` unsigned. The signing certificate (Certum, cloud
-certificate in SimplySign) never leaves the owner's account, so the owner signs each release on
-their Windows PC after the workflow has published it, with `scripts/release/sign-windows.ps1`.
+certificate in SimplySign) never leaves the owner's account, so the order is: the release is
+published first (the workflow's notes say "`vanillite.exe` code signature follows shortly ...;
+until then Windows SmartScreen may warn on the first start"), and the owner signs it later on
+their Windows PC with `scripts/release/sign-windows.ps1`. The README.txt in the archives is
+worded for both states.
 For the tag it downloads the Windows zip archives and SHA256SUMS (and checks them), signs
 `vanillite.exe` with signtool (SHA-256 file digest, RFC 3161 timestamp from
 `http://time.certum.pl`), verifies it with `signtool verify /pa`, packs the archive again with
 the same layout, updates SHA256SUMS and replaces both on the release (`gh release upload
---clobber`). Archives already signed are skipped, so it can run again; `-DryRun` does everything
-but the upload. Linux and macOS archives and the Docker images are not touched.
+--clobber`), then replaces the "signature follows shortly" sentence of the release notes with
+"`vanillite.exe` is code-signed (publisher: ...)" (`gh release edit --notes-file`). Archives
+already signed are skipped and the notes are still fixed, so it can run again; `-DryRun` does
+everything but the upload and the notes edit and prints what it would change. Linux and macOS archives and the Docker images are not touched.
 
 Once per PC: install SimplySign Desktop, the GitHub CLI (`winget install GitHub.cli`, then `gh
 auth login`) and the Windows SDK signing tools (`winget install Microsoft.WindowsSDK.10.0.26100`,
@@ -433,8 +438,9 @@ or "Windows SDK Signing Tools for Desktop Apps" in the Visual Studio Installer).
    `-Thumbprint <sha1>` selects the certificate instead of `-CertificateSubject` when several
    match. Every failed prerequisite (gh missing or logged out, signtool not found, SimplySign
    Desktop not running, certificate not in the store) stops the script with the fix.
-4. Check the release: the Windows zip and SHA256SUMS are new, and `vanillite.exe` shows a valid
-   signature under Properties > Digital Signatures.
+4. Check the release: the Windows zip and SHA256SUMS are new, the notes say `vanillite.exe` is
+   code-signed, and `vanillite.exe` shows a valid signature under Properties > Digital
+   Signatures.
 
 ## CI
 

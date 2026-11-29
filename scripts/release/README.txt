@@ -37,8 +37,9 @@ The default profile is paper (behaves like a default Paper server); set
 profile = "vanilla" in vanillite.toml for the most exact Vanilla behaviour.
 
 Windows:
-vanillite.exe is code-signed (publisher: Open Source Developer Hannes Thöne). A
-double click starts it in its own folder.
+A double click on vanillite.exe starts it in its own folder. Official Windows builds
+are code-signed by Open Source Developer Hannes Thöne; check Properties > Digital
+Signatures.
 
 macOS:
 The program is not signed. The first time, open it with a right click (Control-click)
