@@ -1,4 +1,5 @@
-//! The Java scoreboard sidebar as a Bedrock sidebar objective, teams as the colours, prefixes
+//! The Java scoreboard sidebar as a Bedrock sidebar objective, the below-name objective as the
+//! line under player name tags, teams as the colours, prefixes
 //! and suffixes of player name tags, plus entity teleports and the own movement speed.
 
 use rustc_hash::FxHashMap;
@@ -11,8 +12,9 @@ use crate::packets::{self as bp, id};
 /// Most objectives and scores per objective kept (the server's own limits are far below).
 const MAX_OBJECTIVES: usize = 256;
 const MAX_SCORES: usize = 1024;
-/// Java `DisplaySlot.SIDEBAR`.
+/// Java `DisplaySlot.SIDEBAR` and `BELOW_NAME`.
 const SIDEBAR: i32 = 1;
+const BELOW_NAME: i32 = 2;
 
 #[derive(Debug, Default)]
 struct Objective {
@@ -26,6 +28,8 @@ struct Objective {
 pub(super) struct Scoreboard {
     objectives: FxHashMap<String, Objective>,
     sidebar: Option<String>,
+    /// The objective shown under players' name tags.
+    below_name: Option<String>,
     next_entry: i64,
 }
 
@@ -108,6 +112,64 @@ impl Session {
         for (java, name) in targets {
             let tag = self.team_name(&name).unwrap_or(name);
             let m = bp::Metadata::default().string(bp::meta::NAME, &tag);
+            let runtime = self.actor(java);
+            self.send(id::SET_ACTOR_DATA, &bp::set_actor_data(runtime, &m));
+        }
+    }
+
+    /// The line under the name tag of a player entity: its score and the objective's name
+    /// (Java shows 0 without a score), empty without a `below_name` objective.
+    fn below_name_line(&self, name: &str) -> String {
+        let board = &self.scoreboard;
+        let Some(o) = board
+            .below_name
+            .as_deref()
+            .and_then(|n| board.objectives.get(n))
+        else {
+            return String::new();
+        };
+        let score = o.scores.get(name).map_or(0, |s| s.0);
+        format!("{score} \u{a7}r{}", o.display)
+    }
+
+    /// Sends the below-name line of one player entity.
+    pub(super) fn below_name_of(&mut self, java: i32) {
+        if self.scoreboard.below_name.is_none() {
+            return;
+        }
+        let Some(name) = self.world.as_ref().and_then(|w| {
+            let e = w.entities.get(&java)?;
+            w.names.get(&e.uuid).cloned()
+        }) else {
+            return;
+        };
+        let line = self.below_name_line(&name);
+        let m = bp::Metadata::default().string(bp::meta::SCORE, &line);
+        let runtime = self.actor(java);
+        self.send(id::SET_ACTOR_DATA, &bp::set_actor_data(runtime, &m));
+    }
+
+    /// Sends the below-name lines of the player entities named in `names` (`None`: all; the
+    /// own player too, whose line shows to nobody but keeps the client's state like Java's).
+    fn refresh_below_names(&mut self, names: Option<&str>) {
+        let Some(w) = &self.world else {
+            return;
+        };
+        let mut targets: Vec<(i32, String)> = w
+            .entities
+            .iter()
+            .filter(|(_, e)| e.kind == super::Kind::Player && e.uuid != 0)
+            .filter_map(|(&id, e)| {
+                let name = w.names.get(&e.uuid)?;
+                names.is_none_or(|n| n == name).then(|| (id, name.clone()))
+            })
+            .collect();
+        if names.is_none_or(|n| n == self.name) {
+            targets.push((w.java_id, self.name.clone()));
+        }
+        for (java, name) in targets {
+            let line = self.below_name_line(&name);
+            let m = bp::Metadata::default().string(bp::meta::SCORE, &line);
             let runtime = self.actor(java);
             self.send(id::SET_ACTOR_DATA, &bp::set_actor_data(runtime, &m));
         }
@@ -214,6 +276,9 @@ impl Session {
     pub(super) fn java_scoreboard(&mut self, packet: i32, r: &mut JReader<'_>) {
         use vanillite_protocol::ids::play::clientbound as ids;
         let shown = self.scoreboard.sidebar.clone();
+        let below = self.scoreboard.below_name.clone();
+        // The below-name lines to send again: Some(None) = all players.
+        let mut below_refresh: Option<Option<String>> = None;
         let board = &mut self.scoreboard;
         let redraw = match packet {
             ids::SET_OBJECTIVE => {
@@ -221,6 +286,9 @@ impl Session {
                     return;
                 };
                 let sidebar = shown.as_deref() == Some(p.name.as_str());
+                if below.as_deref() == Some(p.name.as_str()) {
+                    below_refresh = Some(None);
+                }
                 match p.action {
                     pcb::ObjectiveAction::Add(params) | pcb::ObjectiveAction::Change(params) => {
                         if board.objectives.len() >= MAX_OBJECTIVES
@@ -236,6 +304,9 @@ impl Session {
                         if sidebar {
                             board.sidebar = None;
                         }
+                        if below.as_deref() == Some(p.name.as_str()) {
+                            board.below_name = None;
+                        }
                     }
                 }
                 sidebar
@@ -244,11 +315,19 @@ impl Session {
                 let Ok(d) = pcb::SetDisplayObjective::decode(r) else {
                     return;
                 };
-                if d.slot != SIDEBAR {
-                    return;
+                let objective = (!d.objective.is_empty()).then_some(d.objective);
+                match d.slot {
+                    SIDEBAR => {
+                        board.sidebar = objective;
+                        true
+                    }
+                    BELOW_NAME => {
+                        board.below_name = objective;
+                        below_refresh = Some(None);
+                        false
+                    }
+                    _ => return,
                 }
-                board.sidebar = (!d.objective.is_empty()).then_some(d.objective);
-                true
             }
             ids::SET_SCORE => {
                 let Ok(s) = pcb::SetScore::decode(r) else {
@@ -271,6 +350,9 @@ impl Session {
                 };
                 o.scores
                     .insert(s.owner.clone(), (s.score, shown_name.clone(), entry));
+                if below.as_deref() == Some(s.objective.as_str()) {
+                    below_refresh = Some(Some(s.owner.clone()));
+                }
                 if shown.as_deref() == Some(s.objective.as_str()) {
                     let name = shown_name.as_deref().unwrap_or(&s.owner);
                     let body =
@@ -289,6 +371,9 @@ impl Session {
                         && o.scores.remove(&s.owner).is_some()
                     {
                         hit |= shown.as_deref() == Some(name.as_str());
+                        if below.as_deref() == Some(name.as_str()) {
+                            below_refresh = Some(Some(s.owner.clone()));
+                        }
                     }
                 }
                 hit
@@ -297,6 +382,9 @@ impl Session {
         };
         if redraw {
             self.redraw_sidebar(shown.as_deref());
+        }
+        if let Some(names) = below_refresh {
+            self.refresh_below_names(names.as_deref());
         }
     }
 
@@ -354,7 +442,7 @@ impl Session {
                 .unwrap_or("")
         };
         if entity != java_id {
-            // Other entities: only their size.
+            // Other entities: their size, and what the client predicts of a mount.
             let Ok(n) = r.varint() else {
                 return;
             };
@@ -362,8 +450,14 @@ impl Session {
                 let Some((attribute, value)) = read_attribute(r) else {
                     return;
                 };
-                if name_of(attribute) == "minecraft:scale" {
-                    self.entity_scale(entity, crate::num::f32_of(value));
+                match name_of(attribute) {
+                    "minecraft:scale" => self.entity_scale(entity, crate::num::f32_of(value)),
+                    name @ ("minecraft:movement_speed"
+                    | "minecraft:jump_strength"
+                    | "minecraft:max_health") => {
+                        self.mount_attribute(entity, name, crate::num::f32_of(value));
+                    }
+                    _ => {}
                 }
             }
             return;

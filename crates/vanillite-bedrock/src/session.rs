@@ -179,6 +179,8 @@ struct Entity {
     bed: Option<[i32; 3]>,
     /// Java living entity flags (using an item, off hand).
     using: u8,
+    /// The `max_health` attribute of a mount (its health bar while ridden).
+    max_health: f32,
 }
 
 /// The player's world on the Java side, after the Java `login`.
@@ -247,6 +249,11 @@ struct World {
     blocking: Option<psb::Hand>,
     /// The own player's `max_health` attribute.
     max_health: f32,
+    /// Java `reduced_debug_info` (no coordinates) and no death screen (`doImmediateRespawn`).
+    reduced_debug: bool,
+    immediate_respawn: bool,
+    /// The charge of a mount jump.
+    ride_jump: vehicle::RideJump,
 }
 
 /// The layout of a Java dimension (`dim_type`: its dimension type name).
@@ -859,6 +866,8 @@ impl Session {
             (Phase::Playing, id::BOOK_EDIT) => self.book_edit(body, Instant::now())?,
             (Phase::Playing, id::BLOCK_ACTOR_DATA) => self.sign_edited(body)?,
             (Phase::Playing, id::LECTERN_UPDATE) => self.lectern_update(body)?,
+            (Phase::Playing, id::SHOW_CREDITS) => self.credits_done(body)?,
+            (Phase::Playing, id::POSITION_TRACKING_DB_REQUEST) => self.tracking_request(body)?,
             (Phase::Playing, id::PLAYER_TOGGLE_CRAFTER_SLOT_REQUEST) => {
                 self.toggle_crafter_slot(body)?;
             }
@@ -1162,6 +1171,7 @@ impl Session {
         w.yaw = i.yaw;
         w.pitch = i.pitch;
         self.combat.motion = i.delta;
+        self.combat.client_tick = i.tick;
         let Some(w) = &mut self.world else {
             return;
         };
@@ -1698,6 +1708,19 @@ impl Session {
             w.biomes = biomes;
             w.biome_key = biome_key;
             w.hardcore = l.hardcore;
+            w.reduced_debug = l.reduced_debug_info;
+            w.immediate_respawn = !l.show_death_screen;
+            self.send(
+                id::GAME_RULES_CHANGED,
+                &bp::game_rule_changed("showcoordinates", !l.reduced_debug_info),
+            );
+            self.send(
+                id::GAME_RULES_CHANGED,
+                &bp::game_rule_changed("doimmediaterespawn", !l.show_death_screen),
+            );
+            let Some(w) = &mut self.world else {
+                return;
+            };
             let listed: Vec<u128> = w
                 .listed
                 .iter()
@@ -1756,6 +1779,9 @@ impl Session {
             },
             blocking: None,
             max_health: 20.0,
+            reduced_debug: l.reduced_debug_info,
+            immediate_respawn: !l.show_death_screen,
+            ride_jump: vehicle::RideJump::default(),
         });
     }
 
@@ -1840,6 +1866,8 @@ impl Session {
                 hardcore: w.hardcore,
                 world_name: &self.shared.config.world_name,
                 permission: 1,
+                show_coordinates: !w.reduced_debug,
+                immediate_respawn: w.immediate_respawn,
             },
             self.version,
         );

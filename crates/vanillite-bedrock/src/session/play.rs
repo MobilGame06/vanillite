@@ -615,6 +615,7 @@ impl Session {
                 self.version,
             );
             self.send(id::ADD_PLAYER, &body);
+            self.below_name_of(e.entity_id);
             return;
         }
         let Some(java_name) = kind.map(|k| k.name()) else {
@@ -920,6 +921,12 @@ impl Session {
         }
         if let Some(b) = data.sleeping_pos {
             next.bed = b;
+        }
+        if let Some(target) = data.attached {
+            self.rocket_attached(d.entity_id, target);
+        }
+        if let Some(h) = data.health {
+            self.mount_health(d.entity_id, h);
         }
         let player = e.kind == Kind::Player;
         if player {
@@ -1263,6 +1270,18 @@ impl Session {
             .as_ref()
             .and_then(|w| w.entities.get(&e.entity_id))
             .map_or("", |x| java_type_name(x.java_type));
+        // 22/23: reduced debug info on/off (`/gamerule reducedDebugInfo`): no coordinates.
+        if own && matches!(e.event, 22 | 23) {
+            let reduced = e.event == 22;
+            if let Some(w) = &mut self.world {
+                w.reduced_debug = reduced;
+            }
+            self.send(
+                id::GAME_RULES_CHANGED,
+                &bp::game_rule_changed("showcoordinates", !reduced),
+            );
+            return;
+        }
         // `EntityEvent` ids of 26.3.
         let event = match e.event {
             3 => actor_event::DEATH,
@@ -1581,8 +1600,84 @@ impl Session {
                 };
                 self.send(id::LEVEL_EVENT, &bp::level_event(event, pos, data));
             }
+            // `NO_RESPAWN_BLOCK_AVAILABLE`: the Java client shows the message itself.
+            0 => {
+                let c = vanillite_protocol::text::Component::translatable(
+                    "block.minecraft.spawn.not_valid",
+                    Vec::new(),
+                );
+                let line = self.text(&c);
+                self.send(id::TEXT, &bp::text_raw(&line));
+            }
+            E::WIN_GAME => self.java_win_game(),
+            // `PLAY_ARROW_HIT_SOUND`: the ding of an arrow hitting another player.
+            6 => self.own_sound("minecraft:entity.arrow.hit_player", 0.18, 0.45),
+            // `GUARDIAN_ELDER_EFFECT`: the elder guardian's curse in front of the camera.
+            10 => {
+                let own = self.own_runtime();
+                self.send(
+                    id::ACTOR_EVENT,
+                    &bp::actor_event(own, actor_event::ELDER_GUARDIAN_CURSE, 0),
+                );
+            }
+            // `IMMEDIATE_RESPAWN` (1: no death screen).
+            11 => self.send(
+                id::GAME_RULES_CHANGED,
+                &bp::game_rule_changed("doimmediaterespawn", e.param > 0.5),
+            ),
             _ => {}
         }
+    }
+
+    /// A Java sound event at the own player.
+    fn own_sound(&mut self, java: &str, volume: f32, pitch: f32) {
+        let Some(name) = crate::data::sound_name(java) else {
+            return;
+        };
+        let Some(w) = &self.world else {
+            return;
+        };
+        let at = f3(w.pos);
+        self.send(
+            id::PLAY_SOUND,
+            &bp::play_sound(name, at, volume, pitch, self.version),
+        );
+    }
+
+    /// `game_event` `WIN_GAME`: the end credits, after which the Java client asks to respawn.
+    /// The 26.3 server sends it only while the credits are unseen, always with 0.
+    fn java_win_game(&mut self) {
+        let own = self.own_runtime();
+        self.send(id::SHOW_CREDITS, &bp::show_credits(own, 0));
+    }
+
+    /// `position_tracking_db_client_request`: where a lodestone compass of the inventory points.
+    pub(super) fn tracking_request(&mut self, body: &[u8]) -> crate::io::Result<()> {
+        let Some(handle) = bp::read_tracking_request(body)? else {
+            return Ok(());
+        };
+        let target = self
+            .inv
+            .slots
+            .iter()
+            .chain(std::iter::once(&self.inv.cursor))
+            .filter_map(|s| crate::items::lodestone_target(&s.stack))
+            .find(|&(dim, pos)| crate::items::tracking_handle(dim, pos) == handle);
+        self.send(
+            id::POSITION_TRACKING_DB_BROADCAST,
+            &bp::tracking_broadcast(handle, target),
+        );
+        Ok(())
+    }
+
+    /// `show_credits` from the client: status 1 when the credits ended or were skipped.
+    pub(super) fn credits_done(&mut self, body: &[u8]) -> crate::io::Result<()> {
+        if bp::read_show_credits(body)? == 1 {
+            self.java_send(&psb::ClientCommand {
+                action: psb::ClientCommandAction::PerformRespawn,
+            });
+        }
+        Ok(())
     }
 
     pub(super) fn java_spawn_position(&mut self, s: &pcb::SetDefaultSpawnPosition) {
