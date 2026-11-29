@@ -718,18 +718,25 @@ pub(crate) fn permission_answer(
 
 /// What the permission provider answers, if it decides the node.
 fn provider_answer(inner: &Inner, player: u128, node: &str) -> Option<bool> {
-    let provider = inner
-        .permission
-        .read()
-        .unwrap_or_else(PoisonError::into_inner);
-    let provider = provider.as_ref()?;
-    let plugin = inner.plugin(provider.plugin)?;
+    // Copied out: no lock is held while the provider runs (another thread may wait for it).
+    let (plugin, check, user) = {
+        let provider = inner
+            .permission
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let provider = provider.as_ref()?;
+        (
+            inner.plugin(provider.plugin)?,
+            provider.check,
+            provider.user,
+        )
+    };
     let mut answer = abi::permission::UNDEFINED;
     let s = plugin.call("permission check", || {
         // SAFETY: the provider's function and user data are valid for the life of its library.
         unsafe {
-            (provider.check)(
-                provider.user.0,
+            check(
+                user.0,
                 abi::Uuid::from_u128(player),
                 abi::Str::new(node),
                 &mut answer,

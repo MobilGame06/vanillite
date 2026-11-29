@@ -1163,6 +1163,12 @@ fn thread_token() -> usize {
 }
 
 /// The lock of a serialized plugin, re-entrant for the thread holding it (nested calls).
+///
+/// Plugin A on one thread may call into B (an event, a command, a permission check) while B on
+/// another thread calls into A. Blocking both would hang the server, so a thread that finds the
+/// lock held registers in [`WAITS`] and refuses the call instead when the holder waits, directly
+/// or through other threads, for a lock this thread holds. An uncontended lock never touches
+/// [`WAITS`].
 #[derive(Debug, Default)]
 pub(crate) struct SerialLock {
     lock: Mutex<()>,
@@ -1176,23 +1182,73 @@ pub(crate) struct SerialGuard<'a> {
     guard: Option<std::sync::MutexGuard<'a, ()>>,
 }
 
+/// Threads blocked on a held [`SerialLock`]: (thread token, the lock it waits for).
+struct Waits(Vec<(usize, *const SerialLock)>);
+
+// SAFETY: the pointers are only read under the mutex of [`WAITS`]; see [`closes_cycle`].
+unsafe impl Send for Waits {}
+
+static WAITS: Mutex<Waits> = Mutex::new(Waits(Vec::new()));
+
 impl SerialLock {
-    fn lock(&self) -> SerialGuard<'_> {
+    /// Locks it for this thread; `None` when waiting for the holder would deadlock.
+    fn lock(&self) -> Option<SerialGuard<'_>> {
         let me = thread_token();
         // Only this thread stores its own token, so equality cannot race.
         if self.holder.load(Ordering::Acquire) == me {
-            return SerialGuard {
+            return Some(SerialGuard {
                 lock: self,
                 guard: None,
-            };
+            });
         }
-        let guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let guard = match self.lock.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => self.wait(me)?,
+        };
         self.holder.store(me, Ordering::Release);
-        SerialGuard {
+        Some(SerialGuard {
             lock: self,
             guard: Some(guard),
-        }
+        })
     }
+
+    /// Blocks until the lock is free, unless that closes a wait cycle.
+    fn wait(&self, me: usize) -> Option<std::sync::MutexGuard<'_, ()>> {
+        {
+            let mut waits = WAITS.lock().unwrap_or_else(PoisonError::into_inner);
+            if closes_cycle(&waits.0, self, me) {
+                return None;
+            }
+            waits.0.push((me, std::ptr::from_ref(self)));
+        }
+        let guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        WAITS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .0
+            .retain(|&(thread, _)| thread != me);
+        Some(guard)
+    }
+}
+
+/// Whether thread `me` waiting for `lock` closes a cycle: its holder waits for a lock whose
+/// holder waits ... for a lock `me` holds. Every thread of a cycle registered in [`WAITS`]
+/// after storing its holder tokens, so the last one to join a cycle sees all of it.
+fn closes_cycle(waits: &[(usize, *const SerialLock)], mut lock: &SerialLock, me: usize) -> bool {
+    for _ in 0..=waits.len() {
+        let holder = lock.holder.load(Ordering::Acquire);
+        if holder == me {
+            return true;
+        }
+        let Some(&(_, next)) = waits.iter().find(|&&(thread, _)| thread == holder) else {
+            return false;
+        };
+        // SAFETY: a registered lock is borrowed by its waiting thread until that thread removes
+        // the entry, which needs the mutex of `WAITS` the caller holds.
+        lock = unsafe { &*next };
+    }
+    false
 }
 
 impl Drop for SerialGuard<'_> {
@@ -1229,8 +1285,8 @@ pub(crate) struct Plugin {
     serialized: Option<SerialLock>,
     pub(crate) enabled: AtomicBool,
     pub(crate) config: Mutex<Option<toml::Table>>,
-    /// Refused calls already logged: (too deep, event kind or `u32::MAX`).
-    refused: Mutex<std::collections::HashSet<(bool, u32)>>,
+    /// Refused calls already logged: (why, event kind or `u32::MAX`).
+    refused: Mutex<std::collections::HashSet<(crash::Refused, u32)>>,
 }
 
 // SAFETY: `info` points to static data and functions of the plugin's library, which is never
@@ -1281,32 +1337,12 @@ impl Plugin {
         let nested = event.is_some_and(|(_, n)| n);
         let _entered = match crash::enter(self.tag, nested) {
             Ok(entered) => entered,
-            Err(refused) => {
-                let deep = refused == crash::Refused::TooDeep;
-                let kind = event.map_or(u32::MAX, |(k, _)| k);
-                let first = self
-                    .refused
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert((deep, kind));
-                if first && deep {
-                    log::warn!(
-                        "Plugin {} was called {} calls deep ({what}); the call is dropped \
-                         (logged once)",
-                        self.id(),
-                        abi::limits::MAX_CALL_DEPTH
-                    );
-                } else if first {
-                    log::warn!(
-                        "Plugin {} was called again while in a call ({what}); the call is \
-                         dropped (logged once)",
-                        self.id()
-                    );
-                }
-                return status::WRONG_PHASE;
-            }
+            Err(refused) => return self.refuse(refused, what, event),
         };
-        let _lock = self.serialized.as_ref().map(SerialLock::lock);
+        let _lock = match self.serialized.as_ref().map(SerialLock::lock) {
+            Some(None) => return self.refuse(crash::Refused::Deadlock, what, event),
+            lock => lock,
+        };
         let result = f();
         if result == status::PANICKED && self.enabled.swap(false, Ordering::AcqRel) {
             log::error!(
@@ -1315,6 +1351,39 @@ impl Plugin {
             );
         }
         result
+    }
+
+    /// Drops a refused call, logged once per reason and event kind.
+    fn refuse(&self, why: crash::Refused, what: &str, event: Option<(u32, bool)>) -> Status {
+        let kind = event.map_or(u32::MAX, |(k, _)| k);
+        let first = self
+            .refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((why, kind));
+        if first {
+            match why {
+                crash::Refused::TooDeep => log::warn!(
+                    "Plugin {} was called {} calls deep ({what}); the call is dropped \
+                     (logged once)",
+                    self.id(),
+                    abi::limits::MAX_CALL_DEPTH
+                ),
+                crash::Refused::Reentered => log::warn!(
+                    "Plugin {} was called again while in a call ({what}); the call is \
+                     dropped (logged once)",
+                    self.id()
+                ),
+                crash::Refused::Deadlock => log::error!(
+                    "Plugin {} was called ({what}) while it runs on another thread that waits \
+                     for a plugin this thread is in (this thread: {}); the call is dropped, \
+                     waiting would deadlock (logged once)",
+                    self.id(),
+                    crash::current_chain().join(" -> ")
+                ),
+            }
+        }
+        status::WRONG_PHASE
     }
 
     /// Calls a provider of the plugin: attributed like any call, but without the plugin lock
@@ -2115,20 +2184,71 @@ mod tests {
         let lock = Arc::new(SerialLock::default());
         let outer = lock.lock();
         // A nested call of the holding thread does not deadlock.
-        drop(lock.lock());
+        assert!(lock.lock().is_some());
         let other = Arc::clone(&lock);
         let (tx, rx) = std::sync::mpsc::channel();
         let thread = std::thread::spawn(move || {
-            let _held = other.lock();
-            let _ = tx.send(());
+            let held = other.lock();
+            let _ = tx.send(held.is_some());
         });
         assert!(
             rx.recv_timeout(std::time::Duration::from_millis(100))
                 .is_err()
         );
         drop(outer);
-        assert!(rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok());
+        // Contention without a cycle waits; it is never refused.
+        assert_eq!(
+            rx.recv_timeout(std::time::Duration::from_secs(10)).ok(),
+            Some(true)
+        );
         assert!(thread.join().is_ok());
+    }
+
+    /// #413: serialized plugin A on the overworld thread calls into B while B on the nether
+    /// thread calls into A. One of the two calls is refused instead of both threads hanging.
+    #[test]
+    fn two_serialized_plugins_calling_each_other_on_two_threads_do_not_deadlock() {
+        use std::sync::Barrier;
+        use std::sync::mpsc::RecvTimeoutError;
+
+        let (a, b) = (
+            Arc::new(SerialLock::default()),
+            Arc::new(SerialLock::default()),
+        );
+        let both_in = Arc::new(Barrier::new(2));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let world = |name: &str, own: &Arc<SerialLock>, other: &Arc<SerialLock>| {
+            let (own, other) = (Arc::clone(own), Arc::clone(other));
+            let (both_in, tx) = (Arc::clone(&both_in), tx.clone());
+            std::thread::Builder::new()
+                .name(name.into())
+                .spawn(move || {
+                    let outer = own.lock();
+                    both_in.wait();
+                    let inner = other.lock().is_some();
+                    let _ = tx.send((outer.is_some(), inner));
+                })
+                .ok()
+        };
+        let threads = [world("overworld", &a, &b), world("nether", &b, &a)];
+        let mut results = Vec::new();
+        for _ in 0..2 {
+            match rx.recv_timeout(std::time::Duration::from_secs(10)) {
+                Ok(result) => results.push(result),
+                Err(RecvTimeoutError::Timeout) => panic!("the two plugins deadlocked"),
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        assert!(
+            threads
+                .into_iter()
+                .all(|t| t.is_some_and(|t| t.join().is_ok()))
+        );
+        // Both outer calls ran; at least one inner call was refused (both only if both threads
+        // closed the cycle at once, which the shared registry rules out), the other ran.
+        assert_eq!(results.len(), 2);
+        assert!(results.iter().all(|&(outer, _)| outer));
+        assert_eq!(results.iter().filter(|&&(_, inner)| inner).count(), 1);
     }
 
     #[test]
