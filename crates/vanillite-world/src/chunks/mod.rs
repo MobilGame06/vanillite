@@ -742,6 +742,11 @@ pub struct Chunks {
     loaded_between_ticks: Vec<LoadedChunk>,
     /// Chunks whose next step (spawn, full) waits for the next tick.
     due_next_tick: FxHashSet<ChunkPos>,
+    /// Chunks that started waiting for the next tick (`due_next_tick`, `loaded_between_ticks`)
+    /// since the last [`Chunks::take_due`].
+    due_new: Vec<ChunkPos>,
+    /// Inside [`Chunks::promote_between_ticks`]: the chunks that may go live.
+    promote_now: FxHashSet<ChunkPos>,
     unload_candidates: FxHashSet<ChunkPos>,
     /// Changed blocks whose light is still to update, per chunk.
     relight: FxHashMap<ChunkPos, Vec<BlockPos>>,
@@ -906,6 +911,8 @@ impl Chunks {
             between_ticks: false,
             loaded_between_ticks: Vec::new(),
             due_next_tick: FxHashSet::default(),
+            due_new: Vec::new(),
+            promote_now: FxHashSet::default(),
             unload_candidates: FxHashSet::default(),
             relight: FxHashMap::default(),
             relighting: FxHashSet::default(),
@@ -964,6 +971,52 @@ impl Chunks {
             }
         }
         self.between_ticks = false;
+    }
+
+    /// Moves the chunks that started waiting for the next tick to go live since the last call
+    /// to `out` (their spawn or full step, or a loaded full chunk): the candidates for
+    /// [`Chunks::promote_between_ticks`].
+    pub fn take_due(&mut self, out: &mut Vec<ChunkPos>) {
+        out.append(&mut self.due_new);
+    }
+
+    /// Lets those of `chunks` that wait for the next tick to go live go live now, between
+    /// ticks, through the same steps as in [`Chunks::tick`] (Vanilla's main thread promotes
+    /// chunks to full while it waits for the next tick, too), so a chunk a player waits for
+    /// can be sent before the next tick. Only on the world's thread after a tick and before
+    /// the next: then nothing reads or writes the world in between, and it is the same as if
+    /// it ran at the start of the next tick. The chunks that went live are in
+    /// [`Chunks::take_promoted`] and their visibility changes in
+    /// [`Chunks::take_visibility_changes`]; returns whether any went live.
+    pub fn promote_between_ticks(&mut self, chunks: &[ChunkPos]) -> bool {
+        let before = self.promoted.len();
+        self.between_ticks = true;
+        self.promote_now.extend(chunks.iter().copied());
+        for (pos, chunk, entities) in std::mem::take(&mut self.loaded_between_ticks) {
+            if self.promote_now.contains(&pos) {
+                self.apply_loaded(pos, Ok(Some(chunk)), entities);
+            } else {
+                self.loaded_between_ticks.push((pos, chunk, entities));
+            }
+        }
+        for pos in chunks {
+            if self.due_next_tick.remove(pos) {
+                self.enqueue(*pos);
+            }
+        }
+        for _ in 0..1024 {
+            if !self.dispatch() {
+                break;
+            }
+        }
+        self.promote_now.clear();
+        self.between_ticks = false;
+        if self.promoted.len() == before {
+            return false;
+        }
+        self.check_visibility();
+        self.chunk_cache.clear();
+        true
     }
 
     /// What the slots know about this world.
@@ -1584,6 +1637,8 @@ impl Chunks {
     pub fn tick(&mut self) {
         self.tick += 1;
         self.generated_full.clear();
+        // Everything waiting goes live now.
+        self.due_new.clear();
         for (pos, chunk, entities) in std::mem::take(&mut self.loaded_between_ticks) {
             self.apply_loaded(pos, Ok(Some(chunk)), entities);
         }
@@ -1718,6 +1773,7 @@ impl Chunks {
                     // The job is done; the chunk stays busy until it goes live.
                     self.in_flight -= 1;
                     self.loaded_between_ticks.push((pos, chunk, entities));
+                    self.due_new.push(pos);
                 }
                 done => self.apply_done(done),
             }
@@ -2308,8 +2364,13 @@ impl Chunks {
             self.set_generation_ticket(pos, None);
             return Check::Done;
         };
-        if self.between_ticks && matches!(next, ChunkStatus::Spawn | ChunkStatus::Full) {
-            self.due_next_tick.insert(pos);
+        if self.between_ticks
+            && matches!(next, ChunkStatus::Spawn | ChunkStatus::Full)
+            && !self.promote_now.contains(&pos)
+        {
+            if self.due_next_tick.insert(pos) {
+                self.due_new.push(pos);
+            }
             return Check::Done;
         }
         // Requirements by radius. A later check resumes at the neighbour the last one was

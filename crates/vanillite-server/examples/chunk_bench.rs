@@ -318,9 +318,20 @@ fn run(
         let deadline = tick_start + tick;
         match wake {
             Some(wake) => {
+                let mut due = Vec::new();
                 while let Some(rest) = deadline.checked_duration_since(Instant::now()) {
                     if wake.recv_timeout(rest).is_ok() {
                         chunks.pump();
+                        // As the server does for the chunks its players wait for: here all.
+                        chunks.take_due(&mut due);
+                        if !due.is_empty() {
+                            chunks.promote_between_ticks(&due);
+                            due.clear();
+                            if first.is_none() && chunks.chunk(ChunkPos::new(0, 0)).is_some() {
+                                first = Some(start.elapsed());
+                                first_cpu = cpu_ms() - cpu_start;
+                            }
+                        }
                     }
                 }
             }

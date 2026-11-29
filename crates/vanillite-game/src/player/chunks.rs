@@ -321,6 +321,22 @@ impl PlayerChunks {
         }
         let max_batch_size = self.desired_chunks_per_tick.max(1.0);
         self.batch_quota = (self.batch_quota + self.desired_chunks_per_tick).min(max_batch_size);
+        self.send_batch(source, sink);
+    }
+
+    /// [`Self::send_next_chunks`] between ticks, for chunks that went live then: a batch of
+    /// the pending chunks that are ready within the quota left from the last tick (it grows
+    /// only per tick), so the rate stays the same. It leaves room for the next tick's batch
+    /// under the client's limit of unacknowledged batches.
+    pub fn send_ready_chunks(&mut self, source: &dyn ChunkSource, sink: &dyn PacketSink) {
+        if self.unacknowledged_batches.saturating_add(1) >= self.max_unacknowledged_batches {
+            return;
+        }
+        self.send_batch(source, sink);
+    }
+
+    /// One batch of the pending chunks that are ready, nearest first, within the quota.
+    fn send_batch(&mut self, source: &dyn ChunkSource, sink: &dyn PacketSink) {
         if self.batch_quota < 1.0 || self.pending.is_empty() {
             return;
         }

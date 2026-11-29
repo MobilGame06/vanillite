@@ -1,7 +1,8 @@
 //! Deterministic simulation tests on a classic superflat world (grass at Y -61).
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use vanillite_base::{BlockPos, ChunkPos};
 use vanillite_chunk::ProtoChunk;
@@ -11,7 +12,7 @@ use vanillite_chunk::slots::{
     WorldInfo,
 };
 use vanillite_data::block::{BlockState, ids};
-use vanillite_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor};
+use vanillite_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, InlineExecutor};
 use vanillite_world::entity::NetworkIds;
 use vanillite_worldgen::behaviour::StateExt;
 
@@ -60,6 +61,15 @@ fn level_with(
     behaviours: Behaviours,
     generator: impl FnOnce(&WorldInfo) -> Arc<dyn ChunkGenerator>,
 ) -> Level {
+    level_on(behaviours, generator, Arc::new(InlineExecutor))
+}
+
+/// [`level_with`] whose chunk jobs run on `executor`.
+fn level_on(
+    behaviours: Behaviours,
+    generator: impl FnOnce(&WorldInfo) -> Arc<dyn ChunkGenerator>,
+    executor: Arc<dyn Executor>,
+) -> Level {
     vanillite_chunk::facts::install_vanilla(&[], &[], 1);
     install_tags();
     let info = WorldInfo {
@@ -78,7 +88,7 @@ fn level_with(
         codec: Arc::new(NullCodec),
         generator: generator(&info),
         light: Arc::new(NoLight),
-        executor: Arc::new(InlineExecutor),
+        executor,
     };
     let settings = ChunkSettings {
         view_distance: 3,
@@ -190,6 +200,95 @@ fn generation_entities_come_alive_when_their_chunk_is_full() {
     assert_ne!(crystals[0], 0);
     let extra = level.chunks.chunk(far).unwrap().extra.clone();
     assert!(!extra.unwrap().windows(8).any(|w| w == b"entities"));
+}
+
+/// Runs chunk jobs at once, or while `hold` is set only when [`Held::run`] is called: jobs
+/// that finish between ticks.
+#[derive(Default)]
+struct Held {
+    hold: AtomicBool,
+    jobs: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Executor for Held {
+    fn spawn(&self, _: u32, job: Box<dyn FnOnce() + Send>) {
+        if self.hold.load(Ordering::Relaxed) {
+            self.jobs.lock().unwrap().push(job);
+        } else {
+            job();
+        }
+    }
+}
+
+impl Held {
+    fn run(&self) -> bool {
+        let jobs = std::mem::take(&mut *self.jobs.lock().unwrap());
+        let any = !jobs.is_empty();
+        for job in jobs {
+            job();
+        }
+        any
+    }
+}
+
+#[test]
+fn chunks_going_live_between_ticks_end_as_in_the_next_tick() {
+    let far = ChunkPos::new(8, 0);
+    let run = |between: bool| {
+        let held = Arc::new(Held::default());
+        let mut level = level_on(
+            Behaviours::vanilla(),
+            |info| Arc::new(CrystalGenerator(FlatGenerator::classic(info))),
+            held.clone(),
+        );
+        held.hold.store(true, Ordering::Relaxed);
+        let ticket = level.chunks.player_ticket_level();
+        level.chunks.add_ticket(far, ticket);
+        let simulation = level.chunks.player_simulation_level();
+        level.chunks.add_simulation_ticket(far, simulation);
+        let mut went_live_between = false;
+        let mut due = Vec::new();
+        for _ in 0..12 {
+            // The jobs the tick started finish before the next one.
+            while held.run() {
+                level.chunks.pump();
+            }
+            level.chunks.take_due(&mut due);
+            if between && level.promote_between_ticks(&due) {
+                went_live_between |= level.chunks.chunk(far).is_some();
+            }
+            due.clear();
+            tick(&mut level);
+        }
+        assert_eq!(went_live_between, between);
+        level
+    };
+    let (in_tick, between) = (run(false), run(true));
+    let crystals = |level: &Level| {
+        level
+            .entities
+            .store
+            .columns()
+            .id
+            .iter()
+            .filter_map(|&id| level.entities.store.get(id))
+            .filter(|e| e.kind() == vanillite_data::entity::ids::END_CRYSTAL)
+            .count()
+    };
+    assert_eq!(crystals(&in_tick), 1);
+    assert_eq!(crystals(&between), 1);
+    for level in [&in_tick, &between] {
+        assert!(level.chunks.entities_loaded(far));
+        assert!(level.is_block_ticking(far));
+    }
+    for y in -64..-56 {
+        for z in 0..16 {
+            for x in 0..16 {
+                let pos = BlockPos::new(far.x * 16 + x, y, far.z * 16 + z);
+                assert_eq!(in_tick.block(pos), between.block(pos), "{pos:?}");
+            }
+        }
+    }
 }
 
 fn level_of(state: BlockState) -> Option<&'static str> {
