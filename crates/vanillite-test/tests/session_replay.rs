@@ -117,7 +117,8 @@ fn own_format_session_is_recorded_as_anvil_and_replays() {
     let handle = server.handle();
     let thread = std::thread::spawn(move || server.run());
 
-    // A remote client (not a test bot): it starts the session.
+    // A remote client (not a test bot): it starts the session. A remote virtual connection is
+    // a Bedrock player of the frontend to the server (#434).
     let name = "Walker";
     let conn = opener.open_remote(
         GameProfile {
@@ -216,6 +217,24 @@ fn own_format_session_is_recorded_as_anvil_and_replays() {
         "the player's chunk is not in the snapshot"
     );
 
+    // Recorded as a Bedrock player, which the parity replay does not compare (#434); as a Java
+    // player it replays.
+    let packets = session.join("packets.jsonl");
+    let text = std::fs::read_to_string(&packets).unwrap();
+    assert!(
+        text.contains("\"edition\":\"bedrock\""),
+        "not marked as Bedrock"
+    );
+    let rejected = vanillite_test::session::scenario(session, None, None).unwrap_err();
+    assert!(
+        rejected.starts_with(vanillite_test::session::ONLY_BEDROCK),
+        "{rejected}"
+    );
+    std::fs::write(
+        &packets,
+        text.replace("\"edition\":\"bedrock\"", "\"edition\":\"java\""),
+    )
+    .unwrap();
     let json = vanillite_test::session::scenario(session, None, None).expect("session scenario");
     let scenario = Scenario::parse("session_own_format", &json.to_string()).expect("scenario");
     let trace = vanillite_test::runner::record(

@@ -33,7 +33,8 @@ def ticks(d):
     return last
 def replayed(d):
     """The recorded ticks the replay covered: per segment up to the next one, MAX_TICKS at most."""
-    own = [l for l in lines if os.path.realpath(l["session"]) == os.path.realpath(d) and l["resyncs"] == 0]
+    own = [l for l in lines if os.path.realpath(l["session"]) == os.path.realpath(d) and l["resyncs"] == 0
+           and l["result"] != "bedrock-only"]
     spans = {l["segment"]: min((l["end"] or ticks(d)) - l["start"], max_ticks) for l in own}
     return max(sum(spans.values()), 0)
 total = sum(replayed(d) for d in dirs) or 1
@@ -54,8 +55,12 @@ for d in dirs:
             if first is None or (l["divergence_tick"] or 0) < (first["divergence_tick"] or 0):
                 first = l
     errors = [l for l in own if l["result"] == "vanilla-error"]
+    # Bedrock players alone (#434): their inputs are not a Java client's, nothing to compare.
+    bedrock_only = [l for l in own if l["result"] == "bedrock-only"]
     if first:
         verdict = first["text"]
+    elif bedrock_only and len(bedrock_only) == len(own):
+        verdict = bedrock_only[0]["text"]
     elif own and not errors:
         verdict = "replays equal"
     elif own:
@@ -79,6 +84,7 @@ for d in dirs:
         "verdict": verdict,
         "divergence_tick": first["divergence_tick"] if first else None,
         "divergences": len(diverged),
+        "bedrock_players": next((l["bedrock_players"] for l in own if l.get("bedrock_players")), []),
         "kept": None,
         "results": own,
     }
