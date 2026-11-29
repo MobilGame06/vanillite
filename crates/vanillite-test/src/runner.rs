@@ -347,6 +347,10 @@ pub fn check(scenario: &Scenario, factory: WorldFactory) -> Result<(), String> {
             }
         }
     }
+    if scenario.world.generated {
+        expected.sort_ticks();
+        serial.sort_ticks();
+    }
     let first = expected.first_divergence(&serial);
     let known = scenario.diverges.as_ref();
     if first == known.map(|d| d.tick) {

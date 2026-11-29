@@ -451,6 +451,14 @@ fn evaluate(
 
 /// Vanillite in every profile against the Vanilla trace: the first profile that differs.
 fn compare(profiles: &[String], expected: &Trace, name: &str, text: &str) -> Outcome {
+    // Chunks generated during the run: ticks compare as sets (`world.generated`, #396).
+    let generated = Scenario::parse(name, text).is_ok_and(|s| s.world.generated);
+    let sorted = generated.then(|| {
+        let mut t = expected.clone();
+        t.sort_ticks();
+        t
+    });
+    let expected = sorted.as_ref().unwrap_or(expected);
     for profile in profiles {
         let tag = |s: String| {
             if profile == "vanilla" {
@@ -461,7 +469,10 @@ fn compare(profiles: &[String], expected: &Trace, name: &str, text: &str) -> Out
         };
         let outcome = match run_vanillite(name, text, profile) {
             Err(e) => Outcome::VanilliteError(tag(e)),
-            Ok(actual) => {
+            Ok(mut actual) => {
+                if generated {
+                    actual.sort_ticks();
+                }
                 let diff = expected.diff(&actual, DIFF_LIMIT);
                 match expected.first_divergence(&actual) {
                     None => Outcome::Same,

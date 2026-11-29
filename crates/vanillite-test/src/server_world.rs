@@ -535,6 +535,7 @@ impl ServerWorld {
                     let level = world.server.world(*id).level_mut();
                     level.tick_chunk_runtime();
                     level.tick_entity_manager();
+                    level.post_process();
                 }
             } else {
                 world.server.step();
@@ -617,6 +618,7 @@ impl ServerWorld {
             for _ in 0..SETTLE_LIMIT {
                 level.tick_chunk_runtime();
                 level.tick_entity_manager();
+                level.post_process();
                 if level.chunks.is_idle() {
                     break;
                 }

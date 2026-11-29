@@ -58,7 +58,7 @@ use vanillite_base::BlockPos;
 pub const FORMAT: u64 = 1;
 
 /// A pending block or fluid tick.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TickObs {
     pub pos: BlockPos,
     /// Block or fluid name.
@@ -608,6 +608,15 @@ impl Trace {
         }
         s.push_str("]}\n");
         s
+    }
+
+    /// Sorts the block and fluid ticks of every frame: they then compare as sets (scenarios
+    /// whose chunks are generated during the run, `world.generated`).
+    pub fn sort_ticks(&mut self) {
+        for frame in &mut self.frames {
+            frame.block_ticks.sort_unstable();
+            frame.fluid_ticks.sort_unstable();
+        }
     }
 
     /// The tick of the first difference of `actual` from this (expected) trace, `None` if
