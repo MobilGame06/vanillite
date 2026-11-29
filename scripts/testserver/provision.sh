@@ -2267,8 +2267,9 @@ def message():
     notices.append([t("✎ ", "aqua"), t("Found a bug? ", "gray"),
                     t("Report it on GitHub", "aqua", underlined=True,
                       click_event={"action": "open_url", "url": issues},
-                      hover_event={"action": "show_text", "value": [
-                          t(issues, "aqua"), t("\nPlease add time, place and what happened.", "gray")]})])
+                      hover_event={"action": "show_text", "value": t(
+                          "Opens GitHub issues – please add time, place and what happened",
+                          "gray")})])
     for n in notices:
         lines.append(gap(indent) + n)
 
