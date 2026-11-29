@@ -57,6 +57,8 @@ pub struct Fireball {
     pub acceleration_power: f64,
     /// `leftOwner`.
     pub left_owner: bool,
+    /// `hasBeenShot`.
+    pub has_been_shot: bool,
     pub tick_count: i32,
 }
 
@@ -150,6 +152,7 @@ pub fn spawn_fireball(
             owner_uuid,
             acceleration_power: 0.1,
             left_owner: false,
+            has_been_shot: false,
             tick_count: 0,
         })),
     );
@@ -304,16 +307,11 @@ fn fireball_mut(ents: &mut Entities, id: EntityId) -> Option<&mut Fireball> {
     }
 }
 
-/// Whether a projectile may hit `id` (`canHitEntity`: alive, pickable and not `noPhysics`).
-fn can_hit(ents: &Entities, id: EntityId) -> bool {
-    if let Some(m) = ents.mob(id) {
-        return m.is_alive() && m.kind != crate::mob::Kind::EnderDragon;
-    }
-    if let Some(p) = ents.player(id) {
-        return !p.survival.is_dead_or_dying()
-            && p.game_mode != vanillite_config::GameMode::Spectator;
-    }
-    matches!(ents.special(id), Some(SpecialData::EndCrystal(c)) if !c.removed)
+/// Whether the fireball may hit `id` (`canHitEntity`; `EnderDragon.isPickable` is false).
+fn can_hit(ents: &Entities, id: EntityId, owner: Option<EntityId>, left_owner: bool) -> bool {
+    ents.mob(id)
+        .is_none_or(|m| m.kind != crate::mob::Kind::EnderDragon)
+        && crate::mob::projectile::can_hit_entity(ents, id, owner, left_owner)
 }
 
 /// `AbstractHurtingProjectile.tick` of a dragon fireball.
@@ -327,7 +325,14 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
         return;
     };
     f.tick_count += 1;
-    let (owner, power, tick_count) = (f.owner, f.acceleration_power, f.tick_count);
+    let (owner, owner_uuid) = (f.owner, f.owner_uuid);
+    // `getOwner`: by its UUID (also after a load).
+    let owner = crate::mob::missile::resolve_owner(t.ents, owner, owner_uuid);
+    let Some(f) = fireball_mut(t.ents, id) else {
+        return;
+    };
+    f.owner = owner;
+    let (power, tick_count) = (f.acceleration_power, f.tick_count);
     // `applyInertia`.
     let in_water = crate::mob::is_water(t.level.block(BlockPos::containing(pos.x, pos.y, pos.z)));
     let inertia = if in_water { 0.8_f32 } else { 0.95_f32 };
@@ -349,19 +354,10 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
             candidates.push(other);
         }
     });
-    // `checkLeftOwner`.
-    let left_owner = fireball_mut(t.ents, id).is_some_and(|f| f.left_owner) || {
-        let probe = aabb.expand_towards(v.x, v.y, v.z).inflate(1.0, 1.0, 1.0);
-        !owner.is_some_and(|o| {
-            t.ents
-                .store
-                .get(o)
-                .is_some_and(|oe| oe.aabb().intersects(&probe))
-        })
-    };
+    let left_owner = fireball_mut(t.ents, id).is_some_and(|f| f.left_owner);
     let mut best: Option<(EntityId, f64, Vec3)> = None;
     for other in candidates {
-        if !can_hit(t.ents, other) || (!left_owner && Some(other) == owner) {
+        if !can_hit(t.ents, other, owner, left_owner) {
             continue;
         }
         let Some(oe) = t.ents.store.get(other) else {
@@ -401,10 +397,24 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
         }
         e.set_rot(rot);
     }
-    if let Some(f) = fireball_mut(t.ents, id) {
-        f.left_owner = left_owner;
+    // `Projectile.tick` (`super.tick()` after the move): the first tick posts
+    // `PROJECTILE_SHOOT`, then `checkLeftOwner` with the moved box.
+    if fireball_mut(t.ents, id).is_some_and(|f| !std::mem::replace(&mut f.has_been_shot, true)) {
+        crate::mob::missile::shoot_event(t.env.out, new_pos, owner);
+    }
+    if !left_owner && let Some(moved) = t.ents.store.get(id).map(|e| e.aabb()) {
+        let probe = moved.expand_towards(v.x, v.y, v.z).inflate(1.0, 1.0, 1.0);
+        let left = crate::mob::projectile::outside_owner_range(t.ents, owner, &probe);
+        if let Some(f) = fireball_mut(t.ents, id) {
+            f.left_owner = left;
+        }
     }
     if let Some((entity, _)) = hit {
+        // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the owner's
+        // look.
+        if let Some(target) = entity {
+            crate::mob::attack::aim_deflect(t.ents, target, owner, owner);
+        }
         if entity.is_some() && entity == owner {
             // `ownedBy(entity)`: the owner is never hit.
             return;
@@ -513,7 +523,11 @@ pub fn save(d: &SpecialData, out: &mut Compound) -> Option<()> {
             if let Some(u) = f.owner_uuid {
                 out.insert("Owner", uuid_tag(u));
             }
-            out.insert("leftOwner", Tag::Byte(i8::from(f.left_owner)));
+            // `Projectile.addAdditionalSaveData`: `LeftOwner` only when set.
+            if f.left_owner {
+                out.insert("LeftOwner", Tag::Byte(1));
+            }
+            out.insert("HasBeenShot", Tag::Byte(i8::from(f.has_been_shot)));
             out.insert("acceleration_power", Tag::Double(f.acceleration_power));
         }
         SpecialData::WitherSkull(_)
@@ -548,7 +562,11 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> Option<SpecialData> {
             owner_uuid: uuid_of(tag.get("Owner")),
             acceleration_power: power,
             left_owner: tag
-                .get("leftOwner")
+                .get("LeftOwner")
+                .and_then(Tag::as_i64)
+                .is_some_and(|v| v != 0),
+            has_been_shot: tag
+                .get("HasBeenShot")
                 .and_then(Tag::as_i64)
                 .is_some_and(|v| v != 0),
             tick_count: 0,

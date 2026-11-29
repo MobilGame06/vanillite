@@ -1117,6 +1117,8 @@ impl WorldAction {
 /// this tick's environment.
 #[derive(Debug, Default)]
 pub struct MobContext {
+    /// This tick's team collision rules (`pushEntities`); `None` while no team has one.
+    pub team_push: Option<crate::scoreboard::TeamPush>,
     pub finder: path::PathFinder,
     /// The path searches queued for the parallel path phase.
     pub paths: nav::PathQueue,
@@ -1258,6 +1260,9 @@ pub fn eye_height(mob: &MobData) -> f64 {
 
 fn unscaled_eye_height(mob: &MobData) -> f64 {
     if let Some(eye) = fam::undead::zombies::baby_eye_height(mob) {
+        return f64::from(eye);
+    }
+    if let Some(eye) = fam::mount::camel::eye_height(mob) {
         return f64::from(eye);
     }
     if mob.baby

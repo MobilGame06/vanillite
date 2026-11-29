@@ -701,7 +701,9 @@ pub fn save(core: &EntityRef<'_>, d: &MissileData, owner: Option<u128>) -> Compo
     if let Some(o) = owner.or(d.owner_uuid) {
         out.insert("Owner", uuid_ints(o));
     }
-    out.insert("LeftOwner", d.left_owner);
+    if d.left_owner {
+        out.insert("LeftOwner", true);
+    }
     out.insert("HasBeenShot", d.has_been_shot);
     // Tridents keep theirs as `item` (`AbstractArrow`).
     if !d.item.is_empty() && d.kind != MissileKind::Trident {

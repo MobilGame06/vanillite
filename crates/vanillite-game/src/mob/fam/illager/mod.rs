@@ -975,7 +975,13 @@ impl FamilyHooks for Hooks {
                     t.mob().no_action_time = 0;
                 }
             }
-            Goal::RaidDoor { inner, .. } => common::start(t, inner),
+            Goal::RaidDoor { inner, breaker } => {
+                common::start(t, inner);
+                // `VindicatorBreakDoorGoal.start`: `setNoActionTime(0)`.
+                if *breaker {
+                    t.mob().no_action_time = 0;
+                }
+            }
             Goal::WitchHeal(inner) => {
                 st_mut(t.mob()).heal_cooldown = goals::reduced(200);
                 common::start(t, inner);

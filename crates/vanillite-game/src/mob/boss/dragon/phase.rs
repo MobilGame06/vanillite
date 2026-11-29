@@ -923,13 +923,15 @@ fn charge_tick(t: &mut Tick<'_, '_>) {
         set_phase(t, Phase::HoldingPattern);
         return;
     };
+    // `timeSinceCharge > 0 && timeSinceCharge++ >= 10`: below 10 it falls through to the
+    // distance check (two steps in one tick). The dragon has no collisions (`noPhysics`).
     let since = st_ref(t).phases.charge.time_since;
     if since > 0 {
         st(t).phases.charge.time_since += 1;
         if since >= 10 {
             set_phase(t, Phase::HoldingPattern);
+            return;
         }
-        return;
     }
     let d = target.distance_to_sqr(t.pos());
     if !(100.0..=22_500.0).contains(&d) {

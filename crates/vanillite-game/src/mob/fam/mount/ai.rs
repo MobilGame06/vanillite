@@ -69,6 +69,12 @@ fn camel_moves(t: &mut Tick<'_, '_>) -> bool {
     !super::camel::refuse_to_move(t.mob_ref(), now)
 }
 
+/// `FollowTemptation(.., mob -> mob.isBaby() ? 2.5 : 3.5)` of camels and nautiluses.
+fn baby_tempt(mut spec: Spec) -> Spec {
+    spec.set_close_fn(|t| if t.mob_ref().baby { 2.5 } else { 3.5 });
+    spec
+}
+
 /// `Camel` brain: `CamelAi`.
 pub fn camel_brain(m: &mut MobData) {
     let core = ActivitySpec::new(
@@ -76,7 +82,8 @@ pub fn camel_brain(m: &mut MobData) {
         0,
         vec![
             Spec::swim(0.8),
-            // `CamelPanic`: the standing up and the mob controlled check are in the camel tick.
+            // `CamelPanic`: the standing up is in the camel's hurt, the mob controlled check in
+            // the panic's start check.
             Spec::animal_panic(4.0),
             Spec::look_at_target_sink(45, 90),
             Spec::move_to_target_sink(),
@@ -96,7 +103,7 @@ pub fn camel_brain(m: &mut MobData) {
             (
                 2,
                 Spec::run_one(vec![
-                    (Spec::follow_temptation(|_| 2.5, 3.5, false), 1),
+                    (baby_tempt(Spec::follow_temptation(|_| 2.5, 3.5, false)), 1),
                     (
                         Spec::trigger_if(
                             camel_moves,
@@ -217,14 +224,14 @@ pub fn nautilus_brain(m: &mut MobData) {
     };
     let idle = if zombie {
         vec![
-            (1, Spec::follow_temptation(|_| 0.9, 3.5, false)),
+            (1, baby_tempt(Spec::follow_temptation(|_| 0.9, 3.5, false))),
             (2, Spec::start_attacking(None, nautilus_target)),
             (3, wander()),
         ]
     } else {
         vec![
             (1, Spec::make_love(Kind::Nautilus, 0.4, 2)),
-            (2, Spec::follow_temptation(|_| 1.3, 3.5, false)),
+            (2, baby_tempt(Spec::follow_temptation(|_| 1.3, 3.5, false))),
             (3, Spec::start_attacking(None, nautilus_target)),
             (4, wander()),
         ]
@@ -787,7 +794,7 @@ pub fn behavior_check(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
                 && super::camel::pose_time(m, now) >= i64::from(*min_pose_ticks)
                 && !t.ents.leashes.contains_key(&t.id)
                 && t.on_ground()
-                && t.ents.riding.passengers_of(t.id).is_empty()
+                && !crate::mob::has_controlling_passenger(t.ents, t.id)
                 && super::camel::can_change_pose(t)
         }
         Behavior::GiveItems => can_throw_item(t),

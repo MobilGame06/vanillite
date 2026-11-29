@@ -1,0 +1,107 @@
+{
+  "description": "Breeze.getFluidJumpThreshold (#424, gap G-44): a breeze swims up only when the water is deeper than its eye height, so in a pool one block deep it stands on the bottom instead of bobbing at the surface like a mob with the 0.4 threshold.",
+  "tier": "fast",
+  "time": 6000,
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      12,
+      -56,
+      12
+    ]
+  ],
+  "ticks": 80,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        12,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        12
+      ],
+      "to": [
+        12,
+        -58,
+        12
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        12
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        -60,
+        0
+      ],
+      "to": [
+        12,
+        -58,
+        12
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -60,
+        1
+      ],
+      "to": [
+        11,
+        -60,
+        11
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "entities": [
+    {
+      "name": "breeze",
+      "type": "minecraft:breeze",
+      "pos": [
+        6.5,
+        -60,
+        6.5
+      ],
+      "seed": 41
+    }
+  ],
+  "actions": []
+}

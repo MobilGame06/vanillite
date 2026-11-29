@@ -102,6 +102,23 @@ pub fn hurt(
     {
         return super::fam::illager::missiles::hurt_bullet(ents, env, cx, target);
     }
+    // `BlockAttachedEntity.hurtServer` of a leash knot: a mob's hit needs `mobGriefing`, then
+    // it breaks (`kill`, `dropItem`).
+    if ents
+        .store
+        .get(target)
+        .is_some_and(|e| e.kind() == vanillite_data::entity::ids::LEASH_KNOT)
+    {
+        if source.cause.is_some_and(|c| ents.mob(c).is_some())
+            && !env.rules.bool(Rule::MOB_GRIEFING)
+        {
+            return false;
+        }
+        if !cx.discarded.contains(&target) {
+            crate::mob::tame::break_knot(ents, env, target, &mut cx.discarded);
+        }
+        return true;
+    }
     // `VehicleEntity.hurtServer`.
     if ents.minecart(target).is_some() {
         return crate::minecart::hurt(ents, env, cx, target, source, amount);
@@ -353,7 +370,12 @@ pub fn hurt_mob(
     } else {
         None
     };
+    let warden = ents.mob(target).is_some_and(|m| m.kind == Kind::Warden);
     let took = hurt_mob_inner(level, ents, env, cx, target, source, amount);
+    // `Warden.hurtServer`: the anger after `super.hurtServer`, whatever it returned.
+    if warden {
+        super::boss::warden::after_hurt(ents, env, target, &source);
+    }
     match (enderman_after, thrown_potion) {
         (true, None) => kinds::after_hurt(level, ents, env, cx, target, source),
         (true, Some(true)) => kinds::enderman_dodge(level, ents, env, cx, target),

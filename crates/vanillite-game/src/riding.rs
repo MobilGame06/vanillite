@@ -79,6 +79,18 @@ fn unscaled_vehicle_attachment(m: &crate::mob::MobData) -> f64 {
     -f64::from(offset)
 }
 
+/// The z of a living vehicle's passenger attachment (`passengerAttachments(new Vec3(0, y,
+/// z))`), before the baby scale.
+fn mob_passenger_z(kind: Kind) -> f64 {
+    match kind {
+        Kind::Llama | Kind::TraderLlama => -0.3,
+        Kind::Fox | Kind::Frog | Kind::Turtle => -0.25,
+        Kind::Chicken => -0.1,
+        Kind::Ravager | Kind::Wolf => -0.0625,
+        _ => 0.0,
+    }
+}
+
 /// `getPassengerAttachmentPoint` of a living vehicle (`passengerAttachments`), scaled for
 /// babies.
 pub(crate) fn mob_passenger_height(kind: Kind, height: f32) -> f64 {
@@ -112,7 +124,9 @@ pub(crate) fn mob_passenger_height(kind: Kind, height: f32) -> f64 {
         | Kind::Illusioner
         | Kind::Pillager
         | Kind::Vindicator => 2.0,
-        Kind::Witch | Kind::Ravager => f64::from(2.2625_f32),
+        Kind::Witch => f64::from(2.2625_f32),
+        // `passengerAttachments(new Vec3(...))`: a double.
+        Kind::Ravager => 2.2625,
         Kind::ElderGuardian => f64::from(2.350_625_f32),
         Kind::Guardian => f64::from(0.975_f32),
         Kind::Endermite | Kind::Silverfish => f64::from(0.2375_f32),
@@ -878,25 +892,25 @@ pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
             } else {
                 Vec3::new(0.0, h * f64::from(scale as f32 * attr as f32), 0.0)
             };
+            // The passenger point's z (behind the centre for llamas, wolves, ravagers, ...),
+            // turned with the vehicle (`EntityAttachments.getClamped`: `yRot(-yRot)`).
+            let z = mob_passenger_z(m.kind) * scale;
+            let behind = if z == 0.0 {
+                Vec3::ZERO
+            } else {
+                let angle = -y_rot * (std::f32::consts::PI / 180.0);
+                Vec3::new(
+                    z * f64::from(vanillite_base::math::sin(f64::from(angle))),
+                    0.0,
+                    z * f64::from(vanillite_base::math::cos(f64::from(angle))),
+                )
+            };
             if crate::mob::fam::companion::is_horse(m.kind) {
                 #[allow(clippy::cast_possible_truncation)]
                 let s = scale as f32;
-                // The llamas' passenger point sits 0.3 behind their centre, turned with the
-                // vehicle (`EntityAttachments.getClamped`).
-                let behind = if matches!(m.kind, Kind::Llama | Kind::TraderLlama) {
-                    let angle = -y_rot * (std::f32::consts::PI / 180.0);
-                    let z = -0.3 * scale;
-                    Vec3::new(
-                        z * f64::from(vanillite_base::math::sin(f64::from(angle))),
-                        0.0,
-                        z * f64::from(vanillite_base::math::cos(f64::from(angle))),
-                    )
-                } else {
-                    Vec3::ZERO
-                };
                 base + behind + crate::mob::fam::companion::horse::rearing_offset(m, y_rot, s)
             } else {
-                base
+                base + behind
             }
         } else {
             Vec3::new(0.0, f64::from(height), 0.0)

@@ -433,10 +433,17 @@ impl DragonFight {
         None
     }
 
-    /// `hasActiveExitPortal`: the frame holds end portal blocks.
+    /// `hasActiveExitPortal`: an end portal block entity in the chunks -8..=8 around the
+    /// centre (of the loaded ones; Vanilla loads them).
     fn has_active_exit_portal(&mut self, level: &Level) -> bool {
-        self.find_exit_portal(level)
-            .is_some_and(|c| level.block(c.offset(1, 0, 0)).block() == ids::END_PORTAL)
+        (-8..=8).any(|x| {
+            (-8..=8).any(|z| {
+                level
+                    .block_entities
+                    .in_chunk(ChunkPos::new(x, z))
+                    .any(|(_, e)| matches!(e, crate::level::block_entity::BlockEntity::EndPortal))
+            })
+        })
     }
 
     /// The alive dragons of the world (`getDragons`).

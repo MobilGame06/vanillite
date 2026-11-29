@@ -127,11 +127,12 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         discard(t);
         return;
     }
-    let owner = t.ents.missile(t.id).and_then(|d| d.owner);
-    if owner.is_some_and(|o| t.ents.store.get(o).is_none()) {
-        discard(t);
-        return;
-    }
+    // `getOwner`: never a removed entity (then the charge flies on without an owner; the
+    // `owner.isRemoved()` discard of `AbstractHurtingProjectile.tick` can't happen).
+    let owner = t
+        .ents
+        .missile(t.id)
+        .and_then(|d| crate::mob::missile::resolve_owner(t.ents, d.owner, d.owner_uuid));
     // `applyInertia` with inertia 1: thrown charges keep their speed, a deflected one
     // (`accelerationPower` 0.1) speeds up.
     let acceleration = t.ents.missile(t.id).map_or(0.0, |d| d.acceleration);
@@ -171,13 +172,16 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         e.set_rot(rot);
         e.set_pos(new_pos);
     }
-    update_left_owner(t, owner, new_pos);
+    update_left_owner(t, owner, velocity);
     if let Some(d) = t.data()
         && d.ints[NO_DEFLECT] > 0
     {
         d.ints[NO_DEFLECT] -= 1;
     }
     if let Some((target, hit)) = entity_hit {
+        // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the
+        // owner's look.
+        crate::mob::attack::aim_deflect(t.ents, target, owner, owner);
         on_hit_entity(t, target, owner, new_pos);
         crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, None, hit);
         discard(t);
@@ -240,20 +244,20 @@ fn hit_entity(
     .inflate(1.0, 1.0, 1.0);
     let mut best: Option<(EntityId, Vec3, f64)> = None;
     t.ents.store.for_each_in(&swept, false, |id| {
-        if id == t.id || (!left && Some(id) == owner) {
-            return;
-        }
-        // `AbstractWindCharge.canHitEntity`: no end crystals (no other wind charges either).
-        let crystal = matches!(
+        // `AbstractWindCharge.canHitEntity`: no other wind charges, no end crystals.
+        let excluded = matches!(
             t.ents.special(id),
             Some(crate::mob::boss::special::SpecialData::EndCrystal(_))
-        );
-        // `canBeHitByProjectile`: shulker bullets and fireballs (`#redirectable_projectile`)
-        // are pickable too.
-        let projectile = t.ents.missile(id).is_some_and(|d| {
-            !d.removed && matches!(d.kind, MissileKind::ShulkerBullet | MissileKind::Fireball)
+        ) || t.ents.missile(id).is_some_and(|d| {
+            matches!(
+                d.kind,
+                MissileKind::WindCharge | MissileKind::BreezeWindCharge
+            )
         });
-        if crystal || !(projectile || crate::effect::thrown::can_be_hit(t.ents, id)) {
+        if id == t.id
+            || excluded
+            || !crate::mob::projectile::can_hit_entity(t.ents, id, owner, left)
+        {
             return;
         }
         let Some(e) = t.ents.store.get(id) else {
@@ -277,28 +281,19 @@ fn segment_box(from: Vec3, to: Vec3, b: &Aabb) -> Option<f64> {
     crate::mob::projectile::segment_box(from, to, b)
 }
 
-/// `Projectile.checkLeftOwner`: once the owner's box no longer touches the charge's.
-fn update_left_owner(t: &mut MissileTick<'_, '_>, owner: Option<EntityId>, pos: Vec3) {
+/// `Projectile.checkLeftOwner` (in `super.tick()`, after the move).
+fn update_left_owner(t: &mut MissileTick<'_, '_>, owner: Option<EntityId>, velocity: Vec3) {
     let left = t.ents.missile(t.id).is_none_or(|d| d.left_owner);
     if left {
         return;
     }
-    let Some(o) = owner.and_then(|o| t.ents.store.get(o)) else {
-        if let Some(d) = t.data() {
-            d.left_owner = true;
-        }
+    let Some(aabb) = t.core().map(|e| e.aabb()) else {
         return;
     };
-    let own = o.aabb().inflate(1.0, 1.0, 1.0);
-    let me = Aabb::new(
-        pos.x - 0.15,
-        pos.y - 0.15,
-        pos.z - 0.15,
-        pos.x + 0.15,
-        pos.y + 0.15,
-        pos.z + 0.15,
-    );
-    if !own.intersects(&me)
+    let probe = aabb
+        .expand_towards(velocity.x, velocity.y, velocity.z)
+        .inflate(1.0, 1.0, 1.0);
+    if crate::mob::projectile::outside_owner_range(t.ents, owner, &probe)
         && let Some(d) = t.data()
     {
         d.left_owner = true;
@@ -321,7 +316,9 @@ fn on_hit_entity(t: &mut MissileTick<'_, '_>, target: EntityId, owner: Option<En
     source.direct = Some(t.id);
     source.cause = owner;
     source.position = Some(at);
-    combat::hurt(t.level, t.ents, t.env, t.cx, target, source, 1.0);
+    if combat::hurt(t.level, t.ents, t.env, t.cx, target, source, 1.0) && living {
+        crate::mob::attack::post_attack_effects(t.level, t.ents, t.env, t.cx, target, &source);
+    }
     let pos = t.core().map_or(at, |e| e.pos());
     burst(t, pos);
 }

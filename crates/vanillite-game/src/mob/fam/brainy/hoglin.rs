@@ -158,13 +158,17 @@ pub fn init(m: &mut MobData) {
     m.nav.can_float = true;
 }
 
-/// `finalizeSpawn`: 20 % babies.
-pub fn finalize_spawn(m: &mut MobData, _ctx: &mut SpawnContext<'_>) {
+/// `finalizeSpawn`: 20 % babies; a hoglin then goes through `AgeableMob.finalizeSpawn`
+/// (`AgeableMobGroupData(true)`: later members of a group are babies at 5 %).
+pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
     if m.random.next_float() < 0.2 {
         m.baby = true;
         if m.kind == Kind::Hoglin {
             m.age = -24000;
         }
+    }
+    if m.kind == Kind::Hoglin {
+        crate::mob::fam::companion::ageable_group(m, ctx, true, 0.05);
     }
     age_boundary(m);
 }
@@ -230,8 +234,8 @@ fn near_repellent(m: &MobData, pos: BlockPos) -> bool {
         .is_some_and(|r| r.dist_sqr(pos) < 64.0)
 }
 
-/// `Hoglin.getWalkTargetValue`: crimson nylium is home (repellents are checked in the
-/// stroll positions through the brain).
+/// `Hoglin.getWalkTargetValue`: crimson nylium is home (the repellent part is in
+/// [`crate::mob::kinds::mob_walk_target_value`]).
 pub fn walk_target_value(level: &Level, pos: BlockPos) -> f64 {
     let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
     if below.block().name() == "minecraft:crimson_nylium" {

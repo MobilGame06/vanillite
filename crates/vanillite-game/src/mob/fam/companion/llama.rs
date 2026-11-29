@@ -227,12 +227,7 @@ pub fn spit_tick(t: &mut MissileTick<'_, '_>) {
         let area = aabb
             .expand_towards(velocity.x, velocity.y, velocity.z)
             .inflate(1.0, 1.0, 1.0);
-        left_owner = !d.owner.is_some_and(|o| {
-            t.ents
-                .store
-                .get(o)
-                .is_some_and(|oe| oe.aabb().intersects(&area))
-        });
+        left_owner = crate::mob::projectile::outside_owner_range(t.ents, d.owner, &area);
     }
     let to = pos + velocity;
     let block_hit = physics::clip(t.level as &dyn Blocks, pos, to);
@@ -251,6 +246,9 @@ pub fn spit_tick(t: &mut MissileTick<'_, '_>) {
         hit.is_some() || hit_event(crate::mob::missile::HitWhat::Block(block, at))
     });
     if let Some(target) = hit {
+        // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the owner's
+        // look.
+        crate::mob::attack::aim_deflect(t.ents, target, d.owner, d.owner);
         if let Some(owner) = d.owner.filter(|o| {
             t.ents.mob(*o).is_some_and(MobData::is_alive) || t.ents.player(*o).is_some()
         }) {
@@ -342,15 +340,7 @@ pub fn first_entity_hit(
         .inflate(1.0, 1.0, 1.0);
     let mut best: Option<(EntityId, f64)> = None;
     ents.store.for_each_in(&area, false, |other| {
-        if other == me || (!left_owner && owner == Some(other)) {
-            return;
-        }
-        let alive = ents.mob(other).is_some_and(MobData::is_alive)
-            || ents.player(other).is_some_and(|p| {
-                !p.survival.is_dead_or_dying()
-                    && p.game_mode != vanillite_config::GameMode::Spectator
-            });
-        if !alive {
+        if other == me || !crate::mob::projectile::can_hit_entity(ents, other, owner, left_owner) {
             return;
         }
         let Some(oe) = ents.store.get(other) else {
@@ -411,7 +401,7 @@ pub fn trader_despawn(t: &mut Tick<'_, '_>) {
     let one_player =
         t.ents.riding.passengers_of(t.id).len() == 1 && super::first_player_passenger(t).is_some();
     let m = t.mob_ref();
-    if m.tame || other_leash || one_player || m.persistent {
+    if m.tame || other_leash || one_player || m.age_locked || m.persistent {
         return;
     }
     // A llama leashed to its trader despawns with it.

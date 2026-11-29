@@ -821,6 +821,7 @@ impl WorldMobs {
         self.cx.paths.enabled =
             self.settings.parallel_pathfinding && path_threads > 1 && !self.scarce;
         self.cx.begin_tick(env, self.settings, has_players);
+        self.cx.team_push = crate::scoreboard::team_push(global);
         // `PiglinAi.angerNearbyPiglins` of the block uses and breaks of the players' packets.
         let anger = std::mem::take(&mut level.output().piglin_anger);
         if !anger.is_empty() {

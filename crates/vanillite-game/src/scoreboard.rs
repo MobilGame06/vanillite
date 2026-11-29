@@ -428,6 +428,56 @@ impl Team {
     }
 }
 
+/// The teams and collision rules of the score holders in a team, for `pushEntities`
+/// (`EntitySelector.pushableBy`); a snapshot taken once per tick ([`Scoreboard::team_push`]).
+#[derive(Debug, Default, Clone)]
+pub struct TeamPush {
+    /// Team (index) and rule of the players, by name.
+    names: FxHashMap<Box<str>, (u32, CollisionRule)>,
+    /// Team (index) and rule of the other entities, by UUID.
+    uuids: FxHashMap<u128, (u32, CollisionRule)>,
+}
+
+impl TeamPush {
+    /// The team of a player (by name) or another entity (by UUID).
+    pub fn team(&self, player_name: Option<&str>, uuid: u128) -> Option<(u32, CollisionRule)> {
+        match player_name {
+            Some(name) => self.names.get(name).copied(),
+            None => self.uuids.get(&uuid).copied(),
+        }
+    }
+
+    /// `EntitySelector.pushableBy(own)` of `their`, the team part.
+    pub fn may_push(
+        own: Option<(u32, CollisionRule)>,
+        their: Option<(u32, CollisionRule)>,
+    ) -> bool {
+        let own_rule = own.map_or(CollisionRule::Always, |t| t.1);
+        let their_rule = their.map_or(CollisionRule::Always, |t| t.1);
+        if own_rule == CollisionRule::Never || their_rule == CollisionRule::Never {
+            return false;
+        }
+        let same_team = own.is_some_and(|o| their.is_some_and(|t| t.0 == o.0));
+        if (own_rule == CollisionRule::PushOwnTeam || their_rule == CollisionRule::PushOwnTeam)
+            && same_team
+        {
+            return false;
+        }
+        (own_rule != CollisionRule::PushOtherTeams && their_rule != CollisionRule::PushOtherTeams)
+            || same_team
+    }
+}
+
+/// A holder in the dashed UUID form entities join teams with.
+fn uuid_holder(holder: &str) -> Option<u128> {
+    let b = holder.as_bytes();
+    if b.len() != 36 || [8, 13, 18, 23].iter().any(|&i| b[i] != b'-') {
+        return None;
+    }
+    let hex: String = holder.chars().filter(|&c| c != '-').collect();
+    u128::from_str_radix(&hex, 16).ok()
+}
+
 /// The named text colour of a `ChatFormatting` colour id.
 pub fn named_color(id: u8) -> Option<vanillite_protocol::text::NamedColor> {
     vanillite_protocol::text::NamedColor::from_name(color_name(id))
@@ -1002,6 +1052,35 @@ impl Scoreboard {
     /// Whether any holder is in a team.
     pub fn has_team_members(&self) -> bool {
         !self.team_of.is_empty()
+    }
+
+    /// The team collision rules for this tick's `pushEntities` ([`TeamPush`]); `None` while
+    /// no team with members has a rule other than `always` (nothing to filter).
+    pub fn team_push(&self) -> Option<TeamPush> {
+        let active = self
+            .teams
+            .values()
+            .any(|t| t.collision_rule != CollisionRule::Always && !t.players.is_empty());
+        if !active {
+            return None;
+        }
+        let mut push = TeamPush::default();
+        for (index, name) in self.team_order.iter().enumerate() {
+            let Some(team) = self.teams.get(name) else {
+                continue;
+            };
+            let entry = (
+                u32::try_from(index).unwrap_or(u32::MAX),
+                team.collision_rule,
+            );
+            for holder in &team.players {
+                match uuid_holder(holder) {
+                    Some(uuid) => push.uuids.insert(uuid, entry),
+                    None => push.names.insert(holder.as_str().into(), entry),
+                };
+            }
+        }
+        Some(push)
     }
 
     /// The team of a holder (`getPlayersTeam`).

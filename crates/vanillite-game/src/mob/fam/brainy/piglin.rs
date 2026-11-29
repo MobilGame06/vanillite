@@ -742,7 +742,7 @@ pub fn specific_sensor(t: &mut Tick<'_, '_>) {
                         adults.push(id);
                     }
                 }
-                Kind::WitherSkeleton if nemesis.is_none() => nemesis = Some(id),
+                Kind::WitherSkeleton | Kind::Wither if nemesis.is_none() => nemesis = Some(id),
                 _ => {
                     if zombified.is_none() && is_zombified(t, id) {
                         zombified = Some(id);
@@ -794,7 +794,7 @@ pub fn brute_sensor(t: &mut Tick<'_, '_>) {
     let nemesis = sensing::visible_find_closest(t, |t, id| {
         t.ents
             .mob(id)
-            .is_some_and(|m| m.kind == Kind::WitherSkeleton)
+            .is_some_and(|m| matches!(m.kind, Kind::WitherSkeleton | Kind::Wither))
     });
     let nearby = nearby_adult_piglins(t);
     let b = brain::brain(t);

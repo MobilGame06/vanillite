@@ -979,7 +979,7 @@ fn is_creative_or_spectator(t: &Tick<'_, '_>, id: EntityId) -> bool {
 
 /// `getWalkTargetValue(pos)`.
 fn walk_target_value(t: &Tick<'_, '_>, pos: BlockPos) -> f64 {
-    kinds::walk_target_value(t.mob_ref().kind, t.level, &t.cx.env, pos)
+    kinds::mob_walk_target_value(t.mob_ref(), t.level, &t.cx.env, pos)
 }
 
 /// `DefaultRandomPos.getPos(mob, h, v)`.
@@ -1103,16 +1103,7 @@ pub(crate) fn assign_target(m: &mut super::MobData, target: Option<EntityId>) {
 }
 
 fn fluid_jump_threshold(t: &Tick<'_, '_>) -> f64 {
-    if let Some(v) =
-        super::fam::undead::cubes::fluid_jump_threshold(t.mob_ref(), t.core().dims().height)
-    {
-        return v;
-    }
-    if super::eye_height(t.mob_ref()) < 0.4 {
-        0.0
-    } else {
-        0.4
-    }
+    super::living::fluid_jump_threshold(t)
 }
 
 // --- Goal behaviour -------------------------------------------------------------------------
@@ -1122,6 +1113,10 @@ pub(crate) fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
     if matches!(g, Goal::LookAtPlayer { .. }) && t.mob_ref().kind == Kind::Fox {
         // `FoxLookAtPlayerGoal.canUse`: `super.canUse()` first (it draws its chance).
         return can_use_goal(t, g) && super::fam::companion::fox::can_look(t.mob_ref());
+    }
+    if matches!(g, Goal::LookAtPlayer { .. }) && t.mob_ref().kind == Kind::Panda {
+        // `PandaLookAtPlayerGoal.canUse`: the chance and the search, then `canPerformAction`.
+        return can_use_goal(t, g) && super::fam::companion::panda::can_perform(t);
     }
     if matches!(g, Goal::Melee { .. }) {
         match t.mob_ref().kind {

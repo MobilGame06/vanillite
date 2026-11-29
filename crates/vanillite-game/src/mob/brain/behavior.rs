@@ -1475,11 +1475,7 @@ fn check_extra(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
     match b {
         Behavior::Swim { .. } => {
             let f = t.mob_ref().fluids;
-            let threshold = if crate::mob::eye_height(t.mob_ref()) < 0.4 {
-                0.0
-            } else {
-                0.4
-            };
+            let threshold = crate::mob::living::fluid_jump_threshold(t);
             f.water_height > threshold || f.in_lava()
         }
         Behavior::MoveToTargetSink {
@@ -1513,7 +1509,14 @@ fn check_extra(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
                 Some(MemValue::Damage(kind, _)) => t.env.types.is(*kind, *causes),
                 _ => false,
             };
-            hurt || brain_ref(t).has(M::IsPanicking)
+            // `CamelPanic`: not while a mob rides a camel husk (`isMobControlled`).
+            let mob_controlled = t.mob_ref().kind == Kind::CamelHusk
+                && t.ents
+                    .riding
+                    .passengers_of(t.id)
+                    .first()
+                    .is_some_and(|&p| t.ents.mob(p).is_some());
+            (hurt || brain_ref(t).has(M::IsPanicking)) && !mob_controlled
         }
         Behavior::AnimalMakeLove { partner, .. } => {
             let partner = *partner;

@@ -726,18 +726,9 @@ pub fn filter_hurt(
     Some(amount)
 }
 
-/// `Warden.hurtServer` after the damage: anger at the attacker, which becomes the attack target
-/// when it hit directly or stands within 5 blocks.
-pub fn after_hurt(
-    level: &Level,
-    ents: &mut Entities,
-    env: &mut Env<'_>,
-    cx: &mut MobContext,
-    target: EntityId,
-    source: &DamageSource,
-    took: bool,
-) {
-    let _ = (level, cx, took);
+/// `Warden.hurtServer` after `super.hurtServer` (also when it took no damage): anger at the
+/// attacker, which becomes the attack target when it hit directly or stands within 5 blocks.
+pub fn after_hurt(ents: &mut Entities, env: &mut Env<'_>, target: EntityId, source: &DamageSource) {
     let no_ai = ents.mob(target).is_none_or(|m| m.no_ai);
     if no_ai || is_digging_or_emerging(ents, target) {
         return;

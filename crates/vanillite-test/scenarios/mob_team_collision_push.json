@@ -1,0 +1,187 @@
+{
+  "description": "EntitySelector.pushableBy in LivingEntity.pushEntities (#424, gaps I-26, T-03): pairs of pigs standing in each other push apart unless their teams' collision rules forbid it: a member of a 'never' team pushes nothing and is not pushed, two members of a 'pushOwnTeam' team don't push each other (but a member and a pig without a team do), a member of a 'pushOtherTeams' team and a pig without a team don't push each other.",
+  "tier": "fast",
+  "time": 6000,
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      28,
+      -56,
+      16
+    ]
+  ],
+  "ticks": 60,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        28,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        16
+      ],
+      "to": [
+        28,
+        -58,
+        16
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        16
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        28,
+        -60,
+        0
+      ],
+      "to": [
+        28,
+        -58,
+        16
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "team add never"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "team modify never collisionRule never"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "team add own"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "team modify own collisionRule pushOwnTeam"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "team add other"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "team modify other collisionRule pushOtherTeams"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 3.5 -60 8.5 {UUID:[I;1,2,6,1],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "team join never 00000001-0000-0002-0000-000600000001"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 3.6 -60 8.5 {UUID:[I;1,2,6,2],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 8.5 -60 8.5 {UUID:[I;1,2,6,3],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "team join own 00000001-0000-0002-0000-000600000003"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 8.6 -60 8.5 {UUID:[I;1,2,6,4],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "team join own 00000001-0000-0002-0000-000600000004"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 13.5 -60 8.5 {UUID:[I;1,2,6,5],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "team join own 00000001-0000-0002-0000-000600000005"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 13.6 -60 8.5 {UUID:[I;1,2,6,6],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 18.5 -60 8.5 {UUID:[I;1,2,6,7],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "team join other 00000001-0000-0002-0000-000600000007"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 18.6 -60 8.5 {UUID:[I;1,2,6,8],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 23.5 -60 8.5 {UUID:[I;1,2,6,9],PersistenceRequired:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 23.6 -60 8.5 {UUID:[I;1,2,6,10],PersistenceRequired:1b}"
+    }
+  ]
+}

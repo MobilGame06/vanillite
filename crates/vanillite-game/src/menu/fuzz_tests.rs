@@ -140,7 +140,7 @@ fn act(
         // `container_button_click`.
         2..=6 => {
             if inv.container.is_none()
-                || !super::container::still_valid(inv, level, &|_| true, &|_| true)
+                || !super::container::still_valid(inv, level, None, &|_| true, &|_| true)
             {
                 return false;
             }
@@ -187,7 +187,7 @@ fn act(
                 })
                 .collect();
             let carried = random_prediction(rng);
-            if !super::container::still_valid(inv, level, &|_| true, &|_| true) {
+            if !super::container::still_valid(inv, level, None, &|_| true, &|_| true) {
                 return false;
             }
             super::container::with_view(inv, level, Vec3::default(), None, None, |view| {

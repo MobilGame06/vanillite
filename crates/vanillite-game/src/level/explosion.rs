@@ -774,6 +774,14 @@ impl Level {
             // through the mob system, items here (`ItemEntity.hurtServer`: health 5).
             let is_boat = crate::vehicle::BoatKind::of(kind).is_some()
                 || crate::minecart::MinecartKind::of(kind).is_some();
+            // `VehicleEntity.ignoreExplosion`: without `mob_griefing` a mob's explosion
+            // neither hurts nor pushes boats and minecarts.
+            if is_boat
+                && !self.settings.mob_griefing
+                && indirect.is_some_and(|i| self.entities.mob(i).is_some())
+            {
+                continue;
+            }
             // `ItemEntity.ignoreExplosion`: an explosion that does not affect block-like
             // entities (wind charges; with `mob_griefing` off every explosion that keeps the
             // blocks) neither hurts nor pushes items.

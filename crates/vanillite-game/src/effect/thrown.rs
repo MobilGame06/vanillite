@@ -173,23 +173,9 @@ fn thrown_mut(ents: &mut Entities, id: EntityId) -> Option<&mut ThrownPotion> {
     }
 }
 
-/// `Entity.canBeHitByProjectile`: alive and pickable (living entities but spectators,
-/// vehicles, end crystals, item frames, paintings and cushions).
+/// `Entity.canBeHitByProjectile` ([`crate::mob::projectile::can_be_hit_by_projectile`]).
 pub fn can_be_hit(ents: &Entities, id: EntityId) -> bool {
-    if let Some(m) = ents.mob(id) {
-        return m.is_alive();
-    }
-    if let Some(p) = ents.player(id) {
-        return !p.survival.is_dead_or_dying()
-            && p.game_mode != vanillite_config::GameMode::Spectator;
-    }
-    if ents.boat(id).is_some() || ents.minecart(id).is_some() {
-        return true;
-    }
-    if crate::decoration::pickable(ents, id) {
-        return true;
-    }
-    matches!(ents.special(id), Some(SpecialData::EndCrystal(c)) if !c.removed)
+    crate::mob::projectile::can_be_hit_by_projectile(ents, id)
 }
 
 /// Whether `id` is a living entity (mob or player).
@@ -261,7 +247,7 @@ pub fn tick(t: &mut SpecialTick<'_, '_>) {
     let mut best: Option<(EntityId, f64, Vec3)> = None;
     for other in candidates {
         // `canHitEntity`: the owner (and what rides with it) only after the potion left it.
-        if !can_be_hit(t.ents, other) || (!left_owner && Some(other) == owner) {
+        if !crate::mob::projectile::can_hit_entity(t.ents, other, owner, left_owner) {
             continue;
         }
         let Some(oe) = t.ents.store.get(other) else {
@@ -320,14 +306,9 @@ pub fn tick(t: &mut SpecialTick<'_, '_>) {
     // `checkLeftOwner`.
     if !left_owner {
         let probe = new_box.expand_towards(v.x, v.y, v.z).inflate(1.0, 1.0, 1.0);
-        let inside = owner.is_some_and(|o| {
-            t.ents
-                .store
-                .get(o)
-                .is_some_and(|oe| oe.aabb().intersects(&probe) && can_be_hit(t.ents, o))
-        });
+        let left = crate::mob::projectile::outside_owner_range(t.ents, owner, &probe);
         if let Some(p) = thrown_mut(t.ents, id) {
-            p.left_owner = !inside;
+            p.left_owner = left;
         }
     }
     if hit.is_none() {
@@ -380,7 +361,11 @@ fn on_hit(
     if let Some((pos, _)) = block {
         crate::mob::missile::hit_block(t.level, t.cx, id, pos, at);
     }
-    // `super.onHit`: the land game event comes first.
+    // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the owner's
+    // look, then the land game event.
+    if let Some(target) = hit_entity {
+        crate::mob::attack::aim_deflect(t.ents, target, owner, owner);
+    }
     crate::mob::missile::land_event(t.env.out, t.level, id, owner, block.map(|(b, _)| b), at);
     if let Some((pos, face)) = block
         && PotionContents::of_stack(&stack).is_in("minecraft:douses_fire")

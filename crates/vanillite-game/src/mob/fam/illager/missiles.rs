@@ -72,13 +72,12 @@ fn hit_face(pos: BlockPos, at: Vec3, velocity: Vec3) -> u8 {
 
 use crate::mob::missile::margin;
 
-/// Whether the projectile may hit `target` (`canHitEntity`): a live living entity, the owner
-/// only once it left it.
+/// Whether the projectile may hit `target` (`canHitEntity`).
 fn can_hit(ents: &Entities, d: &MissileData, me: EntityId, target: EntityId) -> bool {
     if target == me {
         return false;
     }
-    crate::effect::thrown::can_be_hit(ents, target) && (d.left_owner || d.owner != Some(target))
+    crate::mob::projectile::can_hit_entity(ents, target, owner(ents, d), d.left_owner)
 }
 
 /// `ProjectileUtil.getHitResultOnMoveVector`: the first block along the move, or the nearest
@@ -148,12 +147,7 @@ fn check_left_owner(ents: &Entities, me: EntityId, d: &mut MissileData) {
         .aabb()
         .expand_towards(v.x, v.y, v.z)
         .inflate(1.0, 1.0, 1.0);
-    let inside = d.owner.is_some_and(|o| {
-        ents.store
-            .get(o)
-            .is_some_and(|oe| oe.aabb().intersects(&aabb))
-    });
-    d.left_owner = !inside;
+    d.left_owner = crate::mob::projectile::outside_owner_range(ents, owner(ents, d), &aabb);
 }
 
 /// The owner if it still exists.
@@ -241,8 +235,9 @@ fn fireball_tick(t: &mut MissileTick<'_, '_>) {
     // `applyInertia`.
     let in_water = is_water(t.level.block(BlockPos::containing(pos.x, pos.y, pos.z)));
     v = fireball_inertia(v, d.acceleration, in_water);
-    let owner_gone = d.owner.is_some_and(|o| !t.ents.store.contains(o));
-    if owner_gone || !t.level.is_loaded(BlockPos::containing(pos.x, pos.y, pos.z)) {
+    // `(owner == null || !owner.isRemoved()) && hasChunkAt`: `getOwner` never returns a
+    // removed entity, so only an unloaded chunk discards it.
+    if !t.level.is_loaded(BlockPos::containing(pos.x, pos.y, pos.z)) {
         discard(t);
         return;
     }
@@ -287,6 +282,7 @@ fn deflected(t: &mut MissileTick<'_, '_>, hit: Hit, hurting: bool) -> bool {
 
 fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3) {
     hit_block(t, hit);
+    redirect(t, d, hit);
     let me = t.id;
     let fireball = t.env.types.named("minecraft:fireball");
     match hit {
@@ -337,7 +333,7 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
         let fire = t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING);
         t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
             source: Some(me),
-            indirect: d.owner,
+            indirect: owner(t.ents, d),
             pos: at,
             radius,
             mob: true,
@@ -567,6 +563,7 @@ fn bullet_tick(t: &mut MissileTick<'_, '_>) {
 
 fn bullet_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
     hit_block(t, hit);
+    redirect(t, d, hit);
     let me = t.id;
     match hit {
         Hit::Entity(target, _) => {
@@ -651,6 +648,20 @@ fn hit_block(t: &mut MissileTick<'_, '_>, hit: Hit) {
     }
 }
 
+/// `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the owner's look
+/// (a shulker bullet sends it on along its own motion).
+fn redirect(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
+    let Hit::Entity(target, _) = hit else {
+        return;
+    };
+    let shooter = owner(t.ents, d);
+    if d.kind == MissileKind::ShulkerBullet {
+        crate::mob::attack::momentum_deflect(t.ents, target, t.id, shooter);
+    } else {
+        crate::mob::attack::aim_deflect(t.ents, target, shooter, shooter);
+    }
+}
+
 /// `Projectile.onHit`'s `PROJECTILE_LAND` of this projectile's hit.
 fn land(t: &mut MissileTick<'_, '_>, hit: Hit) {
     let (block, at) = match hit {
@@ -658,7 +669,7 @@ fn land(t: &mut MissileTick<'_, '_>, hit: Hit) {
         Hit::Block(pos, at, _) => (Some(pos), at),
         Hit::Miss => return,
     };
-    let owner = t.ents.missile(t.id).and_then(|d| d.owner);
+    let owner = t.ents.missile(t.id).and_then(|d| owner(t.ents, d));
     crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, block, at);
 }
 
@@ -787,6 +798,7 @@ fn potion_tick(t: &mut MissileTick<'_, '_>) {
 /// `AbstractThrownPotion.onHit` and `ThrownSplashPotion.onHitAsPotion`.
 fn potion_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3) {
     hit_block(t, hit);
+    redirect(t, d, hit);
     let me = t.id;
     // `super.onHit` first: the land game event.
     land(t, hit);

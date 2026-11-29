@@ -202,6 +202,20 @@ pub fn dimensions(m: &MobData) -> Dimensions {
     }
 }
 
+/// The eye height of [`dimensions`] where it is not the type's: babies (`withEyeHeight`
+/// 1.38 standing, 0.41 sitting) and sitting adults (`scalable`: 0.85 of the height).
+pub fn eye_height(m: &MobData) -> Option<f32> {
+    if !matches!(m.kind, Kind::Camel | Kind::CamelHusk) {
+        return None;
+    }
+    match (is_sitting(m), m.baby) {
+        (true, true) => Some(0.41),
+        (true, false) => Some(dimensions(m).height * 0.85),
+        (false, true) => Some(1.38),
+        (false, false) => None,
+    }
+}
+
 /// Applies the pose and dimensions after the sitting state changed.
 fn apply_pose(t: &mut Tick<'_, '_>) {
     let sitting = is_sitting(t.mob_ref());
