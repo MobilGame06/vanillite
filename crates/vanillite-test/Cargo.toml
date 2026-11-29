@@ -29,6 +29,7 @@ vanillite-world.workspace = true
 vanillite-worldgen.workspace = true
 
 [dev-dependencies]
+mimalloc = { version = "0.1", default-features = false }
 tokio.workspace = true
 
 [lints]
