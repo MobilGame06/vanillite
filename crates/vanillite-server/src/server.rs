@@ -925,12 +925,7 @@ impl ServerBuilder {
         server.ticks_until_autosave = server.autosave_interval();
         let _ = server.global.handle.set(server.handle());
         if let Some(net) = &server.net {
-            crate::admin::start_rcon(
-                &server.config,
-                &net.network,
-                server.handle(),
-                &server.global,
-            );
+            crate::admin::start_rcon(&server.config, &net.network, server.handle());
             crate::admin::start_query(&server.config, &net.network, Arc::clone(&net.query));
         }
         for world in &server.config.extra_worlds.clone() {
@@ -2112,23 +2107,46 @@ impl Server {
         });
     }
 
-    /// Runs `task` on the overworld now with the other worlds' levels at hand (sequential
-    /// mode), else as a task of the overworld's thread without them.
+    /// An RCON command (`DedicatedServer.runCommand`): run like a console command, its
+    /// feedback (also of what runs in other worlds) goes to `reply`.
+    pub(crate) fn run_rcon_command(&mut self, line: String, reply: Box<dyn FnOnce(String) + Send>) {
+        let global = Arc::clone(&self.global);
+        self.run_on_overworld(move |w, others| {
+            reply(crate::commands::run_rcon_command(w, others, &global, &line));
+        });
+    }
+
+    /// Runs `task` on the overworld now with the other worlds' levels at hand, like Vanilla
+    /// runs console input between the ticks with every level: in sequential mode directly, in
+    /// parallel mode with the worlds their threads lend meanwhile (no world ticks in the
+    /// global phases). Else (no overworld at hand) as a task of the overworld's thread without
+    /// them.
     fn run_on_overworld(
         &mut self,
         task: impl FnOnce(&mut ServerWorld, crate::commands::OtherLevels<'_>) + Send + 'static,
     ) {
-        if let Worlds::Sequential(worlds) = &mut self.worlds
-            && let Some((Some(overworld), rest)) = worlds.split_first_mut()
-        {
-            let others = std::iter::once(None)
-                .chain(
-                    rest.iter_mut()
-                        .map(|w| w.as_mut().map(ServerWorld::level_mut)),
-                )
-                .collect();
-            task(overworld, others);
-            return;
+        match &mut self.worlds {
+            Worlds::Sequential(worlds) => {
+                if let Some((Some(overworld), rest)) = worlds.split_first_mut() {
+                    let others = std::iter::once(None)
+                        .chain(
+                            rest.iter_mut()
+                                .map(|w| w.as_mut().map(ServerWorld::level_mut)),
+                        )
+                        .collect();
+                    task(overworld, others);
+                    return;
+                }
+            }
+            Worlds::Parallel(_) => {
+                use vanillite_plugin_host::GlobalWorlds;
+                let mut lent = lent::LentWorlds::new(self);
+                lent.lend();
+                if let Some((overworld, others)) = lent.overworld_and_others() {
+                    task(overworld, others);
+                    return;
+                }
+            }
         }
         self.run_in_world(
             WorldId(0),

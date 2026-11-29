@@ -120,6 +120,25 @@ fn with_entity(source: &CommandSource, target: &Target) -> CommandSource {
     out
 }
 
+/// The targets of an `execute` modifier that uses their place: an entity of another world at
+/// hand (a player found by name from the console) is placed there, like Vanilla sees every
+/// level; one of a world not at hand keeps no place.
+fn located(
+    env: &Env<'_>,
+    source: &CommandSource,
+    args: &Args,
+) -> Result<Vec<Target>, CommandError> {
+    let mut targets = select::optional(env, source, selector(args, "targets")?)?;
+    for t in targets.iter_mut().filter(|t| t.place.is_none()) {
+        t.place = env.level_ref(t.world).and_then(|level| {
+            let id = select::find_uuid(&level.entities, t.uuid)?;
+            let e = level.entities.store.get(id)?;
+            Some((e.pos(), e.rot().y_rot, e.rot().x_rot))
+        });
+    }
+    Ok(targets)
+}
+
 /// `withLevel(e.level).withPosition(e.position).withRotation(e.getRotationVector())`.
 fn at_entity(source: &CommandSource, target: &Target) -> Option<CommandSource> {
     let (pos, y_rot, x_rot) = target.place?;
@@ -271,7 +290,7 @@ pub(crate) fn modify(
             .iter()
             .map(|t| with_entity(source, t))
             .collect()),
-        ExecuteOp::At => Ok(select::optional(env, source, selector(args, "targets")?)?
+        ExecuteOp::At => Ok(located(env, source, args)?
             .iter()
             .filter_map(|t| at_entity(source, t))
             .collect()),
@@ -282,7 +301,7 @@ pub(crate) fn modify(
             out.anchor = Anchor::Feet;
             one(out)
         }
-        ExecuteOp::PositionedAs => Ok(select::optional(env, source, selector(args, "targets")?)?
+        ExecuteOp::PositionedAs => Ok(located(env, source, args)?
             .iter()
             .filter_map(|t| {
                 let (pos, _, _) = t.place?;
@@ -311,7 +330,7 @@ pub(crate) fn modify(
             out.rot = super::exec::resolve_rotation(source, c);
             one(out)
         }
-        ExecuteOp::RotatedAs => Ok(select::optional(env, source, selector(args, "targets")?)?
+        ExecuteOp::RotatedAs => Ok(located(env, source, args)?
             .iter()
             .filter_map(|t| {
                 let (_, y, x) = t.place?;
@@ -327,7 +346,7 @@ pub(crate) fn modify(
         }
         ExecuteOp::FacingEntity => {
             let anchor = args.anchor("anchor").copied().unwrap_or(Anchor::Feet);
-            Ok(select::optional(env, source, selector(args, "targets")?)?
+            Ok(located(env, source, args)?
                 .iter()
                 .filter_map(|t| Some(facing(source, anchor_of(t, anchor)?)))
                 .collect())

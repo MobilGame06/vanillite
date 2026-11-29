@@ -328,3 +328,73 @@ fn global_callbacks_use_every_world_and_open_worlds_at_once() {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+/// #473: RCON gets the output of commands that find a player in another dimension or run
+/// there (`execute in`, `execute as ... at @s`), in both tick modes: like Vanilla, console
+/// input runs between the ticks with every level at hand.
+#[test]
+fn rcon_sees_commands_in_other_dimensions() {
+    for (name, toml) in [
+        ("rcon-sequential", ""),
+        (
+            "rcon-parallel",
+            "[performance.tick]\nparallel-dimensions = true\n",
+        ),
+    ] {
+        let (dir, mut server) = start(name, toml);
+        let rcon = |server: &mut Server, line: &str| {
+            let out = Arc::new(Mutex::new(None));
+            let sink = Arc::clone(&out);
+            server.run_rcon_command(
+                line.to_owned(),
+                Box::new(move |text| *sink.lock().unwrap() = Some(text)),
+            );
+            let text = out.lock().unwrap().take();
+            text.unwrap_or_else(|| panic!("{name}: `{line}` answered at once"))
+        };
+        let uuid = 0x4730;
+        let _inbound = server.join_unread("Traveller", uuid, None);
+        for _ in 0..3 {
+            server.step_once();
+        }
+        let tp = rcon(
+            &mut server,
+            "execute in minecraft:the_nether run tp Traveller 0 100 0",
+        );
+        assert!(tp.contains("commands.teleport.success"), "{name}: {tp}");
+        let nether = WorldId(1);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let mut got = String::new();
+        while Instant::now() < deadline {
+            server.step_once();
+            got = rcon(&mut server, "data get entity Traveller Pos");
+            if server.world_of(uuid) == Some(nether) && got.contains("commands.data.entity.query") {
+                break;
+            }
+        }
+        assert!(got.contains("commands.data.entity.query"), "{name}: {got}");
+        let found = rcon(
+            &mut server,
+            "execute in minecraft:the_nether if entity @a[name=Traveller,distance=0..]",
+        );
+        assert!(
+            found.contains("commands.execute.conditional.pass"),
+            "{name}: {found}"
+        );
+        let missing = rcon(
+            &mut server,
+            "execute in minecraft:overworld if entity @a[name=Traveller,distance=0..]",
+        );
+        assert!(
+            missing.contains("commands.execute.conditional.fail"),
+            "{name}: {missing}"
+        );
+        let at = rcon(
+            &mut server,
+            "execute as Traveller at @s run data get entity @s Pos",
+        );
+        assert!(at.contains("commands.data.entity.query"), "{name}: {at}");
+        server.shutdown();
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

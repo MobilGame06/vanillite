@@ -25,9 +25,6 @@ use vanillite_protocol::packets::common::{ServerLink, ServerLinkLabel};
 use vanillite_protocol::text::Component;
 use vanillite_protocol::types::Uuid;
 
-use crate::global::Global;
-use crate::world::WorldId;
-
 /// `DedicatedServerProperties.getServerPackInfo`: the pack of `resource-pack`, if set.
 pub(crate) fn resource_pack(p: &ServerProperties) -> Option<ResourcePackInfo> {
     let url = p.resource_pack.clone();
@@ -267,7 +264,6 @@ pub(crate) fn start_rcon(
     config: &Config,
     network: &vanillite_net::Network,
     handle: crate::server::ServerHandle,
-    global: &Arc<Global>,
 ) {
     let (p, admin) = (&config.properties, &config.server.admin);
     if !p.enable_rcon {
@@ -287,16 +283,9 @@ pub(crate) fn start_rcon(
         );
         return;
     }
-    let weak = Arc::downgrade(global);
     let runner: RconRunner = Arc::new(move |line, reply| {
-        let weak = weak.clone();
-        handle.run_in_world(WorldId(0), move |w| {
-            let output = weak
-                .upgrade()
-                .map(|g| crate::commands::run_rcon_command(w, &g, &line))
-                .unwrap_or_default();
-            reply(output);
-        });
+        // Between the ticks with every world at hand, like the console.
+        handle.run_global(move |server| server.run_rcon_command(line, reply));
     });
     let rcon = RconConfig {
         bind,

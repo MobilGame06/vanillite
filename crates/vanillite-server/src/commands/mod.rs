@@ -120,6 +120,14 @@ impl<'a> Env<'a> {
         self.others.get_mut(world.index())?.as_deref_mut()
     }
 
+    /// [`Self::level_of`] for reading.
+    pub(crate) fn level_ref(&self, world: WorldId) -> Option<&vanillite_game::level::Level> {
+        if world == self.world {
+            return Some(&*self.level);
+        }
+        self.others.get(world.index())?.as_deref()
+    }
+
     /// The other levels at hand with their worlds.
     pub(crate) fn other_levels(
         &self,
@@ -766,10 +774,18 @@ pub(crate) fn run_quiet_command(
     run_server_command_at(world, others, global, line, SourceKind::Server, pos, None);
 }
 
-/// An RCON command (`DedicatedServer.runCommand`), run on the overworld: its feedback.
-pub(crate) fn run_rcon_command(world: &mut ServerWorld, global: &Global, line: &str) -> String {
+/// An RCON command (`DedicatedServer.runCommand`), run on the overworld with the `others`
+/// at hand: its feedback.
+pub(crate) fn run_rcon_command(
+    world: &mut ServerWorld,
+    others: OtherLevels<'_>,
+    global: &Global,
+    line: &str,
+) -> String {
     let buffer = Arc::new(std::sync::Mutex::new(String::new()));
-    run_server_command(world, global, line, SourceKind::Rcon(Arc::clone(&buffer)));
+    let pos = global.systems.spawn();
+    let kind = SourceKind::Rcon(Arc::clone(&buffer));
+    run_server_command_at(world, others, global, line, kind, pos, None);
     std::mem::take(
         &mut *buffer
             .lock()
@@ -970,6 +986,7 @@ pub(crate) fn run_collected(
     run_server_command(world, global, line, SourceKind::Rcon(Arc::clone(buffer)));
 }
 
+#[cfg(test)]
 fn run_server_command(world: &mut ServerWorld, global: &Global, line: &str, kind: SourceKind) {
     let pos = global.systems.spawn();
     run_server_command_at(world, Vec::new(), global, line, kind, pos, None);
