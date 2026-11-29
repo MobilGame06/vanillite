@@ -10,7 +10,7 @@
 //! the radius around the point where the mode started; `straight:<speed>[:<turn s>]` flies
 //! straight in a random direction per bot at `<speed>` blocks per second (a number or a
 //! preset: `walk`, `sprint`, `elytra`, `boat`), turning to a new random direction every
-//! `<turn s>` seconds if given; `spread:<radius>` flies at boat speed to a random point within
+//! `<turn s>` seconds if given (a change from one straight mode to another keeps the direction); `spread:<radius>` flies at boat speed to a random point within
 //! the radius around the point where the mode started and hovers there; `still` stands where
 //! the server put the bot (e.g. after a `/tp`); `survival` plays like a survival player near
 //! the point where the mode started: it walks on the ground within the radius, every few
