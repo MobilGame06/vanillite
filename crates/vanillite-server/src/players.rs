@@ -1737,11 +1737,21 @@ impl WorldPlayers {
             .world(self.level.dimension.as_str())
             .map_or(0, |w| u32::from(w.0));
         let message = join::left_message(crate::scoreboard::display_name(global, &name, uuid));
+        // The player's persistent data stays writable for the event (saved with the player).
+        let mut data = level
+            .entities
+            .persistent_data_mut(id)
+            .map(std::mem::take)
+            .unwrap_or_default();
         let message = crate::plugins::player_message(global, message, |json| {
             let mut view =
-                crate::plugins::LevelView::new(vanillite_game::hooks::HookWorld::of(level), world);
+                crate::plugins::LevelView::new(vanillite_game::hooks::HookWorld::of(level), world)
+                    .with_leaving(uuid, &mut data);
             global.plugins.player_leave(&mut view, uuid, &name, json)
         });
+        if let Some(d) = level.entities.persistent_data_mut(id) {
+            *d = data;
+        }
         self.save_player(level, Some(global), id);
         level.remove_root_vehicle(id);
         self.store_pearls(level, global, uuid);

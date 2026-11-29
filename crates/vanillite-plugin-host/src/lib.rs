@@ -392,6 +392,10 @@ pub trait ServerAccess: Send + Sync {
     fn registry_tag(&self, _registry: &str, _tag: &str) -> Option<Vec<String>> {
         None
     }
+    /// The JSON of an entry of a data-driven registry, `None` for an unknown registry or entry.
+    fn registry_entry(&self, _registry: &str, _key: &str) -> Option<String> {
+        None
+    }
     /// Sends an online player its command tree again; `false` when offline.
     fn update_commands(&self, _player: u128) -> bool {
         false

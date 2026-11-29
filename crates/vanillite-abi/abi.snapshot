@@ -1,4 +1,4 @@
-abi 1.23
+abi 1.24
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -417,6 +417,8 @@ const entity_prop::PORTAL_COOLDOWN: u32 = 19
 const entity_prop::SNEAKING: u32 = 20
 const entity_prop::SPRINTING: u32 = 21
 const entity_prop::NETWORK_ID: u32 = 22
+const entity_prop::WIDTH: u32 = 23
+const entity_prop::HEIGHT: u32 = 24
 const attribute_op::ADD_VALUE: u32 = 0
 const attribute_op::ADD_MULTIPLIED_BASE: u32 = 1
 const attribute_op::ADD_MULTIPLIED_TOTAL: u32 = 2
@@ -936,7 +938,7 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1496 align=8
+struct HostApi size=1504 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1126,3 +1128,4 @@ struct HostApi size=1496 align=8
   bedrock_send_form: unsafeextern"C"fn(PluginId,Uuid,Str,*mutu32)->Status @1472
   player_data_load: unsafeextern"C"fn(PluginId,Uuid,*constByteSink)->Status @1480
   player_data_save: unsafeextern"C"fn(PluginId,Uuid,Bytes)->Status @1488
+  registry_entry: unsafeextern"C"fn(PluginId,Str,Str,*constByteSink)->Status @1496

@@ -95,8 +95,11 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     let entity_ref = entities.store.get(id).ok_or(status::NOT_FOUND)?;
-    if prop == p::NETWORK_ID {
-        return Ok(f64::from(entity_ref.network_id().0));
+    match prop {
+        p::NETWORK_ID => return Ok(f64::from(entity_ref.network_id().0)),
+        p::WIDTH => return Ok(f64::from(entity_ref.dims().width)),
+        p::HEIGHT => return Ok(f64::from(entity_ref.dims().height)),
+        _ => {}
     }
     let flags = entity_ref.flags();
     match prop {
@@ -171,7 +174,13 @@ pub(super) fn entity_set(
     let id = any_entity(w.0.entities(), entity)?;
     if matches!(
         prop,
-        p::MAX_HEALTH | p::ON_GROUND | p::SNEAKING | p::SPRINTING | p::NETWORK_ID
+        p::MAX_HEALTH
+            | p::ON_GROUND
+            | p::SNEAKING
+            | p::SPRINTING
+            | p::NETWORK_ID
+            | p::WIDTH
+            | p::HEIGHT
     ) {
         return Err(status::INVALID_ARGUMENT);
     }

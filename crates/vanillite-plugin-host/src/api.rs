@@ -215,6 +215,7 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
     bedrock_send_form,
     player_data_load,
     player_data_save,
+    registry_entry,
 };
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs
@@ -3005,6 +3006,24 @@ unsafe extern "C" fn registry_tag(
         };
         match server!(inner).registry_tag(registry, tag) {
             Some(entries) => write_sink(sink, entries.join("\n").as_bytes()),
+            None => status::NOT_FOUND,
+        }
+    })
+}
+
+/// `registry_entry` (ABI 1.24): the JSON of a data-driven registry entry.
+unsafe extern "C" fn registry_entry(
+    id: abi::PluginId,
+    registry: abi::Str,
+    key: abi::Str,
+    sink: *const abi::ByteSink,
+) -> Status {
+    with(id, |inner, _| {
+        let (Ok(registry), Ok(key)) = (arg(registry), arg(key)) else {
+            return status::INVALID_ARGUMENT;
+        };
+        match server!(inner).registry_entry(registry, key) {
+            Some(json) => write_sink(sink, json.as_bytes()),
             None => status::NOT_FOUND,
         }
     })

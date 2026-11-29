@@ -43,7 +43,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 23;
+pub const ABI_MINOR: u16 = 24;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -1317,6 +1317,12 @@ abi! {
             /// The entity's network id in packets (`Entity.getId`, Bukkit's `getEntityId`;
             /// read only). Since ABI 1.12.
             NETWORK_ID = 22,
+            /// The width of its bounding box in blocks, for its current pose and size (read
+            /// only). Since ABI 1.24.
+            WIDTH = 23,
+            /// The height of its bounding box in blocks, for its current pose and size (read
+            /// only). Since ABI 1.24.
+            HEIGHT = 24,
         }
         /// Attribute modifier operations (`entity_attribute_modifier`), as `/attribute`.
         /// Since ABI 1.6.
@@ -3241,6 +3247,11 @@ abi! {
             /// the truth then and is saved when the player leaves), [`status::INVALID_ARGUMENT`]
             /// for NBT that does not decode. From any thread. Since ABI 1.23.
             pub player_data_save: unsafe extern "C" fn(PluginId, Uuid, Bytes) -> Status,
+            /// The data of an entry of a data-driven registry (e.g. `minecraft:enchantment`,
+            /// `minecraft:sharpness`) as loaded from the data packs: its JSON to the sink.
+            /// [`status::NOT_FOUND`] for an unknown registry or entry. From any thread. Since
+            /// ABI 1.24.
+            pub registry_entry: unsafe extern "C" fn(PluginId, Str, Str, *const ByteSink) -> Status,
         }
     }
 }
