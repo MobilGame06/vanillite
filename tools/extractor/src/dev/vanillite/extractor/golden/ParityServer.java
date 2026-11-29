@@ -46,7 +46,6 @@ import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.dimension.LevelStem;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.WorldGenSettings;
@@ -110,7 +109,9 @@ public final class ParityServer extends MinecraftServer {
         access,
         packs,
         stem,
-        Optional.of(new GameRules(WorldDataConfiguration.DEFAULT.enabledFeatures())),
+        // No initial rules: they would overwrite the world's saved `game_rules.dat` (a fresh
+        // world gets the defaults either way; `world.level`, #398).
+        Optional.empty(),
         Proxy.NO_PROXY,
         DataFixers.getDataFixer(),
         new Services(null, null, null, new NoNames(), null),
