@@ -132,6 +132,8 @@ function Close-Popup([IntPtr] $Login) {
     @(Get-AppWindow | Where-Object { $_ -ne $Login }).Count -eq 0
 }
 
+# PowerShell unrolls the returned array: an empty one arrives as $null, so callers wrap the
+# call in @() (StrictMode has no .Count on $null).
 function Get-SigningCertificate {
     @(Get-ChildItem Cert:\CurrentUser\My -ErrorAction SilentlyContinue | Where-Object {
             $_.HasPrivateKey -and ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' })
@@ -146,7 +148,7 @@ while (@(Get-AppWindow).Count -eq 0) {
     if ((Get-Date) -gt $deadline) { throw 'SimplySign Desktop opened no window within 60 s.' }
     Start-Sleep -Seconds 1
 }
-$login = (Get-AppWindow)[0]
+$login = @(Get-AppWindow)[0]
 # The update check may open its question a moment later; close it before typing.
 for ($i = 0; $i -lt 5; $i++) {
     Start-Sleep -Seconds 1
@@ -172,7 +174,7 @@ function Submit-Login([switch] $TokenOnly) {
 
 Submit-Login
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-while ((Get-SigningCertificate).Count -eq 0) {
+while (@(Get-SigningCertificate).Count -eq 0) {
     if ($app.HasExited) { throw "SimplySign Desktop exited during the login (exit code $($app.ExitCode))." }
     if ((Get-Date) -gt $deadline) { throw "No code signing certificate in Cert:\CurrentUser\My $TimeoutSeconds s after the login." }
     if (@(Get-AppWindow | Where-Object { $_ -ne $login }).Count -gt 0) {
@@ -184,6 +186,6 @@ while ((Get-SigningCertificate).Count -eq 0) {
     }
     Start-Sleep -Seconds 3
 }
-foreach ($certificate in Get-SigningCertificate) {
+foreach ($certificate in @(Get-SigningCertificate)) {
     Write-Host "Certificate available: $($certificate.Subject), thumbprint $($certificate.Thumbprint), valid until $($certificate.NotAfter.ToString('yyyy-MM-dd'))"
 }
