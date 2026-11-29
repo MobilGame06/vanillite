@@ -503,16 +503,28 @@ impl ClientboundHalf {
         self.track(body);
         if cacheable {
             let protocol = self.version.protocol;
-            if let Some(cached) = packet.translated(protocol, |body| {
-                self.run(body).ok().flatten().map(<[u8]>::to_vec)
+            if let Some(cached) = packet.translated(protocol, |body| match self.run(body) {
+                Ok(out) => out.map(<[u8]>::to_vec),
+                Err(e) => {
+                    log::debug!(
+                        "multiversion: dropped an untranslatable packet {:#04x} for {}: {e}",
+                        packet_id(body).unwrap_or(-1),
+                        self.version.id
+                    );
+                    None
+                }
             }) {
                 return cached;
             }
         }
+        let version = self.version.id;
         match self.run(body) {
             Ok(out) => out,
             Err(e) => {
-                log::debug!("multiversion: dropped an untranslatable packet: {e}");
+                log::debug!(
+                    "multiversion: dropped an untranslatable packet {:#04x} for {version}: {e}",
+                    packet_id(body).unwrap_or(-1),
+                );
                 None
             }
         }

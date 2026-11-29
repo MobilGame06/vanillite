@@ -14,6 +14,7 @@ use crate::entity_data::{self, Tables};
 use crate::generated::v26_2 as g;
 use crate::io;
 use crate::items::{self, Maps};
+use crate::legacy;
 use crate::table::{PacketTable, Remap};
 use crate::{Result, State};
 use g::new_configuration_clientbound as ncc;
@@ -21,6 +22,7 @@ use g::new_play_clientbound as npc;
 use g::new_play_serverbound as nps;
 use g::old_configuration_serverbound as ocs;
 use g::old_play_serverbound as ops;
+use vanillite_nbt::{List, Tag};
 use vanillite_protocol::Error;
 use vanillite_protocol::codec::{Reader, write_varint};
 use vanillite_protocol::components::Ref;
@@ -43,6 +45,7 @@ pub(crate) fn open(deep: bool) -> (Box<dyn ClientboundStep>, Box<dyn Serverbound
             pos: [0.0; 3],
             rot: [0.0; 2],
             interacted: false,
+            accepted: false,
         }),
     )
 }
@@ -114,6 +117,39 @@ fn pot_decorations(value: &[u8], out: &mut Vec<u8>) -> Result<()> {
     for id in ids.iter().take(len) {
         write_varint(out, *id);
     }
+    Ok(())
+}
+
+/// A block entity's update tag. A decorated pot's `sherds` are four optional item stack
+/// templates in 26.3 (`back`, `left`, `right`, `front`) and in 26.2 a list of the four item
+/// names in that order, brick for a plain side; the 26.2 client drops the pot's data otherwise.
+fn block_entity_nbt(kind: i32, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
+    let pot = u16::try_from(kind)
+        .ok()
+        .and_then(|k| vanillite_data::registry::BLOCK_ENTITY_TYPE.name(k))
+        == Some("minecraft:decorated_pot");
+    if !pot {
+        return io::nbt(r, out);
+    }
+    let Some(Tag::Compound(mut root)) = legacy::read_tag(r)? else {
+        return Err(Error::Invalid("decorated pot data"));
+    };
+    if let Some(Tag::Compound(sides)) = root.remove("sherds")
+        && !sides.is_empty()
+    {
+        let names = ["back", "left", "right", "front"].map(|side| {
+            let id = match sides.get(side) {
+                Some(Tag::Compound(template)) => template.get("id"),
+                _ => None,
+            };
+            match id {
+                Some(Tag::String(id)) => Tag::String(id.clone()),
+                _ => Tag::String("minecraft:brick".to_owned()),
+            }
+        });
+        root.insert("sherds", Tag::List(List(names.into())));
+    }
+    vanillite_nbt::write::write_network_compound(&root, out)?;
     Ok(())
 }
 
@@ -304,10 +340,15 @@ impl Clientbound {
                 io::write_len(out, n);
                 for _ in 0..n {
                     io::bytes(r, out, 3)?;
-                    io::varint(r, out)?;
-                    io::nbt(r, out)?;
+                    let kind = io::varint(r, out)?;
+                    block_entity_nbt(kind, r, out)?;
                 }
                 light_data(r, out)?;
+            }
+            npc::BLOCK_ENTITY_DATA => {
+                io::bytes(r, out, 8)?;
+                let kind = io::varint(r, out)?;
+                block_entity_nbt(kind, r, out)?;
             }
             npc::LIGHT_UPDATE => {
                 io::varint(r, out)?;
@@ -987,6 +1028,8 @@ struct Serverbound {
     rot: [f32; 2],
     /// The client interacted or dropped an item in this tick: its swing is not a punch.
     interacted: bool,
+    /// The last packet confirmed a teleport.
+    accepted: bool,
 }
 
 impl ServerboundStep for Serverbound {
@@ -1029,6 +1072,13 @@ impl ServerboundStep for Serverbound {
 
 impl Serverbound {
     fn play(&mut self, id: i32, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<bool> {
+        // 26.2 clients follow a teleport confirmation with `move_player_pos_rot` at the reached
+        // position; 26.3 clients put that position into the confirmation and send no move,
+        // and the server takes a second position before the client's tick end as invalid
+        // movement.
+        if std::mem::take(&mut self.accepted) && id == ops::MOVE_PLAYER_POS_ROT {
+            return Ok(false);
+        }
         match id {
             ops::CLIENT_TICK_END => self.interacted = false,
             ops::USE_ITEM | ops::USE_ITEM_ON => self.interacted = true,
@@ -1083,6 +1133,7 @@ impl Serverbound {
                 out.extend_from_slice(r.take_rest());
             }
             ops::ACCEPT_TELEPORTATION => {
+                self.accepted = true;
                 // 26.3 also wants the position and rotation the client reached.
                 let teleport = io::varint(r, out)?;
                 let found = {

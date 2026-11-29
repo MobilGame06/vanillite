@@ -447,6 +447,21 @@ struct Wire {
     adapter: Option<Box<ClientboundHalf>>,
 }
 
+/// Logs a packet the multi-version layer could not translate for the client (it is dropped).
+fn untranslatable(
+    version: vanillite_multiversion::Version,
+    body: &[u8],
+    e: &vanillite_protocol::Error,
+) {
+    let id = vanillite_protocol::codec::Reader::new(body)
+        .varint()
+        .unwrap_or(-1);
+    log::debug!(
+        "multiversion: dropped untranslatable packet {id:#04x} for {}: {e}",
+        version.id
+    );
+}
+
 impl Wire {
     /// Appends a message to the write buffer. Returns false when the connection is to close.
     fn write(&mut self, msg: Out) -> bool {
@@ -463,7 +478,7 @@ impl Wire {
                         Ok(Some(t)) => encoder.body(t, buf).is_ok(),
                         Ok(None) => true,
                         Err(e) => {
-                            log::debug!("multiversion: untranslatable packet: {e}");
+                            untranslatable(a.version(), &body, &e);
                             true
                         }
                     };
@@ -507,7 +522,7 @@ impl Wire {
                     match a.translate(body) {
                         Ok(Some(t)) => encoder.body(t, buf)?,
                         Ok(None) => {}
-                        Err(e) => log::debug!("multiversion: untranslatable packet: {e}"),
+                        Err(e) => untranslatable(a.version(), body, &e),
                     }
                     while let Some(t) = a.pending() {
                         encoder.body(t, buf)?;
@@ -642,7 +657,7 @@ pub(crate) async fn virtual_writer(
                             match a.translate(body) {
                                 Ok(Some(t)) => bodies.push(t.to_vec()),
                                 Ok(None) => {}
-                                Err(e) => log::debug!("multiversion: untranslatable packet: {e}"),
+                                Err(e) => untranslatable(a.version(), body, &e),
                             }
                             while let Some(t) = a.pending() {
                                 bodies.push(t.to_vec());
@@ -665,10 +680,11 @@ pub(crate) async fn virtual_writer(
             }
             Out::Body(b) | Out::Untapped(b) => match adapter.as_mut() {
                 Some(a) => {
+                    let version = a.version();
                     let t = a
                         .translate(&b)
                         .unwrap_or_else(|e| {
-                            log::debug!("multiversion: untranslatable packet: {e}");
+                            untranslatable(version, &b, &e);
                             None
                         })
                         .map(<[u8]>::to_vec);

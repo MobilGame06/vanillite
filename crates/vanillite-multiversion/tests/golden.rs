@@ -634,13 +634,25 @@ fn commands_tree() {
             ids.new_id("minecraft:command_argument_type", n)
         }
     };
-    // uuid moved; feature is new and becomes a greedy string; integer bounds are kept.
+    let registry = |name: &str| {
+        let mut b = Vec::new();
+        write_str(&mut b, name);
+        b
+    };
+    // uuid moved; feature is new and becomes a greedy string; integer bounds are kept; a
+    // resource of a registry the older client lacks becomes a greedy string too (the client
+    // would fail the whole tree looking it up), one of a registry it has is kept.
     let new = tree(
         ids.new_packet("play", "clientbound", "commands"),
         &[
             arg(t("uuid", false), &[]),
             arg(t("feature", false), &[]),
             arg(t("brigadier:integer", false), &[1, 0, 0, 0, 5]),
+            arg(
+                t("resource", false),
+                &registry("minecraft:no_such_registry"),
+            ),
+            arg(t("resource", false), &registry("minecraft:item")),
         ],
     );
     let want = tree(
@@ -649,6 +661,8 @@ fn commands_tree() {
             arg(t("uuid", true), &[]),
             arg(t("brigadier:string", true), &[2]),
             arg(t("brigadier:integer", true), &[1, 0, 0, 0, 5]),
+            arg(t("brigadier:string", true), &[2]),
+            arg(t("resource", true), &registry("minecraft:item")),
         ],
     );
     assert_eq!(cb(&mut c, &new), Some(want));

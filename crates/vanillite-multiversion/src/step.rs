@@ -41,6 +41,9 @@ pub(crate) const V26_1: i32 = 775;
 /// 26.2 (online mode, session id, team colours).
 pub(crate) const V26_2: i32 = 776;
 
+/// Longest JSON text component a client before 1.20.3 reads (`Component.Serializer`).
+const JSON_TEXT_MAX: usize = 262_144;
+
 /// Teleport id of the teleports a step makes up for rotations (`player_rotation` before 1.21.2,
 /// relative ones before 1.21.9). Vanilla counts its ids up from 0, so this one is never the
 /// server's; the client's acceptance of it is not passed on.
@@ -716,13 +719,31 @@ impl Cx<'_, '_> {
             }
             Cb::SetEquipment => {
                 io::varint(r, out)?;
+                // Slots the older version lacks are left out (body 1.20.5, saddle 1.21.5): its
+                // decoder indexes its slot array with the id and fails the connection.
+                let slots = match self.old() {
+                    v if v < V1_20_5 => 6,
+                    v if v < V1_21_5 => 7,
+                    _ => u8::MAX,
+                };
+                let mut kept: Vec<(u8, Vec<u8>)> = Vec::new();
                 loop {
                     let slot = r.u8()?;
-                    out.push(slot);
-                    self.items().stack(r, out)?;
+                    let mut stack = Vec::new();
+                    self.items().stack(r, &mut stack)?;
+                    if slot & 0x7f < slots {
+                        kept.push((slot & 0x7f, stack));
+                    }
                     if slot & 0x80 == 0 {
                         break;
                     }
+                }
+                let Some(last) = kept.len().checked_sub(1) else {
+                    return Ok(Some(false));
+                };
+                for (i, (slot, stack)) in kept.into_iter().enumerate() {
+                    out.push(if i == last { slot } else { slot | 0x80 });
+                    out.extend_from_slice(&stack);
                 }
             }
             Cb::ContainerSetContent => {
@@ -1639,6 +1660,12 @@ impl Cx<'_, '_> {
     fn component(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
         if self.json() {
             return legacy::component(r, out, true);
+        }
+        if self.next() < V1_20_3 {
+            // JSON in both versions (the step to 1.20.3 converted it).
+            let text = r.string(JSON_TEXT_MAX)?;
+            write_str(out, text);
+            return Ok(());
         }
         io::component(r, out, self.at(V1_21_5))
     }
