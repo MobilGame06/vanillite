@@ -183,6 +183,9 @@ pub enum Interaction {
     Pass,
     /// `SUCCESS`: the block reacted; the player swings their arm.
     Success,
+    /// `SUCCESS_SERVER`: like `Success`, but the client does not predict the swing, so the
+    /// player sees its own swing too (`SwingSource.SERVER_ONLY`).
+    SuccessServer,
     /// `CONSUME`: the block reacted without an arm swing.
     Consume,
     /// `FAIL`.

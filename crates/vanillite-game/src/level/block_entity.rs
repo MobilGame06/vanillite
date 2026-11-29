@@ -218,6 +218,9 @@ pub struct BlockEntities {
     /// The number of moving pistons (`PistonMovingBlockEntity`), whose collision boxes change
     /// without a block change.
     moving_pistons: usize,
+    /// Bumped whenever a shulker box lid moves, which changes the box's collision shape
+    /// without a block change.
+    lid_epoch: u64,
 }
 
 impl BlockEntities {
@@ -259,6 +262,17 @@ impl BlockEntities {
     /// Whether a moving piston is loaded.
     pub fn has_moving_pistons(&self) -> bool {
         self.moving_pistons > 0
+    }
+
+    /// How often a shulker box lid moved: collision shapes stay the same while it does not
+    /// change (and no block changes).
+    pub fn lid_epoch(&self) -> u64 {
+        self.lid_epoch
+    }
+
+    /// A shulker box lid moved ([`BlockEntities::lid_epoch`]).
+    pub fn lid_moved(&mut self) {
+        self.lid_epoch = self.lid_epoch.wrapping_add(1);
     }
 
     /// `setBlockEntity` / `addAndRegisterBlockEntity`: replaces the block entity at `pos`; a
@@ -729,9 +743,6 @@ impl Level {
                     if let BlockEntity::Jukebox(_) = entity {
                         crate::block::jukebox::pop_out_the_item(self, pos);
                     }
-                    if let BlockEntity::Beacon(_) = entity {
-                        crate::block::beacon::removed(self, pos);
-                    }
                     if let BlockEntity::SculkShrieker(_) = entity {
                         crate::block::sculk_shrieker::pre_remove(self, pos, old);
                     }
@@ -745,9 +756,11 @@ impl Level {
                     }
                 }
             }
-            if let Some(BlockEntity::Jukebox(_)) = self.block_entities.remove(pos) {
-                // `setRemoved`.
-                crate::block::jukebox::removed(self, pos, old);
+            // `setRemoved`, also without the side effects.
+            match self.block_entities.remove(pos) {
+                Some(BlockEntity::Jukebox(_)) => crate::block::jukebox::removed(self, pos, old),
+                Some(BlockEntity::Beacon(_)) => crate::block::beacon::removed(self, pos),
+                _ => {}
             }
         }
     }
@@ -1972,7 +1985,12 @@ pub fn pick_stack(level: &Level, pos: BlockPos, item: u16, include_data: bool) -
         }
         _ => {}
     }
-    if name == "minecraft:light" {
+    if name == "minecraft:test_block" {
+        // `TestBlock.getCloneItemStack`: `setModeOnStack`.
+        if let Some(mode) = state.value("mode") {
+            stack.set_component(components::BLOCK_STATE, block_state_property("mode", mode));
+        }
+    } else if name == "minecraft:light" {
         if let Some(l) = state.value("level") {
             stack.set_component(components::BLOCK_STATE, block_state_property("level", l));
         }

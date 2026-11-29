@@ -1,0 +1,27 @@
+{
+  "description": "ShulkerBoxBlock.getShape follows the lid (ShulkerBoxBlockEntity.getBoundingBox) and an opening lid moves the entities it sweeps out of its way (moveCollidedEntities, MoverType.SHULKER_BOX): an item lying on an upward box is lifted and rests on the open lid, an armor stand beside an eastward box is pushed east, a marker armor stand is not.",
+  "tier": "fast",
+  "dimensions": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-16, -61, -16], [31, -57, 31]],
+  "ticks": 45,
+  "setup": [
+    {"op": "set", "pos": [4, -60, 2], "block": "minecraft:shulker_box[facing=up]"},
+    {"op": "set", "pos": [4, -60, 6], "block": "minecraft:red_shulker_box[facing=east]"},
+    {"op": "set", "pos": [4, -60, 10], "block": "minecraft:blue_shulker_box[facing=up]"}
+  ],
+  "entities": [
+    {"name": "alex", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 2.5], "rot": [0, 30]},
+    {"name": "bob", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 6.5], "rot": [0, 30]},
+    {"name": "carl", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 10.5], "rot": [0, 30]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:item 4.5 -59.0 2.5 {Item:{id:\"minecraft:stone\",count:1},PickupDelay:100}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:armor_stand 5.3 -60.0 6.5"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:armor_stand 4.5 -59.0 10.5 {Marker:1b}"},
+    {"tick": 4, "op": "packet", "entity": "alex", "packet": "use_item_on", "data": "000000010000002fc4013f0000003f8000003f000000000001", "what": "UseItemOn { hand 0, 4 -60 2, up, hit (0.5, 1.0, 0.5) }"},
+    {"tick": 5, "op": "packet", "entity": "bob", "packet": "use_item_on", "data": "000000010000006fc4013f0000003f8000003f000000000001", "what": "UseItemOn { hand 0, 4 -60 6, up, hit (0.5, 1.0, 0.5) }"},
+    {"tick": 6, "op": "packet", "entity": "carl", "packet": "use_item_on", "data": "00000001000000afc4013f0000003f8000003f000000000001", "what": "UseItemOn { hand 0, 4 -60 10, up, hit (0.5, 1.0, 0.5) }"},
+    {"tick": 30, "op": "packet", "entity": "alex", "packet": "container_close", "data": "01", "what": "ContainerClose { 1 }"}
+  ]
+}

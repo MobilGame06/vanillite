@@ -283,12 +283,23 @@ fn on_updated(level: &mut Level, owner: Owner) {
     }
 }
 
-/// `[HH:mm:ss] ` of now (UTC) before a message (`CloseableCommandBlockSource`).
+/// How many seconds the local time zone is ahead of UTC at a Unix time.
+static LOCAL_OFFSET: std::sync::OnceLock<fn(i64) -> i64> = std::sync::OnceLock::new();
+
+/// Installs the local time zone of the output stamps (`ZonedDateTime.now()`); without one
+/// they are in UTC. Later calls are ignored.
+pub fn install_local_offset(offset: fn(i64) -> i64) {
+    let _ = LOCAL_OFFSET.set(offset);
+}
+
+/// `[HH:mm:ss] ` of now in the local time zone before a message
+/// (`CloseableCommandBlockSource`).
 fn timestamped(message: Component) -> Component {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let day = secs % 86_400;
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    let local = secs + LOCAL_OFFSET.get().map_or(0, |offset| offset(secs));
+    let day = local.rem_euclid(86_400);
     Component::text(format!(
         "[{:02}:{:02}:{:02}] ",
         day / 3600,

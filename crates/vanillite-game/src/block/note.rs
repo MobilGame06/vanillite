@@ -104,9 +104,10 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, _:
     } else {
         pitch_from_note(i32::from(state.value_index("note").unwrap_or(0)))
     };
+    let mut direct = None;
     let sound = match instrument {
-        // The `note_block_sound` of the head above (`getCustomSoundId`), sent as the
-        // registered sound of that name (a sound only a resource pack knows is not sent).
+        // The `note_block_sound` of the head above (`getCustomSoundId`), sent as a direct
+        // variable range sound event of that name (also one only a resource pack knows).
         "custom_head" => {
             let custom = match level.block_entity(pos.above()) {
                 Some(crate::level::BlockEntity::Skull(s)) => s.note_block_sound.clone(),
@@ -115,14 +116,8 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, _:
             let Some(custom) = custom else {
                 return false;
             };
-            let name = if custom.contains(':') {
-                custom
-            } else {
-                format!("minecraft:{custom}")
-            };
-            vanillite_data::registry::SOUND_EVENT
-                .id(&name)
-                .unwrap_or(u16::MAX)
+            direct = vanillite_protocol::types::Identifier::new(&custom).ok();
+            u16::MAX
         }
         "zombie" => sound_id("block.note_block.imitate.zombie"),
         "skeleton" => sound_id("block.note_block.imitate.skeleton"),
@@ -140,6 +135,33 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, _:
         }
     };
     let seed = level.random().next_long();
+    if let Some(sound) = direct {
+        use vanillite_protocol::packets::play::clientbound::{SoundDirect, SoundSource};
+        // `(int)(x * 8.0)` of the block centre; the range of volume 3 is 48 blocks.
+        let eighths = |v: i32| v.saturating_mul(8).saturating_add(4);
+        let packet = SoundDirect {
+            sound,
+            fixed_range: None,
+            source: SoundSource::Records,
+            x: eighths(pos.x),
+            y: eighths(pos.y),
+            z: eighths(pos.z),
+            volume: 3.0,
+            pitch,
+            seed,
+        };
+        let at = vanillite_base::Vec3::new(
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.5,
+            f64::from(pos.z) + 0.5,
+        );
+        level.output().nearby_packets.push((
+            at,
+            48.0,
+            vanillite_protocol::SharedPacket::of(&packet),
+        ));
+        return true;
+    }
     if sound == u16::MAX {
         return true;
     }

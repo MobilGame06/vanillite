@@ -111,7 +111,12 @@ impl BlockAccess for ChunkBlocks<'_> {
     }
 
     fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        vanillite_game::block::piston::collision_boxes_at(self.1, pos, out);
+        vanillite_game::block::piston::collision_boxes_at(
+            self.1,
+            pos,
+            || self.0.block(pos).map_or(BlockState::AIR, BlockState),
+            out,
+        );
     }
 }
 
@@ -605,6 +610,7 @@ impl GameWorld {
             Ok::<bool, String>(false)
         })();
         self.level.entities.players = players;
+        vanillite_game::block::contact::push_up_deferred(&mut self.level);
         let handled = result?;
         vanillite_game::survival::sleep::run_block_uses(
             &mut self.level,

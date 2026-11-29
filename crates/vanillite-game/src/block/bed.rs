@@ -416,7 +416,7 @@ fn bed_use_without_item(
         relative(pos, facing(state))
     };
     level.player_block_use(ctx.player, head, PlayerBlockUse::Bed);
-    Interaction::Success
+    Interaction::SuccessServer
 }
 
 fn charges(state: BlockState) -> i32 {
@@ -478,13 +478,13 @@ fn anchor_use_without_item(
     }
     if !level.settings.respawn_anchor_works {
         explode_anchor(level, pos);
-        return Interaction::Success;
+        return Interaction::SuccessServer;
     }
     if ctx.respawn_here == Some(pos) {
         return Interaction::Consume;
     }
     level.player_block_use(ctx.player, pos, PlayerBlockUse::AnchorSpawn);
-    Interaction::Success
+    Interaction::SuccessServer
 }
 
 /// `FluidState.is(WATER)`, source or flowing with its amount.

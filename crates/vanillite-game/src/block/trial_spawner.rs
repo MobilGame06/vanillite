@@ -211,9 +211,12 @@ impl TrialConfig {
 
     /// `withSpawning(type)`: only `type` spawns (`SpawnData` with just the entity id).
     #[must_use]
-    pub fn with_spawning(mut self, entity: &str) -> TrialConfig {
+    /// With `extra` (an operator's spawn egg's `entity_data`) merged into the entity
+    /// (`withSpawning(TypedEntityData)`, `loadInto(spawnData)`).
+    pub fn with_spawning(mut self, entity: &str, extra: &Compound) -> TrialConfig {
         let mut e = Compound::new();
         e.insert("id", Tag::String(entity.to_owned()));
+        crate::decoration::stand::merge(&mut e, extra);
         let mut data = Compound::new();
         data.insert("entity", e);
         self.spawn_potentials = SpawnPotentials(vec![(SpawnData(data), 1)]);
@@ -511,12 +514,12 @@ impl TrialSpawner {
         self.cooldown_ends_at = 0;
     }
 
-    /// `TrialSpawner.overrideEntityToSpawn(type)` without the state change: both
-    /// configurations spawn only `entity`, and the data is reset.
-    pub fn override_entity(&mut self, entity: &str) {
+    /// `TrialSpawner.overrideEntityToSpawn(type / entityData)` without the state change: both
+    /// configurations spawn only `entity` with `extra` merged in, and the data is reset.
+    pub fn override_entity(&mut self, entity: &str, extra: &Compound) {
         self.reset();
         for config in [&mut self.normal_config, &mut self.ominous_config] {
-            let c = config.get().with_spawning(entity);
+            let c = config.get().with_spawning(entity, extra);
             let nbt = c.to_nbt();
             *config = ConfigRef::Inline(Box::new(c), nbt);
         }
@@ -993,13 +996,13 @@ fn eject_reward(level: &mut Level, pos: BlockPos, table: &str) {
     level.level_event(None, 3014, pos, 0);
 }
 
-/// `TrialSpawnerBlockEntity.setEntityId` (a spawn egg used on it): the override, then
-/// `setState(INACTIVE)`.
-pub fn set_entity_id(level: &mut Level, pos: BlockPos, entity: &str) {
+/// `TrialSpawnerBlockEntity.setEntityId` / `setEntityData` (a spawn egg used on it, an
+/// operator's with its `entity_data` as `extra`): the override, then `setState(INACTIVE)`.
+pub fn set_entity_id(level: &mut Level, pos: BlockPos, entity: &str, extra: &Compound) {
     let Some(s) = spawner_mut(level, pos) else {
         return;
     };
-    s.override_entity(entity);
+    s.override_entity(entity, extra);
     set_state(level, pos, TrialState::Inactive);
 }
 

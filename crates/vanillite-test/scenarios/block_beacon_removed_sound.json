@@ -1,0 +1,16 @@
+{
+  "description": "BeaconBlockEntity.setRemoved plays the deactivation sound whenever the beacon's block entity goes, also when a command replaces it without block entity side effects (setblock and fill place with UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS) (B1-16).",
+  "tier": "fast",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-16, -61, -16], [31, -57, 31]],
+  "ticks": 12,
+  "entities": [
+    {"name": "alex", "type": "minecraft:player", "client": true, "pos": [2.5, -60.0, 2.5], "rot": [0, 30]}
+  ],
+  "actions": [
+    {"tick": 2, "op": "command", "command": "setblock 4 -60 4 minecraft:beacon"},
+    {"tick": 2, "op": "command", "command": "setblock 6 -60 4 minecraft:beacon"},
+    {"tick": 5, "op": "command", "command": "setblock 4 -60 4 minecraft:stone"},
+    {"tick": 7, "op": "command", "command": "fill 6 -60 4 6 -60 4 minecraft:air"}
+  ]
+}

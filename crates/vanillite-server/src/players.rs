@@ -21,7 +21,7 @@ use vanillite_game::player::chat::ChatInbox;
 use vanillite_game::player::encode::EQUIPMENT_SLOTS;
 use vanillite_game::player::encode::encode_update;
 use vanillite_game::player::join::{self, InfoEntry, LevelInfo};
-use vanillite_game::player::play::{Actor, PlayContext, throw_item};
+use vanillite_game::player::play::{Actor, PlayContext, Swing, throw_item};
 use vanillite_game::player::{
     Body, ChatContext, ChunkSource, ChunkView, ClientInformation, Connection, GameProfile, Handled,
     MoveContext, PacketSink, PlayerData, PlayerState, effective_view_distance,
@@ -831,7 +831,7 @@ impl WorldPlayers {
             .filter(|(_, p)| p.game_mode == GameMode::Spectator)
             .map(|(id, _)| id)
             .collect();
-        let mut swings: Vec<(EntityId, (Hand, bool))> = Vec::new();
+        let mut swings: Vec<(EntityId, (Hand, Swing))> = Vec::new();
         for (row, (id, player)) in players.iter_mut().enumerate() {
             player.connection.play.fast_break_check = rules.digging.fast_break_check;
             let Some(entity) = level.entities.store.get(id) else {
@@ -880,7 +880,7 @@ impl WorldPlayers {
             let protected = |pos: BlockPos| protection.protects(pos, op);
             let (aabb, dims) = (entity.aabb(), entity.dims());
             let mut drops: Vec<Drop> = Vec::new();
-            let mut hands: Vec<(Hand, bool)> = Vec::new();
+            let mut hands: Vec<(Hand, Swing)> = Vec::new();
             let handled = {
                 let mut level = WorldLevel {
                     level: &mut *level,
@@ -929,7 +929,7 @@ impl WorldPlayers {
                     if !drop.stack.is_empty() {
                         hands.push((
                             vanillite_protocol::packets::play::serverbound::Hand::MainHand,
-                            false,
+                            Swing::Use,
                         ));
                     }
                     // Bukkit's `PlayerDropItemEvent`: cancelled, the stack goes back into the
@@ -1068,6 +1068,7 @@ impl WorldPlayers {
             }
         }
         level.entities.players = players;
+        vanillite_game::block::contact::push_up_deferred(level);
         // The bed and anchor clicks, then `STOP_SLEEPING`.
         {
             let hooks = crate::plugins::Hooks::of(global, dimension_name);
@@ -1084,13 +1085,13 @@ impl WorldPlayers {
         }
         let entities = &mut level.entities;
         // Hand swings go to the players that see the swinging one (`sendToTrackingPlayers`).
-        for (id, (hand, attack)) in swings {
+        for (id, (hand, swing)) in swings {
             let Some(network_id) = entities.store.get(id).map(|e| e.network_id().0) else {
                 continue;
             };
             // `LivingEntity.swing(hand, animation, false)`: only when `startIfAble` lets it.
             let Some((kind, duration)) = entities.player_mut(id).and_then(|p| {
-                let animation = if attack {
+                let animation = if swing == Swing::Attack {
                     vanillite_game::item::attack_animation(p.inventory.selected_item())
                 } else {
                     (1, 6)
@@ -1110,6 +1111,12 @@ impl WorldPlayers {
                 if let Some(p) = entities.player(*viewer) {
                     p.connection.sink.send_shared(&packet);
                 }
+            }
+            // `sendToTrackingPlayersAndSelf` for a `SUCCESS_SERVER` use.
+            if swing == Swing::UseServer
+                && let Some(p) = entities.player(id)
+            {
+                p.connection.sink.send_shared(&packet);
             }
         }
         for id in std::mem::take(&mut self.chatting) {

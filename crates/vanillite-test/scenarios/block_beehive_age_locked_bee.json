@@ -1,0 +1,13 @@
+{
+  "description": "BeehiveBlockEntity.Occupant.setBeeReleaseData (updateBeeAge): the time a bee spent in the hive counts towards growing up only when its age is not locked: of two baby bees that leave their hives, the age locked one stays a baby, the other one grows up (B2-40).",
+  "tier": "fast",
+  "level_rng": true,
+  "time": 6000,
+  "rules": {"spawn_monsters": "false", "spawn_mobs": "false"},
+  "region": [[0, -61, 0], [15, -55, 15]],
+  "ticks": 12,
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 4 -60 4 minecraft:beehive[facing=south]{bees:[{entity_data:{id:\"minecraft:bee\",Age:-500,AgeLocked:1b},ticks_in_hive:1000,min_ticks_in_hive:600}]}"},
+    {"tick": 1, "op": "command", "command": "setblock 10 -60 4 minecraft:beehive[facing=south]{bees:[{entity_data:{id:\"minecraft:bee\",Age:-500},ticks_in_hive:1000,min_ticks_in_hive:600}]}"}
+  ]
+}

@@ -66,6 +66,10 @@ pub(crate) fn handle_requests(
                 crate::commands::resolve_book(level, global, id, world, BookAt::Lectern(pos));
                 None
             }
+            ChatRequest::ResolvePlacedLecternBook(pos) => {
+                crate::commands::resolve_book(level, global, id, world, BookAt::PlacedLectern(pos));
+                None
+            }
         };
         // The spam kicks; a plugin may keep the player.
         if let Some(reason) = kicked

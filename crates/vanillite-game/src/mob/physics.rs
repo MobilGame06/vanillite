@@ -36,9 +36,9 @@ pub trait Blocks {
     fn border(&self) -> Option<&WorldBorder> {
         None
     }
-    /// The collision boxes of the `moving_piston` at `pos` relative to it
-    /// (`MovingPistonBlock.getCollisionShape` from its block entity); none without access to
-    /// block entities.
+    /// The collision boxes of the `moving_piston` or shulker box at `pos` relative to it
+    /// (`getCollisionShape` from its block entity, see [`dynamic_boxes`]); none without access
+    /// to block entities.
     fn moving_piston_boxes(&self, _pos: BlockPos, _out: &mut Vec<[f64; 6]>) {}
     /// Whether no block of the section at section coordinates (`x`, `y`, `z`) has a special
     /// collision shape (large, dynamic like a moving piston, or neither empty nor a full cube),
@@ -68,6 +68,27 @@ pub trait Blocks {
     /// when that cannot be told (work done ahead never holds).
     fn stamp(&self) -> Option<Stamp> {
         None
+    }
+}
+
+/// Whether the collision shape of `state` comes from its block entity: a `moving_piston` or a
+/// shulker box (`hasDynamicShape` blocks whose shape [`dynamic_boxes`] gives).
+#[inline]
+pub fn has_dynamic_boxes(state: BlockState) -> bool {
+    // Both have a large collision shape (`hasDynamicShape`): that flag sorts out the rest fast.
+    state.has(flags::LARGE_COLLISION_SHAPE)
+        && (state.block() == ids::MOVING_PISTON
+            || state.block().info().kind == vanillite_data::block::BlockKind::ShulkerBoxBlock)
+}
+
+/// The collision boxes relative to `pos` of the block `state` there with a
+/// [`has_dynamic_boxes`] shape: a moving piston's from its block entity; a shulker box's lid
+/// box (`ShulkerBoxBlock.getShape`), the whole block without its block entity.
+pub fn dynamic_boxes(blocks: &dyn Blocks, state: BlockState, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
+    let start = out.len();
+    blocks.moving_piston_boxes(pos, out);
+    if out.len() == start && state.block() != ids::MOVING_PISTON {
+        out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
     }
 }
 
@@ -117,13 +138,19 @@ impl Blocks for Level {
     }
 
     fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        crate::block::piston::collision_boxes_at(&self.block_entities, pos, out);
+        crate::block::piston::collision_boxes_at(&self.block_entities, pos, || self.block(pos), out);
     }
 
-    /// Moving pistons change their boxes without a block change: none while one moves.
+    /// Moving pistons and shulker box lids change their boxes without a block change: none
+    /// while a piston moves; a moved lid gives a new stamp.
     fn stamp(&self) -> Option<Stamp> {
-        (!self.block_entities.has_moving_pistons())
-            .then(|| Stamp::new(self.chunks.change_epoch(), Some(&self.border)))
+        (!self.block_entities.has_moving_pistons()).then(|| {
+            let epoch = self.chunks.change_epoch();
+            Stamp::new(
+                epoch.wrapping_add(self.block_entities.lid_epoch()),
+                Some(&self.border),
+            )
+        })
     }
 }
 
@@ -391,9 +418,9 @@ fn block_boxes_each(
                     }
                     continue;
                 }
-                if state.block() == ids::MOVING_PISTON {
+                if has_dynamic_boxes(state) {
                     let mut moving = Vec::new();
-                    blocks.moving_piston_boxes(pos, &mut moving);
+                    dynamic_boxes(blocks, state, pos, &mut moving);
                     for b in moving {
                         let shape = Aabb {
                             min_x: ox + b[0],

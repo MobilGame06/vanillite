@@ -345,10 +345,10 @@ fn use_without_item(
             "block.sign.waxed_interact_fail"
         };
         level.play_block_sound(None, pos, sound_id(sound), BLOCKS, 1.0, 1.0);
-        return Interaction::Success;
+        return Interaction::SuccessServer;
     }
     if clicked {
-        return Interaction::Success;
+        return Interaction::SuccessServer;
     }
     let editable = sign
         .text_mut(front)
@@ -358,7 +358,7 @@ fn use_without_item(
     if !other_editing(sign, uuid) && context.may_build && editable {
         sign.editor = uuid;
         level.request_sign_editor(context.player, pos, front);
-        return Interaction::Success;
+        return Interaction::SuccessServer;
     }
     Interaction::Pass
 }

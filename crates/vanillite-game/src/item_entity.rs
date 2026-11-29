@@ -642,9 +642,9 @@ fn block_boxes(
                     continue;
                 }
                 let (dx, dy, dz) = (f64::from(x), f64::from(y), f64::from(z));
-                if state.block() == vanillite_data::block::ids::MOVING_PISTON {
+                if crate::mob::physics::has_dynamic_boxes(state) {
                     let mut moving = Vec::new();
-                    block.moving_piston_boxes(pos, &mut moving);
+                    crate::mob::physics::dynamic_boxes(block, state, pos, &mut moving);
                     for b in moving {
                         let shape = Aabb::new(
                             b[0] + dx,
@@ -1156,11 +1156,11 @@ pub fn age_tick(data: &mut ItemData, lifetime: i16) -> bool {
 /// entity (it has a dynamic shape), so it is full only where the moved block stands whole.
 fn collision_full_block(block: &dyn crate::mob::physics::Blocks, pos: BlockPos) -> bool {
     let state = block.state(pos);
-    if state.block() != vanillite_data::block::ids::MOVING_PISTON {
+    if !crate::mob::physics::has_dynamic_boxes(state) {
         return state.has(block_flags::COLLISION_FULL_BLOCK);
     }
     let mut boxes = Vec::new();
-    block.moving_piston_boxes(pos, &mut boxes);
+    crate::mob::physics::dynamic_boxes(block, state, pos, &mut boxes);
     // `Block.isShapeFullBlock`: the union is exactly the unit cube.
     if boxes
         .iter()

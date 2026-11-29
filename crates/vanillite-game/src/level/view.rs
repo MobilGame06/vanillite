@@ -112,7 +112,7 @@ impl Blocks for LevelView<'_> {
     }
 
     fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        crate::block::piston::collision_boxes_at(self.block_entities, pos, out);
+        crate::block::piston::collision_boxes_at(self.block_entities, pos, || self.state(pos), out);
     }
 
     #[inline]
@@ -154,6 +154,11 @@ impl BlockAccess for LevelView<'_> {
     }
 
     fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        crate::block::piston::collision_boxes_at(self.block_entities, pos, out);
+        crate::block::piston::collision_boxes_at(
+            self.block_entities,
+            pos,
+            || self.block_state(pos).unwrap_or(BlockState::AIR),
+            out,
+        );
     }
 }

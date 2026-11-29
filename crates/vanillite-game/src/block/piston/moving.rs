@@ -177,10 +177,17 @@ fn fills_block(boxes: &[[f64; 6]]) -> bool {
 pub fn collision_boxes_at(
     block_entities: &crate::level::block_entity::BlockEntities,
     pos: BlockPos,
+    state: impl FnOnce() -> BlockState,
     out: &mut Vec<[f64; 6]>,
 ) {
-    if let Some(BlockEntity::MovingPiston(m)) = block_entities.get(pos) {
-        collision_boxes(m, out);
+    match block_entities.get(pos) {
+        Some(BlockEntity::MovingPiston(m)) => collision_boxes(m, out),
+        Some(BlockEntity::Container(c)) => {
+            if let Some(lid) = &c.lid {
+                out.push(crate::block::container::shulker_box_shape(state(), lid));
+            }
+        }
+        _ => {}
     }
 }
 
@@ -396,6 +403,29 @@ fn move_entity(
     piston: Direction,
     direction: Direction,
 ) {
+    move_entity_by(level, id, delta, Some(piston), direction);
+}
+
+/// `entity.move(MoverType.SHULKER_BOX, delta)` along `direction` (`ShulkerBoxBlockEntity.
+/// moveCollidedEntities`): like a piston move without its 0.51 limit, the moving blocks
+/// collide and mobs keep their stuck speed rule (`MoverType.SELF` handling).
+pub fn move_entity_by_shulker_box(
+    level: &mut Level,
+    id: EntityId,
+    delta: f64,
+    direction: Direction,
+) {
+    move_entity_by(level, id, delta, None, direction);
+}
+
+/// [`move_entity`] by a piston moving along `piston`, or by a shulker box lid (`None`).
+fn move_entity_by(
+    level: &mut Level,
+    id: EntityId,
+    delta: f64,
+    piston: Option<Direction>,
+    direction: Direction,
+) {
     // `BlockAttachedEntity.move`: item frames, paintings and cushions break.
     if crate::decoration::ticks(
         level
@@ -425,11 +455,17 @@ fn move_entity(
         if let Some(mut entity) = level.entities.store.get_mut(id) {
             entity.set_pos(to);
         }
-        effects_along(level, id, dims, pos, to);
+        if piston.is_some() {
+            effects_along(level, id, dims, pos, to);
+        }
         return;
     }
-    let Some(wanted) = limit_piston_movement(level, id, wanted) else {
-        return;
+    let wanted = match piston {
+        Some(_) => match limit_piston_movement(level, id, wanted) {
+            Some(wanted) => wanted,
+            None => return,
+        },
+        None => wanted,
     };
     if level.entities.mob(id).is_some() {
         // A mob moves like in its own tick (`LivingEntity` collision, steps, restitution).
@@ -441,9 +477,13 @@ fn move_entity(
                 cx,
                 id,
             };
-            NOCLIP.set(Some(piston));
-            crate::mob::living::move_by_piston(&mut t, wanted);
-            NOCLIP.set(None);
+            if piston.is_some() {
+                NOCLIP.set(piston);
+                crate::mob::living::move_by_piston(&mut t, wanted);
+                NOCLIP.set(None);
+            } else {
+                crate::mob::living::move_self(&mut t, wanted);
+            }
         });
         return;
     }
@@ -464,7 +504,7 @@ fn move_entity(
         .map_or(0.0, |m| m.attrs.step_height as f32);
     let mut boxes = std::mem::take(&mut level.pistons.boxes);
     let solid = entity_collisions(level, id, aabb, wanted);
-    NOCLIP.set(Some(piston));
+    NOCLIP.set(piston);
     let moved = if solid.is_empty() {
         crate::mob::physics::collide_in_context(
             &level.view(),
@@ -530,7 +570,9 @@ fn move_entity(
             entity.set_velocity(v);
         }
     }
-    effects_along(level, id, dims, pos, to);
+    if piston.is_some() {
+        effects_along(level, id, dims, pos, to);
+    }
 }
 
 /// `applyEffectsFromBlocks(previousPos, position())`.
