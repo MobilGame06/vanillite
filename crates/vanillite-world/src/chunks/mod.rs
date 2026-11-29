@@ -2083,7 +2083,7 @@ impl Chunks {
                 light,
             } => {
                 self.relighting.clear();
-                self.apply_relit(changes, &read, light);
+                self.apply_relit(changes, read, light);
                 self.start_relights();
             }
             Done::Encoded {
@@ -2249,27 +2249,35 @@ impl Chunks {
 
     /// Applies a light update, unless the light of a chunk it writes changed since the update
     /// read it (initial light of a neighbour arrived): then its changes are queued again.
+    /// `read` is sorted by position (the job's [`Neighbours`]).
     fn apply_relit(
         &mut self,
         changes: Vec<(ChunkPos, Vec<BlockPos>)>,
-        read: &[Arc<ProtoChunk>],
+        read: Vec<Arc<ProtoChunk>>,
         light: Vec<(ChunkPos, ChunkLight)>,
     ) {
-        let current = |holders: &FxHashMap<ChunkPos, Holder>, pos: ChunkPos| {
-            holders
-                .get(&pos)
-                .filter(|holder| !holder.busy)
-                .and_then(|holder| holder.chunk.as_ref().cloned())
-        };
         let unchanged = light.iter().all(|(pos, _)| {
-            let before = read.iter().find(|chunk| chunk.pos == *pos);
-            match (current(&self.holders, *pos), before) {
-                (Some(now), Some(before)) => now.chunk.light() == before.chunk.light(),
+            let before = read
+                .binary_search_by_key(pos, |chunk| chunk.pos)
+                .ok()
+                .map(|index| &read[index]);
+            let now = self
+                .holders
+                .get(pos)
+                .filter(|holder| !holder.busy)
+                .and_then(|holder| holder.chunk.as_ref());
+            match (now, before) {
+                (Some(now), Some(before)) => {
+                    Arc::ptr_eq(now, before) || now.chunk.light() == before.chunk.light()
+                }
                 // Unloaded meanwhile: nothing to write.
                 (None, _) => !self.holders.contains_key(pos),
                 (Some(_), None) => false,
             }
         });
+        // The snapshots share the chunks with the holders: gone before the light is written,
+        // `Arc::make_mut` below copies no chunk that only the holder holds.
+        drop(read);
         if !unchanged {
             for (pos, blocks) in changes {
                 self.relight.entry(pos).or_default().extend(blocks);
@@ -4007,6 +4015,7 @@ impl Chunks {
         let max = self.settings.max_relights.max(1);
         let mut changes = Vec::new();
         let mut read: Vec<Arc<ProtoChunk>> = Vec::new();
+        let mut in_read = FxHashSet::default();
         let pending: Vec<ChunkPos> = self.relight.keys().copied().collect();
         for center in pending {
             if changes.len() >= max {
@@ -4036,7 +4045,7 @@ impl Chunks {
             }
             for (pos, holder) in around {
                 if let Some(chunk) = holder.chunk.as_ref()
-                    && !read.iter().any(|other| other.pos == pos)
+                    && in_read.insert(pos)
                 {
                     read.push(Arc::clone(chunk));
                 }
