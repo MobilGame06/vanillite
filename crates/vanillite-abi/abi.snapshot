@@ -1,4 +1,4 @@
-abi 1.28
+abi 1.29
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -479,6 +479,7 @@ const packet_direction::SERVERBOUND: u32 = 1
 const packet_id::ANY: i32 = -1
 const packet_listen::BROADCAST: u32 = 1
 const packet_listen::IGNORE_CANCELLED: u32 = 2
+const packet_listen::CONCURRENT: u32 = 4
 const packet_event::BROADCAST: u32 = 1
 const packet_event::REPLACED: u32 = 2
 const packet_send::SKIP_LISTENERS: u32 = 1

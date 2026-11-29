@@ -203,6 +203,15 @@ impl PacketFilter {
         self.flags |= abi::packet_listen::IGNORE_CANCELLED;
         self
     }
+
+    /// For a `serialized` plugin: the listener runs without the plugin's lock, on the network
+    /// threads, at the same time as the plugin's other calls and as itself for other
+    /// connections ([`abi::packet_listen::CONCURRENT`]); what it touches must be thread-safe.
+    /// Since ABI 1.29.
+    pub fn concurrent(mut self) -> PacketFilter {
+        self.flags |= abi::packet_listen::CONCURRENT;
+        self
+    }
 }
 
 /// A registered packet listener, for [`Server::remove_packet_listener`].
