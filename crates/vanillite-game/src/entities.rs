@@ -156,6 +156,10 @@ pub struct Entities {
     pub by_network_id: FxHashMap<i32, EntityId>,
     /// Primed TNT kind data.
     pub primed_tnts: Dense<PrimedTntData>,
+    /// The plugins' NPCs ([`Entities::npc`]); empty in a world without any.
+    pub npcs: FxHashMap<EntityId, crate::npc::Npc>,
+    /// The UUIDs of the player NPCs removed since [`Entities::take_npcs_gone`].
+    pub(crate) npcs_gone: Vec<u128>,
     /// Entity tags (`Entity.tags`) of the entities that have any.
     tags: std::collections::HashMap<EntityId, Vec<String>>,
     /// Plugins' persistent data (`BukkitValues`, as Paper saves it) of the entities that have
@@ -924,6 +928,13 @@ impl Entities {
     /// [`Entities::despawn`] of an entity that lives on elsewhere (unloaded into its chunk,
     /// moved to another world): it keeps its scores.
     pub fn despawn_kept(&mut self, id: EntityId) -> Option<Removed> {
+        if !self.npcs.is_empty()
+            && let Some(npc) = self.npcs.remove(&id)
+            && npc.player.is_some()
+            && let Some(e) = self.store.get(id)
+        {
+            self.npcs_gone.push(e.uuid());
+        }
         self.unlink(id);
         let removed = self.store.despawn(id)?;
         if !self.portals.is_empty() {

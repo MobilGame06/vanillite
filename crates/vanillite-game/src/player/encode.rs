@@ -851,6 +851,13 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
             // `HangingEntity.getAddEntityPacket`: the direction and the block position.
             let hanging = crate::decoration::add_entity_packet(entities, message.entity);
             let pos = hanging.map_or(pos, |(_, p)| p);
+            // A player NPC (a mannequin): clients see a player, created from its profile.
+            let npc_player = entities.npc_player(message.entity);
+            let kind = if npc_player.is_some() {
+                ids::PLAYER
+            } else {
+                kind
+            };
             let add = SharedPacket::of(&AddEntity {
                 entity_id: id,
                 uuid: Uuid(uuid),
@@ -903,6 +910,7 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
                     .player(message.entity)
                     .and_then(|p| crate::effect::living::player_pairing_attributes(id, p)),
             };
+            let info = npc_player.map(|n| SharedPacket::of(&crate::npc::info_update(uuid, n)));
             if data.is_none()
                 && attributes.is_none()
                 && gear.is_none()
@@ -910,10 +918,11 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
                 && riding.is_none()
                 && link.is_none()
             {
-                return Some(vec![add]);
+                return Some(info.into_iter().chain([add]).collect());
             }
             // `sendPairingData` bundles the spawn with its data and equipment.
-            let mut packets = vec![SharedPacket::of(&BundleDelimiter), add];
+            let mut packets: Vec<_> = info.into_iter().collect();
+            packets.extend([SharedPacket::of(&BundleDelimiter), add]);
             if let Some(items) = data {
                 packets.push(SharedPacket::of(&SetEntityData {
                     entity_id: id,

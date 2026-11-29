@@ -84,6 +84,9 @@ pub struct State {
     pub hide_description: bool,
     /// Mannequin: the stored pose.
     pub mannequin_pose: Pose,
+    /// Mannequin: a player NPC ([`crate::npc`]), which clients see as a player: its data stops
+    /// at the player's own (`Avatar`'s main hand and model parts).
+    pub as_player: bool,
 }
 
 impl Default for State {
@@ -104,6 +107,7 @@ impl Default for State {
             description: None,
             hide_description: false,
             mannequin_pose: Pose::Standing,
+            as_player: false,
         }
     }
 }
@@ -1045,6 +1049,9 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     }
     w.varint(15, serializer::HUMANOID_ARM, i32::from(s.right_handed), 1);
     w.byte(16, s.layers, 0);
+    if s.as_player {
+        return;
+    }
     let profile = profile_wire(&s.profile);
     let empty = profile_wire(&Tag::Compound(Compound::new()));
     w.raw(17, serializer::RESOLVABLE_PROFILE, profile == empty, |o| {
