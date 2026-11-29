@@ -391,8 +391,8 @@ To release: set the workspace version (and the `version` of every internal crate
 
 - `.github/workflows/release.yml` builds the release profile for Linux (static musl, x86_64 and
   aarch64, cargo-zigbuild, plus `vanillite-gnu` for plugins), Windows (x86_64, static C runtime) and macOS (aarch64 and x86_64),
-  packs each binary with LICENSE, NOTICE and a README.txt (`scripts/release/package.sh`,
-  template `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and
+  packs each binary with LICENSE, NOTICE, THIRD-PARTY-LICENSES and a README.txt
+  (`scripts/release/package.sh`, template `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and
   generated notes. A manual run (`gh workflow run release.yml --ref <branch>`) is a dry run: the
   archives become workflow artifacts and nothing is published.
 - `.github/workflows/docker.yml` pushes the linux/amd64 and linux/arm64 image to Docker Hub with
@@ -403,6 +403,14 @@ To release: set the workspace version (and the `version` of every internal crate
   builds nothing and only points the moving tags, as the branch's `meta.sh` computes them, at the
   published image of that release (`gh workflow run docker.yml --ref dev -f
   release_tag=v0.1.0-beta.3+mc26.3 -f retag=true`).
+
+THIRD-PARTY-LICENSES comes from `scripts/release/third-party-licenses.py` (needs cargo-about:
+`cargo install --locked cargo-about --features cli`): the licences of every crate in the
+server's dependency graph for the built targets, the bundled C sources and the static C library,
+checked against the allow list of `deny.toml`. The build embeds the file `VANILLITE_THIRD_PARTY_LICENSES`
+names (`vanillite license --third-party`); without it a note stands in its place. The Docker
+image and `cargo xtask docker` generate it themselves; CI's dependency job runs the script, so a
+new dependency without an allowed, readable licence fails there.
 
 The binaries hold everything but Mojang's data: the first start downloads the pinned server jar
 into `cache/` (internet access needed once, no Java).

@@ -1,6 +1,6 @@
 //! The licence files of the release archives, embedded: the server is also downloaded as a bare
-//! binary, so `vanillite --license` prints them and the start writes the missing ones into the
-//! server folder.
+//! binary, so `vanillite --license` prints them (`--third-party` the third-party licences) and
+//! the start writes the missing ones into the server folder.
 
 use std::path::Path;
 
@@ -8,13 +8,23 @@ const LICENSE: &str = include_str!("../../../LICENSE");
 const NOTICE: &str = include_str!("../../../NOTICE");
 /// The template `scripts/release/package.sh` fills for the archives.
 const README: &str = include_str!("../../../scripts/release/README.txt");
+/// The licences of the third-party code in the binary (see `build.rs`).
+const THIRD_PARTY: &str = include_str!(concat!(env!("OUT_DIR"), "/THIRD-PARTY-LICENSES"));
+/// Whether `THIRD_PARTY` is the list (release builds) or only a note.
+const HAS_THIRD_PARTY: bool = !env!("VANILLITE_THIRD_PARTY").is_empty();
 
-/// `vanillite license`: LICENSE, then NOTICE.
-pub fn print() {
-    println!("{LICENSE}\n{NOTICE}");
+/// `vanillite license`: LICENSE, then NOTICE; with `third_party` the third-party licences.
+pub fn print(third_party: bool) {
+    if third_party {
+        print!("{THIRD_PARTY}");
+    } else {
+        println!(
+            "{LICENSE}\n{NOTICE}\nThe licences of the third-party software in this program: vanillite license --third-party"
+        );
+    }
 }
 
-/// Writes LICENSE, NOTICE and README.txt into `dir` where they are missing; costs a few
+/// Writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt into `dir` where they are missing; costs a few
 /// `stat` calls once they exist. Failures only warn: the server runs without them.
 pub fn write_missing(dir: &Path) {
     if !dir.is_dir() {
@@ -23,8 +33,12 @@ pub fn write_missing(dir: &Path) {
     for (name, text) in [
         ("LICENSE", LICENSE.to_owned()),
         ("NOTICE", NOTICE.to_owned()),
+        ("THIRD-PARTY-LICENSES", THIRD_PARTY.to_owned()),
         ("README.txt", readme()),
     ] {
+        if name == "THIRD-PARTY-LICENSES" && !HAS_THIRD_PARTY {
+            continue;
+        }
         let path = dir.join(name);
         if path.exists() {
             continue;

@@ -99,8 +99,9 @@ xattr -d com.apple.quarantine vanillite-*   # macOS only: the binary is not sign
 ```
 
 (On macOS, opening it once with right-click > Open works too.) It carries the licence files: the
-first start writes `LICENSE`, `NOTICE` and `README.txt` next to it, and `vanillite --license`
-prints the licence and notices. On Linux, Paper and Spigot plugins need the archive: it holds
+first start writes `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES` and `README.txt` next to it,
+`vanillite --license` prints the licence and notices and `vanillite --license --third-party` the
+licences of the third-party software in it. On Linux, Paper and Spigot plugins need the archive: it holds
 `vanillite-gnu`, the build that loads them, and `vanillite-x86-64-v3` (AVX2).
 
 `vanillite --help` lists the commands (`run`, `health`, `convert`, `export`, `upgrade-world`,
@@ -332,7 +333,9 @@ Apache 2.0 like the project. Report security problems privately, see [SECURITY.m
 ## License
 
 Copyright 2026 Hannes Thöne. Licensed under the [Apache License, Version 2.0](LICENSE); see
-[NOTICE](NOTICE) for third-party attributions.
+[NOTICE](NOTICE) for third-party attributions. The release archives, binaries and Docker image
+(`/licenses/`) carry THIRD-PARTY-LICENSES with the licences of the third-party software they
+contain.
 
 Vanillite is not an official Minecraft product and is not approved by, associated with or
 endorsed by Mojang or Microsoft. Minecraft is a trademark of Mojang AB. Vanillite contains no

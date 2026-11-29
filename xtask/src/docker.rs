@@ -31,6 +31,8 @@ const ARCHES: &[(&str, &str, &str)] = &[
         "aarch64-unknown-linux-gnu",
     ),
 ];
+/// The file the server build embeds as its third-party licences (crates/vanillite/build.rs).
+const THIRD_PARTY_ENV: &str = "VANILLITE_THIRD_PARTY_LICENSES";
 /// The glibc version the glibc build links against (zigbuild's target suffix).
 const GLIBC: &str = "2.28";
 
@@ -150,13 +152,24 @@ pub fn docker(host: Option<&str>) -> Command {
     cmd
 }
 
-/// Cross-compiles the static release binaries into `target/docker/<arch>/vanillite`.
+/// Cross-compiles the static release binaries into `target/docker/<arch>/vanillite`, with the
+/// third-party licences of the Linux targets embedded and in `<arch>/licenses/`.
 fn build_binaries(root: &Path) -> Result<()> {
+    let licenses = root.join("target/docker/THIRD-PARTY-LICENSES");
+    let mut about = Command::new("python3");
+    about
+        .current_dir(root)
+        .arg("scripts/release/third-party-licenses.py");
+    for (_, triple, gnu) in ARCHES {
+        about.args(["--target", triple, "--target", gnu]);
+    }
+    run(about.arg("--output").arg(&licenses))?;
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let mut cmd = Command::new(&cargo);
     cmd.current_dir(root)
         .args(["zigbuild", "--release", "--locked", "-p", "vanillite"])
-        .env(ZIG_X86_CFLAGS.0, ZIG_X86_CFLAGS.1);
+        .env(ZIG_X86_CFLAGS.0, ZIG_X86_CFLAGS.1)
+        .env(THIRD_PARTY_ENV, &licenses);
     for (_, triple, _) in ARCHES {
         cmd.args(["--target", triple]);
     }
@@ -169,7 +182,8 @@ fn build_binaries(root: &Path) -> Result<()> {
     gnu.current_dir(root)
         .args(["zigbuild", "--release", "--locked", "-p", "vanillite"])
         .args(["--features", "mimalloc"])
-        .env("CFLAGS_x86_64_unknown_linux_gnu", ZIG_X86_CFLAGS.1);
+        .env("CFLAGS_x86_64_unknown_linux_gnu", ZIG_X86_CFLAGS.1)
+        .env(THIRD_PARTY_ENV, &licenses);
     for (_, _, target) in ARCHES {
         gnu.arg("--target").arg(format!("{target}.{GLIBC}"));
     }
@@ -183,7 +197,8 @@ fn build_binaries(root: &Path) -> Result<()> {
         .args(["zigbuild", "--release", "--locked", "-p", "vanillite"])
         .args(["--target", ARCHES[0].1, "--target-dir", "target/v3"])
         .env(ZIG_X86_CFLAGS.0, ZIG_X86_CFLAGS.1)
-        .env("RUSTFLAGS", "-C target-cpu=x86-64-v3");
+        .env("RUSTFLAGS", "-C target-cpu=x86-64-v3")
+        .env(THIRD_PARTY_ENV, &licenses);
     run(&mut v3)?;
     let copy = |from: std::path::PathBuf, arch: &str, name: &str| -> Result<()> {
         let dir = root.join("target/docker").join(arch);
@@ -192,6 +207,10 @@ fn build_binaries(root: &Path) -> Result<()> {
         Ok(())
     };
     for (arch, triple, gnu) in ARCHES {
+        let dir = root.join("target/docker").join(arch).join("licenses");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        std::fs::copy(&licenses, dir.join("THIRD-PARTY-LICENSES"))
+            .map_err(|e| format!("{}: {e}", licenses.display()))?;
         copy(
             root.join("target").join(triple).join("release/vanillite"),
             arch,

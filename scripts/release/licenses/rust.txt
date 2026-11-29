@@ -1,0 +1,5 @@
+The Rust standard library (core, alloc, std and their dependencies), compiled into the binary
+https://github.com/rust-lang/rust
+Copyright (c) The Rust Project Contributors
+Licensed under the MIT License or the Apache License, Version 2.0, at your option; the texts of
+both are in this file.

@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# The Vanillite server image: one static (musl) binary on an empty base.
+# The Vanillite server image: one static (musl) binary on an empty base. /licenses/ holds the
+# licences (LICENSE, NOTICE, THIRD-PARTY-LICENSES, THIRD-PARTY-IMAGE.txt).
 #
 #   docker build -t vanillite .                       builds the binary in the image
 #   cargo xtask docker [--push]                       builds the binaries on the host (faster,
@@ -19,8 +20,11 @@ ARG BINARY=build
 FROM --platform=$BUILDPLATFORM rust:1.99.0-slim-bookworm AS build
 ARG ZIG_VERSION=0.14.1
 ARG ZIGBUILD_VERSION=0.24.1
-RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils ca-certificates \
+ARG CARGO_ABOUT_VERSION=0.9.3
+RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils ca-certificates python3 \
     && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL "https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-$(uname -m)-unknown-linux-musl.tar.gz" \
+       | tar -xz --strip-components=1 -C /usr/local/cargo/bin "cargo-about-${CARGO_ABOUT_VERSION}-$(uname -m)-unknown-linux-musl/cargo-about" \
     && curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-$(uname -m)-linux-${ZIG_VERSION}.tar.xz" \
        | tar -xJ -C /opt && ln -s /opt/zig-*/zig /usr/local/bin/zig \
     && cargo install --locked cargo-zigbuild --version "${ZIGBUILD_VERSION}" \
@@ -42,6 +46,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
       arm64) triple=aarch64-unknown-linux-musl gnu=aarch64-unknown-linux-gnu evex= ;; \
       *) echo "unsupported architecture ${TARGETARCH}" >&2; exit 1 ;; \
     esac \
+    # The third-party licences of both builds: into the image and embedded in the binaries.
+    && mkdir -p /out/licenses \
+    && python3 scripts/release/third-party-licenses.py --target "${triple}" --target "${gnu}" \
+       --output /out/licenses/THIRD-PARTY-LICENSES \
+    && export VANILLITE_THIRD_PARTY_LICENSES=/out/licenses/THIRD-PARTY-LICENSES \
     # zig's clang turns off evex512 for the x86-64 baseline; libdeflate's AVX-512 code needs it.
     && CFLAGS_x86_64_unknown_linux_musl=-mevex512 cargo zigbuild --release --locked -p vanillite --target "${triple}" \
     && mkdir -p /out && cp "target/${triple}/release/vanillite" /out/vanillite \
@@ -91,11 +100,21 @@ COPY --from=debian /usr/lib/aarch64-linux-gnu/libc.so.6 /usr/lib/aarch64-linux-g
      /lib/aarch64-linux-gnu/
 FROM glibc-${TARGETARCH} AS glibc
 
+# The licences: Vanillite's, the third-party ones of the binaries (from the binary stage) and
+# those of the image's other programs, with Debian's copyright files of the glibc packages.
+FROM scratch AS licenses
+COPY LICENSE NOTICE scripts/docker/THIRD-PARTY-IMAGE.txt /licenses/
+COPY --from=debian /usr/share/doc/libc6/copyright /licenses/debian/libc6/
+COPY --from=debian /usr/share/doc/libgcc-s1/copyright /licenses/debian/libgcc-s1/
+COPY --from=debian /usr/share/common-licenses/GPL-2 /usr/share/common-licenses/GPL-3 \
+     /usr/share/common-licenses/LGPL-2.1 /licenses/debian/common-licenses/
+
 FROM scratch
 COPY --from=data /rootfs/ /
 COPY --from=busybox /bin/busybox /bin/busybox
 COPY --from=glibc / /
 COPY --from=binary / /
+COPY --from=licenses / /
 COPY --chmod=755 scripts/docker/entrypoint.sh /entrypoint.sh
 USER 10001:10001
 WORKDIR /data
