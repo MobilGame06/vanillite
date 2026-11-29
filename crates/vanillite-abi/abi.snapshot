@@ -1,4 +1,4 @@
-abi 1.25
+abi 1.26
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -473,6 +473,8 @@ const packet_send::SKIP_LISTENERS: u32 = 1
 const packet_limits::MAX_BODY: u32 = 8388608
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
+const batch_flag::LOAD: u32 = 1
+const batch_flag::UPDATE: u32 = 2
 struct Str size=16 align=8
   ptr: *constu8 @0
   len: usize @8
@@ -497,6 +499,23 @@ struct Vec3 size=24 align=8
 struct BlockBox size=24 align=4
   min: BlockPos @0
   max: BlockPos @12
+struct ChunkSection size=32 align=8
+  y: i32 @0
+  palette_len: u32 @4
+  palette: *mutu32 @8
+  indices: *mutu16 @16
+  biomes: *mutu32 @24
+struct ChunkData size=64 align=8
+  size: u32 @0
+  x: i32 @4
+  z: i32 @8
+  flags: u32 @12
+  sections: *mutChunkSection @16
+  section_count: u32 @24
+  section_stride: u32 @28
+  block_entities_out: *constByteSink @32
+  block_entities_in: Bytes @40
+  changed: u32 @56
 struct PluginInfo size=88 align=8
   size: u32 @0
   abi_major: u16 @4
@@ -938,7 +957,7 @@ struct PacketEvent size=96 align=8
   body: Bytes @56
   out: *constPacketOut @72
   address: Str @80
-struct HostApi size=1520 align=8
+struct HostApi size=1536 align=8
   size: u32 @0
   abi_major: u16 @4
   abi_minor: u16 @6
@@ -1131,3 +1150,5 @@ struct HostApi size=1520 align=8
   registry_entry: unsafeextern"C"fn(PluginId,Str,Str,*constByteSink)->Status @1496
   chunk_capture: unsafeextern"C"fn(*mutContext,u32,i32,i32,*mutu64)->Status @1504
   chunk_capture_nbt: unsafeextern"C"fn(PluginId,u64,*constByteSink)->Status @1512
+  chunk_read: unsafeextern"C"fn(PluginId,*mutContext,u32,*mutChunkData)->Status @1520
+  chunk_write: unsafeextern"C"fn(PluginId,*mutContext,u32,*mutChunkData)->Status @1528

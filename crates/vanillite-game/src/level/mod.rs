@@ -1522,6 +1522,47 @@ impl Level {
         true
     }
 
+    /// Writes many blocks of one section as a world editor's fast mode does (the batch block
+    /// ABI without updates): no neighbour or shape updates, no `onPlace`, no drops and no mob
+    /// path updates. Block entities and points of interest follow the new blocks, light and
+    /// heightmaps as for [`Self::set_block`], and clients get the changes with the tick's
+    /// section updates. `new(index)` gives the state for section index `(y * 16 + z) * 16 + x`
+    /// or `None` to keep the block. The number of blocks that changed; `None` if the chunk is
+    /// not loaded full.
+    pub fn set_section_blocks(
+        &mut self,
+        chunk: ChunkPos,
+        section_y: i32,
+        new: impl FnMut(usize) -> Option<u16>,
+    ) -> Option<usize> {
+        let mut changes = Vec::new();
+        if !self
+            .chunks
+            .set_section_blocks(chunk, section_y, new, |pos, old, new| {
+                changes.push((pos, BlockState(old), BlockState(new)));
+            })
+        {
+            return None;
+        }
+        let skip = update::SKIP_BLOCK_ENTITY_SIDEEFFECTS;
+        for &(pos, old, new) in &changes {
+            if old.block().info().block_entity != u16::MAX {
+                self.block_entity_removed(old, new, pos, skip);
+            }
+            self.block_entity_placed(new, pos);
+            self.send_block_updated(pos);
+            let (old_poi, new_poi) = (
+                crate::poi::PoiType::of_state(old),
+                crate::poi::PoiType::of_state(new),
+            );
+            if old_poi != new_poi {
+                self.poi_changes.push((pos, old_poi, new_poi));
+            }
+        }
+        self.flush_poi_changes();
+        Some(changes.len())
+    }
+
     /// Applies the POI changes of block changes to the POI manager (`remove`, then `add`, as
     /// the server tasks of `updatePOIOnBlockStateChange` run); kept while the entities are out
     /// of the level.

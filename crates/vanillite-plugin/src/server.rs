@@ -15,8 +15,10 @@ use crate::types::{
 
 mod v16;
 mod v18;
+mod v26;
 pub use v16::{RayHit, WorldBorder};
 pub use v18::{Environment, WorldCreator, WorldDetails};
+pub use v26::{Batch, ChunkSection, ChunkSnapshot};
 
 /// Thread-safe access to the server. Cheap to copy; usable from any thread after `load`.
 #[derive(Clone, Copy, Debug)]

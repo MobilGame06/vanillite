@@ -580,6 +580,76 @@ pub trait ServerAccess: Send + Sync {
     fn move_player(&self, _player: u128, _to: Location) -> Result<(), Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
+    /// Queues `task` for a world's owner, run between the world's ticks (the batch block
+    /// functions from plugin threads); `false` for an unknown or unloaded world. A task that
+    /// cannot run any more (the world unloads, the server stops) is dropped unrun.
+    fn run_on_world(&self, _world: u32, _task: WorldTask) -> bool {
+        false
+    }
+}
+
+/// Work for a world's owner ([`ServerAccess::run_on_world`]).
+pub type WorldTask = Box<dyn FnOnce(&mut dyn WorldAccess) + Send>;
+
+/// One section of a batch read ([`WorldAccess::read_chunk`]), filled by the world.
+#[derive(Debug)]
+pub struct SectionRead<'a> {
+    /// Section Y.
+    pub y: i32,
+    /// Room for 4096 block state ids; the first `palette_len` are written.
+    pub palette: &'a mut [u32],
+    /// Entries of `palette` written.
+    pub palette_len: u32,
+    /// 4096 indices into `palette`, at `(y * 16 + z) * 16 + x`.
+    pub indices: &'a mut [u16],
+    /// 64 biome ids at `(y * 4 + z) * 4 + x`, when wanted.
+    pub biomes: Option<&'a mut [u32]>,
+}
+
+/// A batch read of one chunk ([`vanillite_abi::ChunkData`]).
+#[derive(Debug)]
+pub struct ChunkRead<'a> {
+    /// Chunk X.
+    pub x: i32,
+    /// Chunk Z.
+    pub z: i32,
+    /// Load the chunk first when it is not loaded ([`vanillite_abi::batch_flag::LOAD`]).
+    pub load: bool,
+    /// The sections to read.
+    pub sections: Vec<SectionRead<'a>>,
+    /// The chunk's block entities (`/data get block`), when wanted (`Some`, filled by the world).
+    pub block_entities: Option<Vec<vanillite_nbt::Compound>>,
+}
+
+/// One section of a batch write ([`WorldAccess::write_chunk`]); checked by the host: indices
+/// are inside the palette.
+#[derive(Clone, Copy, Debug)]
+pub struct SectionWrite<'a> {
+    /// Section Y.
+    pub y: i32,
+    /// Block state ids; [`vanillite_abi::limits::NO_BLOCK`] keeps the block.
+    pub palette: &'a [u32],
+    /// 4096 indices into `palette`, at `(y * 16 + z) * 16 + x`; `None` writes no blocks.
+    pub indices: Option<&'a [u16]>,
+    /// 64 biome ids at `(y * 4 + z) * 4 + x` ([`vanillite_abi::limits::NO_BLOCK`] keeps one).
+    pub biomes: Option<&'a [u32]>,
+}
+
+/// A batch write of one chunk ([`vanillite_abi::ChunkData`]).
+#[derive(Debug)]
+pub struct ChunkWrite<'a> {
+    /// Chunk X.
+    pub x: i32,
+    /// Chunk Z.
+    pub z: i32,
+    /// Load the chunk first when it is not loaded ([`vanillite_abi::batch_flag::LOAD`]).
+    pub load: bool,
+    /// Vanilla's updates for every changed block ([`vanillite_abi::batch_flag::UPDATE`]).
+    pub update: bool,
+    /// The sections to write.
+    pub sections: Vec<SectionWrite<'a>>,
+    /// Block entity data to merge after the blocks, with absolute `x`, `y`, `z`.
+    pub block_entities: Vec<vanillite_nbt::Compound>,
 }
 
 /// A plugin menu to open (`menu_open`).
@@ -1068,6 +1138,16 @@ pub trait WorldAccess {
 
     /// Closes a player's open menu.
     fn close_menu(&mut self, _player: u128) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Reads whole sections of a chunk (`chunk_read`).
+    fn read_chunk(&mut self, _read: &mut ChunkRead<'_>) -> Result<(), Status> {
+        Err(vanillite_abi::status::UNSUPPORTED)
+    }
+
+    /// Writes whole sections of a chunk (`chunk_write`); the number of blocks that changed.
+    fn write_chunk(&mut self, _write: &ChunkWrite<'_>) -> Result<u32, Status> {
         Err(vanillite_abi::status::UNSUPPORTED)
     }
 }

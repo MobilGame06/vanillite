@@ -25,6 +25,7 @@ use crate::global::Global;
 use crate::player_list::Uuid;
 use crate::world::ServerWorld;
 
+mod batch_api;
 mod bukkit_setup;
 mod entity_api;
 mod populators;
@@ -185,6 +186,8 @@ pub(crate) struct Services {
     pub(crate) level_name: String,
     /// The player data files (`player_data_load`, `player_data_save`).
     pub(crate) player_store: vanillite_storage::player_data::PlayerDataStore,
+    /// Batch block calls of plugin threads, per world (`chunk_read`, `chunk_write`).
+    batches: batch_api::Queues,
 }
 
 impl Services {
@@ -215,6 +218,7 @@ impl Services {
             dir: dir.to_owned(),
             level_name: config.properties.level_name.clone(),
             player_store: player_store.clone(),
+            batches: batch_api::Queues::default(),
         }
     }
 
@@ -367,6 +371,10 @@ impl ServerAccess for Services {
             }
         });
         Ok(())
+    }
+
+    fn run_on_world(&self, world: u32, task: vanillite_plugin_host::WorldTask) -> bool {
+        self.batches.run(&self.global, world, task)
     }
 
     fn online_players(&self) -> Vec<u128> {
@@ -1638,6 +1646,14 @@ impl WorldAccess for PluginWorld<'_> {
         z: i32,
     ) -> Result<Box<dyn vanillite_plugin_host::ChunkCaptured>, i32> {
         world16_api::chunk_capture(self, x, z)
+    }
+
+    fn read_chunk(&mut self, read: &mut vanillite_plugin_host::ChunkRead<'_>) -> Result<(), i32> {
+        batch_api::read_chunk(self, read)
+    }
+
+    fn write_chunk(&mut self, write: &vanillite_plugin_host::ChunkWrite<'_>) -> Result<u32, i32> {
+        batch_api::write_chunk(self, write)
     }
 
     fn force_load(&mut self, x: i32, z: i32, on: bool) -> Result<(), i32> {

@@ -723,7 +723,7 @@ pub(crate) fn fill_biome_box(
 }
 
 /// `ChunkMap.resendBiomesForChunks`: `chunks_biomes` to every player that has the chunks.
-fn resend_biomes(level: &Level, changed: &[ChunkPos]) {
+pub(crate) fn resend_biomes(level: &Level, changed: &[ChunkPos]) {
     let data: Vec<ChunkBiomeData> = changed
         .iter()
         .filter_map(|&pos| {

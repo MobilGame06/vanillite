@@ -89,6 +89,11 @@ thread_local! {
     static ENTERED: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Whether this thread runs a call into a plugin right now (a callback of any plugin).
+pub(crate) fn in_plugin_call() -> bool {
+    ENTERED.with_borrow(|tags| !tags.is_empty())
+}
+
 /// Why a call into a plugin was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Refused {
