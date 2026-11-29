@@ -173,8 +173,7 @@ pub(super) fn register_bukkit_version(d: &mut Dispatcher<CommandId>) {
     }
 }
 
-/// Soulshale's own `soulshale <sub>` and its alias `ss`, also namespaced `soulshale:`, and the
-/// labels of the old name (#480), `vanillite` and `vl`; `tps`
+/// Soulshale's own `soulshale <sub>` and its alias `ss`, also namespaced `soulshale:`; `tps`
 /// and `mspt` as commands of their own, without a namespace only with `paper_aliases`. Each
 /// subcommand needs its node `soulshale.command.<sub>`, which a permission plugin can grant or
 /// deny; without its answer the default permission level of [`SoulshaleOp::SUBCOMMANDS`].
@@ -188,14 +187,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
         node.permission_or_level(permission, default)
     };
     let world = || argument("world", ArgumentType::Dimension);
-    for label in [
-        "soulshale",
-        "ss",
-        "vanillite",
-        "vl",
-        "soulshale:soulshale",
-        "soulshale:ss",
-    ] {
+    for label in ["soulshale", "ss", "soulshale:soulshale", "soulshale:ss"] {
         d.register(
             literal(label)
                 .executes(run(SoulshaleOp::Help))

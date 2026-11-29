@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time migration of a test or benchmark host from the project's old name, Vanillite (#480).
+# One-time migration of a test or benchmark host from the legacy unit, user and path names (#480).
 # `cargo xtask testserver provision` runs it ahead of the provision script (with the argument
 # `before`) and again after it (`after`); on a migrated host both do nothing.
 #

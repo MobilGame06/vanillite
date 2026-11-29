@@ -1,5 +1,4 @@
-//! Soulshale's own commands (#250): `soulshale <sub>` (`ss`, also `soulshale:`; the old names
-//! `vanillite` and `vl`): `version`,
+//! Soulshale's own commands (#250): `soulshale <sub>` (`ss`, also `soulshale:`): `version`,
 //! `status`, `tps`, `mspt`, `profile`, `chunks`, `entities`, `memory`, `reload config` and
 //! `debug`, `session [mark [<note>]]`. They cost nothing while nobody runs them: everything is read when asked, and what
 //! needs every world runs on the worlds between their ticks and answers a moment later.
