@@ -2390,6 +2390,7 @@ dependencies = [
 name = "vanillite-test"
 version = "0.1.0-beta.4"
 dependencies = [
+ "mimalloc",
  "serde_json",
  "sha1",
  "tokio",
