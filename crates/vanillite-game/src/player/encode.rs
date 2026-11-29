@@ -361,13 +361,14 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
             .stuck_arrows
             .get(&entity.id())
             .map_or(0, |a| a.count);
-        mob_data(&mut out, mob, arrows, all);
+        let as_player = entities.npc_player(entity.id()).is_some();
+        mob_data(&mut out, mob, arrows, all, as_player);
     }
     if let Some(special) = entities.special(entity.id()) {
         crate::mob::boss::special::entity_data(&mut out, special, all);
     }
     if let Some(d) = entities.decor(entity.id()) {
-        crate::decoration::entity_data(&mut DataWriter { out: &mut out, all }, d);
+        crate::decoration::entity_data(&mut DataWriter::new(&mut out, all), d);
     }
     if let Some(b) = entities.boat(entity.id()) {
         if all || b.hurt_time != 0 {
@@ -412,7 +413,7 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
         });
     }
     if let Some(d) = entities.missile(entity.id()) {
-        crate::mob::fam::missile_encode(&mut DataWriter { out: &mut out, all }, d);
+        crate::mob::fam::missile_encode(&mut DataWriter::new(&mut out, all), d);
     }
     if let Some(arrow) = entities.arrow(entity.id()) {
         if all || arrow.crit {
@@ -534,9 +535,16 @@ pub fn all_entity_data(
 pub struct DataWriter<'a> {
     out: &'a mut Vec<u8>,
     all: bool,
+    /// The entity is a player NPC that clients see as a player ([`crate::npc`]).
+    as_player: bool,
 }
 
 impl<'a> DataWriter<'a> {
+    /// Whether the entity is a player NPC that clients see as a player.
+    pub fn as_player(&self) -> bool {
+        self.as_player
+    }
+
     /// The buffer and whether every value is written (encoders of their own).
     pub fn parts(&mut self) -> (&mut Vec<u8>, bool) {
         (self.out, self.all)
@@ -544,13 +552,21 @@ impl<'a> DataWriter<'a> {
 
     /// A writer appending to `out` (`all`: every value, else only non-default ones).
     pub fn new(out: &'a mut Vec<u8>, all: bool) -> DataWriter<'a> {
-        DataWriter { out, all }
+        DataWriter {
+            out,
+            all,
+            as_player: false,
+        }
     }
 
     /// A writer of every value into `out` (tests of the kind encoders).
     #[cfg(test)]
     pub fn all_for_test(out: &'a mut Vec<u8>) -> DataWriter<'a> {
-        DataWriter { out, all: true }
+        DataWriter {
+            out,
+            all: true,
+            as_player: false,
+        }
     }
 
     /// An item with a custom encoding; `is_default` skips it when pairing.
@@ -653,7 +669,7 @@ fn effect_data(out: &mut Vec<u8>, fx: &crate::effect::ActiveEffects, all: bool) 
 }
 
 /// The synched data of a mob after the entity's own: health, mob flags and the kind's values.
-fn mob_data(out: &mut Vec<u8>, mob: &crate::mob::MobData, arrows: u16, all: bool) {
+fn mob_data(out: &mut Vec<u8>, mob: &crate::mob::MobData, arrows: u16, all: bool, as_player: bool) {
     use crate::mob::Kind;
     let living = crate::mob::kinds::living_flags(mob);
     if all || living != 0 {
@@ -693,7 +709,14 @@ fn mob_data(out: &mut Vec<u8>, mob: &crate::mob::MobData, arrows: u16, all: bool
         }
     };
     if mob.kind.family() != crate::mob::Family::Classic {
-        crate::mob::fam::encode_data(&mut DataWriter { out, all }, mob);
+        crate::mob::fam::encode_data(
+            &mut DataWriter {
+                out,
+                all,
+                as_player,
+            },
+            mob,
+        );
         return;
     }
     match mob.kind {
@@ -1091,7 +1114,13 @@ pub(crate) mod layout_tests {
             let name = kind.type_id().info().name;
             let fields = layout["types"][name].as_array().expect(name);
             WRITTEN.with_borrow_mut(Vec::clear);
-            super::mob_data(&mut Vec::new(), &crate::mob::MobData::new(kind, 1), 0, true);
+            super::mob_data(
+                &mut Vec::new(),
+                &crate::mob::MobData::new(kind, 1),
+                0,
+                true,
+                false,
+            );
             for (id, serializer) in WRITTEN.take() {
                 let expected = fields.iter().find(|f| f[0].as_u64() == Some(u64::from(id)));
                 let actual = usize::try_from(serializer)

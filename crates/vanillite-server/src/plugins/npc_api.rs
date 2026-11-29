@@ -19,6 +19,9 @@ use crate::survival::WorldSurvival;
 
 type Result<T> = std::result::Result<T, i32>;
 
+/// How far a player NPC's paths reach (a mannequin has no `follow_range` of its own).
+const PLAYER_FOLLOW_RANGE: f64 = 32.0;
+
 /// The most properties a player NPC's profile has (Mojang's have one or two).
 const MAX_PROPERTIES: usize = 16;
 
@@ -162,7 +165,6 @@ pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u
     );
     if player {
         if let Some(m) = entities.mob_mut(id) {
-            vanillite_game::decoration::stand::state_mut(m).as_player = true;
             m.persistent = true;
         }
         // `Player.createAttributes`: a player walks at 0.1 and hits with 1.
@@ -176,6 +178,8 @@ pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u
         if let Some(m) = entities.mob_mut(id) {
             m.attrs.movement_speed = 0.1;
             m.attrs.attack_damage = 1.0;
+            // A mannequin has no follow range; a player NPC finds paths as far as a mob does.
+            m.attrs.follow_range = PLAYER_FOLLOW_RANGE;
         }
     }
     if let Some(mut e) = entities.store.get_mut(id) {

@@ -677,6 +677,8 @@ pub(super) fn navigate(w: &mut PluginWorld<'_>, mob: u128, to: [f64; 3], speed: 
     let dimension = w.0.dimension().to_owned();
     let found =
         WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |level, ents, env, cx| {
+            // A plugin's `moveTo` finds its path at once: no per-tick node budget applies.
+            cx.path_budget = u64::MAX;
             let mut t = Tick {
                 level,
                 ents,
