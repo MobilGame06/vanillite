@@ -849,6 +849,8 @@ pub struct Items {
     /// Java tipped arrow, potion, splash potion and lingering potion: their metadata is the
     /// Bedrock potion id (plus one for arrows).
     potion_items: [u16; 4],
+    /// Bedrock id of `minecraft:lodestone_compass` (a Java compass with a lodestone target).
+    lodestone_compass: i16,
 }
 
 /// The Bedrock item names of an `item_registry` body.
@@ -946,6 +948,11 @@ impl Items {
             item("minecraft:splash_potion"),
             item("minecraft:lingering_potion"),
         ];
+        let names = registry_names(registry);
+        let lodestone_compass = names
+            .iter()
+            .find(|(_, n)| &***n == "minecraft:lodestone_compass")
+            .map_or(0, |(&id, _)| id);
         Items {
             potion_items,
             to_bedrock,
@@ -953,8 +960,9 @@ impl Items {
             block,
             damage_component,
             lore_component,
-            names: registry_names(registry),
+            names,
             shield,
+            lodestone_compass,
         }
     }
 
@@ -1037,22 +1045,89 @@ impl Items {
             nbt.int("map_name_index", id);
             nbt.byte("map_display_players", 1);
         }
-        if nbt.is_empty() {
+        if stack.component(ids::UNBREAKABLE).is_some() {
+            nbt.byte("Unbreakable", 1);
+        }
+        self.charged_tags(&mut nbt, stack);
+        if let Some(handle) = lodestone_target(stack).map(|(dim, pos)| tracking_handle(dim, pos)) {
+            nbt.int("trackingHandle", handle);
+        }
+        let place_on = stack.component(ids::CAN_PLACE_ON);
+        let can_break = stack.component(ids::CAN_BREAK);
+        if nbt.is_empty() && place_on.is_none() && can_break.is_none() {
             // No NBT, no can-place-on and can-break lists, and the shield's blocking tick.
             io::write_bytes(out, if shield { &[0; 18] } else { &[0; 10] });
             return;
         }
         let mut user = Vec::with_capacity(nbt.0.len().saturating_add(16));
-        user.extend_from_slice(&(-1i16).to_le_bytes());
-        user.push(1);
-        user.extend_from_slice(&[0x0a, 0, 0]);
-        user.extend_from_slice(&nbt.0);
-        user.push(0);
-        user.extend_from_slice(&[0; 8]);
+        if nbt.is_empty() {
+            user.extend_from_slice(&0i16.to_le_bytes());
+        } else {
+            user.extend_from_slice(&(-1i16).to_le_bytes());
+            user.push(1);
+            user.extend_from_slice(&[0x0a, 0, 0]);
+            user.extend_from_slice(&nbt.0);
+            user.push(0);
+        }
+        for list in [place_on, can_break] {
+            self.block_list(&mut user, list);
+        }
         if shield {
             user.extend_from_slice(&[0; 8]);
         }
         io::write_bytes(out, &user);
+    }
+
+    /// `chargedItem` of a loaded crossbow (`charged_projectiles`): Bedrock shows it loaded.
+    fn charged_tags(&self, nbt: &mut Nbt, stack: &ItemStack) {
+        let Some(raw) = stack.component(ids::CHARGED_PROJECTILES) else {
+            return;
+        };
+        let mut r = vanillite_protocol::codec::Reader::new(raw);
+        if r.varint().unwrap_or(0) <= 0 {
+            return;
+        }
+        let Ok(projectile) = ItemStack::decode_template(&mut r) else {
+            return;
+        };
+        let Some((name, meta)) = self.name(projectile.item) else {
+            return;
+        };
+        let mut charged = Nbt::default();
+        charged.string("Name", name);
+        charged.byte(
+            "Count",
+            u8::try_from(projectile.count.clamp(1, 64)).unwrap_or(1),
+        );
+        charged.short("Damage", i16::try_from(meta).unwrap_or(0));
+        nbt.compound("chargedItem", &charged);
+    }
+
+    /// The can-place-on or can-break list of Bedrock block names of an `AdventureModePredicate`
+    /// (`can_place_on`, `can_break`): blocks listed by id. Block tags and predicates with
+    /// properties, NBT or components are left out (as by Geyser); the server decides anyway.
+    fn block_list(&self, out: &mut Vec<u8>, value: Option<&[u8]>) {
+        let mut names: Vec<&str> = Vec::new();
+        if let Some(v) = value {
+            let mut r = vanillite_protocol::codec::Reader::new(v);
+            let _ = predicate_blocks(&mut r, |block| {
+                if names.len() < MAX_BLOCK_LIST {
+                    names.push(self.block_name(block));
+                }
+            });
+        }
+        out.extend_from_slice(&u32::try_from(names.len()).unwrap_or(0).to_le_bytes());
+        for n in names {
+            nbt_str(out, n);
+        }
+    }
+
+    /// The Bedrock name of a Java block: the name of its item where it has one.
+    fn block_name(&self, block: vanillite_data::block::BlockId) -> &str {
+        let java = block.name();
+        ItemId::by_name(java)
+            .and_then(|i| self.name(i.0))
+            .map_or(java, |(n, _)| n)
     }
 
     /// Bedrock id, metadata and block runtime id of a stack; `None` for empty stacks.
@@ -1084,6 +1159,14 @@ impl Items {
         } else if stack.item == vanillite_data::item::ids::FIREWORK_STAR.0 {
             meta = star(stack).unwrap_or(meta);
         }
+        let id = if self.lodestone_compass != 0
+            && stack.item == vanillite_data::item::ids::COMPASS.0
+            && stack.component(ids::LODESTONE_TRACKER).is_some()
+        {
+            self.lodestone_compass
+        } else {
+            id
+        };
         let block = self
             .block
             .get(usize::from(stack.item))
@@ -1131,6 +1214,85 @@ impl Items {
         io::write_vari32(out, i32::try_from(block).unwrap_or(0));
         self.write_user_data(out, stack, id == self.shield, &Enchantments::default());
     }
+}
+
+/// Most block names of a can-place-on or can-break list.
+const MAX_BLOCK_LIST: usize = 256;
+
+/// Calls `f` with every block listed by id in an `AdventureModePredicate` (a list of
+/// `BlockPredicate`s); stops at the first predicate with NBT or component matchers.
+fn predicate_blocks(
+    r: &mut vanillite_protocol::codec::Reader<'_>,
+    mut f: impl FnMut(vanillite_data::block::BlockId),
+) -> Option<()> {
+    let n = r.varint().ok()?;
+    for _ in 0..n.clamp(0, 64) {
+        if r.u8().ok()? != 0 {
+            // HolderSet: 0 = a tag, else ids + 1.
+            let len = r.varint().ok()?;
+            if len == 0 {
+                r.string(32_767).ok()?;
+            } else {
+                for _ in 0..len.saturating_sub(1).clamp(0, 4096) {
+                    let id = u16::try_from(r.varint().ok()?).ok()?;
+                    let block = vanillite_data::block::BlockId(id);
+                    if usize::from(id) < vanillite_data::block::BLOCKS.len() {
+                        f(block);
+                    }
+                }
+            }
+        }
+        if r.u8().ok()? != 0 {
+            // State properties: name, then an exact value or a range of optional bounds.
+            for _ in 0..r.varint().ok()?.clamp(0, 64) {
+                r.string(32_767).ok()?;
+                if r.u8().ok()? != 0 {
+                    r.string(32_767).ok()?;
+                } else {
+                    for _ in 0..2 {
+                        if r.u8().ok()? != 0 {
+                            r.string(32_767).ok()?;
+                        }
+                    }
+                }
+            }
+        }
+        // NBT, exact components and component predicates are not read further.
+        if r.u8().ok()? != 0 || r.varint().ok()? != 0 || r.varint().ok()? != 0 {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// The target of a lodestone compass (`lodestone_tracker`): Bedrock dimension and position.
+pub fn lodestone_target(stack: &ItemStack) -> Option<(i32, [i32; 3])> {
+    if stack.item != vanillite_data::item::ids::COMPASS.0 {
+        return None;
+    }
+    let mut r = vanillite_protocol::codec::Reader::new(stack.component(ids::LODESTONE_TRACKER)?);
+    if r.u8().ok()? == 0 {
+        return None;
+    }
+    let dim = match r.string(32_767).ok()? {
+        "minecraft:the_nether" => 1,
+        "minecraft:the_end" => 2,
+        _ => 0,
+    };
+    let v = r.i64().ok()?;
+    let x = i32::try_from(v >> 38).ok()?;
+    let y = i32::try_from(v.wrapping_shl(52) >> 52).ok()?;
+    let z = i32::try_from(v.wrapping_shl(26) >> 38).ok()?;
+    Some((dim, [x, y, z]))
+}
+
+/// The Bedrock tracking handle of a lodestone target (the client asks for its position by it).
+pub fn tracking_handle(dim: i32, pos: [i32; 3]) -> i32 {
+    use std::hash::{Hash, Hasher};
+    let mut h = rustc_hash::FxHasher::default();
+    (dim, pos).hash(&mut h);
+    // Positive and non-zero: 0 is no handle.
+    i32::try_from(h.finish() & 0x3fff_ffff).unwrap_or(0) | 1
 }
 
 /// An `ItemInstance` as read from the client (user data skipped).

@@ -20,6 +20,9 @@ const PARROT_BASE: i64 = 0x7e00_0000;
 /// `Attributes.JUMP_STRENGTH` default and the jump power of one Jump Boost level.
 const JUMP_STRENGTH: f64 = 0.42;
 const JUMP_BOOST_STEP: f64 = 0.1;
+/// Glide boost of an attached rocket: ended when the rocket goes (Bedrock rejects much larger
+/// durations).
+const ROCKET_BOOST_TICKS: i32 = 1_000_000;
 
 /// A main-hand use on a block whose off-hand use waits for the server's answer.
 #[derive(Debug, Clone, Copy)]
@@ -70,6 +73,10 @@ pub(super) struct Combat {
     pub(super) motion: [f32; 3],
     /// The server's view distance (`set_chunk_cache_radius`).
     pub(super) server_radius: Option<i32>,
+    /// The client's tick of the last `player_auth_input`.
+    pub(super) client_tick: u64,
+    /// Firework rockets boosting the own player's elytra flight (Java ids).
+    rockets: rustc_hash::FxHashSet<i32>,
 }
 
 impl Default for Combat {
@@ -97,6 +104,8 @@ impl Default for Combat {
             next_parrot: 0,
             motion: [0.0; 3],
             server_radius: None,
+            client_tick: 0,
+            rockets: rustc_hash::FxHashSet::default(),
         }
     }
 }
@@ -526,6 +535,7 @@ impl Session {
     /// An entity left: its scale and shoulder parrots go.
     pub(super) fn combat_entity_removed(&mut self, java: i32) {
         self.combat.scaled.remove(&java);
+        self.rocket_attached(java, None);
         self.shoulder_parrot(java, true, None);
         self.shoulder_parrot(java, false, None);
         if self.combat.camera == Some(java) {
@@ -536,11 +546,37 @@ impl Session {
     /// The world was reset: the client dropped every actor.
     pub(super) fn combat_world_reset(&mut self) {
         self.combat.scaled.clear();
+        self.combat.rockets.clear();
         self.combat.parrots.clear();
         if self.combat.camera.is_some() {
             self.stop_camera();
         }
         self.combat.offhand = None;
+    }
+
+    // ---- Firework boost ------------------------------------------------------------------
+
+    /// A firework rocket boosts `target` (`None`: nothing, or the rocket is gone). Java moves
+    /// the gliding player while the rocket lives; Bedrock predicts the glide itself and needs
+    /// the boost as a movement effect (long, ended when the last rocket goes, like Geyser).
+    pub(super) fn rocket_attached(&mut self, rocket: i32, target: Option<i32>) {
+        let own = self.world.as_ref().map(|w| w.java_id);
+        let was_empty = self.combat.rockets.is_empty();
+        if target.is_some() && target == own {
+            self.combat.rockets.insert(rocket);
+        } else if !self.combat.rockets.remove(&rocket) {
+            return;
+        }
+        let duration = match (was_empty, self.combat.rockets.is_empty()) {
+            (true, false) => ROCKET_BOOST_TICKS,
+            (false, true) => 0,
+            _ => return,
+        };
+        let me = self.world.as_ref().map_or(0, |w| rid(w.entity_id));
+        self.send(
+            id::MOVEMENT_EFFECT,
+            &bp::movement_effect(me, 0, duration, self.combat.client_tick),
+        );
     }
 
     // ---- Shoulder parrots ---------------------------------------------------------------

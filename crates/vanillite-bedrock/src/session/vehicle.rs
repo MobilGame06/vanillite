@@ -5,7 +5,7 @@
 use vanillite_protocol::packets::play::clientbound as pcb;
 use vanillite_protocol::packets::play::serverbound as psb;
 
-use super::{Session, uid};
+use super::{Session, rid, uid};
 use crate::num::f32_of;
 use crate::packets::{self as bp, id, input};
 
@@ -51,6 +51,61 @@ fn client_moved(java: &str) -> bool {
                 | "nautilus"
                 | "zombie_nautilus"
         )
+}
+
+/// Mounts that jump or dash with a held jump key (`PlayerRideableJumping`: horses, camels,
+/// nautiluses).
+fn jumping_mount(java: &str) -> bool {
+    let base = java.strip_prefix("minecraft:").unwrap_or(java);
+    matches!(
+        base,
+        "horse"
+            | "donkey"
+            | "mule"
+            | "skeleton_horse"
+            | "zombie_horse"
+            | "camel"
+            | "camel_husk"
+            | "nautilus"
+            | "zombie_nautilus"
+    )
+}
+
+/// The Java client's charge of a mount jump (`LocalPlayer.jumpRidingTicks`/`Scale`).
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct RideJump {
+    ticks: i32,
+    scale: f32,
+    held: bool,
+}
+
+impl RideJump {
+    /// One client tick with the jump key `held`; the jump strength (0-100) when released.
+    fn tick(&mut self, held: bool) -> Option<i32> {
+        if self.ticks < 0 {
+            self.ticks = self.ticks.saturating_add(1);
+            if self.ticks == 0 {
+                self.scale = 0.0;
+            }
+        }
+        let was = std::mem::replace(&mut self.held, held);
+        if was && !held {
+            self.ticks = -10;
+            return Some(crate::num::f32_to_i32((self.scale * 100.0).floor()));
+        }
+        if !was && held {
+            self.ticks = 0;
+            self.scale = 0.0;
+        } else if held {
+            self.ticks = self.ticks.saturating_add(1);
+            self.scale = if self.ticks < 10 {
+                crate::num::f32_of(f64::from(self.ticks) * 0.1)
+            } else {
+                0.8 + 2.0 / crate::num::f32_of(f64::from(self.ticks.saturating_sub(9))) * 0.1
+            };
+        }
+        None
+    }
 }
 
 fn is_boat(java: &str) -> bool {
@@ -166,6 +221,26 @@ impl Session {
             return;
         };
         let boat = is_boat(java);
+        let jump = if jumping_mount(java) {
+            w.ride_jump
+                .tick(i.has(input::JUMPING) || i.has(input::JUMP_DOWN))
+                .filter(|&s| s > 0)
+        } else {
+            w.ride_jump = RideJump::default();
+            None
+        };
+        let entity_id = w.java_id;
+        if let Some(data) = jump {
+            // Released: the Java client sends the jump's strength.
+            self.java_send(&psb::PlayerCommand {
+                entity_id,
+                action: psb::PlayerAction::StartRidingJump,
+                data,
+            });
+        }
+        let Some(w) = &mut self.world else {
+            return;
+        };
         // In a predicted vehicle the input position is the vehicle's.
         let pos = i.position.map(f64::from);
         if let Some(e) = w.entities.get_mut(&vehicle) {
@@ -186,6 +261,62 @@ impl Session {
                 right: i.has(input::PADDLING_RIGHT),
             });
         }
+    }
+
+    /// A Java attribute of another entity: speed, jump strength and maximum health of a mount
+    /// the client moves (it predicts the ride with them; Bedrock shows the mount's health).
+    pub(super) fn mount_attribute(&mut self, java: i32, name: &str, value: f32) {
+        let Some(e) = self.world.as_mut().and_then(|w| w.entities.get_mut(&java)) else {
+            return;
+        };
+        if !client_moved(super::play::java_type_name(e.java_type)) {
+            return;
+        }
+        let (name, max) = match name {
+            "minecraft:movement_speed" => ("minecraft:movement", f32::MAX),
+            "minecraft:jump_strength" => ("minecraft:horse.jump_strength", 2.0),
+            _ => {
+                e.max_health = value.clamp(1.0, 1024.0);
+                return;
+            }
+        };
+        let attribute = bp::Attribute {
+            name,
+            min: 0.0,
+            max,
+            value: value.clamp(0.0, max),
+            default: value.clamp(0.0, max),
+        };
+        self.send(
+            id::UPDATE_ATTRIBUTES,
+            &bp::update_attributes(rid(java), &[attribute]),
+        );
+    }
+
+    /// The health of another entity (entity data): shown for mounts as their health bar.
+    pub(super) fn mount_health(&mut self, java: i32, health: f32) {
+        let Some(e) = self.world.as_ref().and_then(|w| w.entities.get(&java)) else {
+            return;
+        };
+        if !client_moved(super::play::java_type_name(e.java_type)) {
+            return;
+        }
+        let max = if e.max_health > 0.0 {
+            e.max_health
+        } else {
+            health.max(1.0)
+        };
+        let attribute = bp::Attribute {
+            name: "minecraft:health",
+            min: 0.0,
+            max,
+            value: health.clamp(0.0, max),
+            default: max,
+        };
+        self.send(
+            id::UPDATE_ATTRIBUTES,
+            &bp::update_attributes(rid(java), &[attribute]),
+        );
     }
 
     /// `interact` leave vehicle: Java dismounts with the sneak key.
@@ -217,5 +348,18 @@ mod tests {
         assert!(!client_moved("minecraft:minecart"));
         assert!(!client_moved("minecraft:llama"));
         assert!(is_boat("minecraft:spruce_chest_boat"));
+    }
+
+    #[test]
+    fn mount_jump_charges_like_java() {
+        let mut j = RideJump::default();
+        assert_eq!(j.tick(true), None);
+        for _ in 0..5 {
+            assert_eq!(j.tick(true), None);
+        }
+        // Five held ticks after the press: half strength.
+        assert_eq!(j.tick(false), Some(50));
+        // Released: no second jump while cooling down.
+        assert_eq!(j.tick(false), None);
     }
 }

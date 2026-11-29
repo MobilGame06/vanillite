@@ -67,6 +67,17 @@ impl Compound {
         self
     }
 
+    /// A list (not an array) of ints.
+    pub fn int_list(&mut self, name: &str, list: &[i32]) -> &mut Self {
+        self.head(9, name);
+        self.0.push(3);
+        io::write_vari32(&mut self.0, i32::try_from(list.len()).unwrap_or(0));
+        for &v in list {
+            io::write_vari32(&mut self.0, v);
+        }
+        self
+    }
+
     pub fn ints(&mut self, name: &str, list: &[i32]) -> &mut Self {
         self.head(11, name);
         io::write_vari32(&mut self.0, i32::try_from(list.len()).unwrap_or(0));
