@@ -41,7 +41,7 @@ pub mod layout;
 /// Major version of the plugin ABI: changes on breaking changes.
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the plugin ABI: changes when declarations are appended.
-pub const ABI_MINOR: u16 = 18;
+pub const ABI_MINOR: u16 = 19;
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "vanillite_plugin_abi";
 
@@ -886,6 +886,9 @@ abi! {
             /// The player's own weather, only sent to it (Bukkit's `setPlayerWeather`; not
             /// saved): 0 the world's, 1 clear, 2 downfall. Since ABI 1.18.
             PLAYER_WEATHER = 20,
+            /// Ticks left in which hits only count by what they deal above the last one
+            /// (`invulnerableTime`, Bukkit's `setNoDamageTicks`). Since ABI 1.19.
+            NO_DAMAGE_TICKS = 21,
         }
         /// Flags of `entity_effect_add`. Since ABI 1.5.
         pub mod effect_flag: u32 {

@@ -138,6 +138,7 @@ pub(super) fn player_get(w: &impl ReadWorld, player: u128, prop: u32) -> Result<
         #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
         player_prop::PLAYER_TIME => s.own_time.map_or(0.0, |t| t.offset as f64),
         player_prop::PLAYER_TIME_FIXED => flag(s.own_time.is_some_and(|t| !t.relative)),
+        player_prop::NO_DAMAGE_TICKS => f64::from(s.damage_cooldown),
         player_prop::PLAYER_WEATHER => match s.own_weather {
             None => 0.0,
             Some(false) => 1.0,
@@ -339,6 +340,7 @@ pub(super) fn player_set(
         }
         player_prop::FIRE_TICKS => s.fire_ticks = whole(value, i32::MIN..=i32::MAX)?,
         player_prop::SLEEPING_IGNORED => s.sleeping_ignored = whole(value, 0..=1)? == 1,
+        player_prop::NO_DAMAGE_TICKS => s.damage_cooldown = whole(value, i32::MIN..=i32::MAX)?,
         _ => return Err(status::INVALID_ARGUMENT),
     }
     if data_changed && let Some(mut entity) = entities.store.get_mut(id) {

@@ -1,4 +1,4 @@
-abi 1.18
+abi 1.19
 type Status = i32
 type PluginId = u32
 type EntryFn = unsafeextern"C"fn()->*constPluginInfo
@@ -249,6 +249,7 @@ const player_prop::SLEEPING_IGNORED: u32 = 17
 const player_prop::PLAYER_TIME: u32 = 18
 const player_prop::PLAYER_TIME_FIXED: u32 = 19
 const player_prop::PLAYER_WEATHER: u32 = 20
+const player_prop::NO_DAMAGE_TICKS: u32 = 21
 const effect_flag::AMBIENT: u32 = 1
 const effect_flag::HIDE_PARTICLES: u32 = 2
 const effect_flag::HIDE_ICON: u32 = 4

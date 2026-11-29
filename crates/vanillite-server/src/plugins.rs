@@ -1104,6 +1104,10 @@ impl WorldAccess for LevelView<'_> {
         world_api::entity_type(self, entity)
     }
 
+    fn player_set(&mut self, _player: u128, _prop: u32, _value: f64) -> Result<(), i32> {
+        Err(vanillite_abi::status::WRONG_OWNER)
+    }
+
     fn set_velocity(&mut self, _entity: u128, _velocity: [f64; 3]) -> Result<(), i32> {
         Err(vanillite_abi::status::WRONG_OWNER)
     }
