@@ -140,7 +140,61 @@ pub struct PlayerData {
     pub recipe_book: crate::recipe::book::PlayerRecipeBook,
 }
 
+/// A sink that drops everything ([`PlayerData::placeholder`]).
+struct NoSink;
+
+impl sink::PacketSink for NoSink {
+    fn send_body(&self, _: Vec<u8>) -> bool {
+        false
+    }
+    fn send_shared(&self, _: &std::sync::Arc<vanillite_protocol::SharedPacket>) -> bool {
+        false
+    }
+    fn close(&self) {}
+    fn is_closed(&self) -> bool {
+        true
+    }
+    fn latency_ms(&self) -> u32 {
+        0
+    }
+}
+
 impl PlayerData {
+    /// The data of no player, to hold a player's row while its own data is out (see
+    /// [`crate::survival::player::PlayerLend`]); nobody reads it.
+    pub fn placeholder() -> PlayerData {
+        let (_tx, inbound) = vanillite_protocol::inbound_queue(1);
+        PlayerData {
+            profile: GameProfile::default(),
+            game_mode: GameMode::Survival,
+            previous_game_mode: None,
+            client: ClientInformation::default(),
+            chunk_view: ChunkView {
+                center: ChunkPos::new(0, 0),
+                view_distance: 0,
+            },
+            connection: Connection::new(
+                std::sync::Arc::new(NoSink),
+                inbound,
+                vanillite_base::Vec3::ZERO,
+                true,
+                true,
+                &chat::ChatSettings::default(),
+                std::sync::Arc::default(),
+            ),
+            inventory: crate::inventory::PlayerInventory::default(),
+            last_equipment: std::array::from_fn(|_| crate::item::ItemStack::EMPTY),
+            survival: crate::survival::player::Survival::default(),
+            recipe_book: crate::recipe::book::PlayerRecipeBook::default(),
+            post_effects: Vec::new(),
+            stats: crate::stats::StatsCounter::default(),
+            advancements: crate::advancements::PlayerAdvancements::load(
+                std::sync::Arc::default(),
+                None,
+            ),
+        }
+    }
+
     /// `ServerPlayer.awardRecipes`: unlocks recipes (by id, e.g. `minecraft:torch`) and tells
     /// the client; the number of newly unlocked recipe displays. Unknown and special recipes
     /// are skipped.

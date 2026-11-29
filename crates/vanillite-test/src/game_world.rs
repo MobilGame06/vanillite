@@ -844,6 +844,7 @@ impl GameWorld {
                     }
                 },
                 inside_ahead: &[],
+                lend: None,
             };
             f(level, &mut ents, &mut env, &mut self.mobs)
         };

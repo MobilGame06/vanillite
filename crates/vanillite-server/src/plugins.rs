@@ -1121,6 +1121,10 @@ impl WorldAccess for LevelView<'_> {
         world_api::entity_nbt(self, entity)
     }
 
+    fn item(&self, entity: u128, slot: &str) -> Result<vanillite_nbt::Compound, i32> {
+        world_api::item(self, entity, slot)
+    }
+
     fn block_entity_nbt(&self, pos: [i32; 3]) -> Result<vanillite_nbt::Compound, i32> {
         world_api::block_entity_nbt(self, pos)
     }

@@ -810,6 +810,13 @@ pub struct EntityMut<'a> {
 }
 
 impl EntityMut<'_> {
+    /// Exchanges the store this entity lives in with `other`, to lend the whole store to a
+    /// reader for a moment (a plugin hook in the middle of the entity's tick). Swap back
+    /// before the entity is used again.
+    pub fn swap_store(&mut self, other: &mut EntityStore) {
+        std::mem::swap(self.store, other);
+    }
+
     /// Read access.
     #[inline]
     pub fn as_ref(&self) -> EntityRef<'_> {

@@ -136,6 +136,9 @@ pub(crate) struct WorldSurvival {
     outgoing: Outgoing,
     /// The compute pool for the parallel delivery to crowds (set by the world's tick).
     pub(crate) compute: Option<Compute>,
+    /// What holds a player's place while plugins see the world from its tick (kept while
+    /// plugins listen to damage events).
+    lend_spares: Option<player::LendSpares>,
 }
 
 /// Receivers from which effects are delivered in parallel parts (fewer: on the tick thread).
@@ -412,6 +415,7 @@ impl WorldSurvival {
             inside_ahead: Vec::new(),
             outgoing: Outgoing::default(),
             compute: None,
+            lend_spares: None,
         }
     }
 
@@ -513,6 +517,7 @@ impl WorldSurvival {
             display_name,
             entity_team,
             inside_ahead: &[],
+            lend: None,
         }
     }
 
@@ -527,37 +532,60 @@ impl WorldSurvival {
         let level = &global.level;
         let rules = level.rules().clone();
         let mut random = world.lend_random();
-        let (entities, chunks) = (&mut world.entities, &world.chunks);
-        let blocks = WorldBlocks(chunks);
-        let (weather, climate) = (self.weather, self.climate.clone());
-        let raining = |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
-        let mut no_gateway = |_| false;
-        let hooks = crate::plugins::Hooks::of(global, dimension);
-        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
-        let mut env = self.env(
-            &mut random,
-            level,
-            &rules,
-            &blocks,
-            &raining,
-            dimension,
-            &mut no_gateway,
-            &hooks,
-            &names,
-            &teams,
+        // The entities are lent to the moves: the plugins' damage events (fall damage) see
+        // the world.
+        let mut ents = std::mem::take(&mut world.entities);
+        let mut ids = std::mem::take(&mut self.ticking);
+        ids.clear();
+        ids.extend(
+            ents.players
+                .iter()
+                .filter(|(_, d)| !d.connection.movement.moves.is_empty())
+                .map(|(id, _)| id),
         );
-        let Entities { store, players, .. } = entities;
-        for (id, data) in players.iter_mut() {
-            if data.connection.movement.moves.is_empty() {
-                continue;
+        let mut gone = false;
+        {
+            let world: &vanillite_game::level::Level = world;
+            let chunks = &world.chunks;
+            let blocks = WorldBlocks(chunks);
+            let (weather, climate) = (self.weather, self.climate.clone());
+            let raining = |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
+            let mut no_gateway = |_| false;
+            let hooks = crate::plugins::Hooks::of(global, dimension);
+            let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
+            let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+            let mut spares = self.lend_spares.take();
+            let mut lend = player::PlayerLend::new(world, &mut ents, &hooks, &mut spares);
+            {
+                let mut env = self.env(
+                    &mut random,
+                    level,
+                    &rules,
+                    &blocks,
+                    &raining,
+                    dimension,
+                    &mut no_gateway,
+                    &hooks,
+                    &names,
+                    &teams,
+                );
+                env.lend = Some(&mut lend);
+                for &id in &ids {
+                    gone |= player::with_player(&mut env, id, player::apply_moves).is_none();
+                }
             }
-            let Some(mut entity) = store.get_mut(id) else {
-                data.connection.movement.moves.clear();
-                continue;
-            };
-            player::apply_moves(&mut entity, data, &mut env);
+            self.lend_spares = spares;
         }
+        if gone {
+            let Entities { store, players, .. } = &mut ents;
+            for (id, data) in players.iter_mut() {
+                if !store.contains(id) {
+                    data.connection.movement.moves.clear();
+                }
+            }
+        }
+        self.ticking = ids;
+        world.entities = ents;
         world.restore_random(random);
         self.deliver(world, global);
     }
@@ -655,20 +683,6 @@ impl WorldSurvival {
                 }
                 ready
             };
-            let mut env = self.env(
-                &mut random,
-                level,
-                &rules,
-                &blocks,
-                &raining,
-                dimension,
-                &mut enter_gateway,
-                &hooks,
-                &names,
-                &teams,
-            );
-            env.border = Some(&world.border);
-            env.inside_ahead = &ahead;
             ids.clear();
             ids.extend(
                 entities
@@ -677,69 +691,98 @@ impl WorldSurvival {
                     .map(|(id, _)| id)
                     .filter(|&id| arrived.is_none_or(|a| a == id)),
             );
-            for &id in &ids {
-                // The base tick with the effects.
-                let base = {
-                    let Entities { store, players, .. } = &mut *entities;
-                    let Some(mut entity) = store.get_mut(id) else {
+            // The plugins' damage and death events of a ticking player see the world.
+            let mut spares = self.lend_spares.take();
+            let mut lend = player::PlayerLend::new(world, entities, &hooks, &mut spares);
+            {
+                let mut env = self.env(
+                    &mut random,
+                    level,
+                    &rules,
+                    &blocks,
+                    &raining,
+                    dimension,
+                    &mut enter_gateway,
+                    &hooks,
+                    &names,
+                    &teams,
+                );
+                env.border = Some(&world.border);
+                env.inside_ahead = &ahead;
+                env.lend = Some(&mut lend);
+                // The entities between the steps of a player's tick.
+                fn lent<R>(
+                    env: &mut Env<'_>,
+                    f: impl FnOnce(&mut Entities, &mut Env<'_>) -> R,
+                ) -> R {
+                    let lend = env.lend.take().expect("the players' world is lent");
+                    let r = f(lend.entities(), env);
+                    env.lend = Some(lend);
+                    r
+                }
+                for &id in &ids {
+                    // The base tick with the effects.
+                    let base = player::with_player(&mut env, id, |entity, data, env| {
+                        if arrived.is_some() {
+                            std::ops::ControlFlow::Continue(player::base_tick_after_portal(
+                                entity, data, env,
+                            ))
+                        } else {
+                            player::do_tick_base(entity, data, env)
+                        }
+                    });
+                    let Some(base) = base else {
                         continue;
                     };
-                    let Some(data) = players.get_mut(entity.as_ref().kind_row()) else {
-                        continue;
+                    let result = match base {
+                        std::ops::ControlFlow::Break(result) => result,
+                        std::ops::ControlFlow::Continue(result) => {
+                            // `updatingUsingItem`, then `aiStep` and the rest of the tick.
+                            lent(&mut env, |entities, env| {
+                                vanillite_game::player::using::tick(entities, env, id);
+                            });
+                            let Some(result) =
+                                player::with_player(&mut env, id, |entity, data, env| {
+                                    player::do_tick_ai(entity, data, env, result)
+                                })
+                            else {
+                                continue;
+                            };
+                            // `pushEntities` and `touch` at the end of the player's `aiStep`;
+                            // the world picks up items, arrows and orbs in the connection
+                            // tick.
+                            lent(&mut env, |entities, env| {
+                                vanillite_game::mob::living::player_ai_step_end(
+                                    world,
+                                    entities,
+                                    env,
+                                    cx,
+                                    id,
+                                    |_, _| {},
+                                );
+                            });
+                            let Some(result) =
+                                player::with_player(&mut env, id, |entity, data, env| {
+                                    player::do_tick_end(entity, data, env, result)
+                                })
+                            else {
+                                continue;
+                            };
+                            result
+                        }
                     };
-                    if arrived.is_some() {
-                        std::ops::ControlFlow::Continue(player::base_tick_after_portal(
-                            &mut entity,
-                            data,
-                            &mut env,
-                        ))
-                    } else {
-                        player::do_tick_base(&mut entity, data, &mut env)
+                    // A death protection used in the tick teleports (`teleport_randomly`).
+                    lent(&mut env, |entities, env| {
+                        vanillite_game::player::chorus::apply_pending_teleports(entities, env, id);
+                    });
+                    match result {
+                        TickResult::Remove | TickResult::Credits => removed.push(id),
+                        TickResult::Portal(kind, entry) => portals.travels.push((id, kind, entry)),
+                        TickResult::Alive => {}
                     }
-                };
-                let result = match base {
-                    std::ops::ControlFlow::Break(result) => result,
-                    std::ops::ControlFlow::Continue(result) => {
-                        // `updatingUsingItem`, then `aiStep` and the rest of the tick.
-                        vanillite_game::player::using::tick(entities, &mut env, id);
-                        let result = {
-                            let Entities { store, players, .. } = &mut *entities;
-                            let Some(mut entity) = store.get_mut(id) else {
-                                continue;
-                            };
-                            let Some(data) = players.get_mut(entity.as_ref().kind_row()) else {
-                                continue;
-                            };
-                            player::do_tick_ai(&mut entity, data, &mut env, result)
-                        };
-                        // `pushEntities` and `touch` at the end of the player's `aiStep`; the
-                        // world picks up items, arrows and orbs in the connection tick.
-                        vanillite_game::mob::living::player_ai_step_end(
-                            world,
-                            entities,
-                            &mut env,
-                            cx,
-                            id,
-                            |_, _| {},
-                        );
-                        let Entities { store, players, .. } = &mut *entities;
-                        let Some(mut entity) = store.get_mut(id) else {
-                            continue;
-                        };
-                        let Some(data) = players.get_mut(entity.as_ref().kind_row()) else {
-                            continue;
-                        };
-                        player::do_tick_end(&mut entity, data, &mut env, result)
-                    }
-                };
-                // A death protection used in the tick teleports (`teleport_randomly`).
-                vanillite_game::player::chorus::apply_pending_teleports(entities, &mut env, id);
-                match result {
-                    TickResult::Remove | TickResult::Credits => removed.push(id),
-                    TickResult::Portal(kind, entry) => portals.travels.push((id, kind, entry)),
-                    TickResult::Alive => {}
                 }
             }
+            self.lend_spares = spares;
         }
         self.ticking = ids;
         self.inside_ahead = ahead;
@@ -869,6 +912,7 @@ impl WorldSurvival {
                 random: &mut random,
                 out: &mut out,
                 inside_ahead: &[],
+                lend: None,
             };
             f(level, &mut ents, &mut env, &mut cx)
         };
@@ -961,6 +1005,7 @@ impl WorldSurvival {
             random,
             out: &mut out,
             inside_ahead: &[],
+            lend: None,
         };
         let Some(uuid) = entities.store.get(id).map(|e| e.uuid()) else {
             return false;
