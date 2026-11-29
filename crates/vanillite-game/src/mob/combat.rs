@@ -335,11 +335,6 @@ fn invulnerable_to(
         || super::entity_nbt::is_invulnerable(ents, target)
             && !types.is(kind, tag::BYPASSES_INVULNERABILITY)
             && !creative
-        || crate::enchant::location::frost_walker_immune(
-            types,
-            kind,
-            m.equipment.get(crate::item::EquipmentSlot::Feet),
-        )
         || types.is(kind, tag::IS_FIRE)
             && (e.kind().info().fire_immune
                 || m.effects.has(crate::effect::MobEffect::FIRE_RESISTANCE))
@@ -870,6 +865,65 @@ fn mob_experience(
         .mob_experience(&equipment, &cx, &mut m.random, amount)
 }
 
+/// `EnchantmentHelper.processEquipmentDropChance` for each slot with a drop chance: the
+/// `equipment_drops` effects (Looting) of a living killer's equipment change the chances.
+fn equipment_drop_chances(
+    ents: &mut Entities,
+    types: &crate::survival::damage::DamageTypes,
+    source: &DamageSource,
+    chances: [f32; 8],
+) -> [f32; 8] {
+    use crate::item::{EquipmentSlot, ItemStack};
+    let combat = super::attack::combat_data();
+    let Some(killer) = source
+        .cause
+        .filter(|_| combat.enchants.has_equipment_drops())
+    else {
+        return chances;
+    };
+    let equipment: Vec<(EquipmentSlot, ItemStack)> = if let Some(p) = ents.player(killer) {
+        crate::player::encode::EQUIPMENT_SLOTS
+            .iter()
+            .map(|&s| (s, p.inventory.equipment(s).clone()))
+            .collect()
+    } else if let Some(m) = ents.mob(killer) {
+        (0..8)
+            .filter_map(EquipmentSlot::from_ordinal)
+            .map(|s| (s, m.equipment.get(s).clone()))
+            .collect()
+    } else {
+        return chances;
+    };
+    let equipment: Vec<(EquipmentSlot, &ItemStack)> = equipment
+        .iter()
+        .filter(|(_, s)| !s.is_empty())
+        .map(|(slot, s)| (*slot, s))
+        .collect();
+    let tags: &dyn crate::predicate::EntityTags = &*combat;
+    // `Enchantment.damageContext` with the killer as the entity (as Vanilla passes it).
+    let cx = super::attack::damage_context(ents, types, tags, killer, source);
+    let random: &mut dyn crate::enchant::FloatRandom = if ents.player(killer).is_some() {
+        match ents.player_mut(killer) {
+            Some(p) => &mut p.survival.random,
+            None => return chances,
+        }
+    } else {
+        match ents.mob_mut(killer) {
+            Some(m) => &mut m.random,
+            None => return chances,
+        }
+    };
+    chances.map(|c| {
+        if c == 0.0 {
+            c
+        } else {
+            combat
+                .enchants
+                .equipment_drop_chance(&equipment, &cx, random, c)
+        }
+    })
+}
+
 /// `EnchantmentHelper.isImmuneToDamage` of a mob's equipment (Frost Walker on magma).
 fn immune_to_damage(
     ents: &Entities,
@@ -1348,29 +1402,18 @@ fn die(
                     .map(|m| kinds::death_loot(m, killed_by_player))
             })
             .unwrap_or_default();
-        // `looting.json` `equipment_drops`: +0.01 per level for a killing player.
-        let looting = source
-            .cause
-            .and_then(|c| ents.player(c))
-            .and_then(|p| {
-                let d = crate::player::play::game_data()?;
-                let hand = p.inventory.equipment(crate::item::EquipmentSlot::MainHand);
-                Some(d.enchantment_level(hand, "minecraft:looting"))
-            })
-            .filter(|&l| l > 0)
-            .map_or(0.0, |l| {
-                #[allow(clippy::cast_precision_loss)]
-                let above = (l - 1) as f32;
-                0.01_f32 + 0.01 * above
-            });
         // `dropCustomDeathLoot` / `dropEquipment`: the equipment, the saddle and the
         // enderman's block.
         // `LivingEntity.dropEquipment` drops nothing; `Mob` and the players drop theirs.
-        if let Some(m) = ents
-            .mob_mut(target)
+        let chances = ents
+            .mob(target)
             .filter(|m| m.kind.family() != super::Family::Decor)
+            .map(|m| m.equipment.drop_chances)
+            .map(|c| equipment_drop_chances(ents, env.types, &source, c));
+        if let Some(chances) = chances
+            && let Some(m) = ents.mob_mut(target)
         {
-            super::equipment::death_drops(m, killed_by_player, looting, &mut loot);
+            super::equipment::death_drops(m, killed_by_player, &chances, &mut loot);
             if m.saddled
                 && let Some(saddle) = vanillite_data::registry::ITEM.id("minecraft:saddle")
             {

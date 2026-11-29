@@ -70,6 +70,7 @@ pub(crate) mod spawner_tests;
 mod spread;
 pub mod technical;
 pub mod tnt;
+pub mod transformer;
 pub mod tree;
 pub mod trial_spawner;
 pub mod tripwire;

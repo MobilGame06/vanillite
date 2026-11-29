@@ -111,9 +111,7 @@ pub(super) fn use_on(
 ) -> Option<Used> {
     let stack = held(ctx, click.hand);
     let id = item::item_id(&stack);
-    let kind = if let Some(transformer) = item::block_transformer(&stack) {
-        UseOn::Transform(transformer)
-    } else if id == items::BONE_MEAL {
+    let kind = if id == items::BONE_MEAL {
         UseOn::BoneMeal
     } else if id == items::HONEYCOMB {
         UseOn::Honeycomb
@@ -125,6 +123,11 @@ pub(super) fn use_on(
         UseOn::Potion
     } else if id == items::DEBUG_STICK {
         UseOn::DebugStick
+    } else if !own_use_on(id)
+        && let Some(transformer) = item::block_transformer(&stack)
+    {
+        // `Item.useOn`: only items without a `useOn` of their own read the component.
+        UseOn::Transform(transformer)
     } else {
         return None;
     };
@@ -161,9 +164,35 @@ pub(super) fn use_on(
     Some(result)
 }
 
+/// Whether the item's class overrides `Item.useOn` (block items, spawn eggs, minecarts, maps,
+/// hanging entities, leads, ...), so a `block_transformer` component does nothing on it. The
+/// classes handled before [`use_on`] (compass, flint and steel, ender eye, end crystal, brush)
+/// and the ones it handles itself are left out.
+fn own_use_on(id: vanillite_data::item::ItemId) -> bool {
+    if id.block().is_some() {
+        return true;
+    }
+    let name = id.name().strip_prefix("minecraft:").unwrap_or(id.name());
+    name.ends_with("_spawn_egg")
+        || name.ends_with("minecart")
+        || name.ends_with("_cushion")
+        || (name.ends_with("_map") && name != "map")
+        || matches!(
+            name,
+            "lead"
+                | "painting"
+                | "item_frame"
+                | "glow_item_frame"
+                | "armor_stand"
+                | "firework_rocket"
+                | "splash_potion"
+                | "lingering_potion"
+        )
+}
+
 #[derive(Clone, Copy)]
 enum UseOn {
-    Transform(&'static str),
+    Transform(item::TransformerRef),
     BoneMeal,
     Honeycomb,
     Shears,
@@ -172,92 +201,32 @@ enum UseOn {
     DebugStick,
 }
 
-/// One `BlockTransformData` of the Vanilla `minecraft:block_transformer` entries.
-struct Transform {
-    target: BlockState,
-    sound: &'static str,
-    /// `TransformParticle`'s level event (0: none).
-    particle: i32,
-    update_from_neighbors: bool,
-    loot: Option<&'static str>,
-    /// `DropStrategy.CLICKED_FACE` (else `FROM_MIDDLE`).
-    drop_from_face: bool,
-    copper_chest: bool,
-}
-
-/// The first transform of `name` that applies to the block at `pos` clicked on `face`
-/// (`minecraft:shovel`, `minecraft:hoe`, `minecraft:axe` of `BlockTransformers`).
-fn find_transform(level: &Level, name: &str, pos: BlockPos, face: Direction) -> Option<Transform> {
-    let state = level.block(pos);
-    let block = state.block();
-    let tags = crate::player::play::game_data()?;
-    let air_above = || {
-        tags.block_in_tag(
-            level.block(pos.relative(Direction::Up)).block().0,
-            "minecraft:air",
-        )
+/// The first transform of the `name` transformer (`minecraft:block_transformer`) whose faces
+/// allow `face` and whose provider gives a state at `pos` (`getOptionalState` with the level
+/// random).
+fn find_transform(
+    level: &mut Level,
+    transformer: item::TransformerRef,
+    pos: BlockPos,
+    face: Direction,
+) -> Option<(crate::block::transformer::TransformData, BlockState)> {
+    let d = crate::player::play::game_data()?;
+    let list = match transformer {
+        item::TransformerRef::Id(id) => d.block_transformers.by_id(id)?,
+        item::TransformerRef::Name(name) => d.block_transformers.get(name)?,
     };
-    let plain = |target: BlockState, sound: &'static str| Transform {
-        target,
-        sound,
-        particle: 0,
-        update_from_neighbors: true,
-        loot: None,
-        drop_from_face: false,
-        copper_chest: false,
-    };
-    match name {
-        "minecraft:shovel" => (face != Direction::Down
-            && tags.block_in_tag(block.0, "minecraft:turns_into_dirt_path")
-            && air_above())
-        .then(|| plain(blocks::DIRT_PATH.default_state(), "item.shovel.flatten")),
-        "minecraft:hoe" => {
-            if face != Direction::Down {
-                if tags.block_in_tag(block.0, "minecraft:turns_into_farmland") && air_above() {
-                    return Some(plain(blocks::FARMLAND.default_state(), "item.hoe.till"));
-                }
-                if block == blocks::COARSE_DIRT && air_above() {
-                    return Some(plain(blocks::DIRT.default_state(), "item.hoe.till"));
-                }
-            }
-            (block == blocks::ROOTED_DIRT).then(|| Transform {
-                loot: Some("minecraft:till/rooted_dirt"),
-                drop_from_face: true,
-                ..plain(blocks::DIRT.default_state(), "item.hoe.till")
-            })
+    for t in list {
+        if t.disallowed_faces.contains(&face) {
+            continue;
         }
-        "minecraft:axe" => {
-            let path = block.name().strip_prefix("minecraft:")?;
-            if !path.starts_with("stripped_")
-                && let Some(stripped) = BlockId::by_name(&format!("minecraft:stripped_{path}"))
-            {
-                return Some(plain(copy_properties(stripped, state), "item.axe.strip"));
-            }
-            let (target, sound, particle) =
-                if let Some(previous) = crate::block::weather::previous_weathering(block) {
-                    (previous, "item.axe.scrape", 3005)
-                } else if crate::block::weather::is_waxed_copper(block) {
-                    let unwaxed =
-                        BlockId::by_name(&format!("minecraft:{}", path.strip_prefix("waxed_")?))?;
-                    (unwaxed, "item.axe.wax_off", 3004)
-                } else {
-                    return None;
-                };
-            let copper_chest = is_copper_chest(state);
-            // `instanceof DoorBlock`: the weathering copper doors are doors too.
-            let door = matches!(
-                block.info().kind,
-                BlockKind::DoorBlock | BlockKind::WeatheringCopperDoorBlock
-            );
-            Some(Transform {
-                particle,
-                update_from_neighbors: !(copper_chest || door),
-                copper_chest,
-                ..plain(copy_properties(target, state), sound)
-            })
+        let mut random = level.random_ref().clone();
+        let state = t.provider.get_optional_state(level, &mut random, pos);
+        *level.random() = random;
+        if let Some(state) = state {
+            return Some((t.clone(), state));
         }
-        _ => None,
     }
+    None
 }
 
 /// `instanceof CopperChestBlock` (the waxable and scrapable chests).
@@ -280,17 +249,8 @@ fn connected_chest_pos(pos: BlockPos, state: BlockState) -> BlockPos {
     pos.relative(side)
 }
 
-/// `CopyPropertiesProvider`: `block`'s default state with the properties of `from`.
-fn copy_properties(block: BlockId, from: BlockState) -> BlockState {
-    let mut out = block.default_state();
-    for (key, value) in from.properties() {
-        out = out.with(key, value).unwrap_or(out);
-    }
-    out
-}
-
 /// `BlockTransformer.transformBlock`.
-fn transform(ctx: &mut PlayContext<'_>, click: Click, name: &str) -> Used {
+fn transform(ctx: &mut PlayContext<'_>, click: Click, transformer: item::TransformerRef) -> Used {
     // `playerHasBlockingItemUseIntent`: a shield in the off hand is raised instead.
     let offhand = &ctx.inventory.offhand;
     let shield = crate::blocking::has_blocks_attacks(offhand);
@@ -303,20 +263,20 @@ fn transform(ctx: &mut PlayContext<'_>, click: Click, name: &str) -> Used {
     let Some(level) = ctx.level.level_mut() else {
         return Used::Pass;
     };
-    let Some(t) = find_transform(level, name, pos, click.face) else {
+    let Some((t, target)) = find_transform(level, transformer, pos, click.face) else {
         return Used::Pass;
     };
     let updated = if t.update_from_neighbors {
-        update_from_neighbour_shapes(level, t.target, pos)
+        update_from_neighbour_shapes(level, target, pos)
     } else {
-        t.target
+        target
     };
     ctx.trigger(Event::ItemUsedOnBlock(pos, stack.clone()));
     let Some(level) = ctx.level.level_mut() else {
         return Used::Pass;
     };
     let old = level.block(pos);
-    if let Some(table) = t.loot {
+    if let Some(table) = &t.loot {
         let drops = crate::block::interact::interact_loot(level, table, old);
         for drop in drops {
             if t.drop_from_face {
@@ -328,15 +288,17 @@ fn transform(ctx: &mut PlayContext<'_>, click: Click, name: &str) -> Used {
     }
     // Tools are not stackable: they lose durability.
     if item::is_stackable(&stack) {
-        consume_held(ctx, click.hand);
+        if t.consume_on_use {
+            consume_held(ctx, click.hand);
+        }
     } else {
-        hurt_and_break(ctx, click.hand, 1);
+        hurt_and_break(ctx, click.hand, t.item_damage_per_use);
     }
     let Some(level) = ctx.level.level_mut() else {
         return Used::Success;
     };
     level.set_block(pos, updated, update::ALL_IMMEDIATE);
-    level.play_block_sound(player, pos, sound_id(t.sound), SOUND_BLOCKS, 1.0, 1.0);
+    level.play_block_sound(player, pos, sound_id(&t.sound), SOUND_BLOCKS, 1.0, 1.0);
     if t.particle != 0 {
         level.level_event(player, t.particle, pos, 0);
     }
@@ -345,7 +307,7 @@ fn transform(ctx: &mut PlayContext<'_>, click: Click, name: &str) -> Used {
         pos,
         GameEventContext::with_state(player, updated),
     );
-    if t.copper_chest && old.value("type").is_some_and(|v| v != "single") {
+    if t.copper_chest && is_copper_chest(old) && old.value("type").is_some_and(|v| v != "single") {
         let other = connected_chest_pos(pos, old);
         let other_state = level.block(other);
         level.game_event_block(

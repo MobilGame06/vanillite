@@ -759,21 +759,3 @@ pub(crate) fn unobstructed(level: &Level, state: BlockState, pos: BlockPos) -> b
         !blocked
     })
 }
-
-/// Frost Walker's `damage_immunity` (`EnchantmentHelper.isImmuneToDamage`): boots with Frost
-/// Walker ignore `#burn_from_stepping` damage (magma blocks, campfires, hot sulfur cubes)
-/// that does not bypass invulnerability.
-pub fn frost_walker_immune(
-    types: &crate::survival::damage::DamageTypes,
-    kind: crate::survival::damage::DamageKind,
-    boots: &crate::item::ItemStack,
-) -> bool {
-    use crate::survival::damage::tag;
-    if boots.is_empty() || types.is(kind, tag::BYPASSES_INVULNERABILITY) {
-        return false;
-    }
-    let stepping = types.is(kind, tag::BURN_FROM_STEPPING);
-    stepping
-        && crate::player::play::game_data()
-            .is_some_and(|d| d.enchantment_level(boots, "minecraft:frost_walker") > 0)
-}

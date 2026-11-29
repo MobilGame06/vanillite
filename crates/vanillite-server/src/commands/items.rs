@@ -292,12 +292,12 @@ pub(crate) fn encode_component(
         },
         _ => {
             let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;
-            return components_nbt::from_nbt_message(type_id, value, &InstalledRegistries)
+            return components_nbt::from_nbt_message(type_id, value, &ServerNames(global.game()))
                 .map(Vec::from);
         }
     }
     let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;
-    vanillite_protocol::components::validate(type_id, &out, &InstalledRegistries)
+    vanillite_protocol::components::validate(type_id, &out, &ServerNames(global.game()))
         .map_err(|_| malformed())?;
     Ok(out)
 }
@@ -311,6 +311,9 @@ impl vanillite_protocol::components::Registries for ServerNames {
     fn size(&self, registry: &str) -> Option<usize> {
         if registry == "minecraft:enchantment" {
             return Some(self.0.enchantments.len());
+        }
+        if registry == "minecraft:block_transformer" {
+            return Some(self.0.block_transformers.entries.len());
         }
         vanillite_protocol::components::Registries::size(&InstalledRegistries, registry)
     }
@@ -330,6 +333,14 @@ impl components_nbt::RegistryNames for ServerNames {
                 .find(|(_, e)| usize::try_from(**e).ok() == Some(id))
                 .map(|(name, _)| name.as_str());
         }
+        if registry == "minecraft:block_transformer" {
+            return self
+                .0
+                .block_transformers
+                .entries
+                .get(id)
+                .map(|(name, _)| name.as_str());
+        }
         InstalledRegistries.entry_name(registry, id)
     }
 
@@ -340,6 +351,9 @@ impl components_nbt::RegistryNames for ServerNames {
                 .enchantments
                 .get(name)
                 .and_then(|e| usize::try_from(*e).ok());
+        }
+        if registry == "minecraft:block_transformer" {
+            return self.0.block_transformers.id_of(name);
         }
         InstalledRegistries.entry_id(registry, name)
     }

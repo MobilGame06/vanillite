@@ -545,7 +545,7 @@ pub fn prevents_drop(stack: &ItemStack) -> bool {
 pub fn death_drops(
     m: &mut MobData,
     killed_by_player: bool,
-    looting: f32,
+    modified: &[f32; 8],
     out: &mut Vec<ItemStack>,
 ) {
     for slot in SLOTS {
@@ -555,8 +555,8 @@ pub fn death_drops(
             continue;
         }
         let preserve = chance > 1.0;
-        // `EnchantmentHelper.processEquipmentDropChance`: Looting of the killing player.
-        let chance = chance + looting;
+        // `EnchantmentHelper.processEquipmentDropChance` (Looting of the killer).
+        let chance = modified[i];
         // `PREVENT_EQUIPMENT_DROP` (Curse of Vanishing).
         let vanishes = prevents_drop(&m.equipment.items[i]);
         if m.equipment.items[i].is_empty()

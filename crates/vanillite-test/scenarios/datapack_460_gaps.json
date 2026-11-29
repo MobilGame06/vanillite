@@ -1,0 +1,196 @@
+{
+  "description": "Data pack gaps of #460: block transformers read from the data pack (an overridden shovel with a worldgen/block_state_provider reference, a disallowed face, a particle, a sound and item damage per use; custom transformers on a stick that is not consumed and on an apple that is, dropping loot from the clicked face; a block item with a transformer still places) and an enchantment with equipment_drops raising the drop chance of a killed mob's equipment.",
+  "tier": "fast",
+  "dimensions": true,
+  "level_rng": true,
+  "player_state": true,
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 22,
+  "datapack": "gaps_460",
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -61,
+        4
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -61,
+        4
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        6
+      ],
+      "block": "minecraft:oak_log[axis=x]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -61,
+        6
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -61,
+        4
+      ],
+      "block": "minecraft:dirt"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        6.5,
+        -60,
+        6.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 1
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        4,
+        -61,
+        4
+      ],
+      "item": "minecraft:iron_shovel"
+    },
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        5,
+        -61,
+        4
+      ],
+      "item": "minecraft:iron_shovel",
+      "face": "west"
+    },
+    {
+      "tick": 3,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        6,
+        -61,
+        5
+      ],
+      "item": "minecraft:iron_shovel"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "item replace entity @a weapon.mainhand with minecraft:stick[minecraft:block_transformer=\"g460:stick\"] 3"
+    },
+    {
+      "tick": 5,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        4,
+        -60,
+        6
+      ],
+      "face": "east"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "item replace entity @a weapon.mainhand with minecraft:apple[minecraft:block_transformer=\"g460:eat\"] 2"
+    },
+    {
+      "tick": 7,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        6,
+        -61,
+        6
+      ]
+    },
+    {
+      "tick": 8,
+      "op": "command",
+      "command": "item replace entity @a weapon.mainhand with minecraft:cobblestone[minecraft:block_transformer=\"g460:eat\"] 2"
+    },
+    {
+      "tick": 9,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        8,
+        -61,
+        4
+      ]
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "summon minecraft:zombie 3 -60 10 {NoAI:1b,Tags:[\"z460a\"],equipment:{mainhand:{id:\"minecraft:iron_sword\"},head:{id:\"minecraft:leather_helmet\"}},drop_chances:{mainhand:0.0001f,head:0.0001f}}"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "summon minecraft:zombie 9 -60 10 {NoAI:1b,Tags:[\"z460b\"],equipment:{mainhand:{id:\"minecraft:golden_sword\"}},drop_chances:{mainhand:0.0001f}}"
+    },
+    {
+      "tick": 11,
+      "op": "command",
+      "command": "item replace entity @a weapon.mainhand with minecraft:stick[enchantments={\"g460:drops\":1}]"
+    },
+    {
+      "tick": 12,
+      "op": "command",
+      "command": "damage @e[tag=z460a,limit=1] 100 minecraft:player_attack by @a[limit=1]"
+    },
+    {
+      "tick": 13,
+      "op": "command",
+      "command": "item replace entity @a weapon.mainhand with minecraft:stick"
+    },
+    {
+      "tick": 14,
+      "op": "command",
+      "command": "damage @e[tag=z460b,limit=1] 100 minecraft:player_attack by @a[limit=1]"
+    }
+  ]
+}

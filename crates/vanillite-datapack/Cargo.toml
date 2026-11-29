@@ -19,7 +19,7 @@ fetch = ["dep:ureq"]
 vanillite-data.workspace = true
 vanillite-nbt.workspace = true
 log.workspace = true
-serde_json = { workspace = true, features = ["raw_value"] }
+serde_json = { workspace = true, features = ["raw_value", "preserve_order"] }
 sha1.workspace = true
 regex.workspace = true
 ureq = { workspace = true, optional = true }

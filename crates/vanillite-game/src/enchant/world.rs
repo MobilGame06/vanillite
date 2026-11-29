@@ -464,7 +464,8 @@ impl StateProvider {
             .unwrap_or_else(|| level.block(pos))
     }
 
-    fn get_optional_state(
+    /// `getOptionalState(level, random, pos)`.
+    pub fn get_optional_state(
         &self,
         level: &Level,
         random: &mut LegacyRandom,

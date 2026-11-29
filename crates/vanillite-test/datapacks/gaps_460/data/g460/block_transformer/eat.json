@@ -1,0 +1,16 @@
+[
+  {
+    "block_state_provider": {
+      "type": "minecraft:rule_based",
+      "rules": [
+        {
+          "if_true": {"type": "minecraft:matching_blocks", "blocks": "minecraft:dirt"},
+          "then": {"id": "minecraft:coarse_dirt"}
+        }
+      ]
+    },
+    "drop_strategy": "clicked_face",
+    "loot": "minecraft:till/rooted_dirt",
+    "sound": "minecraft:item.hoe.till"
+  }
+]

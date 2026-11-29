@@ -1324,13 +1324,6 @@ fn is_invulnerable_to(player: &PlayerData, env: &Env<'_>, kind: DamageKind) -> b
     }
     let t = env.types;
     let rules = env.rules;
-    if crate::enchant::location::frost_walker_immune(
-        t,
-        kind,
-        player.inventory.equipment(crate::item::EquipmentSlot::Feet),
-    ) {
-        return true;
-    }
     if t.is(kind, tag::IS_DROWNING) {
         !rules.bool(Rule::DROWNING_DAMAGE)
     } else if t.is(kind, tag::IS_FALL) {

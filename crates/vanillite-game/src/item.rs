@@ -409,18 +409,26 @@ pub fn has_glider(stack: &ItemStack) -> bool {
     }
 }
 
+/// A `block_transformer` component value: a registry id, or the name of an item's default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransformerRef {
+    Id(usize),
+    Name(&'static str),
+}
+
 /// The `block_transformer` of the stack (`Item.useOn` of axes, shovels, hoes …).
-pub fn block_transformer(stack: &ItemStack) -> Option<&'static str> {
+pub fn block_transformer(stack: &ItemStack) -> Option<TransformerRef> {
     if stack.is_empty() {
         return None;
     }
     match patched(stack, ids::BLOCK_TRANSFORMER) {
-        Patched::Value(v) => {
-            let id = usize::try_from(Reader::new(v).varint().ok()?).ok()?;
-            vanillite_protocol::item::registry_entry_name("minecraft:block_transformer", id)
-        }
+        Patched::Value(v) => Some(TransformerRef::Id(
+            usize::try_from(Reader::new(v).varint().ok()?).ok()?,
+        )),
         Patched::Removed => None,
-        Patched::Default => Some(item_id(stack).info().block_transformer).filter(|t| !t.is_empty()),
+        Patched::Default => Some(item_id(stack).info().block_transformer)
+            .filter(|t| !t.is_empty())
+            .map(TransformerRef::Name),
     }
 }
 

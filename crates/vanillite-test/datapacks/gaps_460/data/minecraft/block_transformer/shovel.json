@@ -1,0 +1,9 @@
+[
+  {
+    "block_state_provider": "g460:to_cobble",
+    "disallowed_faces": ["west"],
+    "item_damage_per_use": 7,
+    "particle": "wax_on",
+    "sound": "minecraft:block.anvil.land"
+  }
+]
