@@ -5,343 +5,73 @@
 <h1 align="center">Soulshale</h1>
 
 <p align="center">
-  <b>A Minecraft: Java Edition server written in Rust that aims to play exactly like Vanilla.</b>
+  <b>Vanilla Minecraft. Written in Rust.</b><br>
+  A Minecraft: Java Edition server that aims to play exactly like Vanilla, while being fast and light on memory.
 </p>
 
 <p align="center">
-  <a href="https://github.com/hthoene/soulshale/actions/workflows/ci.yml"><img src="https://github.com/hthoene/soulshale/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"></a>
   <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/github/v/release/hthoene/soulshale?include_prereleases&label=release" alt="Release"></a>
   <a href="https://hub.docker.com/r/thoenehannes/soulshale"><img src="https://img.shields.io/docker/v/thoenehannes/soulshale/beta?label=docker" alt="Docker"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/Minecraft-26.3-62b47a" alt="Minecraft 26.3">
 </p>
 
-Soulshale is a Minecraft Java Edition server that aims to behave 1:1 like Vanilla in game (the same
-mob AI, redstone, world generation and tick order, checked tick by tick against Mojang's
-server) while being fast, multithreaded and light on memory. It is a single native binary
-without Java, modular down to its storage and world generator, and extensible with native
-plugins over a stable C ABI. Soulshale always targets the newest Minecraft release, currently
-**26.3**; older clients can join through the built-in version translation, Bedrock players
-through the built-in Bedrock frontend.
+<p align="center">
+  <a href="https://soulshale.org">Website</a> ·
+  <a href="https://docs.soulshale.org">Documentation</a> ·
+  <a href="https://github.com/hthoene/soulshale/releases">Downloads</a>
+</p>
 
-> **Beta.** Soulshale `0.1.0-beta.6` is a beta release ([changes](CHANGELOG.md)). Back up your worlds and
-> report problems in the [issues](https://github.com/hthoene/soulshale/issues).
+> **Beta.** Soulshale `0.1.0-beta.6` is a beta. Back up your worlds and report problems in the
+> [issues](https://github.com/hthoene/soulshale/issues).
 
-## Highlights
+## What works
 
-- **Goal: Vanilla in game.** World generation, block behaviour, redstone, fluids, light, mobs and
-  their path finding are built to follow Vanilla's code paths, random calls and tick order. Parity tests
-  run scenarios in Mojang's server and in Soulshale and compare every tick.
-- **Fast and lean.** Dimensions can tick in parallel, world generation, light and saving run
-  on a shared worker pool, chunks are encoded once and sent to every viewer. Runs on a single
-  core and respects container CPU and memory limits.
-- **Profiles instead of forks.** One switch between `paper` (the default), the Vanilla profile
-  `vanilla`, `technical`, `spigot`, `performance` and `crowd`; every deviation from Vanilla is a
-  single, documented rule.
-- **Own world format.** New worlds are stored in a compact, crash-safe format; existing Anvil
-  worlds keep working, and both convert into each other at any time.
-- **Native plugins.** Plugins are shared libraries written against a stable C ABI, with a safe
-  Rust SDK. They can replace whole systems such as the world generator; an anti-cheat API and
-  plugin NPCs are part of it.
-- **Paper and Spigot plugins.** Put the jars into `plugins/`: the optional Bukkit layer is set
-  up on its own (FastAsyncWorldEdit, Citizens, GrimAC and many more), at no cost without it.
-- **More clients.** Java 26.3 and, through the multi-version layer, every Java client from 1.20
-  to 26.2; Bedrock Edition (1.26.40 to 1.26.66) through the built-in frontend; and a
-  Velocity-compatible proxy.
+- **Minecraft 26.3**, with Vanilla world generation, mobs, redstone, commands and survival.
+- **Older Java clients** from 1.20 to 26.2 can join.
+- **Bedrock players** can join (built in).
+- **Paper and Spigot plugins**: put the jars into `plugins/` (optional, still beta).
+- **Native plugins** in Rust or C with a stable API.
+- **Vanilla, Paper and Spigot worlds** open as they are.
+- **Profiles**: `paper` (default) or `vanilla` for the most exact Vanilla behaviour.
+- **Windows, Linux, macOS, Docker and Pterodactyl.** No Java needed.
 
-### Measured
+## How light is it?
 
-From the nightly benchmark suite on 4 CPUs of an AMD EPYC-Milan with headless bots, run of
-2026-11-27. Every number, the method and the history are in
-[`benchmarks/README.md`](benchmarks/README.md).
+| | Soulshale | Paper 26.3 |
+|---|---:|---:|
+| RAM at idle | **75 MiB** | 1392 MiB |
+| RAM with 100 players | **219 MiB** | 2407 MiB |
+| Start (existing world) | **1.2 s** | 13.4 s |
 
-| Scenario | Soulshale | Paper 26.3 | Vanilla 26.3 |
-|---|---:|---:|---:|
-| Idle memory after start (RSS) | **81 MiB** | 1389 MiB | 1017 MiB |
-| Warm start until the first status ping | **1.16 s** | 12.83 s | 12.71 s |
-| Redstone clocks, dust lines and pistons, mean tick time | **11.54 ms** | 23.62 ms | 27.07 ms |
+All numbers, charts and how they were measured:
+[docs.soulshale.org/benchmarks](https://docs.soulshale.org/benchmarks).
 
-The other scenarios on this hardware have Soulshale numbers only so far (for example 416 chunks
-per second of world pre-generation and 500 players close together with a 95th-percentile tick
-time under 50 ms); not every scenario is ahead yet. The benchmark page lists them all.
+## Get started
 
-## Quick start
+**Download** the program for your system from the
+[releases](https://github.com/hthoene/soulshale/releases), put it into its own folder and start it.
+On the first start, accept the [Minecraft EULA](https://aka.ms/MinecraftEULA).
 
-Soulshale needs no Java. On the first start it downloads Mojang's server jar once (for the
-Vanilla data) into `cache/` and creates `eula.txt`: accept the
-[Minecraft EULA](https://aka.ms/MinecraftEULA) there or with `SOULSHALE_EULA=true`. Started
-from a terminal (or with a double click on Windows), the server asks instead: type `yes` and it
-saves `eula=true` and starts.
-
-New servers use the `paper` profile: they behave like a default Paper server. For the most
-exact Vanilla behaviour set `profile = "vanilla"` in `soulshale.toml` (or
-`SOULSHALE_PROFILE=vanilla`); see [Configuration](#configuration).
-
-### Download
-
-The [releases](https://github.com/hthoene/soulshale/releases) have the server for Linux x86_64
-and aarch64, Windows x86_64 and macOS aarch64 and x86_64, each as a single program and as an
-archive:
-
-- **Windows:** `soulshale-<version>-mc<minecraft>-windows-x86_64.exe`, code-signed (publisher:
-  Open Source Developer Hannes Thöne). Put it into its own folder and double-click it.
-- **Linux and macOS:** `soulshale-<version>-mc<minecraft>-<os>-<arch>`, the bare binary. Put it
-  into its own folder and start it there.
-- **Archives** (`.tar.gz`, Windows `.zip`): the same program plus, on Linux, `soulshale-gnu`
-  (the build that loads plugins) and on Linux x86_64 `soulshale-x86-64-v3` (the faster build for
-  CPUs with AVX2); the server starts the right one itself. Unpack into its own folder and start
-  `./soulshale` (Windows: `soulshale.exe`).
-
-`SHA256SUMS` lists the checksums of every file. On Linux and macOS make the bare binary
-executable once after a browser download:
+**Docker:**
 
 ```sh
-chmod +x soulshale-*
-xattr -d com.apple.quarantine soulshale-*   # macOS only: the binary is not signed
+docker run -d -p 25565:25565 -v soulshale-data:/data -e SOULSHALE_EULA=true thoenehannes/soulshale
 ```
 
-(On macOS, opening it once with right-click > Open works too.) It carries the licence files: the
-first start writes `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES` and `README.txt` next to it,
-`soulshale --license` prints the licence and notices and `soulshale --license --third-party` the
-licences of the third-party software in it. On Linux, native and Paper/Spigot plugins need the
-archive's `soulshale-gnu`.
-
-`soulshale --help` lists the commands (`run`, `health`, `convert`, `export`, `upgrade-world`,
-`version`, `license`); `--dir <folder>` picks another server folder. Stop the server with `stop` or
-Ctrl+C: both save the worlds.
-
-### Docker
-
-The image `thoenehannes/soulshale` (linux/amd64 and linux/arm64) holds a static binary, plus
-`soulshale-gnu` that it starts instead when `plugins/` holds plugins. World, configuration,
-plugins and cache live in the volume `/data`.
-
-```sh
-docker run -d --name soulshale -p 25565:25565 -v soulshale-data:/data \
-    -e SOULSHALE_EULA=true -e SOULSHALE_MOTD="A Soulshale server" \
-    --stop-timeout 60 thoenehannes/soulshale:latest
-```
-
-```yaml
-services:
-  soulshale:
-    image: thoenehannes/soulshale:latest
-    ports:
-      - "25565:25565"
-    volumes:
-      - soulshale-data:/data
-    environment:
-      SOULSHALE_EULA: "true"
-      SOULSHALE_MAX_PLAYERS: "50"
-    stop_grace_period: 60s # SIGTERM saves all worlds before the server exits
-    restart: unless-stopped
-volumes:
-  soulshale-data:
-```
-
-| Tag | Follows |
-|---|---|
-| `latest` | the newest release: the newest beta until the first stable release, then the newest stable |
-| `beta` | the newest beta, also across Minecraft versions |
-| `mc26.3-beta` | the newest beta for Minecraft 26.3 |
-| `0.1.0-beta.6-mc26.3` | exactly this release |
-
-The health check (`soulshale health`) sends a status ping. A bind-mounted `/data` must be
-writable by UID 10001. Console commands go through `docker attach` (start the container with
-`-it` for that).
-
-### Pterodactyl and Pelican
-
-There are two eggs; import one or both in the admin panel (*Nests → Import Egg*, Pelican:
-*Eggs → Import*) and create a server with it; its primary allocation is the game port.
-
-| Egg | File | For |
-|---|---|---|
-| *Soulshale (Simple)* | [`egg-soulshale-simple.json`](deploy/pterodactyl/egg-soulshale-simple.json) | Admins who want a server that just runs: only the basic settings, everything else uses the profile's defaults. |
-| *Soulshale* | [`egg-soulshale.json`](deploy/pterodactyl/egg-soulshale.json) | Every `server.properties` and `soulshale.toml` setting. |
-
-Both start the same image the same way and use the same variable names, so a server can be
-switched between them (admin panel: the server's *Startup* tab, *Egg*); check the *Startup* page
-of the server after a switch.
-
-- **Minecraft version:** the image on the *Startup* page picks it. *Minecraft 26.3 - Beta*
-  (`mc26.3-beta`, the default) stays on Minecraft 26.3 and gets every Soulshale update for it as
-  long as we publish them; *Latest Minecraft - Beta* (`beta`) moves to each new Minecraft version
-  on the next restart (Wings pulls the image on every start). After the first stable release
-  *Minecraft 26.3* (`mc26.3`) and *Latest Minecraft* (`latest`) join them. New Minecraft
-  versions appear in the dropdown once the admin re-imports the egg (*Nests → Import Egg* over
-  the existing one). When a version gets no more updates, its entry leaves the egg and its image
-  stays pullable but frozen: switch such a server to a newer version (worlds are upgraded, never
-  downgraded).
-- **EULA:** switch on *Accept the Minecraft EULA*, or accept the panel's EULA prompt on the
-  first start.
-- **Settings (simple egg):** server type (profile), name (MOTD), max players, game mode,
-  difficulty, hardcore, whitelist, online mode, seed, view distance, world format and Bedrock
-  players.
-- **Settings (full egg):** the *Startup* page starts with the settings most servers change
-  (profile, MOTD, players, game mode, difficulty, whitelist, seed, distances, Bedrock players);
-  every other setting follows, grouped by area. Empty technical settings (or `default`) keep the
-  profile's value.
-- **Bedrock** players join on the server's port (UDP) unless *Bedrock: Port* names another
-  allocation.
-
-- **Plugins:** upload Paper/Spigot plugin jars into `plugins/` with the panel's file manager and
-  restart (see "Paper and Spigot plugins").
-
-The eggs are generated from the configuration schema, so re-import them after an update.
-
-### Paper and Spigot plugins
-
-1. Put the plugin jars into `plugins/` of the server folder (Docker: `/data/plugins/`).
-2. Start (or restart) the server.
-
-That is all. When `plugins/` holds Paper or Spigot plugins, the server installs the Bukkit layer
-([soulshale-bukkit](https://github.com/hthoene/soulshale-bukkit), the release made for this
-Soulshale version) into `plugins/bukkit/` and, if there is no Java 25 runtime, Eclipse Temurin
-into `plugins/bukkit/runtime/`, both checked by SHA-256, and loads the plugins; the log says
-every step. Without such jars there is no Java and no cost. Offline servers set
-`plugins.bukkit.auto-setup = false`: the log then says which file to download and where to put
-it. See [docs/plugins.md](docs/plugins.md#paper-and-spigot-plugins).
-
-## Configuration
-
-| File | What |
-|---|---|
-| `server.properties` | Vanilla's keys with Vanilla's meaning and defaults. |
-| `soulshale.toml` | The `profile` and every Soulshale rule, written on first start with documentation, commented out. Per-world overrides go into `[worlds."minecraft:the_nether"]` sections. |
-| `SOULSHALE_<KEY>` | Environment variables override any key of both files for one run, e.g. `SOULSHALE_MAX_PLAYERS=50`, `SOULSHALE_PROFILE=performance`, `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false` (`.` becomes `__`, `-` becomes `_`). |
-
-**The default profile is `paper`: it behaves like a default Paper server. Set
-`profile = "vanilla"` in `soulshale.toml` for the most exact Vanilla behaviour.** A
-`soulshale.toml` without `profile` (written before `paper` became the default) gets
-`profile = "vanilla"` written into it once, so existing servers keep their behaviour.
-
-| Profile | |
-|---|---|
-| `vanilla` | Aims to be exactly like Vanilla, tick for tick. Deviates only to close security holes. |
-| `technical` | Vanilla plus what technical players need. |
-| `paper` | Paper's defaults (exploit fixes, parallel dimensions); the default. |
-| `spigot` | Spigot's defaults, including Spigot's world folder layout. |
-| `performance` | The strongest optimisations that change Vanilla behaviour only a little. |
-| `crowd` | `performance` plus crowd mode for thousands of players in one place. |
-
-Rules without a restart marker are reloaded while the server runs (`soulshale reload config`).
-Every key with its values in each profile is listed in the generated
-[configuration reference](docs/configuration.md).
-
-## Worlds
-
-- **Own format** for new worlds (`storage.world-format = "soulshale"`): about 1.75 × smaller
-  than Anvil and several times faster to load and save, with atomic writes.
-- **Anvil** worlds of Vanilla, Paper and Spigot are opened as they are and stay in Anvil unless
-  `storage.convert-world` is set. `soulshale convert --to soulshale|anvil` converts a stopped
-  world; the new files are read back and compared before the old ones are moved aside.
-- **Export:** `soulshale export <folder>` writes a Vanilla (Anvil) copy of an own-format world
-  that Vanilla, Paper and the usual tools open.
-- **Layouts:** `storage.layout` keeps dimensions in Vanilla's and Paper's layout or Spigot's
-  `world_nether`/`world_the_end` folders and moves a world from the other layout at startup.
-- **Saving and backups:** autosave spreads its work over the ticks; `backup.interval` makes zip
-  backups of the running world in the background.
-
-More in [docs/worlds.md](docs/worlds.md).
-
-## Plugins
-
-Plugins are native libraries (`.so`, `.dll`, `.dylib`) with a `plugin.toml`, placed in
-`plugins/`. They talk to the server only through a versioned C ABI
-([`soulshale-abi`](crates/soulshale-abi)), so a plugin keeps working across server builds and
-compilers. The Rust SDK [`soulshale-plugin`](crates/soulshale-plugin) wraps it safely: events,
-Brigadier commands with suggestions, scheduling on the owning thread, persistent data,
-configuration, and providers that replace built-in systems such as the chunk generator.
-
-```rust
-use soulshale_plugin::prelude::*;
-
-struct Hello;
-
-impl Plugin for Hello {
-    fn load(registrar: &mut Registrar<Self>) -> Result<Self, Error> {
-        registrar.command(Command::literal("hello").executes(|_, ctx, invocation| {
-            invocation.reply(ctx, "Hello!");
-            Ok(1)
-        }));
-        Ok(Hello)
-    }
-}
-
-soulshale_plugin::export_plugin!(Hello);
-```
-
-The complete example is [`examples/hello-plugin`](examples/hello-plugin); the guide is
-[docs/plugins.md](docs/plugins.md). Paper and Spigot plugins run through the optional Bukkit
-layer, see [Paper and Spigot plugins](#paper-and-spigot-plugins).
-
-## Bedrock, older clients and the proxy
-
-- **Bedrock Edition** (`bedrock.enabled = true`): a RakNet listener (UDP, port 19132 by
-  default) with Xbox Live login translates Bedrock clients into Java connections inside the
-  server, for Bedrock 1.26.40 to 1.26.66 over RakNet and NetherNet. Bedrock players get a
-  name prefix (`.` by default) and a UUID derived from their XUID.
-- **Older Java clients** (`multiversion.versions`): 1.20 to 26.2 by default, translated to
-  26.3 and back; every version from 1.20.1 to 26.2 is tested with the real Minecraft client.
-  Clients of the server's own version pay nothing.
-- **soulshale-proxy**: a Velocity-compatible proxy (modern, BungeeCord or no forwarding, server
-  switches without reconnect, fallback when a server goes down, the BungeeCord plugin channel,
-  `/server`, `/glist`, `/send`, `/alert`, `/proxy reload`, a console) in front of Soulshale,
-  Paper and Spigot servers, with the Bedrock frontend built in. Build it with
-  `cargo build --release -p soulshale-proxy`; it reads `proxy.toml` from its folder. On the
-  server, set `proxy.velocity-secret`. It has no plugin API yet.
-
-## Status and known limitations
-
-Soulshale is a beta for Minecraft 26.3. Known limitations:
-
-- Bedrock support is early: tested with a strict test client and only starting to be tried with
-  real Bedrock apps; some Java features are still missing for Bedrock players.
-- Some benchmark scenarios are still slower than Paper (see [Measured](#measured)).
-- Worlds of Minecraft versions before 26.1 should be opened once with the Vanilla 26.3 server
-  first, which upgrades their data.
-- The release archives contain only the server; the proxy is built from source.
-
-## Building from source
-
-The Rust toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml); rustup installs
-it on the first build.
-
-```sh
-git clone https://github.com/hthoene/soulshale.git && cd soulshale
-cargo build --release -p soulshale          # target/release/soulshale
-cargo xtask dev                              # build and run a dev server in ./run
-```
-
-Tests, code generation, parity goldens, benchmarks and releases are described in the
-[development guide](docs/development.md).
-
-## Documentation
-
-- **User guide:** [docs.soulshale.org](https://docs.soulshale.org): installation, administration,
-  commands and features.
-- **In this repository:** [docs/](docs/README.md): the configuration reference, world formats,
-  plugin development, architecture and development.
+Installation, Pterodactyl, configuration and everything else:
+[docs.soulshale.org](https://docs.soulshale.org).
 
 ## Contributing
 
 Issues and pull requests are welcome; base pull requests on `dev`. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and the quick check
-(`scripts/quick-check.sh`), and the [Code of Conduct](CODE_OF_CONDUCT.md). Behaviour changes
-need a parity scenario against Vanilla (see the
-[development guide](docs/development.md#parity-tests)). Contributions are licensed under
-Apache 2.0 like the project. Report security problems privately, see [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, see
+[SECURITY.md](SECURITY.md).
 
 ## License
 
 Copyright 2026 Hannes Thöne. Licensed under the [Apache License, Version 2.0](LICENSE); see
-[NOTICE](NOTICE) for third-party attributions. The release archives, binaries and Docker image
-(`/licenses/`) carry THIRD-PARTY-LICENSES with the licences of the third-party software they
-contain.
+[NOTICE](NOTICE).
 
-Soulshale is not an official Minecraft product and is not approved by, associated with or
-endorsed by Mojang or Microsoft. Minecraft is a trademark of Mojang AB. Soulshale contains no
-Minecraft code or assets: it downloads Mojang's server jar on first start and reads the Vanilla
-data from it. Running a server requires accepting the
-[Minecraft EULA](https://aka.ms/MinecraftEULA).
+Soulshale is not an official Minecraft product and is not approved by or associated with Mojang
+or Microsoft. It contains no Minecraft code or assets.
