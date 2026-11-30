@@ -25,6 +25,16 @@
 > **Beta.** Soulshale `0.1.0-beta.6` is a beta. Back up your worlds and report problems in the
 > [issues](https://github.com/hthoene/soulshale/issues).
 
+## Try it
+
+Join the public test server with Minecraft: Java Edition 26.3 (or any version from 1.20):
+
+```
+soulshale.org
+```
+
+The test server runs the newest development build, and its world is reset every day.
+
 ## What works
 
 - **Minecraft 26.3**, with Vanilla world generation, mobs, redstone, commands and survival.
